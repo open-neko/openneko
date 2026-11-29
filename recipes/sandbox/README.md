@@ -6,6 +6,28 @@ the run's files; it runs the command and returns the exit code, the output
 and the files the command changed. It holds no model key and no OpenNeko
 secret.
 
+## A Docker install starts it by default
+
+`openneko start` and `openneko upgrade` add this recipe to a Docker install
+in every mode. The CLI holds a copy of `compose.yml`
+(`apps/openneko/assets/compose/sandbox.yml`; a test keeps the two files the
+same). It makes a random key on the first start and saves it encrypted. You
+write no override and set no key.
+
+The CLI leaves the built-in sandbox out in three cases, and prints one line
+with the reason:
+
+- You turned it off with `--no-sandbox` or `OPENNEKO_SANDBOX=off`. OpenNeko
+  saves the choice. `--sandbox` or `OPENNEKO_SANDBOX=on` turns it on again.
+- `OPENNEKO_SANDBOX_URL` is set in the environment (see
+  [Another host](#another-host)).
+- `compose.override.yml` defines the `openneko-sandbox` service or sets
+  `OPENNEKO_SANDBOX_URL`. OpenNeko then uses your override and your key.
+
+Docker Desktop runs a Docker install with the same file: web, serve and the
+sandbox all run in its Linux VM and share the socket volume. The sections
+below are for a source checkout, a native install and your own override.
+
 ## Run beside the stack
 
 Each release publishes this image as `ghcr.io/open-neko/neko-sandbox`, for
@@ -356,8 +378,8 @@ then runs, and the status page says that the operator enforces the egress.
 ## Upgrade the sandbox
 
 On a Docker install, `openneko upgrade` pulls the sandbox image with the
-stack when `compose.override.yml` names `ghcr.io/open-neko/neko-sandbox`,
-and removes its older tags. A source build in `OPENNEKO_SANDBOX_IMAGE` keeps
+stack and removes its older tags. This applies to the built-in sandbox and
+to a `compose.override.yml` that names `ghcr.io/open-neko/neko-sandbox`. A source build in `OPENNEKO_SANDBOX_IMAGE` keeps
 its image; build it again from the new recipe.
 
 On a native install, run the compose command of
