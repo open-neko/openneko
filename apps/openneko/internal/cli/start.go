@@ -20,7 +20,7 @@ func newStartCmd() *cobra.Command {
 	var detach bool
 	var skipMigrate bool
 	var pullPolicy, webDir, databaseURLFlag string
-	var runNative bool
+	var runNative, sandboxOn, sandboxOff bool
 	cmd := &cobra.Command{
 		Use:   "start",
 		Short: "Bring up the OpenNeko stack",
@@ -34,11 +34,18 @@ Modes:
 With --native, or on an installation that a native start made, start runs
 openneko serve and openneko web as processes on this host under one
 supervisor, with no Docker. The database is external, by URL. Logs and
-state go to $XDG_DATA_HOME/openneko/logs and run.`,
+state go to $XDG_DATA_HOME/openneko/logs and run.
+
+A Docker install starts the sandbox service, which runs the agent's terminal
+commands. --no-sandbox turns it off and --sandbox turns it on again. OpenNeko
+saves the choice for later starts and upgrades.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if _, ok := nativeInstall(); ok || runNative {
 				return startNative(cmd, webDir, databaseURLFlag, detach, skipMigrate)
+			}
+			if err := applySandboxFlags(sandboxOn, sandboxOff); err != nil {
+				return err
 			}
 			ctx, cancel := context.WithCancel(cmd.Context())
 			defer cancel()
@@ -68,6 +75,8 @@ state go to $XDG_DATA_HOME/openneko/logs and run.`,
 	cmd.Flags().BoolVar(&runNative, "native", false, "Run the processes on this host, with no Docker")
 	cmd.Flags().StringVar(&databaseURLFlag, "database-url", "", "Native: OpenNeko's Postgres URL, stored encrypted in config.json")
 	cmd.Flags().StringVar(&webDir, "web-dir", "", "Native: folder of the built web app (default: share/openneko/web beside the release's bin folder)")
+	cmd.Flags().BoolVar(&sandboxOff, "no-sandbox", false, "Docker: run no built-in sandbox; OpenNeko saves the choice")
+	cmd.Flags().BoolVar(&sandboxOn, "sandbox", false, "Docker: run the built-in sandbox again after --no-sandbox")
 	cmd.Flags().StringVar(&pullPolicy, "pull", "", "Override compose pull policy: always|missing|never (default: compose decides)")
 	return cmd
 }
@@ -98,6 +107,7 @@ func bringUpStack(ctx context.Context, cmd *cobra.Command, mode compose.Mode, op
 	if err != nil {
 		return err
 	}
+	noteSandboxSkip(cmd.ErrOrStderr(), sup)
 	if err := warnStackSocketMounts(cmd.ErrOrStderr(), files); err != nil {
 		return err
 	}

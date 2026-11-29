@@ -30,6 +30,7 @@ func TestReleasePublishesEveryImageThatAnInstallNames(t *testing.T) {
 		"apps/openneko/assets/compose/core.yml",
 		"apps/openneko/assets/compose/demo.yml",
 		"apps/openneko/assets/compose/bundled-db.yml",
+		"apps/openneko/assets/compose/sandbox.yml",
 		"recipes/sandbox/compose.yml",
 		"recipes/sandbox/compose.native.yml",
 		"recipes/sandbox/compose.desktop.yml",

@@ -24,6 +24,9 @@ func isolateStackDatabase(t *testing.T, volumes ...string) *compose.Supervisor {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("OPENNEKO_DATABASE_URL_FILE", "")
 	t.Setenv("OPENNEKO_DATABASE_URL", "")
+	for _, name := range []string{compose.SandboxSwitchEnv, compose.SandboxKeyEnv, "OPENNEKO_SANDBOX_URL"} {
+		t.Setenv(name, "")
+	}
 	t.Setenv(instance.EnvName, "")
 	previous := volumeExists
 	t.Cleanup(func() { volumeExists = previous })
@@ -81,7 +84,7 @@ func TestProdStartPassesTheConfiguredURLToCompose(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := materializedNames(files); got != "core.yml" {
+	if got := materializedNames(files); got != "core.yml,sandbox.yml" {
 		t.Fatalf("files = %s; a configured URL wins over the old volume", got)
 	}
 	if os.Getenv("OPENNEKO_DATABASE_URL") != url {
@@ -111,7 +114,7 @@ func TestLegacyProdInstallKeepsTheBundledDatabase(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := materializedNames(files); got != "core.yml,bundled-db.yml" {
+	if got := materializedNames(files); got != "core.yml,bundled-db.yml,sandbox.yml" {
 		t.Fatalf("files = %s", got)
 	}
 	if _, set := os.LookupEnv("OPENNEKO_DATABASE_URL"); set {
@@ -128,8 +131,8 @@ func TestDevAndDemoAlwaysRunTheBundledDatabase(t *testing.T) {
 		t.Fatal(err)
 	}
 	for mode, want := range map[compose.Mode]string{
-		compose.ModeDev:  "core.yml,bundled-db.yml,dev.yml",
-		compose.ModeDemo: "core.yml,bundled-db.yml,demo.yml",
+		compose.ModeDev:  "core.yml,bundled-db.yml,dev.yml,sandbox.yml",
+		compose.ModeDemo: "core.yml,bundled-db.yml,demo.yml,sandbox.yml",
 	} {
 		files, err := stackFiles(context.Background(), sup, mode, "openneko-"+string(mode))
 		if err != nil {
@@ -215,7 +218,7 @@ func TestProdStartMountsTheTLSFilesTheURLNames(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := materializedNames(files); got != "core.yml,database-tls.yml" {
+	if got := materializedNames(files); got != "core.yml,sandbox.yml,database-tls.yml" {
 		t.Fatalf("files = %s", got)
 	}
 	want := "postgres://neko:pw@db.internal:5432/neko?sslcert=%2Frun%2Fsecrets%2Fdatabase-cert&sslkey=%2Frun%2Fsecrets%2Fdatabase-key&sslmode=verify-full&sslrootcert=%2Frun%2Fsecrets%2Fdatabase-ca"
@@ -235,7 +238,7 @@ func TestProdStartMountsTheTLSFilesTheURLNames(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := materializedNames(files); got != "core.yml" || os.Getenv("OPENNEKO_DATABASE_CA") != "" {
+	if got := materializedNames(files); got != "core.yml,sandbox.yml" || os.Getenv("OPENNEKO_DATABASE_CA") != "" {
 		t.Fatalf("files = %s, CA env %q; sslrootcert=system names no file", got, os.Getenv("OPENNEKO_DATABASE_CA"))
 	}
 

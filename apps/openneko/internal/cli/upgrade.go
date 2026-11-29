@@ -27,6 +27,7 @@ func newUpgradeCmd() *cobra.Command {
 	var cliOnly bool
 	var skipBackup bool
 	var from, installedExe string
+	var sandboxOn, sandboxOff bool
 
 	cmd := &cobra.Command{
 		Use:   "upgrade",
@@ -43,6 +44,10 @@ through Homebrew; standalone installations use checksum-verified release
 artifacts and atomic replacement. Use --stack-only or --cli-only for recovery
 and specialized deployment workflows.
 
+A Docker install starts the sandbox service after the upgrade. --no-sandbox
+turns it off and --sandbox turns it on again. OpenNeko saves the choice. An
+older CLI does not know these flags: set OPENNEKO_SANDBOX=off for it.
+
 A native install downloads the release archive for this host, checks it
 against checksums-native.txt and upgrades from it. --version picks the
 release; OPENNEKO_RELEASE_URL points at a mirror. --from <folder> upgrades
@@ -53,6 +58,9 @@ OpenNeko again if it ran; the start applies the migrations.`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			ctx, cancel := context.WithCancel(cmd.Context())
 			defer cancel()
+			if err := applySandboxFlags(sandboxOn, sandboxOff); err != nil {
+				return err
+			}
 			if settings, ok := nativeInstall(); ok {
 				if stackOnly || cliOnly || noPrune || mode != "auto" {
 					return errors.New("--mode, --stack-only, --cli-only and --no-prune are for a Docker install")
@@ -104,6 +112,8 @@ OpenNeko again if it ran; the start applies the migrations.`,
 	cmd.Flags().BoolVar(&stackOnly, "stack-only", false, "Upgrade only stack images; keep the current local CLI")
 	cmd.Flags().BoolVar(&cliOnly, "cli-only", false, "Upgrade only the local CLI; do not change the stack")
 	cmd.Flags().BoolVar(&skipBackup, "skip-backup", false, "Upgrade the stack without taking a backup first")
+	cmd.Flags().BoolVar(&sandboxOff, "no-sandbox", false, "Docker: run no built-in sandbox; OpenNeko saves the choice")
+	cmd.Flags().BoolVar(&sandboxOn, "sandbox", false, "Docker: run the built-in sandbox again after --no-sandbox")
 	cmd.Flags().StringVar(&from, "from", "", "Native: upgrade from this release folder (bin/openneko and share/openneko) instead of a download")
 	cmd.Flags().StringVar(&installedExe, "exe", "", "Native: the installed executable to replace (install-native.sh --upgrade runs the new executable)")
 	_ = cmd.Flags().MarkHidden("exe")
@@ -163,6 +173,7 @@ func runUpgrade(ctx context.Context, cmd *cobra.Command, opts upgradeOptions) er
 	if err != nil {
 		return err
 	}
+	noteSandboxSkip(errOut, sup)
 	if err := warnSandboxRoutesOut(errOut, files); err != nil {
 		return err
 	}

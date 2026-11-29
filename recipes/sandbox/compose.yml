@@ -4,6 +4,8 @@
 # The sandbox keeps each run's files in its own volume and shares one volume
 # with web and serve: openneko-sandbox-socket, which holds only its socket.
 # Web and serve read the key from the sandbox-key secret of the core file.
+# apps/openneko/assets/compose/sandbox.yml is a copy of this file, which
+# openneko start uses. Copy each change there.
 x-sandbox-env: &sandbox-env
   OPENNEKO_SANDBOX_URL: unix:///run/openneko-sandbox/sandbox.sock
 
