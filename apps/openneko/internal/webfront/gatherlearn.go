@@ -323,8 +323,8 @@ func parseAssumptions(v any) ([]string, error) {
 	for _, item := range list {
 		text, ok := item.(string)
 		text = strings.Join(strings.Fields(text), " ")
-		if !ok || utf8.RuneCountInString(text) < 15 || utf8.RuneCountInString(text) > 400 {
-			return nil, errors.New("each assumption must be one sentence of 15 to 400 characters")
+		if !ok || utf8.RuneCountInString(text) < 15 || utf8.RuneCountInString(text) > 500 {
+			return nil, errors.New("each assumption must be one sentence of 15 to 500 characters")
 		}
 		out = append(out, text)
 	}

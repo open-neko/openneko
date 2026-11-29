@@ -1044,9 +1044,11 @@ ASSUMPTIONS
 List the assumptions about the meaning of the data that the plan and the
 outputs rest on and that the list above does not hold. Examples are the
 unit or currency of an amount, what a status, flag or code means, and which
-rows count as a sale or a customer. Write each as one plain sentence that a
-business admin can confirm or reject. An admin reviews each one. Give at
-most ${maxAssumptions}, and an empty list when there are none.
+rows count as a sale or a customer. Business people and technical people
+review each one, so write it for both: one plain sentence in business words,
+then the tables, columns and values it uses in brackets. Example: "Online
+sales are the sales of the online store, not of a physical store (sales.store_key
+999999)." Give at most ${maxAssumptions}, and an empty list when there are none.
 
 PLAN FORMAT
 {"calls": [{"id": "<name>", "tool": "<tool name as in the runs>", "input": {<the tool input>}}], "assumptions": ["<sentence>"]}

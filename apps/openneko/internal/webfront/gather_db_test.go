@@ -308,13 +308,14 @@ func TestPlanAssumptionsGoToTheAdminsAsTeamMemories(t *testing.T) {
 	a.gatherAsk = func(_ context.Context, j agentJob) (string, error) {
 		prompt = j.Prompt
 		if err := j.Validate(`{"calls":[{"id":"orders","tool":"mcp_neko_graphjin_execute_graphql","input":{"query":"` + gatherQuery + `"}}],"assumptions":["short"]}`); err == nil ||
-			!strings.Contains(err.Error(), "15 to 400 characters") {
+			!strings.Contains(err.Error(), "15 to 500 characters") {
 			t.Errorf("a short assumption passed: %v", err)
 		}
 		return reply, j.Validate(reply)
 	}
 	a.learnGather(ctx, wf, gatherHash(wf), nil, gatherBaseline{}, "")
-	if !strings.Contains(prompt, "WHAT THE TEAM KNOWS ABOUT THE DATA\n- Revenue is net of refunds\n") || !strings.Contains(prompt, `"assumptions": ["<sentence>"]`) {
+	if !strings.Contains(prompt, "then the tables, columns and values it uses in brackets") ||
+		!strings.Contains(prompt, "WHAT THE TEAM KNOWS ABOUT THE DATA\n- Revenue is net of refunds\n") || !strings.Contains(prompt, `"assumptions": ["<sentence>"]`) {
 		i := strings.Index(prompt, "WHAT THE TEAM")
 		t.Errorf("the learning prompt lacks the assumption part: %q", prompt[max(0, i):min(len(prompt), max(0, i)+300)])
 	}
