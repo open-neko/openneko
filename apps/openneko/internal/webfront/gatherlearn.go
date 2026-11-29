@@ -636,11 +636,11 @@ func buildGatherPrompt(wf workflowRecord, runs []tracedRun, feedback string) str
 // workflowGatherGet is GET /api/v1/workflows/{workflowId}/gather: the state
 // of the workflow's gather plan and the figures of its recent runs.
 func (a *API) workflowGatherGet(w http.ResponseWriter, r *http.Request) {
-	_, id, ok := a.visibleWorkflow(w, r)
+	act, id, ok := a.visibleWorkflow(w, r)
 	if !ok {
 		return
 	}
-	a.sendGather(w, r, id)
+	a.sendGather(w, r, act.OrgID, id)
 }
 
 // workflowGatherPatch is PATCH /api/v1/workflows/{workflowId}/gather with
@@ -671,14 +671,21 @@ func (a *API) workflowGatherPatch(w http.ResponseWriter, r *http.Request) {
 		sendError(w, http.StatusNotFound, "workflow not found")
 		return
 	}
-	a.sendGather(w, r, id)
+	a.sendGather(w, r, act.OrgID, id)
 }
 
-func (a *API) sendGather(w http.ResponseWriter, r *http.Request, id string) {
+func (a *API) sendGather(w http.ResponseWriter, r *http.Request, orgID, id string) {
 	out := obj("installOn", gatherOn(), "enabled", true, "status", "none", "learning", false, "calls", []any{}, "attempts", 0.0,
 		"lastError", nil, "learnedAt", nil, "baselineReadCalls", nil, "recentRuns", []any{}, "learnUsage", nil)
-	if !isUUID(id) {
-		sendJSON(w, http.StatusOK, out)
+	var known bool
+	if isUUID(id) {
+		if err := a.DB.QueryRow(r.Context(), `select exists (select 1 from workflow_definition where org_id = $1 and id = $2)`, orgID, id).Scan(&known); err != nil {
+			a.fail(w, r, err)
+			return
+		}
+	}
+	if !known {
+		sendError(w, http.StatusNotFound, "workflow not found")
 		return
 	}
 	var enabled, learning bool

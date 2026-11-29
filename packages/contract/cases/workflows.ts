@@ -29,6 +29,19 @@ export const workflowCases: Case[] = [
     request: (c) => ({ params: { workflowId: c.ids.memberWorkflowId! }, body: { ownerUserId: c.ids.memberUserId } }),
   },
   { op: "POST /workflows/{workflowId}/adopt", name: "refuses an unknown personal workflow", status: 404, request: (c) => ({ params: { workflowId: c.ids.unknownId } }) },
+  {
+    op: "GET /workflows/{workflowId}/gather", name: "reads the state of the learned read calls", status: 200,
+    request: (c) => ({ params: workflowParams(c) }),
+    check: (r) => expect(body(r)).toMatchObject({ enabled: true, status: "none", calls: [] }),
+  },
+  { op: "GET /workflows/{workflowId}/gather", name: "hides another owner's workflow from a member", as: "member", status: 404, request: (c) => ({ params: workflowParams(c) }) },
+  { op: "GET /workflows/{workflowId}/gather", name: "refuses an unknown workflow", status: 404, request: (c) => ({ params: { workflowId: c.ids.unknownId } }) },
+  {
+    op: "PATCH /workflows/{workflowId}/gather", name: "switches the learned read calls off", status: 200,
+    request: (c) => ({ params: workflowParams(c), body: { enabled: false } }),
+    check: (r) => expect(body(r).enabled).toBe(false),
+  },
+  { op: "PATCH /workflows/{workflowId}/gather", name: "needs the enabled field", status: 400, request: (c) => ({ params: workflowParams(c), body: {} }) },
   { op: "GET /workflows/{workflowId}/api-access", name: "reports API access", status: 200, request: (c) => ({ params: workflowParams(c) }) },
   {
     op: "POST /workflows/{workflowId}/api-access", name: "turns API access on and gives a key once", status: 201,

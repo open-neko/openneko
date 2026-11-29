@@ -250,6 +250,9 @@ func TestWorkflowGatherRoute(t *testing.T) {
 	if f.API.gatherPlanFor(context.Background(), wf) != nil {
 		t.Error("the plan runs after the switch off")
 	}
+	if w = call(f, "GET", "/api/v1/workflows/e3000000-0000-4000-8000-0000000000ff/gather", "", admin); w.Code != 404 {
+		t.Errorf("an unknown workflow: %d %s", w.Code, w.Body.String())
+	}
 	if w = call(f, "GET", "/api/v1/workflows/"+wf.ID+"/gather", "", nil); w.Code == 200 {
 		t.Errorf("a caller with no session reads the state: %d", w.Code)
 	}
