@@ -943,8 +943,9 @@ ${trail}
 <gathered_data>
 These read calls ran for this run just before this turn. They come from the
 earlier runs of this workflow, and their results are current.
-Start from these results. Call a tool only for data that these results lack,
-or to repeat a call that failed here.
+Start from these results. Make a read call only for data that these results
+lack, or to repeat a read call that failed here.
+Do every other step of the workflow as usual, and emit its output.
 
 ${body}
 </gathered_data>
