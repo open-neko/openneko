@@ -390,7 +390,7 @@ func (a *API) runWorkflowGather(ctx context.Context, o workflowTurnOptions, st *
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
-	return formatGathered(out, in.Workspace.RunRoot), nil
+	return formatGathered(out, in.Workspace.OrgRoot, in.Workspace.RunRoot), nil
 }
 
 // actionTrail is ActionTrail in packages/llm/src/workflows/agent-core.ts:

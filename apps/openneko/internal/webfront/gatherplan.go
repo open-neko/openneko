@@ -558,9 +558,11 @@ func gatherCallerFor(b turnBinding, be toolBackend, tools *toolServer) gatherCal
 	}
 }
 
-// formatGathered is the block the agent turn receives. Each full result is
-// also a file in the run directory.
-func formatGathered(out gatherOutcome, runRoot string) string {
+// formatGathered is the block the agent turn receives. A result that is cut
+// here is whole in a file of the run directory. The block names the file
+// from orgRoot, the agent's working directory, because the agent's tools and
+// the sandbox see that directory at different places.
+func formatGathered(out gatherOutcome, orgRoot, runRoot string) string {
 	if len(out.Results) == 0 {
 		return ""
 	}
@@ -583,7 +585,11 @@ func formatGathered(out gatherOutcome, runRoot string) string {
 				file := filepath.Join(dir, r.ID+".json")
 				text = jsSlice(text, limit) + "\n… " + groupThousands(utf16Len(r.Text)-limit) + " more characters"
 				if os.WriteFile(file, []byte(r.Text), 0o644) == nil {
-					text += "; the full result is in " + filepath.ToSlash(file)
+					shown := file
+					if rel, err := filepath.Rel(orgRoot, file); err == nil && !strings.HasPrefix(rel, "..") {
+						shown = rel
+					}
+					text += "; the full result is in the file " + filepath.ToSlash(shown) + " of the working directory"
 				}
 			}
 			left -= min(limit, utf16Len(r.Text))
