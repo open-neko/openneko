@@ -314,7 +314,7 @@ func TestPlanAssumptionsGoToTheAdminsAsTeamMemories(t *testing.T) {
 		return reply, j.Validate(reply)
 	}
 	a.learnGather(ctx, wf, gatherHash(wf), nil, gatherBaseline{}, "")
-	if !strings.Contains(prompt, "then the tables, columns and values it uses in brackets") ||
+	if !strings.Contains(prompt, "- Farming: \"Harvest weights are in kilograms") ||
 		!strings.Contains(prompt, "WHAT THE TEAM KNOWS ABOUT THE DATA\n- Revenue is net of refunds\n") || !strings.Contains(prompt, `"assumptions": ["<sentence>"]`) {
 		i := strings.Index(prompt, "WHAT THE TEAM")
 		t.Errorf("the learning prompt lacks the assumption part: %q", prompt[max(0, i):min(len(prompt), max(0, i)+300)])

@@ -1042,13 +1042,26 @@ ${rules}
 
 ASSUMPTIONS
 List the assumptions about the meaning of the data that the plan and the
-outputs rest on and that the list above does not hold. Examples are the
-unit or currency of an amount, what a status, flag or code means, and which
-rows count as a sale or a customer. Business people and technical people
-review each one, so write it for both: one plain sentence in business words,
-then the tables, columns and values it uses in brackets. Example: "Online
-sales are the sales of the online store, not of a physical store (sales.store_key
-999999)." Give at most ${maxAssumptions}, and an empty list when there are none.
+outputs rest on and that the list above does not hold: the unit or currency
+of an amount, what a status, flag or code means, and which rows count. Give
+at most ${maxAssumptions}, and an empty list when there are none.
+
+Business people and technical people review each assumption. Write one
+sentence in business words, then the tables, columns and values it uses in
+brackets. These examples from other kinds of business show the form:
+- Farming: "Harvest weights are in kilograms and are measured after drying
+  (harvest.weight_kg, harvest.stage = 'dried')."
+- Logistics: "A shipment is late when it arrives after the promised date, and
+  cancelled shipments stay out of the count (shipment.delivered_at >
+  shipment.promised_at, shipment.status <> 'cancelled')."
+- Manufacturing: "Scrap is the quantity rejected at final inspection, and
+  reworked parts count as good output (work_order.scrapped_qty,
+  work_order.reworked_qty)."
+- Clinic: "One visit is one patient on one day, so several tests on the same
+  day belong to one visit (lab_test.patient_id, lab_test.taken_on)."
+- Retail: "Online sales are the sales of the online store
+  (sales.store_key = 999999)."
+Write the assumptions of this workflow's own data in the same form.
 
 PLAN FORMAT
 {"calls": [{"id": "<name>", "tool": "<tool name as in the runs>", "input": {<the tool input>}}], "assumptions": ["<sentence>"]}
