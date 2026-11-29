@@ -193,3 +193,23 @@ func TestRunStopsWhenAnotherProcessCancelsIt(t *testing.T) {
 		t.Fatal("the run did not see the cancel of another process")
 	}
 }
+
+func TestALiveRunOutlivesTheStaleRunSweep(t *testing.T) {
+	f, db := signedInChatFront(t)
+	a := f.API
+	old := runHeartbeat
+	runHeartbeat = 20 * time.Millisecond
+	t.Cleanup(func() { runHeartbeat = old })
+	runID := insertRun(t, db, threadMine, "running")
+	seed(t, db, `update work_run set updated_at = now() - interval '1 hour' where id = $1`, runID)
+	_, cancel := context.WithCancelCause(context.Background())
+	run := a.registerRun(runID, "org", threadMine, cancel)
+	t.Cleanup(func() { a.runs.unregister(runID, run) })
+	time.Sleep(150 * time.Millisecond)
+	if n, err := a.ReconcileStaleRuns(context.Background(), time.Now(), staleRunMinAge()); err != nil || n != 0 {
+		t.Fatalf("the sweep cancelled %d live run(s): %v", n, err)
+	}
+	if got := rowText(t, db, `select status from work_run where id = $1`, runID); got != "running" {
+		t.Fatalf("the live run is %s", got)
+	}
+}

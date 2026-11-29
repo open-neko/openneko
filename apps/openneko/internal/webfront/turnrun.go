@@ -26,6 +26,11 @@ var errRunStopped = errors.New("Cancelled by user.")
 
 var runStopPoll = 5 * time.Second
 
+// runHeartbeat is how often a live run marks its row as alive. The stale-run
+// sweep cancels a running row that is older than staleRunMinAge, and a
+// workflow turn can run longer than that.
+var runHeartbeat = time.Minute
+
 // agentSlots is acquireAgentSlot() in packages/llm/src/work/agent-slots.ts:
 // a process-wide limit on running turns, first come first served.
 type agentSlots struct {
@@ -219,10 +224,16 @@ func (a *API) registerRun(runID, orgID, threadID string, cancel context.CancelCa
 	go func() {
 		tick := time.NewTicker(runStopPoll)
 		defer tick.Stop()
+		beat := time.NewTicker(runHeartbeat)
+		defer beat.Stop()
 		for {
 			select {
 			case <-run.done:
 				return
+			case <-beat.C:
+				if _, err := a.DB.Exec(context.Background(), `update work_run set updated_at = now() where id::text = $1 and status = 'running'`, runID); err != nil {
+					log.Printf("[work-run] heartbeat for %s failed: %v", runID, err)
+				}
 			case <-tick.C:
 				var cancelled bool
 				err := a.DB.QueryRow(context.Background(), `select status = 'cancelled' from work_run where id::text = $1`, runID).Scan(&cancelled)

@@ -939,6 +939,157 @@ missing or incomplete.
 Last actions of the earlier turn:
 ${trail}
 </continuation>
+@@ workflow_gathered_data
+<gathered_data>
+These read calls ran for this run just before this turn. They come from the
+earlier runs of this workflow, and their results are current.
+Start from these results. Make a read call only for data that these results
+lack, or to repeat a read call that failed here.
+Do every other step of the workflow as usual, and emit its output.
+
+${body}
+</gathered_data>
+@@ workflow_computed_summary
+<computed_summary>
+A script from the earlier runs of this workflow computed this summary from
+the results above, in this run.
+Write the output from this summary. Check a figure against the results when
+it looks wrong, and compute only what the summary lacks.
+
+${body}
+</computed_summary>
+@@ workflow_gather_script
+You write the computing script for a workflow that repeats.
+
+Before each run, read calls bring the workflow's data into files. In the
+earlier runs an agent then computed the figures of the output by trial in a
+terminal: it wrote scripts, corrected them and ran them again. Your script
+fixes that work. It runs before each future run, and the agent receives what
+it prints.
+
+<workflow>
+name: ${name}
+goal: ${goal}
+steps:
+${steps}
+</workflow>
+
+<data_files>
+${files}
+</data_files>
+
+<earlier_runs>
+${runs}
+</earlier_runs>
+
+RULES
+1. Write Python 3 with the standard library only.
+2. Read each data file by its path from the current directory, as the list
+   above names it. gathered/run.json holds the time of the run and its
+   trigger input.
+3. Compute every figure that the outputs of the earlier runs show. Use the
+   method of the agent's last command or script that succeeded.
+4. A future run has other data. Take each date and each value that changes
+   from the data files and from gathered/run.json.
+5. Print one JSON object and nothing else. Give each figure a clear field
+   name. Keep each list to the rows that the output needs.
+6. Print null for a figure that the data cannot give, for example when a
+   list is empty.
+
+OUTPUT
+Reply with the script only.
+@@ workflow_gather_plan
+You write the data gathering plan for a workflow that repeats.
+
+In each earlier run, an agent found the workflow's data by trial: it explored,
+corrected failed calls and repeated calls. Your plan fixes that work. Before
+each future run, the plan's read calls run first and the agent receives their
+results, so the agent starts with its data.
+
+<workflow>
+name: ${name}
+goal: ${goal}
+steps:
+${steps}
+</workflow>
+
+<earlier_runs>
+${runs}
+</earlier_runs>
+${feedback}
+HOW TO BUILD THE PLAN
+1. Find the data that the final outputs used. Trace each figure in an output
+   back to the call that returned it.
+2. Write the smallest list of read calls that returns all of that data for a
+   future run. Merge calls when one call can return several results. Keep only
+   calls that succeeded and whose results an output used.
+3. Use the call forms that succeeded in these runs. Test a query with the
+   GraphJin tools before you answer when you change it.
+   Some runs read their data from a script in the terminal. Write each of
+   those reads as a GraphQL call of the plan, with the query that the script
+   sent. The agent keeps the computing; the plan brings the data.
+4. A future run happens at another time and with another input. Replace each
+   value that depends on the run with an expression.
+5. Some runs first read an anchor value from the data, for example the latest
+   date, and then use it in a later call. Keep that order: an early call reads
+   the value, and a later call refers to it.
+6. The data source cuts a long list to a page and adds a truncation notice to
+   the result. A figure must come from complete data: let the query aggregate
+   (count, sum, group), or return every row that the figure needs.
+
+WHAT THE TEAM KNOWS ABOUT THE DATA
+${rules}
+
+ASSUMPTIONS
+List the assumptions about the meaning of the data that the plan and the
+outputs rest on and that the list above does not hold: the unit or currency
+of an amount, what a status, flag or code means, and which rows count. Give
+at most ${maxAssumptions}, and an empty list when there are none.
+
+Business people and technical people review each assumption. Write one
+sentence in business words, then the tables, columns and values it uses in
+brackets. These examples from other kinds of business show the form:
+- Farming: "Harvest weights are in kilograms and are measured after drying
+  (harvest.weight_kg, harvest.stage = 'dried')."
+- Logistics: "A shipment is late when it arrives after the promised date, and
+  cancelled shipments stay out of the count (shipment.delivered_at >
+  shipment.promised_at, shipment.status <> 'cancelled')."
+- Manufacturing: "Scrap is the quantity rejected at final inspection, and
+  reworked parts count as good output (work_order.scrapped_qty,
+  work_order.reworked_qty)."
+- Clinic: "One visit is one patient on one day, so several tests on the same
+  day belong to one visit (lab_test.patient_id, lab_test.taken_on)."
+- Retail: "Online sales are the sales of the online store
+  (sales.store_key = 999999)."
+Write the assumptions of this workflow's own data in the same form.
+
+PLAN FORMAT
+{"calls": [{"id": "<name>", "tool": "<tool name as in the runs>", "input": {<the tool input>}}], "assumptions": ["<sentence>"]}
+- Add "page_ok": true to a call only when the workflow needs just the first
+  rows of its list, for example the latest row or a top ten.
+- At most ${maxCalls} calls. They run in order.
+- An id has lower-case letters, digits and _, and starts with a letter.
+- Tools a plan can call: ${tools}. A GraphQL call must be a read query.
+
+EXPRESSIONS
+Write ${expr} inside any string of an input. A string that is one whole
+expression takes the value with its type, so a list stays a list.
+- now: the time of the future run.
+- input.<field>: a field of the run's trigger input.
+- <call id>.<path>: a value in the result of an earlier call. The result is
+  the JSON that the runs show for that tool. A path part is a field name, a
+  list position such as 0, or first or last.
+Filters follow a | and apply left to right:
+- date gives YYYY-MM-DD. datetime gives YYYY-MM-DDTHH:MM:SS.
+- add:<span> moves a date, for example add:-7d, add:12h, add:-1mo.
+- start:day, start:week, start:month and start:year go to the start.
+- pluck:<field> takes one field from each object of a list.
+- limit:<n> keeps the first n items. join:<separator> joins a list to text.
+- json writes the value as JSON.
+Example: "${example}"
+
+OUTPUT
+Reply with the plan as one JSON object and no other text.
 @@ workflow_step_results
 <step_results>
 The workflow's script steps already ran in the sandbox, in the run directory,
