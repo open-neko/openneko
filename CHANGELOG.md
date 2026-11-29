@@ -1,5 +1,33 @@
 # Changelog
 
+## [6.4.0](https://github.com/open-neko/openneko/compare/v6.3.1...v6.4.0) (2026-11-29)
+
+
+### Features
+
+* **web:** show a workflow's learned data gathering and its switch ([230aa6f](https://github.com/open-neko/openneko/commit/230aa6f7230d80df40532ea3405d92142c434a0d))
+* **workflows:** judge a gather plan on model usage and give less result text in line ([14e1d6d](https://github.com/open-neko/openneko/commit/14e1d6d387ac60f4c1f7012a63109e1758f13398))
+* **workflows:** learn a computing script for a gather plan ([5772903](https://github.com/open-neko/openneko/commit/577290318e1e23b3f11765725d3e4b40cf2887c0))
+* **workflows:** learn a workflow's read calls from its runs and run them first ([3b86374](https://github.com/open-neko/openneko/commit/3b8637467bb6fb3902812593a3a8f3ab43ea294a)), closes [#535](https://github.com/open-neko/openneko/issues/535)
+* **workflows:** learn each workflow's data gathering, computing and data assumptions from its runs ([32aced3](https://github.com/open-neko/openneko/commit/32aced3eefb7f025985e4b67ddecc51f87b45020))
+* **workflows:** learn the gather plan from terminal exploration too ([cdcd576](https://github.com/open-neko/openneko/commit/cdcd576dd79bef0872789ac4d7050e24aa48b40a))
+* **workflows:** match plan assumptions by meaning with the decision model ([ece22bd](https://github.com/open-neko/openneko/commit/ece22bd193b9747ef6a4d9273329c708a3f23665))
+* **workflows:** propose a gather plan's data assumptions as team memories ([1414071](https://github.com/open-neko/openneko/commit/1414071128394a21f708eb46854083d58bddc31f))
+* **workflows:** show the assumption form with examples from five kinds of business ([146cd58](https://github.com/open-neko/openneko/commit/146cd583f2e7966dd22f993918270af2d6913748))
+* **workflows:** write each plan assumption in business words with its tables and columns ([35fef7d](https://github.com/open-neko/openneko/commit/35fef7d14e1797296a2a93c5d490132dfe0534f3))
+
+
+### Bug Fixes
+
+* **runs:** keep a live run's row fresh so the stale-run sweep spares it ([98c632a](https://github.com/open-neko/openneko/commit/98c632a3822b4ce4411bff7a3059db98b2a6eb95))
+* **workflows:** compare a new script with an output that the agent computed with no plan ([897a7cb](https://github.com/open-neko/openneko/commit/897a7cb3cac0aba9c9b9dd7da371af3c65919036))
+* **workflows:** do not judge a gather plan on a run that the model never started ([64f0d47](https://github.com/open-neko/openneko/commit/64f0d47e7250bd32c50b8922e37a873205e86e67))
+* **workflows:** keep the baseline of the runs before the plan when a plan is learned again ([a515abb](https://github.com/open-neko/openneko/commit/a515abb08e87582645670699666792e483385f27))
+* **workflows:** keep the gather plan state when the model does not answer ([1aed152](https://github.com/open-neko/openneko/commit/1aed1523a1fcda7309dfe3897dd3619a4c503977))
+* **workflows:** name the full result file from the agent's working directory ([0907cd9](https://github.com/open-neko/openneko/commit/0907cd9aab74964c5f710c75b7ad344c3794f243))
+* **workflows:** refuse a gather plan that returns a page where a figure needs all rows ([5f63608](https://github.com/open-neko/openneko/commit/5f63608168eeaea0188f0055743d448d58dfe228))
+* **workflows:** tell the agent to emit the output after the gathered data ([9d08694](https://github.com/open-neko/openneko/commit/9d086942615ebe1a4e058050ec9aa918c7fe8fa4))
+
 ## [6.3.1](https://github.com/open-neko/openneko/compare/v6.3.0...v6.3.1) (2026-11-26)
 
 
