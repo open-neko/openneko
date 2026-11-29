@@ -29,7 +29,7 @@ func seedGatherRun(t *testing.T, db *pgxpool.Pool, n int) (workflowRun, workRun 
 	event("tool_start", `{"type":"tool_start","id":"a","name":"`+tool+`","input":{"query":"{ orders(orderBy:{at:desc}){ at } }"}}`)
 	event("tool_end", `{"type":"tool_end","id":"a","failed":true,"result":{"content":[{"type":"text","text":"{\"errors\":[{\"message\":\"unknown argument orderBy\"}]}"}]}}`)
 	event("tool_start", `{"type":"tool_start","id":"b","name":"`+tool+`","input":{"query":"`+gatherQuery+`"}}`)
-	event("tool_end", `{"type":"tool_end","id":"b","result":{"content":[{"type":"text","text":"{\"data\":{\"orders\":[{\"at\":\"2026-11-13T09:03:53Z\"}]}}"}]}}`)
+	event("tool_end", `{"type":"tool_end","id":"b","result":{"content":["{\n  \"data\": {\n    \"orders\": [{\"at\": \"2026-11-13T09:03:53Z\"}]\n  }\n}"],"is_error":false}}`)
 	event("tool_start", `{"type":"tool_start","id":"c","name":"`+tool+`","input":{"query":"{ orders(where:{at:{gte:\"2026-11-13\"}}){ id total } }"}}`)
 	event("tool_end", `{"type":"tool_end","id":"c","result":"{\"data\":{\"orders\":[{\"id\":1,\"total\":40}]}}"}`)
 	event("tool_start", `{"type":"tool_start","id":"d","name":"mcp_neko_workflow_output_emit","input":{"title":"Stock"}}`)
@@ -54,6 +54,11 @@ func TestWorkflowLearnsAGatherPlanAndUsesIt(t *testing.T) {
 		lastRun, lastWork = seedGatherRun(t, db, n)
 	}
 
+	// A run that failed before its first call teaches nothing.
+	seed(t, db, `insert into work_run (id, org_id, thread_id, backend, actor_role, status) values ('c2000000-0000-4000-8000-000000000009', 'org', $1, 'ax', 'service', 'failed')`, wfTurnThread)
+	seed(t, db, `insert into workflow_run (id, org_id, workflow_id, thread_id, work_run_id, trigger_kind, status, error)
+		values ('c1000000-0000-4000-8000-000000000009', 'org', $1, $2, 'c2000000-0000-4000-8000-000000000009', 'cron', 'failed', 'model_http_400')`, wfTurnWorkflow, wfTurnThread)
+
 	type learnCall struct {
 		runs     []tracedRun
 		baseline *float64
@@ -72,6 +77,7 @@ func TestWorkflowLearnsAGatherPlanAndUsesIt(t *testing.T) {
 		t.Fatal("the learning did not start after three runs")
 	}
 	if len(learn.runs) != 3 || learn.baseline == nil || *learn.baseline != 3 || len(learn.runs[0].Calls) != 4 || !learn.runs[0].Calls[0].Failed ||
+		learn.runs[0].Calls[1].Result != `{"data":{"orders":[{"at":"2026-11-13T09:03:53Z"}]}}` ||
 		learn.runs[0].Calls[2].Result != `{"data":{"orders":[{"id":1,"total":40}]}}` || learn.runs[0].Outputs[0] != "Stock\nOne order of 40 on 13 Nov." {
 		t.Fatalf("the learning got %d runs, baseline %v, calls %+v, outputs %v", len(learn.runs), learn.baseline, learn.runs[0].Calls, learn.runs[0].Outputs)
 	}
@@ -105,7 +111,7 @@ func TestWorkflowLearnsAGatherPlanAndUsesIt(t *testing.T) {
 		{"id":"day","tool":"mcp_neko_graphjin_execute_graphql","input":{"query":"{ orders(where:{at:{gte:\"${latest.data.orders.0.at | date}\"}}){ id total } }"}}]}`
 	var prompt string
 	var rejected []string
-	a.gatherAsk = func(_ context.Context, j agentJob) (string, error) {
+	ask := func(_ context.Context, j agentJob) (string, error) {
 		prompt = j.Prompt
 		for _, reply := range []string{
 			`{"calls":[{"id":"x","tool":"mcp_neko_graphjin_execute_graphql","input":{"query":"mutation { orders(delete:true){ id } }"}}]}`,
@@ -120,6 +126,15 @@ func TestWorkflowLearnsAGatherPlanAndUsesIt(t *testing.T) {
 		}
 		return "", fmt.Errorf("no plan passed")
 	}
+	// A model that does not answer leaves the state as it is.
+	a.gatherAsk = func(context.Context, agentJob) (string, error) {
+		return "", fmt.Errorf("ax run failed: model_http_400")
+	}
+	a.learnGather(ctx, wf, gatherHash(wf), learn.runs, learn.baseline, "")
+	if got := gatherState(t, db); got != "none | 0 | - | - | true | ax run failed: model_http_400" {
+		t.Fatalf("row after a model failure: %s", got)
+	}
+	a.gatherAsk = ask
 	a.learnGather(ctx, wf, gatherHash(wf), learn.runs, learn.baseline, "")
 	if len(rejected) != 2 || !strings.Contains(rejected[0], "read query") || !strings.Contains(rejected[1], "the plan failed its check run:\ncall x failed:") {
 		t.Fatalf("rejected replies: %v", rejected)

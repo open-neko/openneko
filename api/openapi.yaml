@@ -56,6 +56,39 @@ components:
       in: header
       name: X-Webhook-Token
   schemas:
+    WorkflowGather:
+      type: object
+      additionalProperties: false
+      required: [installOn, enabled, status, learning, calls, attempts, lastError, learnedAt, baselineReadCalls, recentRuns, learnUsage]
+      properties:
+        installOn:
+          type: boolean
+          description: False when the install has the learning off
+        enabled:
+          type: boolean
+        status:
+          type: string
+          enum: [none, trial, active, rejected]
+        learning:
+          type: boolean
+        calls:
+          type: array
+          items:
+            type: object
+        attempts:
+          type: integer
+        lastError:
+          type: [string, 'null']
+        learnedAt:
+          type: [string, 'null']
+        baselineReadCalls:
+          type: [number, 'null']
+        recentRuns:
+          type: array
+          items:
+            type: object
+        learnUsage:
+          type: [object, 'null']
     ChannelReplyPlaces:
       type: object
       additionalProperties: false
@@ -12826,6 +12859,93 @@ paths:
                 $ref: '#/components/schemas/Error'
         '404':
           description: The workflow is not found, not visible, or the copy failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /workflows/{workflowId}/gather:
+    get:
+      operationId: getWorkflowsByWorkflowIdGather
+      tags:
+      - workflows
+      summary: Read the read calls that OpenNeko learned for a workflow
+      x-access: signed-in
+      security:
+      - session: []
+      - deviceToken: []
+      parameters:
+      - name: workflowId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The state of the workflow's gather plan
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkflowGather'
+        '401':
+          description: The session or device token is not valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: The workflow is not found or not visible
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    patch:
+      operationId: patchWorkflowsByWorkflowIdGather
+      tags:
+      - workflows
+      summary: Switch the learned read calls on or off for a workflow
+      x-access: signed-in
+      security:
+      - session: []
+      - deviceToken: []
+      parameters:
+      - name: workflowId
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - enabled
+              properties:
+                enabled:
+                  type: boolean
+      responses:
+        '200':
+          description: The state of the workflow's gather plan
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkflowGather'
+        '400':
+          description: The body has no enabled field
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: The session or device token is not valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: The workflow is not found or not visible
           content:
             application/json:
               schema:

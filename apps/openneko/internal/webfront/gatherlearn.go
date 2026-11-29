@@ -136,21 +136,34 @@ func resultText(v any) string {
 	case nil, jsUndefined:
 		return ""
 	case string:
-		return x
+		return gatherCompact(x)
 	case *jsObj:
 		if content := jsArray(jsGet(x, "content")); len(content) > 0 {
 			var texts []string
 			for _, item := range content {
-				if s, ok := jsGet(item, "text").(string); ok {
+				if s, ok := item.(string); ok {
+					texts = append(texts, s)
+				} else if s, ok := jsGet(item, "text").(string); ok {
 					texts = append(texts, s)
 				}
 			}
 			if len(texts) > 0 {
-				return strings.Join(texts, "\n")
+				return gatherCompact(strings.Join(texts, "\n"))
 			}
 		}
 	}
 	return jsStringify(v, false)
+}
+
+// gatherCompact gives JSON text with no layout spaces, and other text as it is.
+func gatherCompact(text string) string {
+	if v, err := jsParse([]byte(text)); err == nil {
+		switch v.(type) {
+		case *jsObj, []any:
+			return jsStringify(v, false)
+		}
+	}
+	return text
 }
 
 func (a *API) traceRunCalls(ctx context.Context, runID string) ([]tracedCall, error) {
@@ -193,7 +206,7 @@ func (a *API) traceRunCalls(ctx context.Context, runID string) ([]tracedCall, er
 func (a *API) recentTracedRuns(ctx context.Context, workflowID string, limit int) ([]tracedRun, error) {
 	rows, err := a.DB.Query(ctx, `select id::text, work_run_id::text, status, trigger_kind, coalesce(error, ''), created_at, trigger_payload
 		from workflow_run where workflow_id::text = $1 and status in ('completed', 'failed') and work_run_id is not null
-		and created_at > now() - make_interval(secs => $3) order by created_at desc limit $2`, workflowID, limit, gatherWindow.Seconds())
+		and created_at > now() - make_interval(secs => $3) order by created_at desc limit $2`, workflowID, limit*4, gatherWindow.Seconds())
 	if err != nil {
 		return nil, err
 	}
@@ -214,10 +227,20 @@ func (a *API) recentTracedRuns(ctx context.Context, workflowID string, limit int
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	for i := range runs {
-		if runs[i].Calls, err = a.traceRunCalls(ctx, runs[i].RunID); err != nil {
+	all := runs
+	runs = nil
+	for _, r := range all {
+		if len(runs) == limit {
+			break
+		}
+		if r.Calls, err = a.traceRunCalls(ctx, r.RunID); err != nil {
 			return nil, err
 		}
+		if len(r.Calls) > 0 {
+			runs = append(runs, r)
+		}
+	}
+	for i := range runs {
 		out, err := a.DB.Query(ctx, `select coalesce(title, ''), coalesce(body, '') from workflow_output where workflow_run_id::text = $1
 			order by created_at limit 3`, runs[i].WorkflowRunID)
 		if err != nil {
@@ -452,12 +475,14 @@ func (a *API) maybeLearnGather(ctx context.Context, wf workflowRecord, row *gath
 func (a *API) learnGather(ctx context.Context, wf workflowRecord, hash string, runs []tracedRun, baseline *float64, feedback string) {
 	jobID := randomUUID()
 	var plan gatherPlan
+	var refused error
 	usage := map[string]float64{}
 	var input any
 	if len(runs) > 0 {
 		input = runs[0].Payload
 	}
-	check := func(text string) error {
+	check := func(text string) (err error) {
+		defer func() { refused = err }()
 		v, err := parseAgentJSON(text)
 		if err != nil {
 			return err
@@ -499,6 +524,16 @@ func (a *API) learnGather(ctx context.Context, wf workflowRecord, hash string, r
 		used[k] = v
 	}
 	stats, _ := json.Marshal(gatherStats{LearnUsage: used})
+	if err != nil && refused == nil {
+		// The model or the source did not answer. The plan state stays, and
+		// the lease delays the next try.
+		log.Printf("[gather] workflow %s: the learning did not finish: %v", wf.ID, err)
+		if _, derr := a.DB.Exec(done, `update workflow_gather set last_error = $2, updated_at = now() where workflow_id::text = $1`,
+			wf.ID, jsSlice(err.Error(), 2000)); derr != nil {
+			log.Printf("[gather] workflow %s: could not store the failure: %v", wf.ID, derr)
+		}
+		return
+	}
 	if err != nil {
 		log.Printf("[gather] workflow %s: no plan: %v", wf.ID, err)
 		if _, derr := a.DB.Exec(done, `update workflow_gather set attempts = attempts + 1, last_error = $2, source_hash = $3,
@@ -640,7 +675,7 @@ func (a *API) workflowGatherPatch(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *API) sendGather(w http.ResponseWriter, r *http.Request, id string) {
-	out := obj("on", gatherOn(), "enabled", true, "status", "none", "learning", false, "calls", []any{}, "attempts", 0.0,
+	out := obj("installOn", gatherOn(), "enabled", true, "status", "none", "learning", false, "calls", []any{}, "attempts", 0.0,
 		"lastError", nil, "learnedAt", nil, "baselineReadCalls", nil, "recentRuns", []any{}, "learnUsage", nil)
 	if !isUUID(id) {
 		sendJSON(w, http.StatusOK, out)

@@ -554,7 +554,7 @@ func gatherCallerFor(b turnBinding, be toolBackend, tools *toolServer) gatherCal
 		if jsTrim(text) == "" {
 			return "", errors.New("the call returned nothing")
 		}
-		return text, nil
+		return gatherCompact(text), nil
 	}
 }
 
