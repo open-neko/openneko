@@ -14,6 +14,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/open-neko/neko/apps/openneko/internal/llm"
 )
 
 // OpenNeko learns a workflow's gather plan from the record of its runs. After
@@ -353,40 +355,137 @@ func sameSentence(a, b string) bool {
 	return norm(a) == norm(b)
 }
 
-// proposeAssumptions puts each new assumption of a plan to the admins as a
-// team memory, and records the proposals on the plan. An assumption that a
-// team memory or an earlier proposal already holds is not proposed again.
-func (a *API) proposeAssumptions(ctx context.Context, wf workflowRecord, assumptions []string) {
-	known := a.teamRules(ctx, wf.OrgID)
-	rows, err := a.DB.Query(ctx, `select after->>'text' from team_item_proposal where org_id = $1 and kind = 'memory' and status in ('pending', 'rejected')`, wf.OrgID)
-	if err == nil {
-		for rows.Next() {
-			var text *string
-			if rows.Scan(&text) == nil && text != nil {
-				known = append(known, *text)
-			}
-		}
-		rows.Close()
+// knownAssumption is a statement about the data that the team has seen: a
+// team rule, or a proposal that waits or was rejected.
+type knownAssumption struct {
+	Text, Review, ProposalID string
+}
+
+// resolvedAssumption is one assumption of a learned plan. ProposalID names
+// the proposal that already holds it; an empty ProposalID with New set
+// means a proposal is still to be made.
+type resolvedAssumption struct {
+	Text, ProposalID string
+	New              bool
+}
+
+const gatherKnownMax = 40
+
+func (a *API) knownAssumptions(ctx context.Context, orgID string) ([]knownAssumption, error) {
+	var known []knownAssumption
+	for _, text := range a.teamRules(ctx, orgID) {
+		known = append(known, knownAssumption{Text: text, Review: "rule"})
 	}
-	records := []any{}
+	rows, err := a.DB.Query(ctx, `select id::text, status, after->>'text' from team_item_proposal
+		where org_id = $1 and kind = 'memory' and status in ('pending', 'rejected') and after->>'text' is not null
+		order by created_at desc limit $2`, orgID, gatherKnownMax)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var k knownAssumption
+		if err := rows.Scan(&k.ProposalID, &k.Review, &k.Text); err != nil {
+			return nil, err
+		}
+		known = append(known, k)
+	}
+	return known[:min(len(known), gatherKnownMax)], rows.Err()
+}
+
+var gatherMatchInstruction = "Decide whether a new statement about the meaning of business data states the same fact as one of the known " +
+	"statements. Wording, word order and the names in brackets may differ. Pick the known statement only when both would be " +
+	"confirmed or rejected together; pick none when the new statement adds, narrows or changes a fact."
+
+// matchAssumption gives the known statement that states the same fact as
+// text, or -1. An exact match needs no model; otherwise the Decisions task
+// answers on the route that the admin set for it.
+func (a *API) matchAssumption(ctx context.Context, orgID, text string, known []knownAssumption) int {
+	for i, k := range known {
+		if sameSentence(k.Text, text) {
+			return i
+		}
+	}
+	if len(known) == 0 {
+		return -1
+	}
+	labels := []string{"none"}
+	lines := make([]string, len(known))
+	for i, k := range known {
+		label := "k" + strconv.Itoa(i+1)
+		labels = append(labels, label)
+		lines[i] = label + ": " + k.Text
+	}
+	program := llm.Program{Instruction: gatherMatchInstruction,
+		Signature: `statement:string "the new statement", known:string "the known statements, one per line, each after its label" -> ` +
+			`match:class "` + strings.Join(labels, ", ") + `" "the label of the known statement with the same fact, or none"`}
+	decide := a.gatherDecide
+	if decide == nil {
+		decide = a.hostCalls().Decide
+	}
+	res, err := decide(ctx, orgID, program, map[string]any{"statement": text, "known": strings.Join(lines, "\n")})
+	if err != nil {
+		log.Printf("[gather] org %s: the duplicate check did not answer; the assumption is proposed: %v", orgID, err)
+		return -1
+	}
+	label, _ := res.Outputs["match"].(string)
+	if n, err := strconv.Atoi(strings.TrimPrefix(strings.TrimSpace(label), "k")); err == nil && n >= 1 && n <= len(known) {
+		return n - 1
+	}
+	return -1
+}
+
+// resolveAssumptions links each assumption of a plan to what the team knows.
+// A plan that rests on a rejected assumption is refused, so the learner
+// finds another method.
+func (a *API) resolveAssumptions(ctx context.Context, orgID string, assumptions []string) ([]resolvedAssumption, error) {
+	if len(assumptions) == 0 {
+		return nil, nil
+	}
+	known, err := a.knownAssumptions(ctx, orgID)
+	if err != nil {
+		log.Printf("[gather] org %s: could not read the known assumptions: %v", orgID, err)
+	}
+	var out []resolvedAssumption
 	for _, text := range assumptions {
-		if slices.ContainsFunc(known, func(k string) bool { return sameSentence(k, text) }) {
-			continue
+		i := a.matchAssumption(ctx, orgID, text, known)
+		switch {
+		case i < 0:
+			out = append(out, resolvedAssumption{Text: text, New: true})
+			known = append(known, knownAssumption{Text: text, Review: "new"})
+		case known[i].Review == "rejected":
+			return nil, errors.New("an admin rejected this assumption, so it is wrong: \"" + known[i].Text +
+				"\". The plan states it again as \"" + text + "\". Learn a plan that does not rest on it.")
+		case known[i].Review == "pending":
+			out = append(out, resolvedAssumption{Text: known[i].Text, ProposalID: known[i].ProposalID})
 		}
-		id, err := a.proposeTeamItem(ctx, wf.OrgID, "memory", "new", nil,
-			memoryProposal{Kind: "business_rule", Text: text, Scope: "global", Pinned: true}, "", nil, nil)
-		if err != nil {
-			log.Printf("[gather] workflow %s: could not propose an assumption: %v", wf.ID, err)
-			continue
+	}
+	return out, nil
+}
+
+// proposeAssumptions puts each new assumption of a plan to the admins as a
+// team memory, and records on the plan the proposals that it rests on.
+func (a *API) proposeAssumptions(ctx context.Context, wf workflowRecord, assumptions []resolvedAssumption) {
+	records := []any{}
+	proposed := 0
+	for _, item := range assumptions {
+		if item.New {
+			id, err := a.proposeTeamItem(ctx, wf.OrgID, "memory", "new", nil,
+				memoryProposal{Kind: "business_rule", Text: item.Text, Scope: "global", Pinned: true}, "", nil, nil)
+			if err != nil {
+				log.Printf("[gather] workflow %s: could not propose an assumption: %v", wf.ID, err)
+				continue
+			}
+			item.ProposalID = id
+			proposed++
 		}
-		known = append(known, text)
-		records = append(records, jsObjOf("text", text, "proposalId", id))
+		records = append(records, jsObjOf("text", item.Text, "proposalId", item.ProposalID))
 	}
 	if _, err := a.DB.Exec(ctx, `update workflow_gather set assumptions = $2::jsonb where workflow_id::text = $1`, wf.ID, jsStringify(records, false)); err != nil {
 		log.Printf("[gather] workflow %s: could not store the assumptions: %v", wf.ID, err)
 	}
-	if len(records) > 0 {
-		log.Printf("[gather] workflow %s: %d assumption(s) proposed to the admins", wf.ID, len(records))
+	if proposed > 0 {
+		log.Printf("[gather] workflow %s: %d assumption(s) proposed to the admins", wf.ID, proposed)
 	}
 }
 
@@ -723,7 +822,7 @@ func (a *API) claimGatherLease(ctx context.Context, workflowID string) (bool, er
 func (a *API) learnGather(ctx context.Context, wf workflowRecord, hash string, runs []tracedRun, baseline gatherBaseline, feedback string) {
 	jobID := randomUUID()
 	var plan gatherPlan
-	var assumptions []string
+	var assumptions []resolvedAssumption
 	var refused error
 	usage := map[string]float64{}
 	var input any
@@ -750,7 +849,11 @@ func (a *API) learnGather(ctx context.Context, wf workflowRecord, hash string, r
 		if paged := pagedCalls(p, out); len(paged) > 0 {
 			return errors.New("these calls returned a page and not all rows:\n" + strings.Join(paged, "\n") + "\n" + pagedAdvice)
 		}
-		if assumptions, err = parseAssumptions(v); err != nil {
+		stated, err := parseAssumptions(v)
+		if err != nil {
+			return err
+		}
+		if assumptions, err = a.resolveAssumptions(ctx, wf.OrgID, stated); err != nil {
 			return err
 		}
 		plan = p

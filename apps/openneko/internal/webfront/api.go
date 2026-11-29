@@ -92,7 +92,9 @@ type API struct {
 	// gatherScriptRun stands in for the sandbox in tests.
 	gatherScriptRun   func(ctx context.Context, orgRoot, runRoot, org, label, script string) (string, error)
 	gatherLearnScript func(ctx context.Context, wf workflowRecord)
-	gatherAsk         func(ctx context.Context, j agentJob) (string, error)
+	// gatherDecide stands in for the Decisions task in tests.
+	gatherDecide func(ctx context.Context, orgID string, program llm.Program, values map[string]any) (llm.Result, error)
+	gatherAsk    func(ctx context.Context, j agentJob) (string, error)
 
 	auditMu          sync.Mutex
 	auditFailures    int
