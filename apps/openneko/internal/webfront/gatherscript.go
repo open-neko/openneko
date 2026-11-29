@@ -175,6 +175,31 @@ func figureGap(output, summary string) string {
 		strings.Join(missing[:min(10, len(missing))], ", ")
 }
 
+// freshOutput gives the output that a new script's figures are compared
+// with: the latest output of a run from the last hours. An output that the
+// agent computed with no plan comes first, because it does not depend on the
+// plan's data.
+func freshOutput(runs []tracedRun, now time.Time) string {
+	planned := ""
+	for _, r := range runs {
+		if r.Status != "completed" || len(r.Outputs) == 0 || now.Sub(r.Started) > gatherFigureFresh {
+			continue
+		}
+		own := true
+		for _, c := range r.Calls {
+			own = own && !c.Learned
+		}
+		text := strings.Join(r.Outputs, "\n")
+		if own {
+			return text
+		}
+		if planned == "" {
+			planned = text
+		}
+	}
+	return planned
+}
+
 // learnGatherScript asks the model for the computing script of the workflow's
 // plan, checks it in the sandbox on fresh results of the plan, and stores it
 // for trial. A script that fails the check goes back to the model.
@@ -220,15 +245,10 @@ func (a *API) learnGatherScript(ctx context.Context, wf workflowRecord) {
 		return
 	}
 	var input any
-	lastOutput := ""
-	for i, r := range runs {
-		if i == 0 {
-			input = r.Payload
-		}
-		if lastOutput == "" && r.Status == "completed" && len(r.Outputs) > 0 && time.Since(r.Started) < gatherFigureFresh {
-			lastOutput = strings.Join(r.Outputs, "\n")
-		}
+	if len(runs) > 0 {
+		input = runs[0].Payload
 	}
+	lastOutput := freshOutput(runs, time.Now())
 	jobID := randomUUID()
 	ws, cleanup, err := isolatedJobWorkspace("gather-script-" + jobID)
 	if err != nil {

@@ -216,3 +216,24 @@ func TestWorkflowLearnsAComputingScriptForItsPlan(t *testing.T) {
 		}
 	}
 }
+
+func TestFreshOutputPrefersARunWithNoPlan(t *testing.T) {
+	now := time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)
+	run := func(hoursAgo int, planned bool, status, output string) tracedRun {
+		r := tracedRun{Status: status, Started: now.Add(-time.Duration(hoursAgo) * time.Hour), Calls: []tracedCall{{Name: "terminal", Learned: planned}}}
+		if output != "" {
+			r.Outputs = []string{output}
+		}
+		return r
+	}
+	runs := []tracedRun{run(1, true, "completed", "planned"), run(2, false, "failed", "failed"), run(3, false, "completed", "own"), run(9, false, "completed", "old")}
+	if got := freshOutput(runs, now); got != "own" {
+		t.Errorf("with a fresh run of the agent alone: %q", got)
+	}
+	if got := freshOutput(runs[:2], now); got != "planned" {
+		t.Errorf("with only a planned run: %q", got)
+	}
+	if got := freshOutput(runs[3:], now); got != "" {
+		t.Errorf("with only an old run: %q", got)
+	}
+}
