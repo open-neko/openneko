@@ -87,7 +87,7 @@ type API struct {
 	turnResolve func(ctx context.Context, orgID string) (*llm.AxBackendConfig, map[string]string, error)
 	turnCore    func(ctx context.Context, in agentCoreInput) (axRunResult, error)
 	jobTools    func(turnBinding) toolBackend
-	gatherLearn func(ctx context.Context, wf workflowRecord, hash string, runs []tracedRun, baseline *float64, feedback string)
+	gatherLearn func(ctx context.Context, wf workflowRecord, hash string, runs []tracedRun, baseline gatherBaseline, feedback string)
 	gatherTools func(turnBinding) toolBackend
 	gatherAsk   func(ctx context.Context, j agentJob) (string, error)
 

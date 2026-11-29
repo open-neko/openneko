@@ -19,8 +19,8 @@ func seedGatherRun(t *testing.T, db *pgxpool.Pool, n int) (workflowRun, workRun 
 	workflowRun = fmt.Sprintf("c1000000-0000-4000-8000-00000000000%d", n)
 	workRun = fmt.Sprintf("c2000000-0000-4000-8000-00000000000%d", n)
 	seed(t, db, `insert into work_run (id, org_id, thread_id, backend, actor_role, status) values ($1, 'org', $2, 'ax', 'service', 'completed')`, workRun, wfTurnThread)
-	seed(t, db, `insert into workflow_run (id, org_id, workflow_id, thread_id, work_run_id, trigger_kind, trigger_payload, status, created_at)
-		values ($1, 'org', $2, $3, $4, 'cron', '{"store":"north"}', 'completed', now() - make_interval(days => $5))`,
+	seed(t, db, `insert into workflow_run (id, org_id, workflow_id, thread_id, work_run_id, trigger_kind, trigger_payload, status, created_at, telemetry_summary)
+		values ($1, 'org', $2, $3, $4, 'cron', '{"store":"north"}', 'completed', now() - make_interval(days => $5), '{"usage":{"totalTokens":90000}}')`,
 		workflowRun, wfTurnWorkflow, wfTurnThread, workRun, n)
 	event := func(kind, payload string) {
 		seed(t, db, `insert into work_run_event (org_id, thread_id, run_id, kind, payload) values ('org', $1, $2, $3, $4::jsonb)`, wfTurnThread, workRun, kind, payload)
@@ -61,10 +61,10 @@ func TestWorkflowLearnsAGatherPlanAndUsesIt(t *testing.T) {
 
 	type learnCall struct {
 		runs     []tracedRun
-		baseline *float64
+		baseline gatherBaseline
 	}
 	started := make(chan learnCall, 4)
-	a.gatherLearn = func(_ context.Context, _ workflowRecord, _ string, runs []tracedRun, baseline *float64, _ string) {
+	a.gatherLearn = func(_ context.Context, _ workflowRecord, _ string, runs []tracedRun, baseline gatherBaseline, _ string) {
 		started <- learnCall{runs, baseline}
 	}
 	if err := a.gatherAfterRun(ctx, wf, lastRun, lastWork); err != nil {
@@ -76,10 +76,10 @@ func TestWorkflowLearnsAGatherPlanAndUsesIt(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("the learning did not start after three runs")
 	}
-	if len(learn.runs) != 3 || learn.baseline == nil || *learn.baseline != 3 || len(learn.runs[0].Calls) != 4 || !learn.runs[0].Calls[0].Failed ||
+	if len(learn.runs) != 3 || learn.baseline.DataCalls == nil || *learn.baseline.DataCalls != 3 || learn.baseline.Tokens == nil || *learn.baseline.Tokens != 90000 || len(learn.runs[0].Calls) != 4 || !learn.runs[0].Calls[0].Failed ||
 		learn.runs[0].Calls[1].Result != `{"data":{"orders":[{"at":"2026-11-13T09:03:53Z"}]}}` ||
 		learn.runs[0].Calls[2].Result != `{"data":{"orders":[{"id":1,"total":40}]}}` || learn.runs[0].Outputs[0] != "Stock\nOne order of 40 on 13 Nov." {
-		t.Fatalf("the learning got %d runs, baseline %v, calls %+v, outputs %v", len(learn.runs), learn.baseline, learn.runs[0].Calls, learn.runs[0].Outputs)
+		t.Fatalf("the learning got %d runs, baseline %+v, calls %+v, outputs %v", len(learn.runs), learn.baseline, learn.runs[0].Calls, learn.runs[0].Outputs)
 	}
 	if got := gatherState(t, db); got != "none | 0 | - | - | true | -" {
 		t.Fatalf("row after the start: %s", got)
@@ -188,22 +188,42 @@ func TestWorkflowLearnsAGatherPlanAndUsesIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	// A run that failed before the agent's first call does not count against the plan.
-	if err := a.judgeGather(ctx, wf.ID, row, wfTurnWorkRun, "failed", []tracedCall{{Name: "mcp_neko_graphjin_execute_graphql", Learned: true}}); err != nil {
+	if err := a.judgeGather(ctx, wf.ID, row, wfTurnWorkRun, "failed", []tracedCall{{Name: "mcp_neko_graphjin_execute_graphql", Learned: true}}, 0); err != nil {
 		t.Fatal(err)
 	}
 	if got := gatherState(t, db); got != "active | 1 | 3 | 1 | false | -" {
 		t.Fatalf("row after a run that the model did not start: %s", got)
 	}
+	// One run that uses more of the model than before is a warning; the next good run clears it.
+	costly := []tracedCall{{Name: "mcp_neko_graphjin_execute_graphql", Learned: true}, {Name: "mcp_neko_workflow_output_emit"}}
+	if err := a.judgeGather(ctx, wf.ID, row, wfTurnWorkRun, "completed", costly, 250000); err != nil {
+		t.Fatal(err)
+	}
+	if got := rowText(t, db, `select status || ' ' || (stats->>'bad') from workflow_gather where workflow_id = $1`, wfTurnWorkflow); got != "active 1" {
+		t.Fatalf("row after a costly run: %s", got)
+	}
+	if row, err = a.gatherRowFor(ctx, wf.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.judgeGather(ctx, wf.ID, row, wfTurnWorkRun, "completed", costly, 40000); err != nil {
+		t.Fatal(err)
+	}
+	if got := rowText(t, db, `select status || ' ' || (stats->>'bad') from workflow_gather where workflow_id = $1`, wfTurnWorkflow); got != "active 0" {
+		t.Fatalf("row after a good run: %s", got)
+	}
+	if row, err = a.gatherRowFor(ctx, wf.ID); err != nil {
+		t.Fatal(err)
+	}
 	bad := []tracedCall{{Name: "mcp_neko_graphjin_execute_graphql", Learned: true, Failed: true, Error: "unknown column at"}}
 	for i := 0; i < 2; i++ {
-		if err := a.judgeGather(ctx, wf.ID, row, wfTurnWorkRun, "completed", bad); err != nil {
+		if err := a.judgeGather(ctx, wf.ID, row, wfTurnWorkRun, "completed", bad, 0); err != nil {
 			t.Fatal(err)
 		}
 		if row, err = a.gatherRowFor(ctx, wf.ID); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if got := gatherState(t, db); !strings.HasPrefix(got, "rejected | 1 | 3 | 3 | false | in a run, 1 of the plan's calls failed: unknown column at") {
+	if got := gatherState(t, db); !strings.HasPrefix(got, "rejected | 1 | 3 | 5 | false | in a run, 1 of the plan's calls failed: unknown column at") {
 		t.Fatalf("row after two failed runs: %s", got)
 	}
 	if a.gatherPlanFor(ctx, wf) != nil {

@@ -55,8 +55,16 @@ type gatherRow struct {
 	Attempts   int
 	LastError  string
 	Baseline   *float64
+	BaseTokens *float64
 	Stats      gatherStats
 	Stale      bool
+}
+
+// gatherBaseline is what a run cost before the plan: the median of the runs
+// that the plan was learned from.
+type gatherBaseline struct {
+	DataCalls *float64 `json:"dataCalls"`
+	Tokens    *float64 `json:"tokens,omitempty"`
 }
 
 type gatherStats struct {
@@ -73,16 +81,17 @@ type gatherRunStat struct {
 	DataCalls int    `json:"dataCalls"`
 	Planned   int    `json:"planned"`
 	Failed    int    `json:"failed"`
+	Tokens    int64  `json:"tokens,omitempty"`
 }
 
 func (a *API) gatherRowFor(ctx context.Context, workflowID string) (*gatherRow, error) {
 	var r gatherRow
 	var hash, lastErr *string
 	var stats []byte
-	err := a.DB.QueryRow(ctx, `select enabled, status, source_hash, plan, attempts, last_error, (baseline->>'dataCalls')::float8, stats,
-		updated_at < now() - make_interval(secs => $2)
+	err := a.DB.QueryRow(ctx, `select enabled, status, source_hash, plan, attempts, last_error, (baseline->>'dataCalls')::float8,
+		(baseline->>'tokens')::float8, stats, updated_at < now() - make_interval(secs => $2)
 		from workflow_gather where workflow_id::text = $1`, workflowID, gatherRetryAfter.Seconds()).
-		Scan(&r.Enabled, &r.Status, &hash, &r.Plan, &r.Attempts, &lastErr, &r.Baseline, &stats, &r.Stale)
+		Scan(&r.Enabled, &r.Status, &hash, &r.Plan, &r.Attempts, &lastErr, &r.Baseline, &r.BaseTokens, &stats, &r.Stale)
 	if err != nil {
 		return nil, noRows(err)
 	}
@@ -125,6 +134,7 @@ type tracedCall struct {
 type tracedRun struct {
 	WorkflowRunID, RunID, Status, TriggerKind, Error string
 	Started                                          time.Time
+	Tokens                                           float64
 	Payload                                          any
 	Calls                                            []tracedCall
 	Outputs                                          []string
@@ -204,7 +214,8 @@ func (a *API) traceRunCalls(ctx context.Context, runID string) ([]tracedCall, er
 }
 
 func (a *API) recentTracedRuns(ctx context.Context, workflowID string, limit int) ([]tracedRun, error) {
-	rows, err := a.DB.Query(ctx, `select id::text, work_run_id::text, status, trigger_kind, coalesce(error, ''), created_at, trigger_payload
+	rows, err := a.DB.Query(ctx, `select id::text, work_run_id::text, status, trigger_kind, coalesce(error, ''), created_at, trigger_payload,
+		coalesce((telemetry_summary->'usage'->>'totalTokens')::float8, 0)
 		from workflow_run where workflow_id::text = $1 and status in ('completed', 'failed') and work_run_id is not null
 		and created_at > now() - make_interval(secs => $3) order by created_at desc limit $2`, workflowID, limit*4, gatherWindow.Seconds())
 	if err != nil {
@@ -214,7 +225,7 @@ func (a *API) recentTracedRuns(ctx context.Context, workflowID string, limit int
 	for rows.Next() {
 		var r tracedRun
 		var payload []byte
-		if err := rows.Scan(&r.WorkflowRunID, &r.RunID, &r.Status, &r.TriggerKind, &r.Error, &r.Started, &payload); err != nil {
+		if err := rows.Scan(&r.WorkflowRunID, &r.RunID, &r.Status, &r.TriggerKind, &r.Error, &r.Started, &payload, &r.Tokens); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -323,7 +334,9 @@ func (a *API) gatherAfterRun(ctx context.Context, wf workflowRecord, workflowRun
 		row = &gatherRow{Enabled: true, Status: "none"}
 	}
 	var status string
-	if err := noRows(a.DB.QueryRow(ctx, `select status from workflow_run where id::text = $1`, workflowRunID).Scan(&status)); err != nil {
+	var tokens float64
+	if err := noRows(a.DB.QueryRow(ctx, `select status, coalesce((telemetry_summary->'usage'->>'totalTokens')::float8, 0)
+		from workflow_run where id::text = $1`, workflowRunID).Scan(&status, &tokens)); err != nil {
 		return err
 	}
 	calls, err := a.traceRunCalls(ctx, runID)
@@ -331,7 +344,7 @@ func (a *API) gatherAfterRun(ctx context.Context, wf workflowRecord, workflowRun
 		return err
 	}
 	if row.Status == "trial" || row.Status == "active" {
-		if err := a.judgeGather(ctx, wf.ID, row, runID, status, calls); err != nil {
+		if err := a.judgeGather(ctx, wf.ID, row, runID, status, calls, tokens); err != nil {
 			return err
 		}
 		if row, err = a.gatherRowFor(ctx, wf.ID); err != nil || row == nil {
@@ -342,9 +355,10 @@ func (a *API) gatherAfterRun(ctx context.Context, wf workflowRecord, workflowRun
 }
 
 // judgeGather applies one run to the plan. A trial plan becomes active when
-// its calls succeed, the run completes and the agent makes fewer read calls
-// than before. A plan is rejected when it fails.
-func (a *API) judgeGather(ctx context.Context, workflowID string, row *gatherRow, runID, status string, calls []tracedCall) error {
+// its calls succeed, the run completes, the agent makes fewer calls for data
+// than before and the run uses no more of the model than before. A plan is
+// rejected when it fails.
+func (a *API) judgeGather(ctx context.Context, workflowID string, row *gatherRow, runID, status string, calls []tracedCall, tokens float64) error {
 	planned, failed := 0, []string{}
 	for _, c := range calls {
 		if !c.Learned {
@@ -366,33 +380,36 @@ func (a *API) judgeGather(ctx context.Context, workflowID string, row *gatherRow
 	agent := dataCalls(calls)
 	st := row.Stats
 	st.Runs++
-	st.Recent = append(st.Recent, gatherRunStat{Run: runID, Status: status, DataCalls: agent, Planned: planned, Failed: len(failed)})
+	st.Recent = append(st.Recent, gatherRunStat{Run: runID, Status: status, DataCalls: agent, Planned: planned, Failed: len(failed), Tokens: int64(tokens)})
 	if len(st.Recent) > 5 {
 		st.Recent = st.Recent[len(st.Recent)-5:]
 	}
 	good := status == "completed" && len(failed) == 0
+	fewer := row.Baseline == nil || float64(agent) < *row.Baseline
+	costly := row.BaseTokens != nil && *row.BaseTokens > 0 && tokens > *row.BaseTokens
 	next, reason := row.Status, ""
 	switch {
 	case len(failed) > 0:
 		reason = "in a run, " + strconv.Itoa(len(failed)) + " of the plan's calls failed: " + strings.Join(failed, "; ")
 	case status != "completed":
 		reason = "a run with the plan ended as " + status
+	case costly:
+		reason = "a run with the plan used more of the model than the earlier runs (" + jsNumberText(tokens) + " tokens against " +
+			jsNumberText(*row.BaseTokens) + "). Return less data: aggregate in the query, select fewer fields and set limits"
+	case !fewer:
+		reason = "with the plan, the agent still made " + strconv.Itoa(agent) + " calls for data; the earlier runs made " + jsNumberText(*row.Baseline)
 	}
 	if row.Status == "trial" {
-		fewer := row.Baseline == nil || float64(agent) < *row.Baseline
 		switch {
-		case good && fewer:
+		case good && fewer && !costly:
 			next, st.TrialFails = "active", 0
 		default:
 			st.TrialFails++
-			if reason == "" {
-				reason = "with the plan, the agent still made " + strconv.Itoa(agent) + " calls for data; the earlier runs made " + jsNumberText(*row.Baseline)
-			}
 			if len(failed) > 0 || st.TrialFails >= 2 {
 				next = "rejected"
 			}
 		}
-	} else if good {
+	} else if good && !costly {
 		st.Bad = 0
 	} else if st.Bad++; st.Bad >= 2 {
 		next = "rejected"
@@ -446,6 +463,7 @@ func (a *API) maybeLearnGather(ctx context.Context, wf workflowRecord, row *gath
 		return err
 	}
 	var all, own []int
+	var ownTokens []float64
 	for _, r := range runs {
 		n, learned := 0, false
 		for _, c := range r.Calls {
@@ -457,15 +475,23 @@ func (a *API) maybeLearnGather(ctx context.Context, wf workflowRecord, row *gath
 		all = append(all, n)
 		if !learned {
 			own = append(own, n)
+			if r.Tokens > 0 {
+				ownTokens = append(ownTokens, r.Tokens)
+			}
 		}
 	}
 	if gatherMedian(all) < gatherMinDataCalls {
 		return nil
 	}
-	baseline := row.Baseline
+	baseline, baseTokens := row.Baseline, row.BaseTokens
 	if len(own) > 0 {
 		m := gatherMedian(own)
 		baseline = &m
+	}
+	if len(ownTokens) > 0 {
+		slices.Sort(ownTokens)
+		m := ownTokens[len(ownTokens)/2]
+		baseTokens = &m
 	}
 	tag, err := a.DB.Exec(ctx, `update workflow_gather set learning_started_at = now() where workflow_id::text = $1
 		and (learning_started_at is null or learning_started_at < now() - make_interval(secs => $2))`, wf.ID, gatherLease.Seconds())
@@ -479,7 +505,7 @@ func (a *API) maybeLearnGather(ctx context.Context, wf workflowRecord, row *gath
 	bg, cancel := context.WithTimeout(context.WithoutCancel(ctx), gatherLearnTimeout)
 	go func() {
 		defer cancel()
-		learn(bg, wf, hash, runs, baseline, feedback)
+		learn(bg, wf, hash, runs, gatherBaseline{DataCalls: baseline, Tokens: baseTokens}, feedback)
 	}()
 	return nil
 }
@@ -487,7 +513,7 @@ func (a *API) maybeLearnGather(ctx context.Context, wf workflowRecord, row *gath
 // learnGather asks the model for a plan, checks it with a real run of its
 // calls, and stores it as a trial. A plan that fails the check goes back to
 // the model with the reason.
-func (a *API) learnGather(ctx context.Context, wf workflowRecord, hash string, runs []tracedRun, baseline *float64, feedback string) {
+func (a *API) learnGather(ctx context.Context, wf workflowRecord, hash string, runs []tracedRun, baseline gatherBaseline, feedback string) {
 	jobID := randomUUID()
 	var plan gatherPlan
 	var refused error
@@ -559,8 +585,9 @@ func (a *API) learnGather(ctx context.Context, wf workflowRecord, hash string, r
 		return
 	}
 	var base any
-	if baseline != nil {
-		base = jsStringify(jsObjOf("dataCalls", *baseline), false)
+	if baseline.DataCalls != nil {
+		raw, _ := json.Marshal(baseline)
+		base = string(raw)
 	}
 	log.Printf("[gather] workflow %s: plan with %d calls stored for trial", wf.ID, len(plan.Calls))
 	if _, derr := a.DB.Exec(done, `update workflow_gather set plan = $2::jsonb, status = 'trial', source_hash = $3, baseline = $4::jsonb,

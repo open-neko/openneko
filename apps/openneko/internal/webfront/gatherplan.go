@@ -23,8 +23,8 @@ const (
 	gatherMaxCalls      = 12
 	gatherCallTimeout   = 60 * time.Second
 	gatherTotalTimeout  = 3 * time.Minute
-	gatherResultChars   = 24_000
-	gatherTotalChars    = 120_000
+	gatherResultChars   = 12_000
+	gatherTotalChars    = 48_000
 	gatherWebFetchEvent = "web_fetch"
 	gatherGraphqlFamily = "graphjin_execute_graphql"
 	gatherGraphjinPre   = "graphjin_"
