@@ -30,10 +30,13 @@ const (
 	gatherGraphjinPre   = "graphjin_"
 )
 
+// PageOK marks a call that takes a short list on purpose, for example the
+// latest row. Its result can be a page.
 type gatherCall struct {
-	ID    string
-	Tool  string
-	Input *jsObj
+	ID     string
+	Tool   string
+	Input  *jsObj
+	PageOK bool
 }
 
 type gatherPlan struct{ Calls []gatherCall }
@@ -100,7 +103,7 @@ func parseGatherPlan(v any) (gatherPlan, error) {
 			return gatherPlan{}, errors.New(where + ": " + err.Error())
 		}
 		seen[id] = true
-		plan.Calls = append(plan.Calls, gatherCall{ID: id, Tool: tool, Input: input})
+		plan.Calls = append(plan.Calls, gatherCall{ID: id, Tool: tool, Input: input, PageOK: jsGet(entry, "page_ok") == true})
 	}
 	return plan, nil
 }
@@ -109,6 +112,9 @@ func (p gatherPlan) js() *jsObj {
 	calls := make([]any, len(p.Calls))
 	for i, c := range p.Calls {
 		calls[i] = jsObjOf("id", c.ID, "tool", c.Tool, "input", c.Input)
+		if c.PageOK {
+			calls[i].(*jsObj).set("page_ok", true)
+		}
 	}
 	return jsObjOf("calls", calls)
 }
@@ -437,6 +443,29 @@ func (o gatherOutcome) failures() []string {
 	}
 	return out
 }
+
+// pagedCalls names the calls whose result the data source cut to a page,
+// except the calls that take a page on purpose. A figure from a page is
+// wrong when it must cover all rows.
+func pagedCalls(plan gatherPlan, out gatherOutcome) []string {
+	var paged []string
+	for i, r := range out.Results {
+		if !r.OK || i >= len(plan.Calls) || plan.Calls[i].PageOK {
+			continue
+		}
+		parsed, err := jsParse([]byte(r.Text))
+		if err != nil {
+			continue
+		}
+		if notice := jsGet(parsed, "truncation"); jsTruthy(notice) {
+			message, _ := jsGet(notice, "message").(string)
+			paged = append(paged, "call "+r.ID+": "+jsSlice(orDefault(message, "the result is a page"), 300))
+		}
+	}
+	return paged
+}
+
+const pagedAdvice = `When the output sums, counts or ranks these rows, change the query: let the data source aggregate, or return every row that a figure needs. When a call takes a short list on purpose, for example the latest row or a top ten, add "page_ok": true to that call.`
 
 // gatherCaller runs one read call and gives the result text. A tool error
 // is an error.

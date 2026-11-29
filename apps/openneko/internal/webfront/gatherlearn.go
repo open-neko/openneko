@@ -639,6 +639,9 @@ func (a *API) learnGather(ctx context.Context, wf workflowRecord, hash string, r
 		if f := out.failures(); len(f) > 0 {
 			return errors.New("the plan failed its check run:\n" + strings.Join(f, "\n"))
 		}
+		if paged := pagedCalls(p, out); len(paged) > 0 {
+			return errors.New("these calls returned a page and not all rows:\n" + strings.Join(paged, "\n") + "\n" + pagedAdvice)
+		}
 		plan = p
 		return nil
 	}

@@ -258,3 +258,20 @@ func TestDataCallsCountTerminalWorkAndSkipPlanCalls(t *testing.T) {
 		t.Fatalf("data calls: %d", n)
 	}
 }
+
+func TestPagedCallsNameThePlanCallsThatReturnAPage(t *testing.T) {
+	plan := mustPlan(t, `{"calls":[
+		{"id":"latest","tool":"mcp_neko_graphjin_execute_graphql","input":{"query":"{ orders(limit:1){ at } }"},"page_ok":true},
+		{"id":"lines","tool":"mcp_neko_graphjin_execute_graphql","input":{"query":"{ orders(limit:100){ id } }"}},
+		{"id":"totals","tool":"mcp_neko_graphjin_execute_graphql","input":{"query":"{ orders { sum_total } }"}}]}`)
+	if !plan.Calls[0].PageOK || plan.Calls[1].PageOK || !strings.Contains(jsStringify(plan.js(), false), `"page_ok":true`) {
+		t.Fatalf("page marks: %+v", plan.Calls)
+	}
+	page := `{"data":{"orders":[{"id":1}]},"truncation":{"message":"orders returned 100 rows and reached its row limit (100)"}}`
+	out := gatherOutcome{Results: []gatherResult{{ID: "latest", OK: true, Text: page}, {ID: "lines", OK: true, Text: page},
+		{ID: "totals", OK: true, Text: `{"data":{"orders":[{"sum_total":9}]}}`}}}
+	paged := pagedCalls(plan, out)
+	if len(paged) != 1 || paged[0] != "call lines: orders returned 100 rows and reached its row limit (100)" {
+		t.Fatalf("paged calls: %v", paged)
+	}
+}

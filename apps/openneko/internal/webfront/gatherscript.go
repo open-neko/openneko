@@ -249,6 +249,16 @@ func (a *API) learnGatherScript(ctx context.Context, wf workflowRecord) {
 		finish("", false, err)
 		return
 	}
+	if paged := pagedCalls(*plan, out); len(paged) > 0 {
+		// A script must not compute from a page. The plan is learned again.
+		reason := "these calls of the plan returned a page and not all rows:\n" + strings.Join(paged, "\n") + "\n" + pagedAdvice
+		log.Printf("[gather] workflow %s: the plan returns a page; it is learned again", wf.ID)
+		if _, err := a.DB.Exec(done, `update workflow_gather set status = 'rejected', script = null, stats = '{}'::jsonb, last_error = $2,
+			learning_started_at = null, updated_at = now() where workflow_id::text = $1`, wf.ID, reason); err != nil {
+			log.Printf("[gather] workflow %s: could not store the plan state: %v", wf.ID, err)
+		}
+		return
+	}
 	var script string
 	var refused error
 	check := func(text string) (err error) {
@@ -278,20 +288,24 @@ func (a *API) learnGatherScript(ctx context.Context, wf workflowRecord) {
 		ask = a.runAgentJob
 	}
 	log.Printf("[gather] workflow %s: learning a script for a plan of %d calls", wf.ID, len(plan.Calls))
-	_, err = ask(ctx, agentJob{OrgID: wf.OrgID, RunID: jobID, Label: "gather-script", Prompt: buildGatherScriptPrompt(wf, out, input, runs),
+	_, err = ask(ctx, agentJob{OrgID: wf.OrgID, RunID: jobID, Label: "gather-script", Prompt: buildGatherScriptPrompt(wf, *plan, out, input, runs),
 		TimeoutMs: agentLimitsFor("chat").TimeoutMs, MaxAttempts: gatherMaxAttempts, Validate: check})
 	finish(script, err != nil && refused != nil, err)
 }
 
-func buildGatherScriptPrompt(wf workflowRecord, out gatherOutcome, input any, runs []tracedRun) string {
+func buildGatherScriptPrompt(wf workflowRecord, plan gatherPlan, out gatherOutcome, input any, runs []tracedRun) string {
 	steps, _ := jsParse(wf.Steps)
 	var stepLines []string
 	for i, s := range jsArray(steps) {
 		stepLines = append(stepLines, "  "+strconv.Itoa(i+1)+". "+jsTemplate(jsProp(s, "description")))
 	}
 	var files []string
-	for _, r := range out.Results {
-		files = append(files, `<file path="gathered/`+r.ID+`.json">`+"\ncall input: "+jsSlice(jsStringify(r.Input, false), gatherTraceInput)+
+	for i, r := range out.Results {
+		note := ""
+		if i < len(plan.Calls) && plan.Calls[i].PageOK {
+			note = "\nnote: this file holds a short list on purpose, not all rows"
+		}
+		files = append(files, `<file path="gathered/`+r.ID+`.json">`+"\ncall input: "+jsSlice(jsStringify(r.Input, false), gatherTraceInput)+note+
 			"\ncontent starts: "+jsSlice(r.Text, gatherFileHead)+"\n</file>")
 	}
 	if input == nil {

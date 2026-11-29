@@ -1033,9 +1033,14 @@ HOW TO BUILD THE PLAN
 5. Some runs first read an anchor value from the data, for example the latest
    date, and then use it in a later call. Keep that order: an early call reads
    the value, and a later call refers to it.
+6. The data source cuts a long list to a page and adds a truncation notice to
+   the result. A figure must come from complete data: let the query aggregate
+   (count, sum, group), or return every row that the figure needs.
 
 PLAN FORMAT
 {"calls": [{"id": "<name>", "tool": "<tool name as in the runs>", "input": {<the tool input>}}]}
+- Add "page_ok": true to a call only when the workflow needs just the first
+  rows of its list, for example the latest row or a top ten.
 - At most ${maxCalls} calls. They run in order.
 - An id has lower-case letters, digits and _, and starts with a letter.
 - Tools a plan can call: ${tools}. A GraphQL call must be a read query.
