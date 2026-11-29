@@ -21,6 +21,7 @@ import (
 
 const (
 	gatherLearnRuns    = 4
+	gatherBaselineRuns = 12
 	gatherMinRuns      = 3
 	gatherMinDataCalls = 2
 	gatherMaxAttempts  = 3
@@ -458,13 +459,16 @@ func (a *API) maybeLearnGather(ctx context.Context, wf workflowRecord, row *gath
 	default:
 		return nil
 	}
-	runs, err := a.recentTracedRuns(ctx, wf.ID, gatherLearnRuns)
-	if err != nil || len(runs) < gatherMinRuns {
+	// The model reads the latest runs. The baseline comes from the latest
+	// runs that had no plan, which can be older.
+	history, err := a.recentTracedRuns(ctx, wf.ID, gatherBaselineRuns)
+	if err != nil || len(history) < gatherMinRuns {
 		return err
 	}
+	runs := history[:min(gatherLearnRuns, len(history))]
 	var all, own []int
 	var ownTokens []float64
-	for _, r := range runs {
+	for i, r := range history {
 		n, learned := 0, false
 		for _, c := range r.Calls {
 			if exploringCall(c.Name) {
@@ -472,8 +476,10 @@ func (a *API) maybeLearnGather(ctx context.Context, wf workflowRecord, row *gath
 			}
 			learned = learned || c.Learned
 		}
-		all = append(all, n)
-		if !learned {
+		if i < len(runs) {
+			all = append(all, n)
+		}
+		if !learned && len(own) < gatherLearnRuns {
 			own = append(own, n)
 			if r.Tokens > 0 {
 				ownTokens = append(ownTokens, r.Tokens)
