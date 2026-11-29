@@ -19,6 +19,7 @@ import { Badge, type BadgeVariant } from "@/components/ui/badge";
 import { SearchInput } from "@/components/ui/search-input";
 import { matchesListSearch } from "@/lib/list-search";
 import { WorkflowApiAccessPanel } from "./WorkflowApiAccessPanel";
+import { WorkflowGatherPanel } from "./WorkflowGatherPanel";
 
 type WorkflowListItem = {
   id: string;
@@ -923,6 +924,8 @@ function WorkflowDetail({
           )}
         </div>
       </Section>
+
+      <WorkflowGatherPanel key={workflowId} workflowId={workflowId} />
 
       <WorkflowApiAccessPanel workflowId={workflowId} />
 
