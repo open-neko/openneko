@@ -187,6 +187,13 @@ func TestWorkflowLearnsAGatherPlanAndUsesIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// A run that failed before the agent's first call does not count against the plan.
+	if err := a.judgeGather(ctx, wf.ID, row, wfTurnWorkRun, "failed", []tracedCall{{Name: "mcp_neko_graphjin_execute_graphql", Learned: true}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := gatherState(t, db); got != "active | 1 | 3 | 1 | false | -" {
+		t.Fatalf("row after a run that the model did not start: %s", got)
+	}
 	bad := []tracedCall{{Name: "mcp_neko_graphjin_execute_graphql", Learned: true, Failed: true, Error: "unknown column at"}}
 	for i := 0; i < 2; i++ {
 		if err := a.judgeGather(ctx, wf.ID, row, wfTurnWorkRun, "completed", bad); err != nil {

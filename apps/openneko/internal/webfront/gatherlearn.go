@@ -348,6 +348,11 @@ func (a *API) judgeGather(ctx context.Context, workflowID string, row *gatherRow
 	if planned == 0 {
 		return nil
 	}
+	if status != "completed" && len(failed) == 0 && planned == len(calls) {
+		// The agent made no call of its own, so the model did not work on
+		// the plan's data. The run says nothing about the plan.
+		return nil
+	}
 	agent := dataCalls(calls)
 	st := row.Stats
 	st.Runs++
