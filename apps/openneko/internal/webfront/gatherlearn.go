@@ -262,11 +262,21 @@ func (a *API) recentTracedRuns(ctx context.Context, workflowID string, limit int
 	return runs, nil
 }
 
-// dataCalls counts the read calls that the agent made itself.
+// gatherShellTools run a command for the agent. An agent with a terminal
+// reads its data from scripts there.
+var gatherShellTools = []string{"terminal", "execute"}
+
+// exploringCall is true for a call that looks for data: a read call, or a
+// command in the terminal.
+func exploringCall(name string) bool {
+	return gatherToolKind(name) != "" || containsString(gatherShellTools, toolFamily(name))
+}
+
+// dataCalls counts the calls for data that the agent made itself.
 func dataCalls(calls []tracedCall) int {
 	n := 0
 	for _, c := range calls {
-		if !c.Learned && gatherToolKind(c.Name) != "" {
+		if !c.Learned && exploringCall(c.Name) {
 			n++
 		}
 	}
@@ -376,7 +386,7 @@ func (a *API) judgeGather(ctx context.Context, workflowID string, row *gatherRow
 		default:
 			st.TrialFails++
 			if reason == "" {
-				reason = "with the plan, the agent still made " + strconv.Itoa(agent) + " read calls; the earlier runs made " + jsNumberText(*row.Baseline)
+				reason = "with the plan, the agent still made " + strconv.Itoa(agent) + " calls for data; the earlier runs made " + jsNumberText(*row.Baseline)
 			}
 			if len(failed) > 0 || st.TrialFails >= 2 {
 				next = "rejected"
@@ -439,7 +449,7 @@ func (a *API) maybeLearnGather(ctx context.Context, wf workflowRecord, row *gath
 	for _, r := range runs {
 		n, learned := 0, false
 		for _, c := range r.Calls {
-			if gatherToolKind(c.Name) != "" {
+			if exploringCall(c.Name) {
 				n++
 			}
 			learned = learned || c.Learned
@@ -609,7 +619,7 @@ func buildGatherPrompt(wf workflowRecord, runs []tracedRun, feedback string) str
 			lines = append(lines, head+">", "input: "+jsSlice(jsStringify(c.Input, false), gatherTraceInput))
 			if c.Failed {
 				lines = append(lines, "error: "+jsSlice(orDefault(c.Error, c.Result), 600))
-			} else if gatherToolKind(c.Name) != "" {
+			} else if exploringCall(c.Name) {
 				lines = append(lines, "result: "+jsSlice(c.Result, gatherTraceResult))
 			}
 			lines = append(lines, "</call>")

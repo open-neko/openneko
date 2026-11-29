@@ -976,6 +976,9 @@ HOW TO BUILD THE PLAN
    calls that succeeded and whose results an output used.
 3. Use the call forms that succeeded in these runs. Test a query with the
    GraphJin tools before you answer when you change it.
+   Some runs read their data from a script in the terminal. Write each of
+   those reads as a GraphQL call of the plan, with the query that the script
+   sent. The agent keeps the computing; the plan brings the data.
 4. A future run happens at another time and with another input. Replace each
    value that depends on the run with an expression.
 5. Some runs first read an anchor value from the data, for example the latest

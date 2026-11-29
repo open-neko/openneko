@@ -243,3 +243,17 @@ func TestFormatGatheredCutsALargeResultAndKeepsTheFile(t *testing.T) {
 		t.Error("an empty outcome gives a block")
 	}
 }
+
+func TestDataCallsCountTerminalWorkAndSkipPlanCalls(t *testing.T) {
+	calls := []tracedCall{
+		{Name: "mcp_neko_graphjin_execute_graphql", Learned: true},
+		{Name: "mcp_neko_graphjin_execute_graphql"},
+		{Name: "terminal"},
+		{Name: "execute"},
+		{Name: "file_write"},
+		{Name: "mcp_neko_workflow_output_emit"},
+	}
+	if n := dataCalls(calls); n != 3 {
+		t.Fatalf("data calls: %d", n)
+	}
+}
