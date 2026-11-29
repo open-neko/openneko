@@ -123,4 +123,4 @@ The OpenNeko source code uses the [Apache License 2.0](LICENSE). Third-party com
 
 ## Author
 
-Created by [Amit Deshmukh](https://openneko.app/#about).
+Created by [Amit Deshmukh](https://openneko.app/about/). More on the [blog](https://blog.openneko.app/).
