@@ -87,6 +87,9 @@ type API struct {
 	turnResolve func(ctx context.Context, orgID string) (*llm.AxBackendConfig, map[string]string, error)
 	turnCore    func(ctx context.Context, in agentCoreInput) (axRunResult, error)
 	jobTools    func(turnBinding) toolBackend
+	gatherLearn func(ctx context.Context, wf workflowRecord, hash string, runs []tracedRun, baseline *float64, feedback string)
+	gatherTools func(turnBinding) toolBackend
+	gatherAsk   func(ctx context.Context, j agentJob) (string, error)
 
 	auditMu          sync.Mutex
 	auditFailures    int
@@ -171,6 +174,7 @@ var GoRoutes = map[string][]string{
 	"/api/v1/workflows":                                           {"GET"},
 	"/api/v1/workflows/{workflowId}":                              {"GET", "PATCH", "DELETE"},
 	"/api/v1/workflows/{workflowId}/adopt":                        {"POST"},
+	"/api/v1/workflows/{workflowId}/gather":                       {"GET", "PATCH"},
 	"/api/v1/workflows/{workflowId}/api-access":                   {"GET", "POST", "PATCH", "DELETE"},
 	"/api/v1/workflows/{workflowId}/subscriptions":                {"GET", "POST"},
 	"/api/v1/workflows/{workflowId}/subscriptions/dry-run":        {"POST"},
@@ -339,6 +343,7 @@ func (a *API) table() map[string]map[string]http.HandlerFunc {
 			"/api/v1/workflows":                                           {"GET": a.workflows},
 			"/api/v1/workflows/{workflowId}":                              {"GET": a.workflowDetail, "PATCH": a.workflowPatch, "DELETE": a.workflowDelete},
 			"/api/v1/workflows/{workflowId}/adopt":                        {"POST": a.workflowAdopt},
+			"/api/v1/workflows/{workflowId}/gather":                       {"GET": a.workflowGatherGet, "PATCH": a.workflowGatherPatch},
 			"/api/v1/workflows/{workflowId}/api-access": {"GET": a.workflowAPIAccessGet, "POST": a.workflowAPIAccessPost,
 				"PATCH": a.workflowAPIAccessPatch, "DELETE": a.workflowAPIAccessDelete},
 			"/api/v1/workflows/{workflowId}/subscriptions":         {"GET": a.workflowSubscriptions, "POST": a.createSubscription},

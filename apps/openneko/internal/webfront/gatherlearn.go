@@ -1,0 +1,687 @@
+package webfront
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"log"
+	"net/http"
+	"os"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// OpenNeko learns a workflow's gather plan from the record of its runs. After
+// each run it judges the plan that the run used, and it starts to learn a
+// plan when the workflow has enough runs and no plan in use.
+
+const (
+	gatherLearnRuns    = 4
+	gatherMinRuns      = 3
+	gatherMinDataCalls = 2
+	gatherMaxAttempts  = 3
+	gatherWindow       = 45 * 24 * time.Hour
+	gatherLease        = 30 * time.Minute
+	gatherRetryAfter   = 7 * 24 * time.Hour
+	gatherLearnTimeout = 25 * time.Minute
+	gatherTraceInput   = 3_000
+	gatherTraceResult  = 1_200
+	gatherTraceOutput  = 3_000
+	gatherExtraCalls   = 3
+)
+
+// gatherOn is false when OPENNEKO_WORKFLOW_GATHER is off.
+func gatherOn() bool {
+	return strings.ToLower(strings.TrimSpace(os.Getenv("OPENNEKO_WORKFLOW_GATHER"))) != "off"
+}
+
+// gatherHash changes when the workflow's task changes. A plan holds for one
+// hash.
+func gatherHash(wf workflowRecord) string {
+	sum := sha256.Sum256([]byte(strings.Join([]string{wf.Name, wf.Goal, string(wf.Steps), wf.SystemPromptOverlay,
+		strings.Join(wf.NetworkHosts, ",")}, "\x00")))
+	return hex.EncodeToString(sum[:8])
+}
+
+type gatherRow struct {
+	Enabled    bool
+	Status     string
+	SourceHash string
+	Plan       []byte
+	Attempts   int
+	LastError  string
+	Baseline   *float64
+	Stats      gatherStats
+	Stale      bool
+}
+
+type gatherStats struct {
+	Runs       int             `json:"runs"`
+	Bad        int             `json:"bad"`
+	TrialFails int             `json:"trialFails"`
+	Recent     []gatherRunStat `json:"recent,omitempty"`
+	LearnUsage map[string]any  `json:"learnUsage,omitempty"`
+}
+
+type gatherRunStat struct {
+	Run       string `json:"run"`
+	Status    string `json:"status"`
+	DataCalls int    `json:"dataCalls"`
+	Planned   int    `json:"planned"`
+	Failed    int    `json:"failed"`
+}
+
+func (a *API) gatherRowFor(ctx context.Context, workflowID string) (*gatherRow, error) {
+	var r gatherRow
+	var hash, lastErr *string
+	var stats []byte
+	err := a.DB.QueryRow(ctx, `select enabled, status, source_hash, plan, attempts, last_error, (baseline->>'dataCalls')::float8, stats,
+		updated_at < now() - make_interval(secs => $2)
+		from workflow_gather where workflow_id::text = $1`, workflowID, gatherRetryAfter.Seconds()).
+		Scan(&r.Enabled, &r.Status, &hash, &r.Plan, &r.Attempts, &lastErr, &r.Baseline, &stats, &r.Stale)
+	if err != nil {
+		return nil, noRows(err)
+	}
+	r.SourceHash, r.LastError = deref(hash), deref(lastErr)
+	_ = json.Unmarshal(stats, &r.Stats)
+	return &r, nil
+}
+
+// gatherPlanFor gives the plan that a run of wf uses, or nil.
+func (a *API) gatherPlanFor(ctx context.Context, wf workflowRecord) *gatherPlan {
+	if a.DB == nil || !gatherOn() {
+		return nil
+	}
+	row, err := a.gatherRowFor(ctx, wf.ID)
+	if err != nil {
+		log.Printf("[gather] workflow %s: could not read the plan: %v", wf.ID, err)
+		return nil
+	}
+	if row == nil || !row.Enabled || (row.Status != "trial" && row.Status != "active") || row.SourceHash != gatherHash(wf) {
+		return nil
+	}
+	v, err := jsParse(row.Plan)
+	if err != nil {
+		return nil
+	}
+	plan, err := parseGatherPlan(v)
+	if err != nil {
+		log.Printf("[gather] workflow %s: the stored plan is not valid: %v", wf.ID, err)
+		return nil
+	}
+	return &plan
+}
+
+type tracedCall struct {
+	Name, Error, Result string
+	Input               any
+	Learned, Failed     bool
+}
+
+type tracedRun struct {
+	WorkflowRunID, RunID, Status, TriggerKind, Error string
+	Started                                          time.Time
+	Payload                                          any
+	Calls                                            []tracedCall
+	Outputs                                          []string
+}
+
+// resultText is the text of a tool result as a plan reads it.
+func resultText(v any) string {
+	switch x := v.(type) {
+	case nil, jsUndefined:
+		return ""
+	case string:
+		return x
+	case *jsObj:
+		if content := jsArray(jsGet(x, "content")); len(content) > 0 {
+			var texts []string
+			for _, item := range content {
+				if s, ok := jsGet(item, "text").(string); ok {
+					texts = append(texts, s)
+				}
+			}
+			if len(texts) > 0 {
+				return strings.Join(texts, "\n")
+			}
+		}
+	}
+	return jsStringify(v, false)
+}
+
+func (a *API) traceRunCalls(ctx context.Context, runID string) ([]tracedCall, error) {
+	rows, err := a.DB.Query(ctx, `select payload from work_run_event where run_id::text = $1 and kind in ('tool_start', 'tool_end') order by id`, runID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var calls []tracedCall
+	open := map[string]int{}
+	for rows.Next() {
+		var raw []byte
+		if err := rows.Scan(&raw); err != nil {
+			return nil, err
+		}
+		event, err := jsParse(raw)
+		if err != nil {
+			continue
+		}
+		id, _ := jsGet(event, "id").(string)
+		if jsGet(event, "type") == "tool_start" {
+			name, _ := jsGet(event, "name").(string)
+			open[id] = len(calls)
+			calls = append(calls, tracedCall{Name: name, Input: jsGet(event, "input"), Learned: jsGet(event, "learned") == true})
+			continue
+		}
+		i, ok := open[id]
+		if !ok {
+			continue
+		}
+		delete(open, id)
+		c := &calls[i]
+		c.Result = resultText(jsGet(event, "result"))
+		c.Error, _ = jsGet(event, "error").(string)
+		c.Failed = jsGet(event, "failed") == true || c.Error != ""
+	}
+	return calls, rows.Err()
+}
+
+func (a *API) recentTracedRuns(ctx context.Context, workflowID string, limit int) ([]tracedRun, error) {
+	rows, err := a.DB.Query(ctx, `select id::text, work_run_id::text, status, trigger_kind, coalesce(error, ''), created_at, trigger_payload
+		from workflow_run where workflow_id::text = $1 and status in ('completed', 'failed') and work_run_id is not null
+		and created_at > now() - make_interval(secs => $3) order by created_at desc limit $2`, workflowID, limit, gatherWindow.Seconds())
+	if err != nil {
+		return nil, err
+	}
+	var runs []tracedRun
+	for rows.Next() {
+		var r tracedRun
+		var payload []byte
+		if err := rows.Scan(&r.WorkflowRunID, &r.RunID, &r.Status, &r.TriggerKind, &r.Error, &r.Started, &payload); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		if len(payload) > 0 {
+			r.Payload, _ = jsParse(payload)
+		}
+		runs = append(runs, r)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	for i := range runs {
+		if runs[i].Calls, err = a.traceRunCalls(ctx, runs[i].RunID); err != nil {
+			return nil, err
+		}
+		out, err := a.DB.Query(ctx, `select coalesce(title, ''), coalesce(body, '') from workflow_output where workflow_run_id::text = $1
+			order by created_at limit 3`, runs[i].WorkflowRunID)
+		if err != nil {
+			return nil, err
+		}
+		for out.Next() {
+			var title, body string
+			if err := out.Scan(&title, &body); err != nil {
+				out.Close()
+				return nil, err
+			}
+			runs[i].Outputs = append(runs[i].Outputs, jsTrim(title+"\n"+body))
+		}
+		out.Close()
+		if err := out.Err(); err != nil {
+			return nil, err
+		}
+	}
+	return runs, nil
+}
+
+// dataCalls counts the read calls that the agent made itself.
+func dataCalls(calls []tracedCall) int {
+	n := 0
+	for _, c := range calls {
+		if !c.Learned && gatherToolKind(c.Name) != "" {
+			n++
+		}
+	}
+	return n
+}
+
+func gatherMedian(values []int) float64 {
+	if len(values) == 0 {
+		return 0
+	}
+	s := slices.Clone(values)
+	slices.Sort(s)
+	if len(s)%2 == 1 {
+		return float64(s[len(s)/2])
+	}
+	return float64(s[len(s)/2-1]+s[len(s)/2]) / 2
+}
+
+// afterWorkflowRun judges the plan that the run used and starts the learning
+// when the workflow is ready for it.
+func (a *API) afterWorkflowRun(ctx context.Context, wf workflowRecord, workflowRunID, runID string) {
+	if a.DB == nil || !gatherOn() {
+		return
+	}
+	if err := a.gatherAfterRun(ctx, wf, workflowRunID, runID); err != nil {
+		log.Printf("[gather] workflow %s: %v", wf.ID, err)
+	}
+}
+
+func (a *API) gatherAfterRun(ctx context.Context, wf workflowRecord, workflowRunID, runID string) error {
+	if _, err := a.DB.Exec(ctx, `insert into workflow_gather (workflow_id, org_id) values ($1::uuid, $2) on conflict do nothing`, wf.ID, wf.OrgID); err != nil {
+		return err
+	}
+	row, err := a.gatherRowFor(ctx, wf.ID)
+	if err != nil || row == nil || !row.Enabled {
+		return err
+	}
+	hash := gatherHash(wf)
+	if row.SourceHash != "" && row.SourceHash != hash {
+		if _, err := a.DB.Exec(ctx, `update workflow_gather set status = 'none', plan = null, source_hash = null, attempts = 0, last_error = null,
+			baseline = null, stats = '{}'::jsonb, updated_at = now() where workflow_id::text = $1`, wf.ID); err != nil {
+			return err
+		}
+		row = &gatherRow{Enabled: true, Status: "none"}
+	}
+	var status string
+	if err := noRows(a.DB.QueryRow(ctx, `select status from workflow_run where id::text = $1`, workflowRunID).Scan(&status)); err != nil {
+		return err
+	}
+	calls, err := a.traceRunCalls(ctx, runID)
+	if err != nil {
+		return err
+	}
+	if row.Status == "trial" || row.Status == "active" {
+		if err := a.judgeGather(ctx, wf.ID, row, runID, status, calls); err != nil {
+			return err
+		}
+		if row, err = a.gatherRowFor(ctx, wf.ID); err != nil || row == nil {
+			return err
+		}
+	}
+	return a.maybeLearnGather(ctx, wf, row, hash)
+}
+
+// judgeGather applies one run to the plan. A trial plan becomes active when
+// its calls succeed, the run completes and the agent makes fewer read calls
+// than before. A plan is rejected when it fails.
+func (a *API) judgeGather(ctx context.Context, workflowID string, row *gatherRow, runID, status string, calls []tracedCall) error {
+	planned, failed := 0, []string{}
+	for _, c := range calls {
+		if !c.Learned {
+			continue
+		}
+		planned++
+		if c.Failed {
+			failed = append(failed, jsSlice(orDefault(c.Error, "the call failed"), 300))
+		}
+	}
+	if planned == 0 {
+		return nil
+	}
+	agent := dataCalls(calls)
+	st := row.Stats
+	st.Runs++
+	st.Recent = append(st.Recent, gatherRunStat{Run: runID, Status: status, DataCalls: agent, Planned: planned, Failed: len(failed)})
+	if len(st.Recent) > 5 {
+		st.Recent = st.Recent[len(st.Recent)-5:]
+	}
+	good := status == "completed" && len(failed) == 0
+	next, reason := row.Status, ""
+	switch {
+	case len(failed) > 0:
+		reason = "in a run, " + strconv.Itoa(len(failed)) + " of the plan's calls failed: " + strings.Join(failed, "; ")
+	case status != "completed":
+		reason = "a run with the plan ended as " + status
+	}
+	if row.Status == "trial" {
+		fewer := row.Baseline == nil || float64(agent) < *row.Baseline
+		switch {
+		case good && fewer:
+			next, st.TrialFails = "active", 0
+		default:
+			st.TrialFails++
+			if reason == "" {
+				reason = "with the plan, the agent still made " + strconv.Itoa(agent) + " read calls; the earlier runs made " + jsNumberText(*row.Baseline)
+			}
+			if len(failed) > 0 || st.TrialFails >= 2 {
+				next = "rejected"
+			}
+		}
+	} else if good {
+		st.Bad = 0
+	} else if st.Bad++; st.Bad >= 2 {
+		next = "rejected"
+	}
+	stats, _ := json.Marshal(st)
+	var lastErr *string
+	if next == "rejected" {
+		lastErr = &reason
+	}
+	log.Printf("[gather] workflow %s run %s: plan %s -> %s (planned=%d failed=%d agentReadCalls=%d)", workflowID, runID, row.Status, next, planned, len(failed), agent)
+	_, err := a.DB.Exec(ctx, `update workflow_gather set status = $2, stats = $3::jsonb, last_error = coalesce($4, last_error), updated_at = now()
+		where workflow_id::text = $1`, workflowID, next, string(stats), lastErr)
+	return err
+}
+
+func (a *API) maybeLearnGather(ctx context.Context, wf workflowRecord, row *gatherRow, hash string) error {
+	feedback := ""
+	switch row.Status {
+	case "none":
+	case "rejected":
+		if row.Attempts >= gatherMaxAttempts {
+			if !row.Stale {
+				return nil
+			}
+			if _, err := a.DB.Exec(ctx, `update workflow_gather set attempts = 0, updated_at = now() where workflow_id::text = $1`, wf.ID); err != nil {
+				return err
+			}
+		}
+		if row.LastError != "" {
+			feedback = "The plan before this one was rejected: " + row.LastError
+			if len(row.Plan) > 0 {
+				feedback += "\nThat plan was:\n" + string(row.Plan)
+			}
+		}
+	case "active":
+		recent := row.Stats.Recent
+		if row.Attempts >= gatherMaxAttempts || len(recent) < 3 {
+			return nil
+		}
+		for _, r := range recent[len(recent)-3:] {
+			if r.DataCalls < gatherExtraCalls {
+				return nil
+			}
+		}
+		feedback = "A plan is in use, and the agent still makes read calls after it. Write a plan that also covers those calls. The plan in use is:\n" + string(row.Plan)
+	default:
+		return nil
+	}
+	runs, err := a.recentTracedRuns(ctx, wf.ID, gatherLearnRuns)
+	if err != nil || len(runs) < gatherMinRuns {
+		return err
+	}
+	var all, own []int
+	for _, r := range runs {
+		n, learned := 0, false
+		for _, c := range r.Calls {
+			if gatherToolKind(c.Name) != "" {
+				n++
+			}
+			learned = learned || c.Learned
+		}
+		all = append(all, n)
+		if !learned {
+			own = append(own, n)
+		}
+	}
+	if gatherMedian(all) < gatherMinDataCalls {
+		return nil
+	}
+	baseline := row.Baseline
+	if len(own) > 0 {
+		m := gatherMedian(own)
+		baseline = &m
+	}
+	tag, err := a.DB.Exec(ctx, `update workflow_gather set learning_started_at = now() where workflow_id::text = $1
+		and (learning_started_at is null or learning_started_at < now() - make_interval(secs => $2))`, wf.ID, gatherLease.Seconds())
+	if err != nil || tag.RowsAffected() == 0 {
+		return err
+	}
+	learn := a.gatherLearn
+	if learn == nil {
+		learn = a.learnGather
+	}
+	bg, cancel := context.WithTimeout(context.WithoutCancel(ctx), gatherLearnTimeout)
+	go func() {
+		defer cancel()
+		learn(bg, wf, hash, runs, baseline, feedback)
+	}()
+	return nil
+}
+
+// learnGather asks the model for a plan, checks it with a real run of its
+// calls, and stores it as a trial. A plan that fails the check goes back to
+// the model with the reason.
+func (a *API) learnGather(ctx context.Context, wf workflowRecord, hash string, runs []tracedRun, baseline *float64, feedback string) {
+	jobID := randomUUID()
+	var plan gatherPlan
+	usage := map[string]float64{}
+	var input any
+	if len(runs) > 0 {
+		input = runs[0].Payload
+	}
+	check := func(text string) error {
+		v, err := parseAgentJSON(text)
+		if err != nil {
+			return err
+		}
+		p, err := parseGatherPlan(v)
+		if err != nil {
+			return err
+		}
+		out, err := a.checkGatherPlan(ctx, wf, jobID, p, input)
+		if err != nil {
+			return err
+		}
+		if f := out.failures(); len(f) > 0 {
+			return errors.New("the plan failed its check run:\n" + strings.Join(f, "\n"))
+		}
+		plan = p
+		return nil
+	}
+	log.Printf("[gather] workflow %s: learning a plan from %d runs", wf.ID, len(runs))
+	ask := a.gatherAsk
+	if ask == nil {
+		ask = a.runAgentJob
+	}
+	_, err := ask(ctx, agentJob{OrgID: wf.OrgID, RunID: jobID, Label: "gather", Prompt: buildGatherPrompt(wf, runs, feedback),
+		GraphjinRead: true, TimeoutMs: agentLimitsFor("chat").TimeoutMs, MaxAttempts: gatherMaxAttempts, Validate: check,
+		OnEvent: func(_ int, event any) {
+			if jsGet(event, "type") != "usage" || jsGet(event, "source") != "outer" {
+				return
+			}
+			for _, k := range usageNumbers {
+				if n, ok := jsGet(jsGet(event, "usage"), k).(float64); ok {
+					usage[k] += n
+				}
+			}
+		}})
+	done := context.WithoutCancel(ctx)
+	used := map[string]any{}
+	for k, v := range usage {
+		used[k] = v
+	}
+	stats, _ := json.Marshal(gatherStats{LearnUsage: used})
+	if err != nil {
+		log.Printf("[gather] workflow %s: no plan: %v", wf.ID, err)
+		if _, derr := a.DB.Exec(done, `update workflow_gather set attempts = attempts + 1, last_error = $2, source_hash = $3,
+			status = case when status = 'active' then 'active' else 'rejected' end, learning_started_at = null, updated_at = now()
+			where workflow_id::text = $1`, wf.ID, jsSlice(err.Error(), 2000), hash); derr != nil {
+			log.Printf("[gather] workflow %s: could not store the failure: %v", wf.ID, derr)
+		}
+		return
+	}
+	var base any
+	if baseline != nil {
+		base = jsStringify(jsObjOf("dataCalls", *baseline), false)
+	}
+	log.Printf("[gather] workflow %s: plan with %d calls stored for trial", wf.ID, len(plan.Calls))
+	if _, derr := a.DB.Exec(done, `update workflow_gather set plan = $2::jsonb, status = 'trial', source_hash = $3, baseline = $4::jsonb,
+		attempts = attempts + 1, last_error = null, stats = $5::jsonb, learned_at = now(), learning_started_at = null, updated_at = now()
+		where workflow_id::text = $1`, wf.ID, jsStringify(plan.js(), false), hash, base, string(stats)); derr != nil {
+		log.Printf("[gather] workflow %s: could not store the plan: %v", wf.ID, derr)
+	}
+}
+
+// checkGatherPlan runs the plan's calls once with the read tools of a job.
+func (a *API) checkGatherPlan(ctx context.Context, wf workflowRecord, jobID string, plan gatherPlan, input any) (gatherOutcome, error) {
+	b := turnBinding{OrgID: wf.OrgID, ThreadID: jobID, RunID: jobID, Kind: "agent-job", MemoryReadOnly: true}
+	var be toolBackend = a.runTools(b)
+	switch {
+	case a.gatherTools != nil:
+		be = a.gatherTools(b)
+	case a.jobTools != nil:
+		be = a.jobTools(b)
+	}
+	tools, err := turnTools(b, be, []string{"neko_graphjin", "neko_memory"})
+	if err != nil {
+		return gatherOutcome{}, err
+	}
+	if len(wf.NetworkHosts) > 0 {
+		if tools.webFetch, err = webFetchTool(wf.NetworkHosts, wf.OrgID, jobID); err != nil {
+			return gatherOutcome{}, err
+		}
+	}
+	return runGatherPlan(ctx, plan, gatherRun{Call: gatherCallerFor(b, be, tools), Now: time.Now(), Input: input}), nil
+}
+
+func buildGatherPrompt(wf workflowRecord, runs []tracedRun, feedback string) string {
+	steps, _ := jsParse(wf.Steps)
+	var stepLines []string
+	for i, s := range jsArray(steps) {
+		stepLines = append(stepLines, "  "+strconv.Itoa(i+1)+". "+jsTemplate(jsProp(s, "description")))
+	}
+	var blocks []string
+	for i, r := range runs {
+		lines := []string{`<run number="` + strconv.Itoa(i+1) + `" started="` + jsTime(r.Started) + `" trigger="` + r.TriggerKind + `" status="` + r.Status + `">`}
+		if r.Error != "" {
+			lines = append(lines, "error: "+jsSlice(r.Error, 500))
+		}
+		if r.Payload != nil {
+			lines = append(lines, "trigger_input: "+jsSlice(jsStringify(r.Payload, false), gatherTraceInput))
+		}
+		for n, c := range r.Calls {
+			status := "ok"
+			if c.Failed {
+				status = "failed"
+			}
+			head := `<call number="` + strconv.Itoa(n+1) + `" tool="` + c.Name + `" status="` + status + `"`
+			if c.Learned {
+				head += ` from_plan="true"`
+			}
+			lines = append(lines, head+">", "input: "+jsSlice(jsStringify(c.Input, false), gatherTraceInput))
+			if c.Failed {
+				lines = append(lines, "error: "+jsSlice(orDefault(c.Error, c.Result), 600))
+			} else if gatherToolKind(c.Name) != "" {
+				lines = append(lines, "result: "+jsSlice(c.Result, gatherTraceResult))
+			}
+			lines = append(lines, "</call>")
+		}
+		for _, o := range r.Outputs {
+			lines = append(lines, "<output>", jsSlice(o, gatherTraceOutput), "</output>")
+		}
+		blocks = append(blocks, strings.Join(append(lines, "</run>"), "\n"))
+	}
+	tools := "the GraphJin tools (names that start with mcp_neko_graphjin_) and mcp_neko_memory_search"
+	if len(wf.NetworkHosts) > 0 {
+		tools += ", and web_fetch for these hosts: " + strings.Join(wf.NetworkHosts, ", ")
+	}
+	if feedback != "" {
+		feedback = "\n<earlier_plan>\n" + feedback + "\n</earlier_plan>\n"
+	}
+	return section("workflow_gather_plan",
+		"name", wf.Name,
+		"goal", orDefault(jsTrim(wf.Goal), "(none)"),
+		"steps", orDefault(strings.Join(stepLines, "\n"), "  (none)"),
+		"runs", strings.Join(blocks, "\n"),
+		"feedback", feedback,
+		"maxCalls", strconv.Itoa(gatherMaxCalls),
+		"tools", tools,
+		"expr", "${...}",
+		"example", "${latest.data.orders.0.created_at | add:-7d | date}")
+}
+
+// workflowGatherGet is GET /api/v1/workflows/{workflowId}/gather: the state
+// of the workflow's gather plan and the figures of its recent runs.
+func (a *API) workflowGatherGet(w http.ResponseWriter, r *http.Request) {
+	_, id, ok := a.visibleWorkflow(w, r)
+	if !ok {
+		return
+	}
+	a.sendGather(w, r, id)
+}
+
+// workflowGatherPatch is PATCH /api/v1/workflows/{workflowId}/gather with
+// {"enabled": bool}. Off stops the plan and the learning for the workflow.
+func (a *API) workflowGatherPatch(w http.ResponseWriter, r *http.Request) {
+	act, id, ok := a.visibleWorkflow(w, r)
+	if !ok {
+		return
+	}
+	body, _ := readBody(r)
+	enabled, has := fieldBool(body, "enabled")
+	if !has {
+		sendError(w, http.StatusBadRequest, "enabled is required")
+		return
+	}
+	if !isUUID(id) {
+		sendError(w, http.StatusNotFound, "workflow not found")
+		return
+	}
+	tag, err := a.DB.Exec(r.Context(), `insert into workflow_gather (workflow_id, org_id, enabled)
+		select id, org_id, $3 from workflow_definition where org_id = $1 and id = $2
+		on conflict (workflow_id) do update set enabled = excluded.enabled, updated_at = now()`, act.OrgID, id, enabled)
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	if tag.RowsAffected() == 0 {
+		sendError(w, http.StatusNotFound, "workflow not found")
+		return
+	}
+	a.sendGather(w, r, id)
+}
+
+func (a *API) sendGather(w http.ResponseWriter, r *http.Request, id string) {
+	out := obj("on", gatherOn(), "enabled", true, "status", "none", "learning", false, "calls", []any{}, "attempts", 0.0,
+		"lastError", nil, "learnedAt", nil, "baselineReadCalls", nil, "recentRuns", []any{}, "learnUsage", nil)
+	if !isUUID(id) {
+		sendJSON(w, http.StatusOK, out)
+		return
+	}
+	var enabled, learning bool
+	var status string
+	var plan, stats []byte
+	var attempts int
+	var lastErr *string
+	var learned *time.Time
+	var baseline *float64
+	err := a.DB.QueryRow(r.Context(), `select enabled, status, plan, attempts, last_error, learned_at, (baseline->>'dataCalls')::float8, stats,
+		learning_started_at is not null and learning_started_at > now() - make_interval(secs => $2)
+		from workflow_gather where workflow_id = $1`, id, gatherLease.Seconds()).
+		Scan(&enabled, &status, &plan, &attempts, &lastErr, &learned, &baseline, &stats, &learning)
+	if err := noRows(err); err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	if err == nil {
+		out.set("enabled", enabled)
+		out.set("status", status)
+		out.set("learning", learning)
+		out.set("attempts", float64(attempts))
+		if lastErr != nil {
+			out.set("lastError", *lastErr)
+		}
+		out.set("learnedAt", jsTimeOrNil(learned))
+		if baseline != nil {
+			out.set("baselineReadCalls", *baseline)
+		}
+		if v, err := jsParse(plan); err == nil {
+			out.set("calls", jsArray(jsGet(v, "calls")))
+		}
+		if v, err := jsParse(stats); err == nil {
+			out.set("recentRuns", jsArray(jsGet(v, "recent")))
+			if u := jsGet(v, "learnUsage"); jsTruthy(u) {
+				out.set("learnUsage", u)
+			}
+		}
+	}
+	sendJSON(w, http.StatusOK, out)
+}

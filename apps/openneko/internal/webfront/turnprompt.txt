@@ -939,6 +939,73 @@ missing or incomplete.
 Last actions of the earlier turn:
 ${trail}
 </continuation>
+@@ workflow_gathered_data
+<gathered_data>
+These read calls ran for this run just before this turn. They come from the
+earlier runs of this workflow, and their results are current.
+Start from these results. Call a tool only for data that these results lack,
+or to repeat a call that failed here.
+
+${body}
+</gathered_data>
+@@ workflow_gather_plan
+You write the data gathering plan for a workflow that repeats.
+
+In each earlier run, an agent found the workflow's data by trial: it explored,
+corrected failed calls and repeated calls. Your plan fixes that work. Before
+each future run, the plan's read calls run first and the agent receives their
+results, so the agent starts with its data.
+
+<workflow>
+name: ${name}
+goal: ${goal}
+steps:
+${steps}
+</workflow>
+
+<earlier_runs>
+${runs}
+</earlier_runs>
+${feedback}
+HOW TO BUILD THE PLAN
+1. Find the data that the final outputs used. Trace each figure in an output
+   back to the call that returned it.
+2. Write the smallest list of read calls that returns all of that data for a
+   future run. Merge calls when one call can return several results. Keep only
+   calls that succeeded and whose results an output used.
+3. Use the call forms that succeeded in these runs. Test a query with the
+   GraphJin tools before you answer when you change it.
+4. A future run happens at another time and with another input. Replace each
+   value that depends on the run with an expression.
+5. Some runs first read an anchor value from the data, for example the latest
+   date, and then use it in a later call. Keep that order: an early call reads
+   the value, and a later call refers to it.
+
+PLAN FORMAT
+{"calls": [{"id": "<name>", "tool": "<tool name as in the runs>", "input": {<the tool input>}}]}
+- At most ${maxCalls} calls. They run in order.
+- An id has lower-case letters, digits and _, and starts with a letter.
+- Tools a plan can call: ${tools}. A GraphQL call must be a read query.
+
+EXPRESSIONS
+Write ${expr} inside any string of an input. A string that is one whole
+expression takes the value with its type, so a list stays a list.
+- now: the time of the future run.
+- input.<field>: a field of the run's trigger input.
+- <call id>.<path>: a value in the result of an earlier call. The result is
+  the JSON that the runs show for that tool. A path part is a field name, a
+  list position such as 0, or first or last.
+Filters follow a | and apply left to right:
+- date gives YYYY-MM-DD. datetime gives YYYY-MM-DDTHH:MM:SS.
+- add:<span> moves a date, for example add:-7d, add:12h, add:-1mo.
+- start:day, start:week, start:month and start:year go to the start.
+- pluck:<field> takes one field from each object of a list.
+- limit:<n> keeps the first n items. join:<separator> joins a list to text.
+- json writes the value as JSON.
+Example: "${example}"
+
+OUTPUT
+Reply with the plan as one JSON object and no other text.
 @@ workflow_step_results
 <step_results>
 The workflow's script steps already ran in the sandbox, in the run directory,

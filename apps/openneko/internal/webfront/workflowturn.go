@@ -294,6 +294,15 @@ func (a *API) workflowStagedCore(ctx context.Context, o workflowTurnOptions, st 
 		st.stepError = stepFailure(results)
 		st.mu.Unlock()
 	}
+	if plan := a.gatherPlanFor(ctx, o.Workflow); plan != nil {
+		block, err := a.runWorkflowGather(ctx, o, st, in, *plan)
+		if err != nil {
+			return axRunResult{}, err
+		}
+		if block != "" {
+			in.UserMessage += "\n\n" + block
+		}
+	}
 	runCore := o.runCore
 	if runCore == nil {
 		runCore = a.runAgentCore
@@ -343,6 +352,45 @@ func (a *API) workflowStagedCore(ctx context.Context, o workflowTurnOptions, st 
 		in.Prompt = first + "\n\n" + section("workflow_continuation", "number", strconv.Itoa(continuation+1), "trail",
 			orDefault(trail.summary(), "(none recorded)"))
 	}
+}
+
+// runWorkflowGather runs the workflow's learned read calls with the run's
+// own tools and gives the block for the agent. A failed call is in the
+// block; the agent then gets that data itself.
+func (a *API) runWorkflowGather(ctx context.Context, o workflowTurnOptions, st *workflowTurnState, in agentCoreInput, plan gatherPlan) (string, error) {
+	if err := st.wrapped(ctx, statusEvent("Gathering the data that earlier runs used…")); err != nil {
+		return "", err
+	}
+	b := in.binding()
+	var be toolBackend
+	switch {
+	case in.toolBackend != nil:
+		be = in.toolBackend(b)
+	case a.gatherTools != nil:
+		be = a.gatherTools(b)
+	default:
+		rt := a.runTools(b)
+		rt.events = st.wrapped
+		be = rt
+	}
+	tools, err := turnTools(b, be, in.Workflow.Servers)
+	if err != nil {
+		return "", err
+	}
+	if len(in.Workflow.NetworkHosts) > 0 {
+		if tools.webFetch, err = webFetchTool(in.Workflow.NetworkHosts, in.OrgID, in.RunID); err != nil {
+			return "", err
+		}
+	}
+	now := time.Now
+	if o.now != nil {
+		now = o.now
+	}
+	out := runGatherPlan(ctx, plan, gatherRun{Call: gatherCallerFor(b, be, tools), Emit: st.wrapped, Now: now(), Input: o.TriggerPayload})
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	return formatGathered(out, in.Workspace.RunRoot), nil
 }
 
 // actionTrail is ActionTrail in packages/llm/src/workflows/agent-core.ts:

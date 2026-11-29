@@ -670,6 +670,7 @@ func (a *API) beginWorkflowRun(base context.Context, cancel context.CancelCauseF
 		if err := store.finalize(bg); err != nil {
 			log.Printf("[workflow-run] finalize failed for %s: %v", o.WorkflowRunID, err)
 		}
+		a.afterWorkflowRun(bg, o.Workflow, o.WorkflowRunID, o.RunID)
 		if err == nil && errors.Is(context.Cause(runCtx), errTurnShutdown) {
 			err = errTurnShutdown
 		}
