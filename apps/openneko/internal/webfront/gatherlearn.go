@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // OpenNeko learns a workflow's gather plan from the record of its runs. After
@@ -299,6 +300,112 @@ func (a *API) recentTracedRuns(ctx context.Context, workflowID string, limit int
 		}
 	}
 	return runs, nil
+}
+
+// gatherMaxAssumptions caps the assumptions that one learned plan proposes.
+const gatherMaxAssumptions = 4
+
+// parseAssumptions reads the plan reply's assumptions: plain sentences about
+// what the data means.
+func parseAssumptions(v any) ([]string, error) {
+	raw, present := v.(*jsObj).vals["assumptions"]
+	if !present || raw == nil {
+		return nil, nil
+	}
+	list, ok := raw.([]any)
+	if !ok {
+		return nil, errors.New("assumptions must be a list of sentences")
+	}
+	if len(list) > gatherMaxAssumptions {
+		return nil, errors.New("list at most " + strconv.Itoa(gatherMaxAssumptions) + " assumptions")
+	}
+	var out []string
+	for _, item := range list {
+		text, ok := item.(string)
+		text = strings.Join(strings.Fields(text), " ")
+		if !ok || utf8.RuneCountInString(text) < 15 || utf8.RuneCountInString(text) > 400 {
+			return nil, errors.New("each assumption must be one sentence of 15 to 400 characters")
+		}
+		out = append(out, text)
+	}
+	return out, nil
+}
+
+// teamRules gives the texts of the team's global memories, which the learner
+// takes as known.
+func (a *API) teamRules(ctx context.Context, orgID string) []string {
+	all, err := a.collectMemories(ctx, a.DB, `select `+memoryColumns+` from work_memory
+		where org_id = $1 and scope = 'global' and user_id is null and archived_at is null
+		order by pinned desc, updated_at desc limit 30`, orgID)
+	if err != nil {
+		log.Printf("[gather] org %s: could not read the team memories: %v", orgID, err)
+		return nil
+	}
+	var out []string
+	for _, m := range keptIntact(all) {
+		out = append(out, m.Text)
+	}
+	return out
+}
+
+func sameSentence(a, b string) bool {
+	norm := func(s string) string { return strings.ToLower(strings.Join(strings.Fields(s), " ")) }
+	return norm(a) == norm(b)
+}
+
+// proposeAssumptions puts each new assumption of a plan to the admins as a
+// team memory, and records the proposals on the plan. An assumption that a
+// team memory or an earlier proposal already holds is not proposed again.
+func (a *API) proposeAssumptions(ctx context.Context, wf workflowRecord, assumptions []string) {
+	known := a.teamRules(ctx, wf.OrgID)
+	rows, err := a.DB.Query(ctx, `select after->>'text' from team_item_proposal where org_id = $1 and kind = 'memory' and status in ('pending', 'rejected')`, wf.OrgID)
+	if err == nil {
+		for rows.Next() {
+			var text *string
+			if rows.Scan(&text) == nil && text != nil {
+				known = append(known, *text)
+			}
+		}
+		rows.Close()
+	}
+	records := []any{}
+	for _, text := range assumptions {
+		if slices.ContainsFunc(known, func(k string) bool { return sameSentence(k, text) }) {
+			continue
+		}
+		id, err := a.proposeTeamItem(ctx, wf.OrgID, "memory", "new", nil,
+			memoryProposal{Kind: "business_rule", Text: text, Scope: "global", Pinned: true}, "", nil, nil)
+		if err != nil {
+			log.Printf("[gather] workflow %s: could not propose an assumption: %v", wf.ID, err)
+			continue
+		}
+		known = append(known, text)
+		records = append(records, jsObjOf("text", text, "proposalId", id))
+	}
+	if _, err := a.DB.Exec(ctx, `update workflow_gather set assumptions = $2::jsonb where workflow_id::text = $1`, wf.ID, jsStringify(records, false)); err != nil {
+		log.Printf("[gather] workflow %s: could not store the assumptions: %v", wf.ID, err)
+	}
+	if len(records) > 0 {
+		log.Printf("[gather] workflow %s: %d assumption(s) proposed to the admins", wf.ID, len(records))
+	}
+}
+
+// assumptionRejected rejects each plan that rests on a rejected assumption.
+// The next learning gets the rejection as the reason.
+func (a *API) assumptionRejected(ctx context.Context, orgID, proposalID string) {
+	tag, err := a.DB.Exec(ctx, `update workflow_gather g set status = 'rejected', script = null, stats = '{}'::jsonb, attempts = 0,
+		last_error = 'An admin rejected an assumption of this plan: "' || x.text || '". The assumption is wrong. Learn a plan that does not rest on it.',
+		learning_started_at = null, updated_at = now()
+		from (select w.workflow_id, e->>'text' as text from workflow_gather w, jsonb_array_elements(w.assumptions) e
+			where w.org_id = $1 and e->>'proposalId' = $2) x
+		where g.workflow_id = x.workflow_id`, orgID, proposalID)
+	if err != nil {
+		log.Printf("[gather] could not reject the plans of assumption %s: %v", proposalID, err)
+		return
+	}
+	if n := tag.RowsAffected(); n > 0 {
+		log.Printf("[gather] an admin rejected assumption %s; %d plan(s) rejected", proposalID, n)
+	}
 }
 
 // gatherShellTools run a command for the agent. An agent with a terminal
@@ -616,6 +723,7 @@ func (a *API) claimGatherLease(ctx context.Context, workflowID string) (bool, er
 func (a *API) learnGather(ctx context.Context, wf workflowRecord, hash string, runs []tracedRun, baseline gatherBaseline, feedback string) {
 	jobID := randomUUID()
 	var plan gatherPlan
+	var assumptions []string
 	var refused error
 	usage := map[string]float64{}
 	var input any
@@ -642,6 +750,9 @@ func (a *API) learnGather(ctx context.Context, wf workflowRecord, hash string, r
 		if paged := pagedCalls(p, out); len(paged) > 0 {
 			return errors.New("these calls returned a page and not all rows:\n" + strings.Join(paged, "\n") + "\n" + pagedAdvice)
 		}
+		if assumptions, err = parseAssumptions(v); err != nil {
+			return err
+		}
 		plan = p
 		return nil
 	}
@@ -650,7 +761,7 @@ func (a *API) learnGather(ctx context.Context, wf workflowRecord, hash string, r
 	if ask == nil {
 		ask = a.runAgentJob
 	}
-	_, err := ask(ctx, agentJob{OrgID: wf.OrgID, RunID: jobID, Label: "gather", Prompt: buildGatherPrompt(wf, runs, feedback),
+	_, err := ask(ctx, agentJob{OrgID: wf.OrgID, RunID: jobID, Label: "gather", Prompt: buildGatherPrompt(wf, runs, feedback, a.teamRules(ctx, wf.OrgID)),
 		GraphjinRead: true, TimeoutMs: agentLimitsFor("chat").TimeoutMs, MaxAttempts: gatherMaxAttempts, Validate: check,
 		OnEvent: func(_ int, event any) {
 			if jsGet(event, "type") != "usage" || jsGet(event, "source") != "outer" {
@@ -698,6 +809,7 @@ func (a *API) learnGather(ctx context.Context, wf workflowRecord, hash string, r
 		where workflow_id::text = $1`, wf.ID, jsStringify(plan.js(), false), hash, base, string(stats)); derr != nil {
 		log.Printf("[gather] workflow %s: could not store the plan: %v", wf.ID, derr)
 	}
+	a.proposeAssumptions(done, wf, assumptions)
 }
 
 // checkGatherPlan runs the plan's calls once with the read tools of a job.
@@ -722,7 +834,7 @@ func (a *API) checkGatherPlan(ctx context.Context, wf workflowRecord, jobID stri
 	return runGatherPlan(ctx, plan, gatherRun{Call: gatherCallerFor(b, be, tools), Now: time.Now(), Input: input}), nil
 }
 
-func buildGatherPrompt(wf workflowRecord, runs []tracedRun, feedback string) string {
+func buildGatherPrompt(wf workflowRecord, runs []tracedRun, feedback string, rules []string) string {
 	steps, _ := jsParse(wf.Steps)
 	var stepLines []string
 	for i, s := range jsArray(steps) {
@@ -766,12 +878,18 @@ func buildGatherPrompt(wf workflowRecord, runs []tracedRun, feedback string) str
 	if feedback != "" {
 		feedback = "\n<earlier_plan>\n" + feedback + "\n</earlier_plan>\n"
 	}
+	known := "(none)"
+	if len(rules) > 0 {
+		known = "- " + strings.Join(rules, "\n- ")
+	}
 	return section("workflow_gather_plan",
 		"name", wf.Name,
 		"goal", orDefault(jsTrim(wf.Goal), "(none)"),
 		"steps", orDefault(strings.Join(stepLines, "\n"), "  (none)"),
 		"runs", strings.Join(blocks, "\n"),
 		"feedback", feedback,
+		"rules", known,
+		"maxAssumptions", strconv.Itoa(gatherMaxAssumptions),
 		"maxCalls", strconv.Itoa(gatherMaxCalls),
 		"tools", tools,
 		"expr", "${...}",
@@ -820,7 +938,7 @@ func (a *API) workflowGatherPatch(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *API) sendGather(w http.ResponseWriter, r *http.Request, orgID, id string) {
-	out := obj("installOn", gatherOn(), "enabled", true, "status", "none", "learning", false, "calls", []any{}, "hasScript", false, "attempts", 0.0,
+	out := obj("installOn", gatherOn(), "enabled", true, "status", "none", "learning", false, "calls", []any{}, "assumptions", []any{}, "hasScript", false, "attempts", 0.0,
 		"lastError", nil, "learnedAt", nil, "baselineReadCalls", nil, "recentRuns", []any{}, "learnUsage", nil)
 	var known bool
 	if isUUID(id) {
@@ -865,6 +983,26 @@ func (a *API) sendGather(w http.ResponseWriter, r *http.Request, orgID, id strin
 		if v, err := jsParse(plan); err == nil {
 			out.set("calls", jsArray(jsGet(v, "calls")))
 		}
+		list := []any{}
+		rows, err := a.DB.Query(r.Context(), `select e->>'text', coalesce(p.status, 'pending')
+			from workflow_gather g cross join jsonb_array_elements(g.assumptions) e
+			left join team_item_proposal p on p.id::text = e->>'proposalId'
+			where g.workflow_id = $1`, id)
+		if err != nil {
+			a.fail(w, r, err)
+			return
+		}
+		for rows.Next() {
+			var text, review string
+			if err := rows.Scan(&text, &review); err != nil {
+				rows.Close()
+				a.fail(w, r, err)
+				return
+			}
+			list = append(list, jsObjOf("text", text, "review", review))
+		}
+		rows.Close()
+		out.set("assumptions", list)
 		if v, err := jsParse(stats); err == nil {
 			out.set("recentRuns", jsArray(jsGet(v, "recent")))
 			if u := jsGet(v, "learnUsage"); jsTruthy(u) {

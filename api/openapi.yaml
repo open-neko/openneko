@@ -59,7 +59,7 @@ components:
     WorkflowGather:
       type: object
       additionalProperties: false
-      required: [installOn, enabled, status, learning, calls, hasScript, attempts, lastError, learnedAt, baselineReadCalls, recentRuns, learnUsage]
+      required: [installOn, enabled, status, learning, calls, assumptions, hasScript, attempts, lastError, learnedAt, baselineReadCalls, recentRuns, learnUsage]
       properties:
         installOn:
           type: boolean
@@ -75,6 +75,19 @@ components:
           type: array
           items:
             type: object
+        assumptions:
+          type: array
+          description: The assumptions about the data that the plan rests on, each proposed to the admins as a team memory
+          items:
+            type: object
+            additionalProperties: false
+            required: [text, review]
+            properties:
+              text:
+                type: string
+              review:
+                type: string
+                enum: [pending, confirmed, rejected, stale]
         hasScript:
           type: boolean
           description: True when a learned script computes from the results of the calls

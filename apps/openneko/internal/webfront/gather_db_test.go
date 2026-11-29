@@ -3,6 +3,7 @@ package webfront
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -288,4 +289,61 @@ func TestWorkflowGatherRoute(t *testing.T) {
 func gatherPlanOf(a *API, wf workflowRecord) *gatherPlan {
 	plan, _ := a.gatherPlanFor(context.Background(), wf)
 	return plan
+}
+
+func TestPlanAssumptionsGoToTheAdminsAsTeamMemories(t *testing.T) {
+	f, db, wf := workflowTurnFrontHTTP(t, `[]`)
+	a, ctx := f.API, context.Background()
+	seed(t, db, `insert into workflow_gather (workflow_id, org_id, status) values ($1, 'org', 'none')`, wf.ID)
+	seed(t, db, `insert into team_item_proposal (org_id, kind, target, after, status) values ('org', 'memory', 'new',
+		'{"kind":"business_rule","text":"Returned orders carry the status 9.","scope":"global","pinned":true}', 'rejected')`)
+	fake := &gatherFake{fakeTools: &fakeTools{gjTools: gatherToolList()}, answer: func(graphjinToolCall) (any, error) {
+		return textResult(`{"data":{"orders":[{"total":90}]}}`, false), nil
+	}}
+	a.gatherTools = func(turnBinding) toolBackend { return fake }
+	var prompt string
+	reply := `{"calls":[{"id":"orders","tool":"mcp_neko_graphjin_execute_graphql","input":{"query":"` + gatherQuery + `"}}],
+		"assumptions":["Order totals are in the currency of the order and must be divided by its exchange rate to give US dollars.",
+		"returned orders carry the status 9.", "An order counts as a sale when it has at least one line."]}`
+	a.gatherAsk = func(_ context.Context, j agentJob) (string, error) {
+		prompt = j.Prompt
+		if err := j.Validate(`{"calls":[{"id":"orders","tool":"mcp_neko_graphjin_execute_graphql","input":{"query":"` + gatherQuery + `"}}],"assumptions":["short"]}`); err == nil ||
+			!strings.Contains(err.Error(), "15 to 400 characters") {
+			t.Errorf("a short assumption passed: %v", err)
+		}
+		return reply, j.Validate(reply)
+	}
+	a.learnGather(ctx, wf, gatherHash(wf), nil, gatherBaseline{}, "")
+	if !strings.Contains(prompt, "WHAT THE TEAM KNOWS ABOUT THE DATA\n- Revenue is net of refunds\n") || !strings.Contains(prompt, `"assumptions": ["<sentence>"]`) {
+		i := strings.Index(prompt, "WHAT THE TEAM")
+		t.Errorf("the learning prompt lacks the assumption part: %q", prompt[max(0, i):min(len(prompt), max(0, i)+300)])
+	}
+	got := rowText(t, db, `select string_agg(after->>'text', ' | ' order by created_at) from team_item_proposal where org_id = 'org' and status = 'pending'`)
+	if got != "Order totals are in the currency of the order and must be divided by its exchange rate to give US dollars. | An order counts as a sale when it has at least one line." {
+		t.Fatalf("pending proposals: %s", got)
+	}
+	if n := rowText(t, db, `select jsonb_array_length(assumptions)::text from workflow_gather where workflow_id = $1`, wf.ID); n != "2" {
+		t.Fatalf("recorded assumptions: %s", n)
+	}
+	wrong := rowText(t, db, `select id::text from team_item_proposal where after->>'text' like 'Order totals%'`)
+	if w := call(f, "POST", "/api/v1/admin/team-proposals/"+wrong+"/reject", `{}`, sessionCookie("admin")); w.Code != 200 {
+		t.Fatalf("reject: %d %s", w.Code, w.Body.String())
+	}
+	if got := gatherState(t, db); !strings.HasPrefix(got, `rejected | 0 | - | - | false | An admin rejected an assumption of this plan: "Order totals are in the currency`) {
+		t.Fatalf("plan after the rejection: %s", got)
+	}
+	right := rowText(t, db, `select id::text from team_item_proposal where after->>'text' like 'An order counts%'`)
+	if w := call(f, "POST", "/api/v1/admin/team-proposals/"+right+"/confirm", `{}`, sessionCookie("admin")); w.Code != 200 {
+		t.Fatalf("confirm: %d %s", w.Code, w.Body.String())
+	}
+	if rules := a.teamRules(ctx, "org"); !slices.Contains(rules, "An order counts as a sale when it has at least one line.") {
+		t.Fatalf("team rules after the confirm: %v", rules)
+	}
+	a.learnGather(ctx, wf, gatherHash(wf), nil, gatherBaseline{}, "")
+	if !strings.Contains(prompt, "\n- An order counts as a sale when it has at least one line.\n") {
+		t.Errorf("the next prompt lacks the confirmed rule")
+	}
+	if n := rowText(t, db, `select count(*)::text from team_item_proposal where after->>'text' like 'Order totals%'`); n != "1" {
+		t.Errorf("the rejected assumption was proposed again: %s", n)
+	}
 }

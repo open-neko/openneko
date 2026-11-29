@@ -526,6 +526,9 @@ func (a *API) teamProposalReject(w http.ResponseWriter, r *http.Request) {
 	}
 	a.recordAudit(r.Context(), auditEvent{OrgID: act.OrgID, EntityKind: "team_item_proposal", EntityID: p.id, Event: "team_item:rejected",
 		Payload: map[string]any{"kind": p.kind, "target": p.target, "decidedBy": act.UserID}})
+	if p.kind == "memory" {
+		a.assumptionRejected(context.WithoutCancel(r.Context()), act.OrgID, p.id)
+	}
 	sendJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 

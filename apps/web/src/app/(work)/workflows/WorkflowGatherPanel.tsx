@@ -9,12 +9,22 @@ type GatherCall = { id: string; tool: string; input: unknown };
 
 type GatherRun = { run: string; status: string; dataCalls: number; planned: number; failed: number };
 
+type GatherAssumption = { text: string; review: "pending" | "confirmed" | "rejected" | "stale" };
+
+const REVIEW_LABEL: Record<GatherAssumption["review"], string> = {
+  pending: "Waits for an admin",
+  confirmed: "Confirmed",
+  rejected: "Rejected",
+  stale: "Replaced",
+};
+
 type WorkflowGather = {
   installOn: boolean;
   enabled: boolean;
   status: "none" | "trial" | "active" | "rejected";
   learning: boolean;
   calls: GatherCall[];
+  assumptions: GatherAssumption[];
   hasScript: boolean;
   lastError: string | null;
   baselineReadCalls: number | null;
@@ -109,6 +119,21 @@ export function WorkflowGatherPanel({ workflowId }: { workflowId: string }) {
               ))}
             </ol>
           </Disclosure>
+        ) : null}
+        {gather.assumptions.length > 0 ? (
+          <div className="grid gap-1.5">
+            <p className="text-xs font-semibold text-text2">What this rests on</p>
+            <ul className="grid gap-1.5 text-xs text-text2">
+              {gather.assumptions.map((item) => (
+                <li key={item.text} className="flex items-start justify-between gap-3">
+                  <span className="leading-[1.5]">{item.text}</span>
+                  <Badge variant={item.review === "confirmed" ? "live" : item.review === "rejected" ? "danger" : "muted"}>
+                    {REVIEW_LABEL[item.review]}
+                  </Badge>
+                </li>
+              ))}
+            </ul>
+          </div>
         ) : null}
         {gather.installOn ? (
           <Checkbox
