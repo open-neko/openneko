@@ -188,7 +188,7 @@ func TestWorkflowLearnsAGatherPlanAndUsesIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	// A run that failed before the agent's first call does not count against the plan.
-	if err := a.judgeGather(ctx, wf.ID, row, wfTurnWorkRun, "failed", []tracedCall{{Name: "mcp_neko_graphjin_execute_graphql", Learned: true}}, 0); err != nil {
+	if err := a.judgeGather(ctx, wf.ID, row, wfTurnWorkRun, "failed", []tracedCall{{Name: "mcp_neko_graphjin_execute_graphql", Learned: true}}, 0, false); err != nil {
 		t.Fatal(err)
 	}
 	if got := gatherState(t, db); got != "active | 1 | 3 | 1 | false | -" {
@@ -196,7 +196,7 @@ func TestWorkflowLearnsAGatherPlanAndUsesIt(t *testing.T) {
 	}
 	// One run that uses more of the model than before is a warning; the next good run clears it.
 	costly := []tracedCall{{Name: "mcp_neko_graphjin_execute_graphql", Learned: true}, {Name: "mcp_neko_workflow_output_emit"}}
-	if err := a.judgeGather(ctx, wf.ID, row, wfTurnWorkRun, "completed", costly, 250000); err != nil {
+	if err := a.judgeGather(ctx, wf.ID, row, wfTurnWorkRun, "completed", costly, 250000, false); err != nil {
 		t.Fatal(err)
 	}
 	if got := rowText(t, db, `select status || ' ' || (stats->>'bad') from workflow_gather where workflow_id = $1`, wfTurnWorkflow); got != "active 1" {
@@ -205,7 +205,7 @@ func TestWorkflowLearnsAGatherPlanAndUsesIt(t *testing.T) {
 	if row, err = a.gatherRowFor(ctx, wf.ID); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.judgeGather(ctx, wf.ID, row, wfTurnWorkRun, "completed", costly, 40000); err != nil {
+	if err := a.judgeGather(ctx, wf.ID, row, wfTurnWorkRun, "completed", costly, 40000, false); err != nil {
 		t.Fatal(err)
 	}
 	if got := rowText(t, db, `select status || ' ' || (stats->>'bad') from workflow_gather where workflow_id = $1`, wfTurnWorkflow); got != "active 0" {
@@ -216,7 +216,7 @@ func TestWorkflowLearnsAGatherPlanAndUsesIt(t *testing.T) {
 	}
 	bad := []tracedCall{{Name: "mcp_neko_graphjin_execute_graphql", Learned: true, Failed: true, Error: "unknown column at"}}
 	for i := 0; i < 2; i++ {
-		if err := a.judgeGather(ctx, wf.ID, row, wfTurnWorkRun, "completed", bad, 0); err != nil {
+		if err := a.judgeGather(ctx, wf.ID, row, wfTurnWorkRun, "completed", bad, 0, false); err != nil {
 			t.Fatal(err)
 		}
 		if row, err = a.gatherRowFor(ctx, wf.ID); err != nil {
@@ -226,26 +226,26 @@ func TestWorkflowLearnsAGatherPlanAndUsesIt(t *testing.T) {
 	if got := gatherState(t, db); !strings.HasPrefix(got, "rejected | 1 | 3 | 5 | false | in a run, 1 of the plan's calls failed: unknown column at") {
 		t.Fatalf("row after two failed runs: %s", got)
 	}
-	if a.gatherPlanFor(ctx, wf) != nil {
+	if gatherPlanOf(a, wf) != nil {
 		t.Error("a rejected plan still runs")
 	}
 
 	seed(t, db, `update workflow_gather set status = 'active' where workflow_id = $1`, wfTurnWorkflow)
-	if a.gatherPlanFor(ctx, wf) == nil {
+	if gatherPlanOf(a, wf) == nil {
 		t.Fatal("an active plan does not run")
 	}
 	changed := wf
 	changed.Goal = "Keep stock above the floor"
-	if a.gatherPlanFor(ctx, changed) != nil {
+	if gatherPlanOf(a, changed) != nil {
 		t.Error("the plan runs for a changed workflow")
 	}
 	seed(t, db, `update workflow_gather set enabled = false where workflow_id = $1`, wfTurnWorkflow)
-	if a.gatherPlanFor(ctx, wf) != nil {
+	if gatherPlanOf(a, wf) != nil {
 		t.Error("the plan runs while the learning is off for the workflow")
 	}
 	t.Setenv("OPENNEKO_WORKFLOW_GATHER", "off")
 	seed(t, db, `update workflow_gather set enabled = true where workflow_id = $1`, wfTurnWorkflow)
-	if a.gatherPlanFor(ctx, wf) != nil {
+	if gatherPlanOf(a, wf) != nil {
 		t.Error("the plan runs while OPENNEKO_WORKFLOW_GATHER is off")
 	}
 }
@@ -274,7 +274,7 @@ func TestWorkflowGatherRoute(t *testing.T) {
 	if w = call(f, "PATCH", path, `{"enabled":false}`, admin); w.Code != 200 || !strings.Contains(w.Body.String(), `"enabled":false,"status":"active"`) {
 		t.Fatalf("switch off: %d %s", w.Code, w.Body.String())
 	}
-	if f.API.gatherPlanFor(context.Background(), wf) != nil {
+	if gatherPlanOf(f.API, wf) != nil {
 		t.Error("the plan runs after the switch off")
 	}
 	if w = call(f, "GET", "/api/v1/workflows/e3000000-0000-4000-8000-0000000000ff/gather", "", admin); w.Code != 404 {
@@ -283,4 +283,9 @@ func TestWorkflowGatherRoute(t *testing.T) {
 	if w = call(f, "GET", "/api/v1/workflows/"+wf.ID+"/gather", "", nil); w.Code == 200 {
 		t.Errorf("a caller with no session reads the state: %d", w.Code)
 	}
+}
+
+func gatherPlanOf(a *API, wf workflowRecord) *gatherPlan {
+	plan, _ := a.gatherPlanFor(context.Background(), wf)
+	return plan
 }

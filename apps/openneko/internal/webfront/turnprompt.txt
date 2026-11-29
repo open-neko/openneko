@@ -949,6 +949,55 @@ Do every other step of the workflow as usual, and emit its output.
 
 ${body}
 </gathered_data>
+@@ workflow_computed_summary
+<computed_summary>
+A script from the earlier runs of this workflow computed this summary from
+the results above, in this run.
+Write the output from this summary. Check a figure against the results when
+it looks wrong, and compute only what the summary lacks.
+
+${body}
+</computed_summary>
+@@ workflow_gather_script
+You write the computing script for a workflow that repeats.
+
+Before each run, read calls bring the workflow's data into files. In the
+earlier runs an agent then computed the figures of the output by trial in a
+terminal: it wrote scripts, corrected them and ran them again. Your script
+fixes that work. It runs before each future run, and the agent receives what
+it prints.
+
+<workflow>
+name: ${name}
+goal: ${goal}
+steps:
+${steps}
+</workflow>
+
+<data_files>
+${files}
+</data_files>
+
+<earlier_runs>
+${runs}
+</earlier_runs>
+
+RULES
+1. Write Python 3 with the standard library only.
+2. Read each data file by its path from the current directory, as the list
+   above names it. gathered/run.json holds the time of the run and its
+   trigger input.
+3. Compute every figure that the outputs of the earlier runs show. Use the
+   method of the agent's last command or script that succeeded.
+4. A future run has other data. Take each date and each value that changes
+   from the data files and from gathered/run.json.
+5. Print one JSON object and nothing else. Give each figure a clear field
+   name. Keep each list to the rows that the output needs.
+6. Print null for a figure that the data cannot give, for example when a
+   list is empty.
+
+OUTPUT
+Reply with the script only.
 @@ workflow_gather_plan
 You write the data gathering plan for a workflow that repeats.
 

@@ -229,7 +229,7 @@ func TestFormatGatheredCutsALargeResultAndKeepsTheFile(t *testing.T) {
 		{ID: "small", Tool: "web_fetch", Input: jsObjOf("url", "https://x.test"), OK: true, Text: `{"ok":true}`},
 		{ID: "big", Tool: "web_fetch", Input: jsObjOf("url", "https://y.test"), OK: true, Text: big},
 		{ID: "bad", Tool: "web_fetch", Input: jsObjOf("url", "https://z.test"), Error: "refused"},
-	}}, org, dir)
+	}}, org, dir, "")
 	for _, want := range []string{"<gathered_data>", `<call id="small" tool="web_fetch" status="ok">`, `result:` + "\n" + `{"ok":true}`,
 		"… 500 more characters; the full result is in the file runs/r1/gathered/big.json of the working directory",
 		`<call id="bad" tool="web_fetch" status="failed">`, "error: refused"} {
@@ -240,7 +240,7 @@ func TestFormatGatheredCutsALargeResultAndKeepsTheFile(t *testing.T) {
 	if saved, err := os.ReadFile(filepath.Join(dir, "gathered", "big.json")); err != nil || string(saved) != big {
 		t.Errorf("the full result file: %d bytes, %v", len(saved), err)
 	}
-	if formatGathered(gatherOutcome{}, org, dir) != "" {
+	if formatGathered(gatherOutcome{}, org, dir, "") != "" {
 		t.Error("an empty outcome gives a block")
 	}
 }

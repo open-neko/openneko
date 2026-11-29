@@ -89,7 +89,10 @@ type API struct {
 	jobTools    func(turnBinding) toolBackend
 	gatherLearn func(ctx context.Context, wf workflowRecord, hash string, runs []tracedRun, baseline gatherBaseline, feedback string)
 	gatherTools func(turnBinding) toolBackend
-	gatherAsk   func(ctx context.Context, j agentJob) (string, error)
+	// gatherScriptRun stands in for the sandbox in tests.
+	gatherScriptRun   func(ctx context.Context, orgRoot, runRoot, org, label, script string) (string, error)
+	gatherLearnScript func(ctx context.Context, wf workflowRecord)
+	gatherAsk         func(ctx context.Context, j agentJob) (string, error)
 
 	auditMu          sync.Mutex
 	auditFailures    int

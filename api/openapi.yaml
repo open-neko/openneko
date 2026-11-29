@@ -59,7 +59,7 @@ components:
     WorkflowGather:
       type: object
       additionalProperties: false
-      required: [installOn, enabled, status, learning, calls, attempts, lastError, learnedAt, baselineReadCalls, recentRuns, learnUsage]
+      required: [installOn, enabled, status, learning, calls, hasScript, attempts, lastError, learnedAt, baselineReadCalls, recentRuns, learnUsage]
       properties:
         installOn:
           type: boolean
@@ -75,6 +75,9 @@ components:
           type: array
           items:
             type: object
+        hasScript:
+          type: boolean
+          description: True when a learned script computes from the results of the calls
         attempts:
           type: integer
         lastError:

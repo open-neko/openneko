@@ -562,7 +562,9 @@ func gatherCallerFor(b turnBinding, be toolBackend, tools *toolServer) gatherCal
 // here is whole in a file of the run directory. The block names the file
 // from orgRoot, the agent's working directory, because the agent's tools and
 // the sandbox see that directory at different places.
-func formatGathered(out gatherOutcome, orgRoot, runRoot string) string {
+// summary is what the computing script printed; with it, each result is
+// shorter here.
+func formatGathered(out gatherOutcome, orgRoot, runRoot, summary string) string {
 	if len(out.Results) == 0 {
 		return ""
 	}
@@ -580,6 +582,9 @@ func formatGathered(out gatherOutcome, orgRoot, runRoot string) string {
 			lines = append(lines, "error: "+jsSlice(r.Error, 1000))
 		} else {
 			limit := max(0, min(gatherResultChars, left))
+			if summary != "" {
+				limit = min(limit, gatherResultWithCalc)
+			}
 			text := r.Text
 			if utf16Len(text) > limit {
 				file := filepath.Join(dir, r.ID+".json")
@@ -597,5 +602,9 @@ func formatGathered(out gatherOutcome, orgRoot, runRoot string) string {
 		}
 		blocks = append(blocks, strings.Join(append(lines, "</call>"), "\n"))
 	}
-	return section("workflow_gathered_data", "body", strings.Join(blocks, "\n"))
+	block := section("workflow_gathered_data", "body", strings.Join(blocks, "\n"))
+	if summary != "" {
+		block += "\n\n" + section("workflow_computed_summary", "body", summary)
+	}
+	return block
 }

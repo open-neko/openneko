@@ -15,6 +15,7 @@ type WorkflowGather = {
   status: "none" | "trial" | "active" | "rejected";
   learning: boolean;
   calls: GatherCall[];
+  hasScript: boolean;
   lastError: string | null;
   baselineReadCalls: number | null;
   recentRuns: GatherRun[];
@@ -40,9 +41,10 @@ export function describeGather(g: WorkflowGather): string {
       g.status === "active"
         ? `OpenNeko runs ${readCalls(g.calls.length)} before the agent starts.`
         : `OpenNeko tests ${readCalls(g.calls.length)} on the next runs.`;
+    const script = g.hasScript ? " A learned script then computes the figures." : "";
     const last = g.recentRuns.at(-1);
-    if (g.baselineReadCalls == null || !last) return start;
-    return `${start} Earlier runs made about ${readCalls(Math.round(g.baselineReadCalls))} each. In the last run the agent made ${last.dataCalls} more.`;
+    if (g.baselineReadCalls == null || !last) return start + script;
+    return `${start}${script} Earlier runs made about ${readCalls(Math.round(g.baselineReadCalls))} each. In the last run the agent made ${last.dataCalls} more.`;
   }
   if (g.learning) return "OpenNeko reads the recent runs to learn which data this workflow needs.";
   if (g.status === "rejected") {
