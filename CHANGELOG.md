@@ -1,5 +1,13 @@
 # Changelog
 
+## [6.5.0](https://github.com/open-neko/openneko/compare/v6.4.0...v6.5.0) (2026-11-30)
+
+
+### Features
+
+* **cli:** start the sandbox by default on a Docker install ([4c18408](https://github.com/open-neko/openneko/commit/4c18408d56db06b445c1ac2d8d0349ce33943a38))
+* **cli:** start the sandbox by default on a Docker install ([3d80e7f](https://github.com/open-neko/openneko/commit/3d80e7f929e052925025e017ae7c047d5fa920ae))
+
 ## [6.4.0](https://github.com/open-neko/openneko/compare/v6.3.1...v6.4.0) (2026-11-29)
 
 
