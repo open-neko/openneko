@@ -1,6 +1,7 @@
 package assets
 
 import (
+	"bytes"
 	"path"
 	"slices"
 	"strings"
@@ -16,10 +17,26 @@ type sandboxComposeService struct {
 	GroupAdd    []string          `yaml:"group_add"`
 }
 
-func readSandboxComposeSet(t *testing.T) map[string]sandboxComposeService {
+const embeddedComposeDir = "apps/openneko/assets/compose/"
+
+// sandboxComposeSets are the source stack with the recipe and the stacks that
+// openneko start writes with the embedded copy.
+var sandboxComposeSets = map[string][]string{
+	"source":        {"compose.yml", "compose.db.yml", "recipes/sandbox/compose.yml"},
+	"packaged prod": {embeddedComposeDir + "core.yml", embeddedComposeDir + "sandbox.yml"},
+	"packaged demo": {embeddedComposeDir + "core.yml", embeddedComposeDir + "bundled-db.yml", embeddedComposeDir + "demo.yml", embeddedComposeDir + "sandbox.yml"},
+}
+
+func TestEmbeddedSandboxOverlayMatchesTheRecipe(t *testing.T) {
+	if !bytes.Equal(readEmbeddedCompose(t, "sandbox.yml"), readRootCompose(t, "recipes/sandbox/compose.yml")) {
+		t.Error("assets/compose/sandbox.yml differs from recipes/sandbox/compose.yml; run cp recipes/sandbox/compose.yml apps/openneko/assets/compose/sandbox.yml")
+	}
+}
+
+func readSandboxComposeSet(t *testing.T, files []string) map[string]sandboxComposeService {
 	t.Helper()
 	merged := map[string]sandboxComposeService{}
-	for _, file := range []string{"compose.yml", "compose.db.yml", "recipes/sandbox/compose.yml"} {
+	for _, file := range files {
 		var doc struct {
 			Services map[string]sandboxComposeService `yaml:"services"`
 		}
@@ -55,7 +72,13 @@ func namedVolume(mount string) (string, string, bool) {
 }
 
 func TestSandboxOverlaySharesOnlyItsSocketVolume(t *testing.T) {
-	services := readSandboxComposeSet(t)
+	for name, files := range sandboxComposeSets {
+		t.Run(name, func(t *testing.T) { checkSandboxSharesOnlyItsSocketVolume(t, files) })
+	}
+}
+
+func checkSandboxSharesOnlyItsSocketVolume(t *testing.T, files []string) {
+	services := readSandboxComposeSet(t, files)
 	box, ok := services["openneko-sandbox"]
 	if !ok {
 		t.Fatal("the overlay defines no openneko-sandbox service")
@@ -164,6 +187,8 @@ func TestSandboxNetworkHasNoRouteOut(t *testing.T) {
 		{"compose.yml", "compose.db.yml", "recipes/sandbox/compose.yml"},
 		{"recipes/sandbox/compose.native.yml"},
 		{"recipes/sandbox/compose.desktop.yml"},
+		sandboxComposeSets["packaged prod"],
+		sandboxComposeSets["packaged demo"],
 	} {
 		joins := map[string][]string{}
 		networks := map[string]network{}

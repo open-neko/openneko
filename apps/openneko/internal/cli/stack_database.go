@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -67,9 +68,13 @@ func stackFiles(ctx context.Context, sup *compose.Supervisor, mode compose.Mode,
 	for _, file := range databaseTLSFiles {
 		_ = os.Unsetenv(file.env)
 	}
+	overlays, err := sandboxOverlays(sup)
+	if err != nil {
+		return nil, err
+	}
 	if database.bundled {
 		_ = os.Unsetenv("OPENNEKO_DATABASE_URL")
-		return sup.MaterializeStack(mode, true)
+		return sup.MaterializeStack(mode, true, overlays...)
 	}
 	containerURL, contents, err := containerDatabaseURL(database.url)
 	if err != nil {
@@ -79,7 +84,7 @@ func stackFiles(ctx context.Context, sup *compose.Supervisor, mode compose.Mode,
 		return nil, fmt.Errorf("pass the database URL to compose: %w", err)
 	}
 	if len(contents) == 0 {
-		return sup.MaterializeStack(mode, false)
+		return sup.MaterializeStack(mode, false, overlays...)
 	}
 	var secrets []string
 	for _, file := range databaseTLSFiles {
@@ -92,7 +97,8 @@ func stackFiles(ctx context.Context, sup *compose.Supervisor, mode compose.Mode,
 		}
 		secrets = append(secrets, file.secret)
 	}
-	return sup.MaterializeStack(mode, false, compose.Overlay{Name: "database-tls.yml", Data: databaseTLSOverlay(secrets)})
+	overlays = append(overlays, compose.Overlay{Name: "database-tls.yml", Data: databaseTLSOverlay(secrets)})
+	return sup.MaterializeStack(mode, false, overlays...)
 }
 
 // openneko-serve gets no URL secret, but its role URLs keep the main URL's
@@ -235,5 +241,46 @@ func allStackFiles(sup *compose.Supervisor) ([]string, error) {
 	if err := pinImageVersion(sup); err != nil {
 		return nil, err
 	}
-	return sup.Materialize(compose.ModeDemo)
+	overlays, err := sandboxOverlays(sup)
+	if err != nil {
+		return nil, err
+	}
+	return sup.MaterializeStack(compose.ModeDemo, true, overlays...)
+}
+
+// sandboxOverlays returns the built-in sandbox overlay, when the install uses
+// it, and puts its key into this process's environment for compose.
+func sandboxOverlays(sup *compose.Supervisor) ([]compose.Overlay, error) {
+	overlay, ok, _, err := sup.SandboxOverlay()
+	if err != nil || !ok {
+		return nil, err
+	}
+	key, err := sup.SandboxKey()
+	if err != nil {
+		return nil, err
+	}
+	if err := os.Setenv(compose.SandboxKeyEnv, key); err != nil {
+		return nil, err
+	}
+	return []compose.Overlay{overlay}, nil
+}
+
+// applySandboxFlags turns --sandbox and --no-sandbox into the saved switch.
+func applySandboxFlags(on, off bool) error {
+	switch {
+	case on && off:
+		return errors.New("--sandbox and --no-sandbox are mutually exclusive")
+	case off:
+		return os.Setenv(compose.SandboxSwitchEnv, "off")
+	case on:
+		return os.Setenv(compose.SandboxSwitchEnv, "on")
+	}
+	return nil
+}
+
+// noteSandboxSkip prints one line when the install does not use the built-in sandbox.
+func noteSandboxSkip(out io.Writer, sup *compose.Supervisor) {
+	if _, ok, reason, err := sup.SandboxOverlay(); err == nil && !ok {
+		fmt.Fprintf(out, "sandbox: OpenNeko does not start the built-in sandbox: %s.\n", reason)
+	}
 }

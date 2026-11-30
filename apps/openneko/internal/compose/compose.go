@@ -50,6 +50,7 @@ type Supervisor struct {
 	//   compose/dev.yml
 	//   compose/demo.yml
 	//   compose/bundled-db.yml
+	//   compose/sandbox.yml
 	AssetsFS fs.FS
 	// RuntimeDir is where compose files are written. Defaults to
 	// $OPENNEKO_WORKSPACE_ROOT/.openneko/runtime/ when that variable is set,

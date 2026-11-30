@@ -112,7 +112,7 @@ func cleanComposeEnv(extra ...string) []string {
 
 func TestShippedComposeAndDockerfileNameNoWorker(t *testing.T) {
 	word := regexp.MustCompile(`(?i)\bworkers?\b`)
-	for _, name := range []string{"core.yml", "dev.yml", "demo.yml", "bundled-db.yml"} {
+	for _, name := range []string{"core.yml", "dev.yml", "demo.yml", "bundled-db.yml", "sandbox.yml"} {
 		for i, line := range strings.Split(string(readEmbeddedCompose(t, name)), "\n") {
 			if word.MatchString(line) {
 				t.Errorf("compose/%s:%d: %s", name, i+1, line)

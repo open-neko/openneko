@@ -47,7 +47,7 @@ Then run `openneko setup` (guided), or `openneko start` to bring the stack up wi
 
 1. With the bundled database (`--mode demo` or `--mode dev`), choose an admin database password. In prod mode, setup asks for [OpenNeko's database](#opennekos-database) URL before it starts the stack.
 2. Confirm the pre-filled GraphJin URL, `http://graphjin:8080`. It names the GraphJin that runs inside `openneko-serve`. Change it only when you run a GraphJin of your own.
-3. Pick the model provider the agent should use (Anthropic / OpenAI / Google / Ollama / others). For any other server that speaks the OpenAI chat API, pick **OpenAI-compatible URL** and enter its Base URL, the model name and, when the server needs one, a key. For a model server on this host, give `127.0.0.1` or `localhost`. In a Docker install, OpenNeko then calls `host.docker.internal`. A [native install](#run-without-docker-native) calls `127.0.0.1`. Every model call, the agent's and the app's own, runs in `openneko serve` and goes out through the key door of `openneko web`. The agent (Ax) runs in a confined runner that serve starts, with the full tool set, including the chat-first management tools. It gets a terminal only when you connect a [sandbox](#sandbox-optional).
+3. Pick the model provider the agent should use (Anthropic / OpenAI / Google / Ollama / others). For any other server that speaks the OpenAI chat API, pick **OpenAI-compatible URL** and enter its Base URL, the model name and, when the server needs one, a key. For a model server on this host, give `127.0.0.1` or `localhost`. In a Docker install, OpenNeko then calls `host.docker.internal`. A [native install](#run-without-docker-native) calls `127.0.0.1`. Every model call, the agent's and the app's own, runs in `openneko serve` and goes out through the key door of `openneko web`. The agent (Ax) runs in a confined runner that serve starts, with the full tool set, including the chat-first management tools. Its terminal runs in the [sandbox](#sandbox), which a Docker install starts by default.
 4. Add your provider API key. To use other models for some tasks, or a fallback model when a provider is down, add them later at Admin, Settings, Models.
 5. Add an industry research provider, or skip.
 
@@ -417,7 +417,7 @@ sockets, or when nothing answers on it. With a sandbox set, it also prints
 firewall is in place, its network has no route out, and its last probe as
 a run user reached nothing. For `open` or `unknown` it fails, and the Sandbox
 card on the status page shows as failing. Run the sandbox from
-`recipes/sandbox` on its internal network (see [Sandbox](#sandbox-optional)).
+`recipes/sandbox` on its internal network (see [Sandbox](#sandbox)).
 With `OPENNEKO_SANDBOX_EGRESS_BY_OPERATOR=1` it also prints
 `sandbox_egress_by_operator=on` and does not fail.
 
@@ -688,16 +688,63 @@ The inference and embedding checks each make one small paid call. The page
 keeps the results for one minute. "Check again" runs every check at once. No
 key appears in a result: a URL shows only its scheme and host.
 
-### Sandbox (optional)
+### Sandbox
 
-OpenNeko runs no command for the agent. To give the agent a terminal, and to
-turn on workflow script steps and the bundled skills that run scripts
-(`xlsx`, `docx`, `pptx`, `pdf` and `skill-creator`), connect
-a sandbox service.
-Give `web` and `openneko-serve` its URL, set `OPENNEKO_SANDBOX_KEY` to a
-long random string in the environment of `openneko start`, then run
-`openneko stop` and `openneko start`. Web and serve read the key from the
-secret file `/run/secrets/sandbox-key`, not from their environment:
+OpenNeko runs no command for the agent. A sandbox service runs the agent's
+terminal, workflow script steps and the bundled skills that run scripts
+(`xlsx`, `docx`, `pptx`, `pdf` and `skill-creator`).
+
+A Docker install starts the sandbox by default. `openneko start` and
+`openneko upgrade` add the `openneko-sandbox` and `openneko-egress` services
+to the stack in every mode. The CLI holds a copy of
+`recipes/sandbox/compose.yml` and writes it as `sandbox.yml` beside the
+other compose files. You need no override and no key. On the first start,
+OpenNeko makes a random key of 32 bytes and saves it encrypted in
+`.optional-secrets.json` in the runtime folder. To use your own key, set
+`OPENNEKO_SANDBOX_KEY` in the environment of `openneko start`. OpenNeko
+saves that key in the same file. The upgrade pulls the sandbox image of the
+new release, about 131 MiB.
+
+OpenNeko does not start the built-in sandbox in these cases. `openneko
+start` and `openneko upgrade` then print one line that gives the reason.
+
+| Case | What OpenNeko does |
+|---|---|
+| You ran `openneko start --no-sandbox` or `openneko upgrade --no-sandbox`, or set `OPENNEKO_SANDBOX=off` | It saves the choice in the runtime folder. Later starts and upgrades keep the sandbox off. |
+| `OPENNEKO_SANDBOX_URL` is set in the environment | It uses the sandbox at that URL. |
+| `compose.override.yml` defines the `openneko-sandbox` service or sets `OPENNEKO_SANDBOX_URL` | It uses your override as it is, with your key. |
+
+To turn the sandbox on again, run `openneko start --sandbox` or set
+`OPENNEKO_SANDBOX=on` for one start. A CLI from before this release does not
+know `--no-sandbox`. To upgrade from it with the sandbox off, run
+`OPENNEKO_SANDBOX=off openneko upgrade`.
+
+With the sandbox off, the agent has no terminal, the script skills are
+hidden from every run, and a workflow script step fails with a message.
+
+A [native install](#run-without-docker-native) starts no sandbox. Run it
+with `compose.native.yml` or `compose.desktop.yml`
+(`recipes/sandbox/README.md`).
+
+The sandbox needs nftables in the kernel of the Docker host, and Docker must
+grant it `NET_ADMIN`. When it cannot set its firewall, the sandbox exits,
+the stack runs without a terminal, and the status page shows the Sandbox
+card as failing. Run `openneko release-check --sandbox` in the web container
+to see the state.
+
+#### A sandbox on another host, or your own override
+
+For a sandbox on another host, set `OPENNEKO_SANDBOX_URL` to its
+`https://` URL and `OPENNEKO_SANDBOX_KEY` to its key in the environment of
+`openneko start`. OpenNeko passes the URL to `web` and `openneko-serve` and
+starts no sandbox of its own.
+
+An install from before this release can keep the sandbox in its own
+`compose.override.yml`. The override below gives `web` and `openneko-serve`
+the URL. Set `OPENNEKO_SANDBOX_KEY` to a long random string in the
+environment of `openneko start`, then run `openneko stop` and `openneko
+start`. Web and serve read the key from the secret file
+`/run/secrets/sandbox-key`, not from their environment:
 
 ```yaml
 # ~/.config/openneko/compose.override.yml
@@ -758,8 +805,14 @@ also keep `openneko-run` mounted in the sandbox with the new URL. `openneko
 start` then prints a warning with the names of the services, other than web
 and serve, that mount `openneko-run`. Remove that mount.
 
+To move the sandbox of an override to the built-in one, remove the
+`openneko-sandbox` and `openneko-egress` services and each
+`OPENNEKO_SANDBOX_URL` line from `compose.override.yml`. Then run `openneko
+stop` and `openneko start`. OpenNeko keeps the saved key.
+
 With a sandbox connected, each organization has a **Terminal** setting at
-Admin, Settings, Agent. It is on by default. An admin who turns it off
+Admin, Settings, Agent. It is on by default, so a new Docker install has
+the terminal with no admin step. An admin who turns it off
 takes the terminal, the script skills and workflow script steps away from
 that organization's runs, from the next run. Without a sandbox URL the
 setting shows as unavailable.
@@ -1122,7 +1175,7 @@ This release has fewer parts. The upgrade migrates your data in place:
   containers** are gone. `openneko-serve` runs agent turns and both GraphJins.
   Search by meaning is off until you connect an
   [embedding service](#semantic-search-optional), and the terminal is off
-  until you connect a [sandbox](#sandbox-optional).
+  until a [sandbox](#sandbox) runs. A Docker install starts one by default.
 - **Terminal egress** is an admin list now. OpenShell took its allowed hosts
   from the model host, each workflow's network hosts and the plugin
   allowlists. The sandbox recipe takes only the list at Admin, Settings,

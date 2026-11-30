@@ -12,8 +12,9 @@ pieces run it, and each holds only what its job needs:
   tools. Serve runs each agent turn in a confined runner process. When
   `OPENNEKO_SERVE_SOCKET` is not set, `openneko web` refuses agent turns and
   runs host and embedding calls in-process;
-- the optional **sandbox service** ([recipes/sandbox](recipes/sandbox/README.md)),
-  which runs terminal commands, script skills and workflow script steps.
+- the **sandbox service** ([recipes/sandbox](recipes/sandbox/README.md)),
+  which runs terminal commands, script skills and workflow script steps. A
+  Docker install starts it by default; a native install runs it by hand.
 
 `openneko web` is the trusted control plane. The database, secrets, policy and
 approvals live in the control plane. The agent reaches them only through the
