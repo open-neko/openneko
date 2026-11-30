@@ -4,6 +4,7 @@ import (
 	"encoding/hex"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -164,7 +165,7 @@ func TestSandboxKeyIsRandomAndSavedOnce(t *testing.T) {
 	if err != nil || strings.Contains(string(saved), key) {
 		t.Fatalf("the saved file holds the key in plain text, or is missing: %v", err)
 	}
-	if info, err := os.Stat(filepath.Join(s.RuntimeDir, optionalSecretsFile)); err != nil || info.Mode().Perm() != 0o600 {
+	if info, err := os.Stat(filepath.Join(s.RuntimeDir, optionalSecretsFile)); err != nil || (runtime.GOOS != "windows" && info.Mode().Perm() != 0o600) {
 		t.Fatalf("the saved file is not private: %v", err)
 	}
 	again, err := (&Supervisor{AssetsFS: s.AssetsFS, RuntimeDir: s.RuntimeDir}).SandboxKey()
