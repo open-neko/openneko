@@ -47,10 +47,14 @@ func newServeCmd() *cobra.Command {
 			}
 			agentPeerRefused = refuse
 
-			if credentials == "" && !development {
-				return errors.New("openneko serve needs --credentials from `openneko serve-init` in production mode, so that no part of serve holds the secret-key or the main database login")
+			handed := serveCredentialsHanded()
+			for _, name := range serveHandNames {
+				_ = os.Unsetenv(name)
 			}
-			key, dsn, err := serveKeyAndDatabase(credentials)
+			if credentials == "" && !handed && !development {
+				return errors.New("openneko serve needs its credentials from `openneko serve-init` in production mode, so that no part of serve holds the secret-key or the main database login")
+			}
+			key, dsn, err := serveKeyAndDatabase(credentials, handed)
 			if err != nil {
 				return err
 			}
@@ -116,7 +120,7 @@ func newServeCmd() *cobra.Command {
 	cmd.Flags().StringVar(&checkSocket, "config-check-socket", os.Getenv("OPENNEKO_CONFIG_CHECK_SOCKET"), "Unix socket where web asks serve to load a candidate GraphJin config with the pinned loader; empty turns the check off")
 	cmd.Flags().StringVar(&sandboxURL, "sandbox-url", os.Getenv("OPENNEKO_SANDBOX_URL"), "Sandbox service for agent terminal commands (unix:///path or http(s)://host:port); empty turns the terminal off. Its key is read from OPENNEKO_SANDBOX_KEY")
 	cmd.Flags().IntVar(&maxTurns, "max-turns", envInt("OPENNEKO_SERVE_MAX_TURNS", 32), "Agent turns that run at once; more are refused")
-	cmd.Flags().StringVar(&credentials, "credentials", os.Getenv(serveCredentialsEnv), "Folder written by `openneko serve-init`: the token key and the files role database URL. Production mode needs it; in development mode, empty reads the secret-key and the main database login")
+	cmd.Flags().StringVar(&credentials, "credentials", os.Getenv(serveCredentialsEnv), "Folder written by `openneko serve-init`: the token key and the files role database URL. Production mode needs it, or the same values handed on stdin; in development mode, empty reads the secret-key and the main database login")
 	cmd.Flags().StringVar(&gjConfig, "graphjin-config", os.Getenv("OPENNEKO_GRAPHJIN_CONFIG"), "Customer GraphJin config file (agentic.yml); empty runs no GraphJin. GraphJin runs as a child process; a new token in .openneko-graphjin-restart beside it restarts the child")
 	cmd.Flags().StringVar(&gjAddr, "graphjin-addr", envOr("OPENNEKO_GRAPHJIN_ADDR", "127.0.0.1:8080"), "Listen address for the customer GraphJin")
 	cmd.Flags().StringVar(&duckdb, "duckdb", envOr("OPENNEKO_DUCKDB", "duckdb"), "DuckDB CLI for SQL over sheet tables")
@@ -148,8 +152,11 @@ func serveTemp(root string) (serveTempDirs, error) {
 	return d, nil
 }
 
-func serveKeyAndDatabase(credentials string) ([]byte, string, error) {
-	if credentials != "" {
+func serveKeyAndDatabase(credentials string, handed bool) ([]byte, string, error) {
+	if handed {
+		credentials = ""
+	}
+	if credentials != "" || handed {
 		key, dsn, err := readServeCredentials(credentials)
 		if err != nil {
 			return nil, "", fmt.Errorf("read the serve credentials: %w", err)

@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -222,22 +221,14 @@ func defaultConn() (db.ConnConfig, error) {
 	return conn, nil
 }
 
-// databaseURL returns the configured database URL: the file that
-// OPENNEKO_DATABASE_URL_FILE names, else database_url in config.json.
 func databaseURL(local config.Local) (string, error) {
-	file := strings.TrimSpace(os.Getenv("OPENNEKO_DATABASE_URL_FILE"))
-	if file == "" {
-		return strings.TrimSpace(local.DatabaseURL), nil
+	if composeURL.container != "" && os.Getenv(config.DatabaseURLEnv) == composeURL.container {
+		if composeURL.operator != "" {
+			return composeURL.operator, nil
+		}
+		return config.StoredDatabaseURL("", local)
 	}
-	raw, err := os.ReadFile(file)
-	if err != nil {
-		return "", fmt.Errorf("read OPENNEKO_DATABASE_URL_FILE: %w", err)
-	}
-	url := strings.TrimSpace(string(raw))
-	if url == "" {
-		return "", fmt.Errorf("OPENNEKO_DATABASE_URL_FILE (%s) is empty", file)
-	}
-	return url, nil
+	return config.DatabaseURL("", local)
 }
 
 func envOr(key, fallback string) string {

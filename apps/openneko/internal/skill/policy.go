@@ -3,7 +3,6 @@ package skill
 import (
 	"context"
 	"errors"
-	"fmt"
 	"os"
 	"strconv"
 	"strings"
@@ -103,20 +102,11 @@ func resolvePolicyConn() (db.ConnConfig, error) {
 		conn.Database = envOr("NEKO_PG_DATABASE", conn.Database)
 		conn.SSLMode = envOr("NEKO_PG_SSLMODE", conn.SSLMode)
 	}
-	file := strings.TrimSpace(os.Getenv("OPENNEKO_DATABASE_URL_FILE"))
-	if file != "" {
-		raw, err := os.ReadFile(file)
-		if err != nil {
-			return db.ConnConfig{}, fmt.Errorf("read OPENNEKO_DATABASE_URL_FILE: %w", err)
-		}
-		url := strings.TrimSpace(string(raw))
-		if url == "" {
-			return db.ConnConfig{}, fmt.Errorf("OPENNEKO_DATABASE_URL_FILE (%s) is empty", file)
-		}
-		conn.URL = url
-		return conn, nil
+	url, err := config.DatabaseURL("", local)
+	if err != nil {
+		return db.ConnConfig{}, err
 	}
-	conn.URL = strings.TrimSpace(local.DatabaseURL)
+	conn.URL = url
 	return conn, nil
 }
 

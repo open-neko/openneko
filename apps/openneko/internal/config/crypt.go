@@ -34,6 +34,12 @@ func keyPath(overrideDir string) string {
 // loadOrCreateKey reads the shared secret-key file, generating and
 // persisting one (0600) when absent — same behavior as the TS side.
 func loadOrCreateKey(overrideDir string) ([]byte, error) {
+	if supplied, err := suppliedSecret("OPENNEKO_SECRET_KEY", overrideDir, secretKeyCommandKey); err != nil {
+		return nil, err
+	} else if supplied != "" {
+		sum := sha256.Sum256([]byte(supplied))
+		return sum[:], nil
+	}
 	path := keyPath(overrideDir)
 	raw, err := os.ReadFile(path)
 	if err == nil {
@@ -180,14 +186,19 @@ func IsEncrypted(value string) bool {
 // SigningSecret matches deriveSigningSecret in packages/secret-crypt. It
 // never creates the key file: a reader with a missing key must fail.
 func SigningSecret(overrideDir, label string) ([]byte, error) {
-	path := keyPath(overrideDir)
-	raw, err := os.ReadFile(path)
+	secret, err := suppliedSecret("OPENNEKO_SECRET_KEY", overrideDir, secretKeyCommandKey)
 	if err != nil {
 		return nil, err
 	}
-	secret := strings.TrimSpace(string(raw))
 	if secret == "" {
-		return nil, fmt.Errorf("secret-key at %s is empty", path)
+		path := keyPath(overrideDir)
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			return nil, err
+		}
+		if secret = strings.TrimSpace(string(raw)); secret == "" {
+			return nil, fmt.Errorf("secret-key at %s is empty", path)
+		}
 	}
 	sum := sha256.Sum256([]byte(secret))
 	mac := hmac.New(sha256.New, sum[:])

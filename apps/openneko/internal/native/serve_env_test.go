@@ -6,9 +6,11 @@ import (
 	"go/parser"
 	"go/token"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -32,13 +34,15 @@ func envMap(env []string) map[string]string {
 func TestServeAndWebGetOnlyTheSecretsTheyRead(t *testing.T) {
 	notRead := []string{"OPENAI_API_KEY", "ANTHROPIC_API_KEY", "MODEL_API_KEY", "AZURE_OPENAI_KEY", "PLANTED_TOKEN",
 		"HF_TOKEN", "VERTEX_ACCESS_TOKEN", "GOOGLE_APPLICATION_CREDENTIALS", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN",
-		"DATABASE_URL", "OPENNEKO_DATABASE_URL", "OPENNEKO_TEST_DATABASE_URL", "OPENNEKO_DATABASE_KEY",
+		"DATABASE_URL", "OPENNEKO_TEST_DATABASE_URL", "OPENNEKO_DATABASE_KEY",
 		"PGPASSWORD", "PGPASSFILE", "NEKO_SECRET_KEY", "OPENNEKO_BACKUP_KEY_FILE", "openai_api_key"}
-	webOnly := []string{"NEKO_EMBEDDING_API_KEY", "OPENNEKO_DATABASE_URL_FILE", "NEKO_PG_PASSWORD", "OPENNEKO_SESSION_SECRET",
+	webOnly := []string{"NEKO_EMBEDDING_API_KEY", "OPENNEKO_DATABASE_URL", "OPENNEKO_SECRET_KEY", "OPENNEKO_DATABASE_URL_FILE", "NEKO_PG_PASSWORD", "OPENNEKO_SESSION_SECRET",
 		"OPENNEKO_JOBS_WAKE_TOKEN", "OPENNEKO_GITHUB_TOKEN", "OPENNEKO_AUDIT_FAILURE_WEBHOOK_TOKEN"}
 	env := []string{"PATH=/bin", "HOME=/home/u", "HTTPS_PROXY=http://proxy:3128", "OPENNEKO_SANDBOX_URL=unix:///s/sandbox.sock",
 		"OPENNEKO_FILES_BUCKET=s3://b", "GJ_DATABASE_PASSWORD=gj", "GJ_DATABASE_HOST=gj-host", "OTEL_EXPORTER_OTLP_HEADERS=authorization=otel-header",
-		"OPENNEKO_SANDBOX_KEY=box", "OPENNEKO_FILES_BUCKET_KEY_ID=id", "OPENNEKO_FILES_BUCKET_SECRET=bs"}
+		"OPENNEKO_SANDBOX_KEY=box", "OPENNEKO_FILES_BUCKET_KEY_ID=id", "OPENNEKO_FILES_BUCKET_SECRET=bs",
+		ServeTokenKeyEnv + "=tk", ServeDatabaseURLEnv + "=postgres://files:pw@db/neko", StoreDatabaseURLEnv + "=postgres://store:pw@db/neko", StoreKeyEnv + "=sk"}
+	serveOnly := map[string]string{ServeTokenKeyEnv: "tk", ServeDatabaseURLEnv: "postgres://files:pw@db/neko", StoreDatabaseURLEnv: "postgres://store:pw@db/neko", StoreKeyEnv: "sk"}
 	for _, name := range append(notRead, webOnly...) {
 		env = append(env, name+"=planted")
 	}
@@ -96,9 +100,26 @@ func TestServeAndWebGetOnlyTheSecretsTheyRead(t *testing.T) {
 	if err := json.Unmarshal(procs[0].Stdin, &handed); err != nil {
 		t.Fatal(err)
 	}
+	for name := range serveOnly {
+		if _, ok := webHanded[name]; ok {
+			t.Errorf("web gets %s on stdin", name)
+		}
+		if _, ok := web[name]; ok {
+			t.Errorf("web holds %s", name)
+		}
+		if _, ok := serve[name]; ok {
+			t.Errorf("serve holds %s in its environment", name)
+		}
+	}
+	for _, name := range []string{"OPENNEKO_DATABASE_URL", "OPENNEKO_SECRET_KEY"} {
+		if _, ok := handed[name]; ok {
+			t.Errorf("serve gets %s", name)
+		}
+	}
 	want := map[string]string{"OPENNEKO_SANDBOX_KEY": "box", "OPENNEKO_FILES_BUCKET_KEY_ID": "id", "OPENNEKO_FILES_BUCKET_SECRET": "bs",
 		"AWS_ACCESS_KEY_ID": "planted", "AWS_SECRET_ACCESS_KEY": "planted", "AWS_SESSION_TOKEN": "planted",
 		"GJ_DATABASE_PASSWORD": "gj", "OTEL_EXPORTER_OTLP_HEADERS": "authorization=otel-header"}
+	maps.Copy(want, serveOnly)
 	if len(handed) != len(want) {
 		t.Errorf("serve's stdin %v, want %v", handed, want)
 	}
@@ -110,8 +131,15 @@ func TestServeAndWebGetOnlyTheSecretsTheyRead(t *testing.T) {
 	if serve[secretenv.StdinEnv] != "1" || web[secretenv.StdinEnv] != "1" {
 		t.Errorf("serve reads stdin %q, web %q", serve[secretenv.StdinEnv], web[secretenv.StdinEnv])
 	}
-	if serve["OPENNEKO_KEY_DOOR_SOCKET"] != filepath.Join("/srv/on", "door", "keydoor.sock") || serve["OPENNEKO_SERVE_CREDENTIALS"] != filepath.Join("/srv/on", "credentials") {
+	if serve["OPENNEKO_KEY_DOOR_SOCKET"] != filepath.Join("/srv/on", "door", "keydoor.sock") {
 		t.Errorf("serve lost its own paths: %v", serve)
+	}
+	if _, ok := serve["OPENNEKO_SERVE_CREDENTIALS"]; ok {
+		t.Error("serve of a one-user install reads a credentials folder")
+	}
+	steps := Steps(l, Options{Exe: "x", Env: env}, true)
+	if last := steps[len(steps)-1]; !last.Hands || !slices.Contains(last.Args, "--hand") || slices.Contains(last.Args, "--dir") {
+		t.Errorf("the serve step must hand its credentials and write no folder: %v", last.Args)
 	}
 	for _, step := range Steps(l, Options{Exe: "x", Env: env}, true) {
 		if envMap(step.Env)["OPENNEKO_DATABASE_URL"] != "planted" {
@@ -157,7 +185,7 @@ func TestWebReadsIsComplete(t *testing.T) {
 		"HARNESS_EMBEDDING_API_KEY":          "agent runner",
 	}
 	envName := regexp.MustCompile(`^[A-Z][A-Z0-9_]{2,}$`)
-	readers := map[string]bool{"behaviorLimit": true, "readLimitInt": true, "assetsRoot": true, "runtimeDir": true, "Get": true}
+	readers := map[string]bool{"behaviorLimit": true, "readLimitInt": true, "assetsRoot": true, "runtimeDir": true, "Get": true, "suppliedSecret": true}
 	fset := token.NewFileSet()
 	found := map[string]string{}
 	err := filepath.WalkDir("..", func(path string, d fs.DirEntry, err error) error {
@@ -204,7 +232,7 @@ func TestWebReadsIsComplete(t *testing.T) {
 		}
 	}
 	for v := range webReads {
-		if _, ok := found[v]; !ok && !strings.HasSuffix(v, "_FILE") && v != "OPENNEKO_AGENT_MODEL_KEY_ENV" {
+		if _, ok := found[v]; !ok && !strings.HasSuffix(v, "_FILE") && !strings.HasSuffix(v, "_COMMAND") && v != "OPENNEKO_AGENT_MODEL_KEY_ENV" {
 			t.Errorf("webReads holds %s, which no code reads", v)
 		}
 	}

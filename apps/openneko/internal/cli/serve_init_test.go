@@ -19,6 +19,7 @@ import (
 	"github.com/open-neko/neko/apps/openneko/internal/config"
 	"github.com/open-neko/neko/apps/openneko/internal/db"
 	"github.com/open-neko/neko/apps/openneko/internal/files"
+	"github.com/open-neko/neko/apps/openneko/internal/secretenv"
 	"github.com/open-neko/neko/apps/openneko/internal/testmode"
 	"github.com/open-neko/neko/apps/openneko/internal/testpg"
 )
@@ -97,9 +98,33 @@ func TestServeInitGivesEachServeRoleOnlyItsTables(t *testing.T) {
 		}
 	}
 
-	key, dsn, err := serveKeyAndDatabase(out)
+	key, dsn, err := serveKeyAndDatabase(out, false)
 	if err != nil {
 		t.Fatal(err)
+	}
+	values, err := serveCredentials(ctx, conn, configDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	handed := map[string]string{}
+	for file, value := range values {
+		handed[serveHandNames[file]] = value
+	}
+	if len(handed) != 4 {
+		t.Fatalf("the hand-over holds %d values, want 4", len(handed))
+	}
+	secretenv.Hand(handed)
+	t.Cleanup(func() {
+		for name := range handed {
+			secretenv.Hand(map[string]string{name: ""})
+		}
+	})
+	if !serveCredentialsHanded() {
+		t.Fatal("serve does not see the handed credentials")
+	}
+	handedKey, handedDSN, err := serveKeyAndDatabase("", true)
+	if err != nil || !bytes.Equal(handedKey, key) || handedDSN != dsn {
+		t.Fatalf("the handed credentials differ from the files: %v", err)
 	}
 	want, err := config.SigningSecret(configDir, files.TokenLabel)
 	if err != nil {

@@ -20,6 +20,9 @@ type Layout struct {
 	Root   string
 	Agent  string
 	Shared string
+	// CredentialsDir is the folder for serve's logins. Empty means that the
+	// start step hands them to serve in memory.
+	CredentialsDir string
 }
 
 func (l Layout) agent() string {
@@ -39,17 +42,20 @@ func (l Layout) shared() string {
 func (l Layout) Files() string       { return filepath.Join(l.agent(), "files") }
 func (l Layout) Index() string       { return filepath.Join(l.agent(), "file-index") }
 func (l Layout) Tmp() string         { return filepath.Join(l.agent(), "tmp") }
-func (l Layout) Credentials() string { return filepath.Join(l.shared(), "credentials") }
-func (l Layout) GraphJin() string    { return filepath.Join(l.shared(), "graphjin", "agentic.yml") }
-func (l Layout) Seed() string        { return filepath.Join(l.shared(), "graphjin", "seed.yml") }
-func (l Layout) Run() string         { return filepath.Join(l.shared(), "run") }
-func (l Layout) Door() string        { return filepath.Join(l.shared(), "door") }
-func (l Layout) Check() string       { return filepath.Join(l.shared(), "check") }
-func (l Layout) AgentRuns() string   { return filepath.Join(l.shared(), "agent-runs") }
-func (l Layout) WebAdmin() string    { return filepath.Join(l.Root, "web-admin.sock") }
-func (l Layout) Logs() string        { return filepath.Join(l.Root, "logs") }
-func (l Layout) State() string       { return filepath.Join(l.Run(), "state.json") }
-func (l Layout) Lock() string        { return filepath.Join(l.Run(), "supervisor.lock") }
+func (l Layout) Credentials() string { return l.CredentialsDir }
+
+// OldCredentials is the folder where an older release kept serve's logins.
+func (l Layout) OldCredentials() string { return filepath.Join(l.shared(), "credentials") }
+func (l Layout) GraphJin() string       { return filepath.Join(l.shared(), "graphjin", "agentic.yml") }
+func (l Layout) Seed() string           { return filepath.Join(l.shared(), "graphjin", "seed.yml") }
+func (l Layout) Run() string            { return filepath.Join(l.shared(), "run") }
+func (l Layout) Door() string           { return filepath.Join(l.shared(), "door") }
+func (l Layout) Check() string          { return filepath.Join(l.shared(), "check") }
+func (l Layout) AgentRuns() string      { return filepath.Join(l.shared(), "agent-runs") }
+func (l Layout) WebAdmin() string       { return filepath.Join(l.Root, "web-admin.sock") }
+func (l Layout) Logs() string           { return filepath.Join(l.Root, "logs") }
+func (l Layout) State() string          { return filepath.Join(l.Run(), "state.json") }
+func (l Layout) Lock() string           { return filepath.Join(l.Run(), "supervisor.lock") }
 func (l Layout) Log(name string) string {
 	if name == "serve" {
 		return filepath.Join(l.agent(), "logs", "serve.log")
@@ -61,7 +67,7 @@ func (l Layout) Log(name string) string {
 func (l Layout) DataFolders() map[string]string {
 	return map[string]string{
 		"files": l.Files(), "file-index": l.Index(),
-		"credentials": l.Credentials(), "graphjin": filepath.Dir(l.GraphJin()),
+		"graphjin": filepath.Dir(l.GraphJin()),
 	}
 }
 
@@ -100,7 +106,10 @@ func (l Layout) Prepare() error {
 			return err
 		}
 	}
-	for _, dir := range []string{l.Root, l.Files(), l.Index(), l.Credentials(), filepath.Dir(l.GraphJin()), l.Run(), l.Door(), l.Check(), l.Logs(), l.AgentRuns(), l.Tmp()} {
+	if err := os.RemoveAll(l.OldCredentials()); err != nil {
+		return err
+	}
+	for _, dir := range []string{l.Root, l.Files(), l.Index(), filepath.Dir(l.GraphJin()), l.Run(), l.Door(), l.Check(), l.Logs(), l.AgentRuns(), l.Tmp()} {
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			return err
 		}
@@ -132,7 +141,17 @@ type Proc struct {
 	Args  []string
 	Env   []string
 	Stdin []byte
+	// Hands marks a step that prints one JSON line of secrets for serve.
+	Hands bool
 }
+
+// The names of serve's own credentials when a start step hands them over.
+const (
+	ServeTokenKeyEnv    = "OPENNEKO_SERVE_TOKEN_KEY"
+	ServeDatabaseURLEnv = "OPENNEKO_SERVE_DATABASE_URL"
+	StoreDatabaseURLEnv = "OPENNEKO_GRAPHJIN_STORE_DATABASE_URL"
+	StoreKeyEnv         = "OPENNEKO_GRAPHJIN_STORE_KEY"
+)
 
 func (o Options) env(extra map[string]string) []string {
 	out := make([]string, 0, len(o.Env)+len(extra))
@@ -171,12 +190,20 @@ func Steps(l Layout, o Options, migrate bool) []Proc {
 	if migrate {
 		steps = append(steps, Proc{Name: "migrate", Args: []string{o.Exe, "migrate"}, Env: env})
 	}
-	return append(steps, Proc{Name: "serve-init", Args: []string{o.Exe, "serve-init", "--dir", l.Credentials(), "--graphjin-config", l.GraphJin(), "--graphjin-seed", l.Seed()}, Env: env})
+	init := Proc{Name: "serve-init", Args: []string{o.Exe, "serve-init", "--graphjin-config", l.GraphJin(), "--graphjin-seed", l.Seed()}, Env: env}
+	if dir := l.Credentials(); dir != "" {
+		init.Args = append(init.Args, "--dir", dir)
+	} else {
+		init.Args, init.Hands = append(init.Args, "--hand"), true
+	}
+	return append(steps, init)
 }
 
 func ServeEnv(l Layout) map[string]string {
 	serve := sharedEnv(l)
-	serve["OPENNEKO_SERVE_CREDENTIALS"] = l.Credentials()
+	if dir := l.Credentials(); dir != "" {
+		serve["OPENNEKO_SERVE_CREDENTIALS"] = dir
+	}
 	serve["OPENNEKO_SERVE_ADDR"] = ServeAddr
 	serve["OPENNEKO_GRAPHJIN_ADDR"] = GraphJinAddr
 	serve["TMPDIR"] = l.Tmp()
@@ -217,7 +244,7 @@ func withStdin(env map[string]string) map[string]string {
 
 // serveOwnSecrets go to serve on stdin, so they are in no environment that
 // a part of serve or its children can read.
-var serveOwnSecrets = []string{"OPENNEKO_SANDBOX_KEY", "OPENNEKO_FILES_BUCKET_KEY_ID", "OPENNEKO_FILES_BUCKET_SECRET",
+var serveOwnSecrets = []string{ServeTokenKeyEnv, ServeDatabaseURLEnv, StoreDatabaseURLEnv, StoreKeyEnv, "OPENNEKO_SANDBOX_KEY", "OPENNEKO_FILES_BUCKET_KEY_ID", "OPENNEKO_FILES_BUCKET_SECRET",
 	"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"}
 
 // ServeSecrets is the JSON line that serve reads on stdin: its own secrets
@@ -248,7 +275,8 @@ func ServeEnviron(env []string) []string {
 // other secret-named variable of the shell that ran `openneko start`.
 // Those in webSecrets go on stdin; the rest name a file or a setting.
 var webReads = map[string]bool{
-	"NEKO_PG_PASSWORD": true, "OPENNEKO_DATABASE_URL_FILE": true, "OPENNEKO_SESSION_SECRET": true,
+	"NEKO_PG_PASSWORD": true, "OPENNEKO_DATABASE_URL": true, "OPENNEKO_DATABASE_URL_FILE": true, "OPENNEKO_DATABASE_URL_COMMAND": true,
+	"OPENNEKO_SECRET_KEY": true, "OPENNEKO_SECRET_KEY_FILE": true, "OPENNEKO_SECRET_KEY_COMMAND": true, "OPENNEKO_SESSION_SECRET": true,
 	"NEKO_EMBEDDING_API_KEY": true, "NEKO_EMBEDDING_API_KEY_FILE": true,
 	"OPENNEKO_SANDBOX_KEY": true, "OPENNEKO_SANDBOX_KEY_FILE": true,
 	"OPENNEKO_JOBS_WAKE_TOKEN": true, "OPENNEKO_GITHUB_TOKEN": true, "GITHUB_TOKEN": true,
@@ -256,7 +284,7 @@ var webReads = map[string]bool{
 	"OPENNEKO_WORKFLOW_API_ORG_ROLLING_TOKEN_BUDGET": true, "OPENNEKO_RESTART_WEB_ON_PASSWORD_CHANGE": true,
 }
 
-var webSecrets = []string{"NEKO_PG_PASSWORD", "OPENNEKO_SESSION_SECRET", "NEKO_EMBEDDING_API_KEY", "OPENNEKO_SANDBOX_KEY",
+var webSecrets = []string{"NEKO_PG_PASSWORD", "OPENNEKO_DATABASE_URL", "OPENNEKO_SECRET_KEY", "OPENNEKO_SESSION_SECRET", "NEKO_EMBEDDING_API_KEY", "OPENNEKO_SANDBOX_KEY",
 	"OPENNEKO_JOBS_WAKE_TOKEN", "OPENNEKO_GITHUB_TOKEN", "GITHUB_TOKEN", "OPENNEKO_AUDIT_FAILURE_WEBHOOK_TOKEN", "OPENNEKO_AUDIT_FAILURE_WEBHOOK_URL"}
 
 // WebEnviron keeps the variables of env that are not secret-named, and the

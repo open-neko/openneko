@@ -43,11 +43,20 @@ func (o OldAccounts) Any() bool { return o.AgentUser != "" || o.Group != "" }
 
 const SandboxTmpfile = "openneko-sandbox.conf"
 
+// systemd makes /run/openneko for the web unit at each start. /run is in
+// memory, so serve's logins are in no file on a disk.
+const (
+	serverRuntimeDir     = "openneko"
+	ServerCredentialsDir = "/run/" + serverRuntimeDir + "/credentials"
+)
+
 func (s Server) Layout() Layout {
 	return Layout{
 		Root:   filepath.Join(s.DataDir, "control"),
 		Agent:  filepath.Join(s.DataDir, "agent"),
 		Shared: filepath.Join(s.DataDir, "shared"),
+
+		CredentialsDir: ServerCredentialsDir,
 	}
 }
 
@@ -91,7 +100,7 @@ func validName(v string) bool {
 func (s Server) Dirs() []string {
 	l := s.Layout()
 	dirs := []string{s.ConfigDir, s.DataDir, l.Root, l.Logs(), l.agent(), l.Files(), l.Index(), l.Tmp(),
-		filepath.Dir(l.Log("serve")), l.shared(), l.Run(), l.Check(), l.Door(), l.AgentRuns(), filepath.Dir(l.GraphJin()), l.Credentials()}
+		filepath.Dir(l.Log("serve")), l.shared(), l.Run(), l.Check(), l.Door(), l.AgentRuns(), filepath.Dir(l.GraphJin())}
 	if s.SandboxDir != "" {
 		dirs = append(dirs, s.SandboxDir)
 	}
@@ -138,6 +147,7 @@ func (s Server) Units() map[string]string {
 		start:       s.Exe + " web",
 		log:         l.Log("web"),
 		writable:    []string{s.ConfigDir, l.Root, l.shared()},
+		runtimeDir:  serverRuntimeDir,
 	}
 	serve := unit{
 		description: "OpenNeko serve",
@@ -156,9 +166,9 @@ func (s Server) Units() map[string]string {
 }
 
 type unit struct {
-	description, wants, after, user, envFile, pre, start, log string
-	env                                                       map[string]string
-	writable, hidden                                          []string
+	description, wants, after, user, envFile, pre, start, log, runtimeDir string
+	env                                                                   map[string]string
+	writable, hidden                                                      []string
 }
 
 func (u unit) String() string {
@@ -173,6 +183,9 @@ func (u unit) String() string {
 	slices.Sort(keys)
 	for _, k := range keys {
 		fmt.Fprintf(&b, "Environment=\"%s=%s\"\n", k, u.env[k])
+	}
+	if u.runtimeDir != "" {
+		fmt.Fprintf(&b, "RuntimeDirectory=%s\nRuntimeDirectoryMode=0700\nRuntimeDirectoryPreserve=yes\n", u.runtimeDir)
 	}
 	if u.pre != "" {
 		fmt.Fprintf(&b, "ExecStartPre=%s\nTimeoutStartSec=300\n", u.pre)

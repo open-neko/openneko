@@ -78,6 +78,9 @@ with exit code 0, so its supervisor starts it again.`,
 			if err := secretenv.ReadHanded(os.Stdin); err != nil {
 				return err
 			}
+			if os.Getenv(secretenv.StdinEnv) == "1" {
+				_ = os.Unsetenv(config.DatabaseURLEnv)
+			}
 			if local, _ := config.ReadLocal(""); local.SecretsBackendError() != nil {
 				return local.SecretsBackendError()
 			}

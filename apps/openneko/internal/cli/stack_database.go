@@ -27,6 +27,11 @@ var volumeExists = func(ctx context.Context, sup *compose.Supervisor, name strin
 	return sup.VolumeExists(ctx, name)
 }
 
+// composeURL records the URL that stackFiles put into OPENNEKO_DATABASE_URL
+// for compose, and the value that the operator had there. The containers'
+// form of the URL names files that this host does not have.
+var composeURL struct{ container, operator string }
+
 type stackDatabase struct {
 	url     string
 	bundled bool
@@ -80,6 +85,10 @@ func stackFiles(ctx context.Context, sup *compose.Supervisor, mode compose.Mode,
 	if err != nil {
 		return nil, err
 	}
+	if current := os.Getenv(config.DatabaseURLEnv); composeURL.container == "" || current != composeURL.container {
+		composeURL.operator = strings.TrimSpace(current)
+	}
+	composeURL.container = containerURL
 	if err := os.Setenv("OPENNEKO_DATABASE_URL", containerURL); err != nil {
 		return nil, fmt.Errorf("pass the database URL to compose: %w", err)
 	}

@@ -29,7 +29,8 @@ func isolateStackDatabase(t *testing.T, volumes ...string) *compose.Supervisor {
 	}
 	t.Setenv(instance.EnvName, "")
 	previous := volumeExists
-	t.Cleanup(func() { volumeExists = previous })
+	composeURL.container, composeURL.operator = "", ""
+	t.Cleanup(func() { volumeExists, composeURL.container, composeURL.operator = previous, "", "" })
 	volumeExists = func(_ context.Context, _ *compose.Supervisor, name string) (bool, error) {
 		for _, volume := range volumes {
 			if volume == name {
@@ -109,7 +110,6 @@ func TestProdStartReadsTheURLFile(t *testing.T) {
 
 func TestLegacyProdInstallKeepsTheBundledDatabase(t *testing.T) {
 	sup := isolateStackDatabase(t, "openneko_neko-db-data")
-	t.Setenv("OPENNEKO_DATABASE_URL", "postgres://stale@elsewhere/neko")
 	files, err := stackFiles(context.Background(), sup, compose.ModeProd, "openneko")
 	if err != nil {
 		t.Fatal(err)
@@ -141,6 +141,21 @@ func TestDevAndDemoAlwaysRunTheBundledDatabase(t *testing.T) {
 		if got := materializedNames(files); got != want {
 			t.Fatalf("%s files = %s, want %s", mode, got, want)
 		}
+	}
+}
+
+func TestProdStartReadsTheURLVariable(t *testing.T) {
+	sup := isolateStackDatabase(t, "openneko_neko-db-data")
+	t.Setenv("OPENNEKO_DATABASE_URL", "postgres://neko:pw@db.internal/neko")
+	files, err := stackFiles(context.Background(), sup, compose.ModeProd, "openneko")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := materializedNames(files); got != "core.yml,sandbox.yml" {
+		t.Fatalf("files = %s", got)
+	}
+	if url, err := databaseURL(config.Local{}); err != nil || url != "postgres://neko:pw@db.internal/neko" {
+		t.Fatalf("the host reads %q after the start, %v", url, err)
 	}
 }
 

@@ -22,7 +22,7 @@ func TestProcsEnvironment(t *testing.T) {
 	}
 	serve, web := envMap(procs[0].Env), envMap(procs[1].Env)
 	for k, want := range map[string]string{
-		"PATH": "/bin", "OPENNEKO_SERVE_CREDENTIALS": "/srv/on/credentials", "OPENNEKO_SERVE_ADDR": ServeAddr,
+		"PATH": "/bin", "OPENNEKO_SERVE_ADDR": ServeAddr,
 		"OPENNEKO_GRAPHJIN_CONFIG": "/srv/on/graphjin/agentic.yml", "OPENNEKO_SERVE_SOCKET": "/srv/on/run/serve.sock",
 		"OPENNEKO_IN_CONTAINER": "false", "OPENNEKO_FILES_DIR": "/srv/on/files",
 	} {

@@ -18,6 +18,8 @@ import (
 	"github.com/open-neko/neko/apps/openneko/internal/config"
 	"github.com/open-neko/neko/apps/openneko/internal/db"
 	"github.com/open-neko/neko/apps/openneko/internal/files"
+	"github.com/open-neko/neko/apps/openneko/internal/native"
+	"github.com/open-neko/neko/apps/openneko/internal/secretenv"
 )
 
 const (
@@ -32,63 +34,122 @@ const (
 	serveCredentialsEnv = "OPENNEKO_SERVE_CREDENTIALS"
 )
 
+// serveHandNames maps each serve credential file to the name that serve
+// reads when the start step hands the value over in memory.
+var serveHandNames = map[string]string{
+	serveTokenKeyFile: native.ServeTokenKeyEnv,
+	serveDatabaseFile: native.ServeDatabaseURLEnv,
+	serveStoreFile:    native.StoreDatabaseURLEnv,
+	serveStoreKeyFile: native.StoreKeyEnv,
+}
+
 func newServeInitCmd() *cobra.Command {
 	var dir, gjConfig, gjSeed string
+	var hand, hold, check bool
 	cmd := &cobra.Command{
 		Use:    "serve-init",
 		Short:  "Write the narrow credentials that openneko serve reads",
 		Hidden: true,
 		Args:   cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if dir == "" {
-				return fmt.Errorf("--dir is required")
+			if check {
+				return checkServeCredentials(dir)
+			}
+			if hold && dir == "" {
+				return fmt.Errorf("--hold needs --dir")
 			}
 			admin, err := defaultConn()
 			if err != nil {
 				return err
 			}
-			if err := writeServeCredentials(cmd.Context(), admin, "", dir); err != nil {
+			notes := cmd.OutOrStdout()
+			if hand {
+				notes = cmd.ErrOrStderr()
+				values, err := serveCredentials(cmd.Context(), admin, "")
+				if err != nil {
+					return err
+				}
+				handed := map[string]string{}
+				for file, value := range values {
+					handed[serveHandNames[file]] = value
+				}
+				if _, err := cmd.OutOrStdout().Write(secretenv.Line(handed)); err != nil {
+					return err
+				}
+			} else if dir != "" {
+				if err := writeServeCredentials(cmd.Context(), admin, "", dir); err != nil {
+					return err
+				}
+				fmt.Fprintf(notes, "openneko serve credentials written to %s\n", dir)
+			} else if _, err := serveCredentials(cmd.Context(), admin, ""); err != nil {
 				return err
 			}
-			fmt.Fprintf(cmd.OutOrStdout(), "openneko serve credentials written to %s\n", dir)
+			if hold {
+				ctx, stop := native.NotifyStop(cmd.Context())
+				defer stop()
+				<-ctx.Done()
+				return nil
+			}
 			if gjConfig != "" {
 				created, err := seedGraphjinConfig(gjConfig, gjSeed)
 				if err != nil {
 					return err
 				}
 				if created {
-					fmt.Fprintf(cmd.OutOrStdout(), "customer GraphJin config written to %s\n", gjConfig)
+					fmt.Fprintf(notes, "customer GraphJin config written to %s\n", gjConfig)
 				}
 			}
-			return prepareGraphjinAuth(cmd.Context(), cmd.OutOrStdout(), admin, "", gjConfig)
+			return prepareGraphjinAuth(cmd.Context(), notes, admin, "", gjConfig)
 		},
 	}
-	cmd.Flags().StringVar(&dir, "dir", os.Getenv(serveCredentialsEnv), "Folder for the serve credentials")
+	cmd.Flags().StringVar(&dir, "dir", os.Getenv(serveCredentialsEnv), "Folder for the serve credentials; empty with no --hand sets up the serve roles and writes nothing")
+	cmd.Flags().BoolVar(&hold, "hold", false, "Stay up after the credentials are in --dir, so that a memory volume keeps them")
+	cmd.Flags().BoolVar(&check, "check", false, "Only check that --dir holds each credential")
+	cmd.Flags().BoolVar(&hand, "hand", false, "Print the credentials as one JSON line and write no file; the start step hands the line to serve")
 	cmd.Flags().StringVar(&gjConfig, "graphjin-config", os.Getenv("OPENNEKO_GRAPHJIN_CONFIG"), "Customer GraphJin config file to create when it is missing; empty skips this step")
 	cmd.Flags().StringVar(&gjSeed, "graphjin-seed", os.Getenv("OPENNEKO_GRAPHJIN_SEED"), "Template for a new customer GraphJin config")
 	return cmd
 }
 
 func writeServeCredentials(ctx context.Context, admin db.ConnConfig, configDir, dir string) error {
-	if err := config.EnsureSecretKey(configDir); err != nil {
-		return fmt.Errorf("read the secret-key: %w", err)
-	}
-	tokenKey, err := config.SigningSecret(configDir, files.TokenLabel)
+	values, err := serveCredentials(ctx, admin, configDir)
 	if err != nil {
 		return err
 	}
-	conn, err := pgx.Connect(ctx, admin.DSN())
-	if err != nil {
-		return err
-	}
-	defer conn.Close(ctx)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
-	var database string
-	if err := conn.QueryRow(ctx, "select current_database()").Scan(&database); err != nil {
+	if err := os.Remove(filepath.Join(dir, retiredSubsFile)); err != nil && !os.IsNotExist(err) {
 		return err
 	}
+	for _, file := range []string{serveDatabaseFile, serveStoreFile, serveStoreKeyFile, serveTokenKeyFile} {
+		if err := writeFileAtomic(filepath.Join(dir, file), []byte(values[file]+"\n")); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// serveCredentials sets up the serve roles and returns each credential of
+// serve under its file name.
+func serveCredentials(ctx context.Context, admin db.ConnConfig, configDir string) (map[string]string, error) {
+	if err := config.EnsureSecretKey(configDir); err != nil {
+		return nil, fmt.Errorf("read the secret-key: %w", err)
+	}
+	tokenKey, err := config.SigningSecret(configDir, files.TokenLabel)
+	if err != nil {
+		return nil, err
+	}
+	conn, err := pgx.Connect(ctx, admin.DSN())
+	if err != nil {
+		return nil, err
+	}
+	defer conn.Close(ctx)
+	var database string
+	if err := conn.QueryRow(ctx, "select current_database()").Scan(&database); err != nil {
+		return nil, err
+	}
+	values := map[string]string{serveTokenKeyFile: hex.EncodeToString(tokenKey)}
 	for _, r := range []struct {
 		role, label, file string
 		grants            []string
@@ -100,42 +161,33 @@ func writeServeCredentials(ctx context.Context, admin db.ConnConfig, configDir, 
 	} {
 		pw, err := config.SigningSecret(configDir, r.label)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		password := hex.EncodeToString(pw)
 		if err := ensureServeRole(ctx, conn, r.role, password, r.grants); err != nil {
-			return err
+			return nil, err
 		}
-		roleURL, err := roleDatabaseURL(admin, r.role, password)
-		if err != nil {
-			return err
-		}
-		if err := writeFileAtomic(filepath.Join(dir, r.file), []byte(roleURL+"\n")); err != nil {
-			return err
+		if values[r.file], err = roleDatabaseURL(admin, r.role, password); err != nil {
+			return nil, err
 		}
 	}
 	if err := retireSubscriptionsRole(ctx, conn, db.RetiredSubscriptionsRole(database)); err != nil {
-		return err
-	}
-	if err := os.Remove(filepath.Join(dir, retiredSubsFile)); err != nil && !os.IsNotExist(err) {
-		return err
+		return nil, err
 	}
 	storeRole := db.GraphjinStoreRole(database)
 	var canCreate bool
 	if err := conn.QueryRow(ctx, "select has_database_privilege($1, current_database(), 'CREATE')", storeRole).Scan(&canCreate); err != nil {
-		return err
+		return nil, err
 	}
 	if !canCreate {
-		return fmt.Errorf("the %s role cannot create its schema in %s: the database login cannot grant CREATE on the database (`openneko database check` prints the SQL)", storeRole, database)
+		return nil, fmt.Errorf("the %s role cannot create its schema in %s: the database login cannot grant CREATE on the database (`openneko database check` prints the SQL)", storeRole, database)
 	}
 	sealKey, err := config.SigningSecret(configDir, storeSealLabel)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	if err := writeFileAtomic(filepath.Join(dir, serveStoreKeyFile), []byte(hex.EncodeToString(sealKey)+"\n")); err != nil {
-		return err
-	}
-	return writeFileAtomic(filepath.Join(dir, serveTokenKeyFile), []byte(hex.EncodeToString(tokenKey)+"\n"))
+	values[serveStoreKeyFile] = hex.EncodeToString(sealKey)
+	return values, nil
 }
 
 var (
@@ -262,16 +314,46 @@ func writeFileAtomic(path string, data []byte) error {
 }
 
 func readServeCredentials(dir string) (tokenKey []byte, dsn string, err error) {
-	raw, err := os.ReadFile(filepath.Join(dir, serveTokenKeyFile))
+	read := func(file string) (string, error) {
+		if dir == "" {
+			return strings.TrimSpace(secretenv.Get(serveHandNames[file])), nil
+		}
+		raw, err := os.ReadFile(filepath.Join(dir, file))
+		return strings.TrimSpace(string(raw)), err
+	}
+	from := dir
+	if from == "" {
+		from = "the handed credentials"
+	}
+	rawKey, err := read(serveTokenKeyFile)
 	if err != nil {
 		return nil, "", err
 	}
-	if tokenKey, err = hex.DecodeString(strings.TrimSpace(string(raw))); err != nil || len(tokenKey) == 0 {
-		return nil, "", fmt.Errorf("%s holds no key", filepath.Join(dir, serveTokenKeyFile))
+	if tokenKey, err = hex.DecodeString(rawKey); err != nil || len(tokenKey) == 0 {
+		return nil, "", fmt.Errorf("%s holds no token key", from)
 	}
-	raw, err = os.ReadFile(filepath.Join(dir, serveDatabaseFile))
-	if err != nil {
+	if dsn, err = read(serveDatabaseFile); err != nil {
 		return nil, "", err
 	}
-	return tokenKey, strings.TrimSpace(string(raw)), nil
+	if dsn == "" {
+		return nil, "", fmt.Errorf("%s holds no database URL", from)
+	}
+	return tokenKey, dsn, nil
+}
+
+func checkServeCredentials(dir string) error {
+	for file := range serveHandNames {
+		raw, err := os.ReadFile(filepath.Join(dir, file))
+		if err != nil {
+			return err
+		}
+		if strings.TrimSpace(string(raw)) == "" {
+			return fmt.Errorf("%s is empty", filepath.Join(dir, file))
+		}
+	}
+	return nil
+}
+
+func serveCredentialsHanded() bool {
+	return secretenv.Get(serveHandNames[serveTokenKeyFile]) != ""
 }
