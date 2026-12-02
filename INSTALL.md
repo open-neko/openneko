@@ -229,21 +229,23 @@ nothing. With the bundled `neko-db`, it rebuilds the indexes itself.
 
 ### The serve roles
 
-`openneko-serve` connects to the database with two narrow roles. Each role
+`openneko-serve` connects to the database with three narrow roles. Each role
 has the database name in it, so two installs can use two databases on one
 Postgres server:
 
 - `neko_files_<database>` can read and write the file index tables.
 - `neko_subscriptions_<database>` can read `workflow_output`.
+- `neko_graphjin_store_<database>` owns the schema `_graphjin`, where the
+  customer GraphJin keeps its store. It can read no OpenNeko table.
 
 Postgres keeps 63 bytes of a role name. When the name does not fit, or the
 database name has a character other than `a` to `z`, `0` to `9` or `_`,
 OpenNeko changes each other character to `_`, keeps the start of the name and
 adds 8 hex characters of the database name's SHA-256. For example, database
 `My-Shop` gets `neko_files_my_shop_` and 8 hex characters.
-`openneko database check` prints the two names.
+`openneko database check` prints the three names.
 
-The start step `openneko-serve-init` runs at each start. It creates the two
+The start step `openneko-serve-init` runs at each start. It creates the three
 roles when they are missing, grants their rights again and sets their
 passwords, which it derives from the secret key. The `neko` login needs
 `CREATEROLE` for this. Without it, a superuser can create the roles and
@@ -253,6 +255,16 @@ give the login `ADMIN` on them:
 CREATE ROLE "neko_files_neko" NOLOGIN;
 GRANT "neko_files_neko" TO "neko" WITH ADMIN OPTION;
 ```
+
+GraphJin creates the schema `_graphjin` itself, so the store role needs
+`CREATE` on the database. The start step grants it. A `neko` login that does
+not own the database needs the right to pass that grant on:
+
+```sql
+GRANT CREATE ON DATABASE "neko" TO "neko" WITH GRANT OPTION;
+```
+
+`openneko database check` prints this line when the login needs it.
 
 Releases before this one used two roles for the whole server, `neko_files`
 and `neko_subscriptions`. An upgraded install gets the new roles at its next

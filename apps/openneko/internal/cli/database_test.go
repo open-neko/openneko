@@ -64,6 +64,8 @@ func TestDatabaseCheckPrintsTheSQLForEachMissingRight(t *testing.T) {
 		"FAIL  " + name + " cannot create schemas in " + name,
 		"GRANT CREATE ON DATABASE \"" + name + "\" TO \"" + name + "\";",
 		"GRANT CREATE ON SCHEMA public TO \"" + name + "\";",
+		"FAIL  " + name + " cannot let the GraphJin store role create its schema in " + name,
+		"GRANT CREATE ON DATABASE \"" + name + "\" TO \"" + name + "\" WITH GRANT OPTION;",
 		"ALTER ROLE \"" + name + "\" CREATEROLE;",
 		"Run this SQL as a superuser, in database " + name,
 		"warn  TLS is off",
@@ -72,8 +74,8 @@ func TestDatabaseCheckPrintsTheSQLForEachMissingRight(t *testing.T) {
 			t.Fatalf("output does not hold %q:\n%s", want, &out)
 		}
 	}
-	if strings.Count(out.String(), "CREATEROLE;") != 2 {
-		t.Fatalf("want the CREATEROLE line for neko_files and neko_subscriptions:\n%s", &out)
+	if strings.Count(out.String(), "CREATEROLE;") != 3 {
+		t.Fatalf("want the CREATEROLE line for neko_files, neko_subscriptions and neko_graphjin_store:\n%s", &out)
 	}
 
 	out.Reset()
@@ -125,7 +127,7 @@ func TestDatabaseCheckPassesALoginThatDoesNotOwnTheDatabase(t *testing.T) {
 	for _, statement := range []string{
 		"create database " + name,
 		"create role " + name + " login password 'pw' createrole",
-		"grant create on database " + name + " to " + name,
+		"grant create on database " + name + " to " + name + " with grant option",
 	} {
 		if _, err := admin.Exec(ctx, statement); err != nil {
 			t.Fatal(err)

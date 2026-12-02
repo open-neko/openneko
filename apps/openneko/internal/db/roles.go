@@ -10,12 +10,15 @@ import (
 const (
 	FilesRolePrefix         = "neko_files"
 	SubscriptionsRolePrefix = "neko_subscriptions"
-	maxIdentifierBytes      = 63
+	GraphjinStoreRolePrefix = "neko_graphjin_store"
+	// GraphjinStoreSchema is the schema GraphJin makes for its store.
+	GraphjinStoreSchema = "_graphjin"
+	maxIdentifierBytes  = 63
 )
 
 var (
 	plainRoleSuffix = regexp.MustCompile(`^[a-z0-9_]+$`)
-	serveRoleName   = regexp.MustCompile(`^neko_(files|subscriptions)(_.*)?$`)
+	serveRoleName   = regexp.MustCompile(`^neko_(files|subscriptions|graphjin_store)(_.*)?$`)
 )
 
 // LegacyServeRoles are the cluster-wide roles of releases before the roles
@@ -26,6 +29,12 @@ func FilesRole(database string) string { return serveRole(FilesRolePrefix, datab
 
 func SubscriptionsRole(database string) string {
 	return serveRole(SubscriptionsRolePrefix, database)
+}
+
+// GraphjinStoreRole owns the customer GraphJin's store: its config document and
+// its own tables, in the schema GraphjinStoreSchema.
+func GraphjinStoreRole(database string) string {
+	return serveRole(GraphjinStoreRolePrefix, database)
 }
 
 // serveRole keeps a plain name that fits. Otherwise it keeps the start of the

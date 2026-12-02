@@ -34,6 +34,7 @@ func newTestInstall(t *testing.T, ctx context.Context, admin *pgx.Conn, base *pg
 		admin.Exec(context.Background(), "drop database "+name+" with (force)")             //nolint:errcheck
 		admin.Exec(context.Background(), "drop role if exists "+db.FilesRole(name))         //nolint:errcheck
 		admin.Exec(context.Background(), "drop role if exists "+db.SubscriptionsRole(name)) //nolint:errcheck
+		admin.Exec(context.Background(), "drop role if exists "+db.GraphjinStoreRole(name)) //nolint:errcheck
 	})
 	conn := db.ConnConfig{Host: base.Host, Port: int(base.Port), User: base.User, Password: base.Password, Database: name, SSLMode: "disable"}
 	mig, err := pgx.Connect(ctx, conn.DSN())

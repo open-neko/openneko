@@ -23,9 +23,13 @@ import (
 const (
 	filesRoleLabel      = "openneko-files-role:v1"
 	subsRoleLabel       = "openneko-subscriptions-role:v1"
+	storeRoleLabel      = "openneko-graphjin-store-role:v1"
+	storeSealLabel      = "openneko-graphjin-store-seal:v1"
 	serveTokenKeyFile   = "token.key"
 	serveDatabaseFile   = "database.url"
 	serveSubsFile       = "subscriptions.url"
+	serveStoreFile      = "graphjin-store.url"
+	serveStoreKeyFile   = "graphjin-store.key"
 	serveCredentialsEnv = "OPENNEKO_SERVE_CREDENTIALS"
 )
 
@@ -92,6 +96,9 @@ func writeServeCredentials(ctx context.Context, admin db.ConnConfig, configDir, 
 	}{
 		{db.FilesRole(database), filesRoleLabel, serveDatabaseFile, filesRoleGrants},
 		{db.SubscriptionsRole(database), subsRoleLabel, serveSubsFile, subsRoleGrants},
+		{db.GraphjinStoreRole(database), storeRoleLabel, serveStoreFile, []string{
+			"grant create on database " + pgx.Identifier{database}.Sanitize() + " to %s",
+		}},
 	} {
 		pw, err := config.SigningSecret(configDir, r.label)
 		if err != nil {
@@ -108,6 +115,21 @@ func writeServeCredentials(ctx context.Context, admin db.ConnConfig, configDir, 
 		if err := writeFileAtomic(filepath.Join(dir, r.file), []byte(roleURL+"\n")); err != nil {
 			return err
 		}
+	}
+	storeRole := db.GraphjinStoreRole(database)
+	var canCreate bool
+	if err := conn.QueryRow(ctx, "select has_database_privilege($1, current_database(), 'CREATE')", storeRole).Scan(&canCreate); err != nil {
+		return err
+	}
+	if !canCreate {
+		return fmt.Errorf("the %s role cannot create its schema in %s: the database login cannot grant CREATE on the database (`openneko database check` prints the SQL)", storeRole, database)
+	}
+	sealKey, err := config.SigningSecret(configDir, storeSealLabel)
+	if err != nil {
+		return err
+	}
+	if err := writeFileAtomic(filepath.Join(dir, serveStoreKeyFile), []byte(hex.EncodeToString(sealKey)+"\n")); err != nil {
+		return err
 	}
 	return writeFileAtomic(filepath.Join(dir, serveTokenKeyFile), []byte(hex.EncodeToString(tokenKey)+"\n"))
 }

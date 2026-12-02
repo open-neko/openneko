@@ -114,8 +114,8 @@ func databaseFindings(ctx context.Context, conn *pgx.Conn, sslMode, user, databa
 	}
 
 	quotedUser := pgx.Identifier{user}.Sanitize()
-	var ownsDatabase, createInDatabase, createInSchema bool
-	if err := conn.QueryRow(ctx, `select pg_has_role(d.datdba, 'USAGE'), has_database_privilege(d.oid, 'CREATE'), has_schema_privilege('public', 'CREATE') from pg_database d where d.datname = current_database()`).Scan(&ownsDatabase, &createInDatabase, &createInSchema); err != nil {
+	var ownsDatabase, createInDatabase, grantCreateInDatabase, createInSchema bool
+	if err := conn.QueryRow(ctx, `select pg_has_role(d.datdba, 'USAGE'), has_database_privilege(d.oid, 'CREATE'), has_database_privilege(d.oid, 'CREATE WITH GRANT OPTION'), has_schema_privilege('public', 'CREATE') from pg_database d where d.datname = current_database()`).Scan(&ownsDatabase, &createInDatabase, &grantCreateInDatabase, &createInSchema); err != nil {
 		return nil, err
 	}
 	switch {
@@ -127,6 +127,12 @@ func databaseFindings(ctx context.Context, conn *pgx.Conn, sslMode, user, databa
 		findings = append(findings, databaseFinding{level: "FAIL", text: user + " cannot create schemas in " + database + ". The start steps and the job queue create their own schemas",
 			sql: []string{fmt.Sprintf("GRANT CREATE ON DATABASE %s TO %s;", pgx.Identifier{database}.Sanitize(), quotedUser)}})
 	}
+	if ownsDatabase || grantCreateInDatabase {
+		findings = append(findings, databaseFinding{level: "ok", text: user + " can let the GraphJin store role create its schema in " + database})
+	} else {
+		findings = append(findings, databaseFinding{level: "FAIL", text: user + " cannot let the GraphJin store role create its schema in " + database + ". The customer GraphJin keeps its config in the schema " + db.GraphjinStoreSchema,
+			sql: []string{fmt.Sprintf("GRANT CREATE ON DATABASE %s TO %s WITH GRANT OPTION;", pgx.Identifier{database}.Sanitize(), quotedUser)}})
+	}
 	if createInSchema {
 		findings = append(findings, databaseFinding{level: "ok", text: user + " can create tables in schema public"})
 	} else {
@@ -135,7 +141,7 @@ func databaseFindings(ctx context.Context, conn *pgx.Conn, sslMode, user, databa
 	}
 
 	findings = append(findings, vectorFinding(ctx, conn, database))
-	for _, role := range []string{db.FilesRole(database), db.SubscriptionsRole(database)} {
+	for _, role := range []string{db.FilesRole(database), db.SubscriptionsRole(database), db.GraphjinStoreRole(database)} {
 		f, err := roleFinding(ctx, conn, role, quotedUser)
 		if err != nil {
 			return nil, err

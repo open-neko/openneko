@@ -42,11 +42,12 @@ func TestServeInitGivesEachServeRoleOnlyItsTables(t *testing.T) {
 	if _, err := admin.Exec(ctx, "create database "+name); err != nil {
 		t.Fatal(err)
 	}
-	filesRole, subsRole := db.FilesRole(name), db.SubscriptionsRole(name)
+	filesRole, subsRole, storeRole := db.FilesRole(name), db.SubscriptionsRole(name), db.GraphjinStoreRole(name)
 	t.Cleanup(func() {
 		admin.Exec(context.Background(), "drop database "+name+" with (force)") //nolint:errcheck
 		admin.Exec(context.Background(), "drop role if exists "+filesRole)      //nolint:errcheck
 		admin.Exec(context.Background(), "drop role if exists "+subsRole)       //nolint:errcheck
+		admin.Exec(context.Background(), "drop role if exists "+storeRole)      //nolint:errcheck
 		admin.Close(context.Background())
 	})
 
@@ -70,7 +71,7 @@ func TestServeInitGivesEachServeRoleOnlyItsTables(t *testing.T) {
 			t.Fatalf("run %d: %v", i, err)
 		}
 	}
-	for _, f := range []string{serveTokenKeyFile, serveDatabaseFile, serveSubsFile} {
+	for _, f := range []string{serveTokenKeyFile, serveDatabaseFile, serveSubsFile, serveStoreFile, serveStoreKeyFile} {
 		info, err := os.Stat(filepath.Join(out, f))
 		if err != nil {
 			t.Fatal(err)
@@ -102,7 +103,7 @@ func TestServeInitGivesEachServeRoleOnlyItsTables(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, f := range []string{serveTokenKeyFile, serveDatabaseFile, serveSubsFile} {
+	for _, f := range []string{serveTokenKeyFile, serveDatabaseFile, serveSubsFile, serveStoreFile} {
 		raw, _ := os.ReadFile(filepath.Join(out, f))
 		if bytes.Contains(raw, bytes.TrimSpace(secret)) {
 			t.Fatalf("%s holds the secret-key", f)
@@ -189,6 +190,50 @@ func TestServeInitGivesEachServeRoleOnlyItsTables(t *testing.T) {
 		var pgErr *pgconn.PgError
 		if !errors.As(err, &pgErr) || pgErr.Code != "42501" {
 			t.Fatalf("%s running %q: want permission denied, got %v", subsRole, sql, err)
+		}
+	}
+
+	sealKey, err := os.ReadFile(filepath.Join(out, serveStoreKeyFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if seal, err := hex.DecodeString(strings.TrimSpace(string(sealKey))); err != nil || len(seal) != 32 || bytes.Equal(seal, key) || bytes.Contains(sealKey, bytes.TrimSpace(secret)) {
+		t.Fatalf("%s is not a key of its own", serveStoreKeyFile)
+	}
+	storeURL, err := os.ReadFile(filepath.Join(out, serveStoreFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := pgx.Connect(ctx, strings.TrimSpace(string(storeURL)))
+	if err != nil {
+		t.Fatalf("connect as %s: %v", storeRole, err)
+	}
+	defer store.Close(ctx)
+	for _, sql := range []string{
+		`create schema if not exists ` + db.GraphjinStoreSchema,
+		`create table if not exists ` + db.GraphjinStoreSchema + `.artifacts (id text primary key)`,
+		`insert into ` + db.GraphjinStoreSchema + `.artifacts (id) values ('a')`,
+		// GraphJin runs this at each start, when the schema is there.
+		`create schema if not exists ` + db.GraphjinStoreSchema,
+	} {
+		if _, err := store.Exec(ctx, sql); err != nil {
+			t.Fatalf("%s running %q: %v", storeRole, sql, err)
+		}
+	}
+	for _, sql := range []string{
+		`select count(*) from organization`,
+		`select count(*) from data_source_secret`,
+		`select count(*) from llm_provider_config`,
+		`select count(*) from app_user`,
+		`select count(*) from workflow_output`,
+		`select count(*) from file_content_unit`,
+		`create table store_owned (id int)`,
+		`create role store_made`,
+	} {
+		_, err := store.Exec(ctx, sql)
+		var pgErr *pgconn.PgError
+		if !errors.As(err, &pgErr) || pgErr.Code != "42501" {
+			t.Fatalf("%s running %q: want permission denied, got %v", storeRole, sql, err)
 		}
 	}
 }
