@@ -91,7 +91,7 @@ func TestMain(m *testing.M) {
 			_, _ = io.Copy(io.Discard, os.Stdin)
 			cancel()
 		}()
-		if err := Serve(ctx, file, os.Getenv("GJHOST_TEST_CHILD_ADDR"), os.Stderr); err != nil {
+		if err := Serve(ctx, file, os.Getenv("GJHOST_TEST_CHILD_ADDR"), Store{}, os.Stderr); err != nil {
 			os.Stderr.WriteString(err.Error() + "\n")
 			os.Exit(1)
 		}

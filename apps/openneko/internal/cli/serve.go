@@ -60,6 +60,17 @@ func newServeCmd() *cobra.Command {
 			}
 			in := networkStart{TokenKey: key, DatabaseURL: dsn, Addr: addr, FilesDir: filesDir, IndexDir: indexDir, DuckDB: duckdb,
 				CheckSocket: checkSocket, GraphJinConfig: gjConfig, GraphJinAddr: gjAddr, FileStore: filestore.FromEnv(filesDir), GraphJinSecrets: graphJinSecrets()}
+			if credentials != "" || handed {
+				dir := credentials
+				if handed {
+					dir = ""
+				}
+				for _, file := range []string{serveStoreFile, serveStoreKeyFile, serveGraphJinJWT} {
+					if v, err := readServeCredential(dir, file); err == nil && v != "" {
+						in.GraphJinSecrets[serveHandNames[file]] = v
+					}
+				}
+			}
 			sandboxSocket, _ := sandbox.SocketPath(sandboxURL)
 			if err := networkSocketFolder(checkSocket, agentSocket, keydoor.SocketPath(os.Getenv, agentSocket), sandboxSocket, webAdminSocket()); err != nil {
 				return err

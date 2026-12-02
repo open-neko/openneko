@@ -45,7 +45,7 @@ func newGraphjinServeCmd() *cobra.Command {
 					_, _ = io.Copy(io.Discard, stdin)
 					stop()
 				}()
-				return gjhost.Serve(ctx, file, addr, cmd.ErrOrStderr())
+				return gjhost.Serve(ctx, file, addr, gjhost.StoreFromEnv(), cmd.ErrOrStderr())
 			}
 			return (&gjhost.Supervisor{ConfigFile: file, Addr: addr, Log: cmd.ErrOrStderr(), Command: gjhost.SelfCommand(file), Secrets: gjhost.ChildSecrets(os.Environ())}).Run(ctx)
 		},

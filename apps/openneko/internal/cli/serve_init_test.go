@@ -88,7 +88,7 @@ func TestServeInitGivesEachServeRoleOnlyItsTables(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(out, retiredSubsFile)); !os.IsNotExist(err) {
 		t.Fatalf("%s is still there: %v", retiredSubsFile, err)
 	}
-	for _, f := range []string{serveTokenKeyFile, serveDatabaseFile, serveStoreFile, serveStoreKeyFile} {
+	for _, f := range []string{serveTokenKeyFile, serveDatabaseFile, serveStoreFile, serveStoreKeyFile, serveGraphJinJWT} {
 		info, err := os.Stat(filepath.Join(out, f))
 		if err != nil {
 			t.Fatal(err)
@@ -110,8 +110,8 @@ func TestServeInitGivesEachServeRoleOnlyItsTables(t *testing.T) {
 	for file, value := range values {
 		handed[serveHandNames[file]] = value
 	}
-	if len(handed) != 4 {
-		t.Fatalf("the hand-over holds %d values, want 4", len(handed))
+	if len(handed) != 5 {
+		t.Fatalf("the hand-over holds %d values, want 5", len(handed))
 	}
 	secretenv.Hand(handed)
 	t.Cleanup(func() {

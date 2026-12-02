@@ -18,6 +18,7 @@ import (
 	"github.com/open-neko/neko/apps/openneko/internal/config"
 	"github.com/open-neko/neko/apps/openneko/internal/db"
 	"github.com/open-neko/neko/apps/openneko/internal/files"
+	"github.com/open-neko/neko/apps/openneko/internal/gjconfig"
 	"github.com/open-neko/neko/apps/openneko/internal/native"
 	"github.com/open-neko/neko/apps/openneko/internal/secretenv"
 )
@@ -31,6 +32,7 @@ const (
 	retiredSubsFile     = "subscriptions.url"
 	serveStoreFile      = "graphjin-store.url"
 	serveStoreKeyFile   = "graphjin-store.key"
+	serveGraphJinJWT    = "graphjin-jwt.secret"
 	serveCredentialsEnv = "OPENNEKO_SERVE_CREDENTIALS"
 )
 
@@ -41,6 +43,7 @@ var serveHandNames = map[string]string{
 	serveDatabaseFile: native.ServeDatabaseURLEnv,
 	serveStoreFile:    native.StoreDatabaseURLEnv,
 	serveStoreKeyFile: native.StoreKeyEnv,
+	serveGraphJinJWT:  native.GraphJinJWTEnv,
 }
 
 func newServeInitCmd() *cobra.Command {
@@ -88,7 +91,7 @@ func newServeInitCmd() *cobra.Command {
 				return err
 			}
 			if old := os.Getenv("OPENNEKO_OLD_SERVE_CREDENTIALS"); old != "" {
-				for _, file := range []string{serveTokenKeyFile, serveDatabaseFile, serveStoreFile, serveStoreKeyFile, retiredSubsFile} {
+				for _, file := range []string{serveTokenKeyFile, serveDatabaseFile, serveStoreFile, serveStoreKeyFile, serveGraphJinJWT, retiredSubsFile} {
 					if err := os.Remove(filepath.Join(old, file)); err != nil && !os.IsNotExist(err) {
 						return fmt.Errorf("delete the old serve login %s: %w", file, err)
 					}
@@ -132,7 +135,7 @@ func writeServeCredentials(ctx context.Context, admin db.ConnConfig, configDir, 
 	if err := os.Remove(filepath.Join(dir, retiredSubsFile)); err != nil && !os.IsNotExist(err) {
 		return err
 	}
-	for _, file := range []string{serveDatabaseFile, serveStoreFile, serveStoreKeyFile, serveTokenKeyFile} {
+	for _, file := range []string{serveDatabaseFile, serveStoreFile, serveStoreKeyFile, serveGraphJinJWT, serveTokenKeyFile} {
 		if err := writeFileAtomic(filepath.Join(dir, file), []byte(values[file]+"\n")); err != nil {
 			return err
 		}
@@ -197,6 +200,13 @@ func serveCredentials(ctx context.Context, admin db.ConnConfig, configDir string
 		return nil, err
 	}
 	values[serveStoreKeyFile] = hex.EncodeToString(sealKey)
+	orgID, _, err := bootstrapOrg(ctx, admin)
+	if err != nil {
+		return nil, fmt.Errorf("find or create the organization: %w", err)
+	}
+	if values[serveGraphJinJWT], err = gjconfig.SigningSecretB64(configDir, orgID); err != nil {
+		return nil, err
+	}
 	return values, nil
 }
 
@@ -323,26 +333,29 @@ func writeFileAtomic(path string, data []byte) error {
 	return os.Rename(tmp, path)
 }
 
-func readServeCredentials(dir string) (tokenKey []byte, dsn string, err error) {
-	read := func(file string) (string, error) {
-		if dir == "" {
-			return strings.TrimSpace(secretenv.Get(serveHandNames[file])), nil
-		}
-		raw, err := os.ReadFile(filepath.Join(dir, file))
-		return strings.TrimSpace(string(raw)), err
+// readServeCredential reads one credential of serve from dir, or from the
+// values handed on stdin when dir is empty.
+func readServeCredential(dir, file string) (string, error) {
+	if dir == "" {
+		return strings.TrimSpace(secretenv.Get(serveHandNames[file])), nil
 	}
+	raw, err := os.ReadFile(filepath.Join(dir, file))
+	return strings.TrimSpace(string(raw)), err
+}
+
+func readServeCredentials(dir string) (tokenKey []byte, dsn string, err error) {
 	from := dir
 	if from == "" {
 		from = "the handed credentials"
 	}
-	rawKey, err := read(serveTokenKeyFile)
+	rawKey, err := readServeCredential(dir, serveTokenKeyFile)
 	if err != nil {
 		return nil, "", err
 	}
 	if tokenKey, err = hex.DecodeString(rawKey); err != nil || len(tokenKey) == 0 {
 		return nil, "", fmt.Errorf("%s holds no token key", from)
 	}
-	if dsn, err = read(serveDatabaseFile); err != nil {
+	if dsn, err = readServeCredential(dir, serveDatabaseFile); err != nil {
 		return nil, "", err
 	}
 	if dsn == "" {

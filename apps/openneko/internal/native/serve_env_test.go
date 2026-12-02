@@ -41,8 +41,8 @@ func TestServeAndWebGetOnlyTheSecretsTheyRead(t *testing.T) {
 	env := []string{"PATH=/bin", "HOME=/home/u", "HTTPS_PROXY=http://proxy:3128", "OPENNEKO_SANDBOX_URL=unix:///s/sandbox.sock",
 		"OPENNEKO_FILES_BUCKET=s3://b", "GJ_DATABASE_PASSWORD=gj", "GJ_DATABASE_HOST=gj-host", "OTEL_EXPORTER_OTLP_HEADERS=authorization=otel-header",
 		"OPENNEKO_SANDBOX_KEY=box", "OPENNEKO_FILES_BUCKET_KEY_ID=id", "OPENNEKO_FILES_BUCKET_SECRET=bs",
-		ServeTokenKeyEnv + "=tk", ServeDatabaseURLEnv + "=postgres://files:pw@db/neko", StoreDatabaseURLEnv + "=postgres://store:pw@db/neko", StoreKeyEnv + "=sk"}
-	serveOnly := map[string]string{ServeTokenKeyEnv: "tk", ServeDatabaseURLEnv: "postgres://files:pw@db/neko", StoreDatabaseURLEnv: "postgres://store:pw@db/neko", StoreKeyEnv: "sk"}
+		ServeTokenKeyEnv + "=tk", ServeDatabaseURLEnv + "=postgres://files:pw@db/neko", StoreDatabaseURLEnv + "=postgres://store:pw@db/neko", StoreKeyEnv + "=sk", GraphJinJWTEnv + "=jwt"}
+	serveOnly := map[string]string{ServeTokenKeyEnv: "tk", ServeDatabaseURLEnv: "postgres://files:pw@db/neko", StoreDatabaseURLEnv: "postgres://store:pw@db/neko", StoreKeyEnv: "sk", GraphJinJWTEnv: "jwt"}
 	for _, name := range append(notRead, webOnly...) {
 		env = append(env, name+"=planted")
 	}

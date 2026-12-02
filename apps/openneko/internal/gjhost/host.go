@@ -36,7 +36,7 @@ type instance struct {
 
 // Serve runs one GraphJin engine on addr ("unix:/path" or host:port) until
 // ctx ends or the engine stops. GraphJin's own Fatal calls end the process.
-func Serve(ctx context.Context, configFile, addr string, log io.Writer) error {
+func Serve(ctx context.Context, configFile, addr string, store Store, log io.Writer) error {
 	stopTelemetry, err := startTelemetry(ctx)
 	if err != nil {
 		return err
@@ -46,7 +46,7 @@ func Serve(ctx context.Context, configFile, addr string, log io.Writer) error {
 		defer cancel()
 		stopTelemetry(flush)
 	}()
-	in, err := start(configFile, addr, log)
+	in, err := start(configFile, addr, store, log)
 	if err != nil {
 		return err
 	}
@@ -74,13 +74,36 @@ func listen(addr string) (net.Listener, error) {
 	return net.Listen("tcp", addr)
 }
 
-func start(configFile, addr string, log io.Writer) (*instance, error) {
-	name := strings.TrimSuffix(configFile, filepath.Ext(configFile))
-	conf, err := serv.ReadInConfig(name)
-	if err != nil {
-		return nil, err
+// start runs GraphJin from the stored configuration when the store holds
+// one, else from the config file.
+func start(configFile, addr string, store Store, log io.Writer) (*instance, error) {
+	done := make(chan error, 1)
+	var conf *serv.Config
+	var opts []serv.Option
+	from := configFile
+	if store.Set() {
+		stored, err := storedConfig(store, filepath.Dir(configFile))
+		if err != nil {
+			return nil, err
+		}
+		if stored != nil {
+			conf, from = stored, "the stored configuration"
+			opts = append(opts, serv.OptionSetConfigApplier(func() error {
+				select {
+				case done <- errStoredConfigChanged:
+				default:
+				}
+				return nil
+			}))
+		}
 	}
-	gj, err := serv.NewGraphJinService(conf)
+	if conf == nil {
+		var err error
+		if conf, err = serv.ReadInConfig(strings.TrimSuffix(configFile, filepath.Ext(configFile))); err != nil {
+			return nil, err
+		}
+	}
+	gj, err := serv.NewGraphJinService(conf, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -103,16 +126,19 @@ func start(configFile, addr string, log io.Writer) (*instance, error) {
 		ReadHeaderTimeout: 10 * time.Second,
 		MaxHeaderBytes:    1 << 20,
 	}
-	in := &instance{gj: gj, srv: srv, done: make(chan error, 1)}
+	in := &instance{gj: gj, srv: srv, done: done}
 	go func() {
 		err := srv.Serve(ln)
 		if errors.Is(err, http.ErrServerClosed) {
 			err = nil
 		}
-		in.done <- err
+		select {
+		case in.done <- err:
+		default:
+		}
 	}()
 	if log != nil {
-		fmt.Fprintf(log, "graphjin listening on %s (%s)\n", ln.Addr(), configFile)
+		fmt.Fprintf(log, "graphjin listening on %s (%s)\n", ln.Addr(), from)
 	}
 	return in, nil
 }

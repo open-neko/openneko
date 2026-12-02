@@ -146,11 +146,13 @@ type Proc struct {
 }
 
 // The names of serve's own credentials when a start step hands them over.
+// The last three are the names in package gjhost.
 const (
 	ServeTokenKeyEnv    = "OPENNEKO_SERVE_TOKEN_KEY"
 	ServeDatabaseURLEnv = "OPENNEKO_SERVE_DATABASE_URL"
 	StoreDatabaseURLEnv = "OPENNEKO_GRAPHJIN_STORE_DATABASE_URL"
 	StoreKeyEnv         = "OPENNEKO_GRAPHJIN_STORE_KEY"
+	GraphJinJWTEnv      = "OPENNEKO_GRAPHJIN_JWT_SECRET"
 )
 
 func (o Options) env(extra map[string]string) []string {
@@ -244,7 +246,7 @@ func withStdin(env map[string]string) map[string]string {
 
 // serveOwnSecrets go to serve on stdin, so they are in no environment that
 // a part of serve or its children can read.
-var serveOwnSecrets = []string{ServeTokenKeyEnv, ServeDatabaseURLEnv, StoreDatabaseURLEnv, StoreKeyEnv, "OPENNEKO_SANDBOX_KEY", "OPENNEKO_FILES_BUCKET_KEY_ID", "OPENNEKO_FILES_BUCKET_SECRET",
+var serveOwnSecrets = []string{ServeTokenKeyEnv, ServeDatabaseURLEnv, StoreDatabaseURLEnv, StoreKeyEnv, GraphJinJWTEnv, "OPENNEKO_SANDBOX_KEY", "OPENNEKO_FILES_BUCKET_KEY_ID", "OPENNEKO_FILES_BUCKET_SECRET",
 	"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"}
 
 // ServeSecrets is the JSON line that serve reads on stdin: its own secrets
