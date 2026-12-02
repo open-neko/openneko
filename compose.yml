@@ -142,9 +142,8 @@ services:
     restart: "no"
 
   # openneko serve: each user's private files, their keyword index in
-  # OpenNeko's database, SQL over sheet tables, agent turns, the customer GraphJin on
-  # 8080 and the subscriptions GraphJin on 8089 (workflow outputs, read as
-  # the subscriptions role).
+  # OpenNeko's database, SQL over sheet tables, agent turns and the customer
+  # GraphJin on 8080.
   # Web calls it with short-lived tokens signed with a key derived
   # from the secret-key. GraphJin does not reload auth keys, so the start
   # steps write the per-org JWT secret before serve starts.
@@ -158,7 +157,6 @@ services:
         aliases: [graphjin]
     ports:
       - "127.0.0.1:${GRAPHJIN_PORT:-8080}:8080"
-      - "127.0.0.1:${OPENNEKO_GRAPHJIN_PORT:-8089}:8089"
     secrets:
       - *sandbox-key
     environment:
@@ -172,8 +170,6 @@ services:
       OPENNEKO_SANDBOX_KEY_FILE: /run/secrets/sandbox-key
       OPENNEKO_GRAPHJIN_CONFIG: /config/graphjin/agentic.yml
       OPENNEKO_GRAPHJIN_ADDR: 0.0.0.0:8080
-      OPENNEKO_SUBSCRIPTIONS_ADDR: 0.0.0.0:8089
-      OPENNEKO_SUBSCRIPTIONS_DIR: /data/subscriptions
       OPENNEKO_AGENT_RUNS_DIR: /var/lib/openneko/agent-runs
     volumes:
       - openneko-agent-runs:/var/lib/openneko/agent-runs
@@ -206,7 +202,6 @@ services:
       OPENNEKO_PUBLIC_URL: ${OPENNEKO_PUBLIC_URL:-http://localhost:${OPENNEKO_PORT:-3000}}
       OPENNEKO_APP_URL: ${OPENNEKO_APP_URL:-}
       OPENNEKO_MAP_STYLE: ${OPENNEKO_MAP_STYLE:-}
-      OPENNEKO_GRAPHJIN_URL: http://openneko-serve:8089
       OPENNEKO_GRAPHJIN_CONFIG: /config/graphjin/agentic.yml
       OPENNEKO_SERVE_SOCKET: /run/openneko/serve.sock
       OPENNEKO_CONFIG_CHECK_SOCKET: /run/openneko/check/check.sock

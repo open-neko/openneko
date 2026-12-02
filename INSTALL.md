@@ -229,12 +229,11 @@ nothing. With the bundled `neko-db`, it rebuilds the indexes itself.
 
 ### The serve roles
 
-`openneko-serve` connects to the database with three narrow roles. Each role
+`openneko-serve` connects to the database with two narrow roles. Each role
 has the database name in it, so two installs can use two databases on one
 Postgres server:
 
 - `neko_files_<database>` can read and write the file index tables.
-- `neko_subscriptions_<database>` can read `workflow_output`.
 - `neko_graphjin_store_<database>` owns the schema `_graphjin`, where the
   customer GraphJin keeps its store. It can read no OpenNeko table.
 
@@ -243,9 +242,9 @@ database name has a character other than `a` to `z`, `0` to `9` or `_`,
 OpenNeko changes each other character to `_`, keeps the start of the name and
 adds 8 hex characters of the database name's SHA-256. For example, database
 `My-Shop` gets `neko_files_my_shop_` and 8 hex characters.
-`openneko database check` prints the three names.
+`openneko database check` prints the two names.
 
-The start step `openneko-serve-init` runs at each start. It creates the three
+The start step `openneko-serve-init` runs at each start. It creates the two
 roles when they are missing, grants their rights again and sets their
 passwords, which it derives from the secret key. The `neko` login needs
 `CREATEROLE` for this. Without it, a superuser can create the roles and
@@ -270,6 +269,10 @@ Releases before this one used two roles for the whole server, `neko_files`
 and `neko_subscriptions`. An upgraded install gets the new roles at its next
 start, with the same rights. The old roles stay, because an install on the
 same server that runs an older release may still use them.
+
+Releases before 7.0 also had `neko_subscriptions_<database>`, for a second
+GraphJin that is gone. The start step takes its rights and its login away,
+then drops it.
 `openneko database check` names each old role it finds and prints the SQL to
 drop it. Run that SQL when no install on the server runs an older release.
 
@@ -527,7 +530,7 @@ whose socket folder holds the session bus.
 
 On RHEL 8 and any other kernel without Landlock, no agent turn runs, but
 the rest of serve runs unconfined. On a server install, the network part
-of serve (the files service and both GraphJin engines) then runs as the
+of serve (the files service and the customer GraphJin) then runs as the
 same system user as web, with only the database roles between them. The
 6.0.0 pre-releases put serve under a second system user; the one-account
 install has no such boundary. Use the Docker install where you need it.
@@ -1393,8 +1396,7 @@ and `upgrade` act on the native install. `openneko logs` reads the
   and the processes.
 - `openneko backup` writes one encrypted file. It holds a `pg_dump` of the
   database, the config folder (`installation.json` stays out) and the data
-  folders: files, file index, serve credentials, GraphJin config and
-  subscriptions. Logs, `run` and the agent runs stay out. The default folder is
+  folders: files, file index, serve credentials and GraphJin config. Logs, `run` and the agent runs stay out. The default folder is
   `~/.local/share/openneko/backups/<installation>/openneko-native`.
 - `openneko restore <file> --confirm RESTORE` verifies the whole file, stops
   OpenNeko, replaces those folders and the objects that the login owns in
@@ -1495,8 +1497,7 @@ sandbox skill, and the message names the folder. Only `OPENNEKO_ENV=development`
 uses the folders of a source checkout.
 
 `openneko serve` listens on `127.0.0.1:8090`, the customer GraphJin on
-`127.0.0.1:8080` and the subscriptions GraphJin on `127.0.0.1:8089`. Keep
-these ports free. The embedding service and the sandbox stay external. Set
+`127.0.0.1:8080`. Keep these ports free. The embedding service and the sandbox stay external. Set
 `NEKO_EMBEDDING_URL`, `NEKO_EMBEDDING_MODEL` and `NEKO_EMBEDDING_API_KEY`,
 and `OPENNEKO_SANDBOX_URL` and `OPENNEKO_SANDBOX_KEY`, in the shell before
 `openneko start --native`. Web gets the variables of that shell whose names
@@ -1817,7 +1818,7 @@ environment override.
 
 **GraphJin connection fails.** Prod and demo modes use `http://graphjin:8080` (pre-filled), the GraphJin inside `openneko-serve`. Dev mode (`pnpm dev`) on the host uses `http://localhost:8080`. Run `openneko status` and read the `graphjin` line: it says whether GraphJin runs or restarts, with the reason.
 
-**Workflow subscriptions don't fire.** Run `openneko status` and check the `subscriptions` line. `openneko web` logs `[subscription-manager] ready (N active)` on start, where N is the number of enabled subscriptions. A `graphjin subscription socket error` line means the subscriptions GraphJin in `openneko-serve` is unreachable; `openneko web` tries again within a minute. `openneko stop && openneko start` writes its login again.
+**Workflow subscriptions don't fire.** `openneko web` logs `[subscription-manager] ready (N active)` on start, where N is the number of enabled subscriptions. A trigger on a workflow output reads OpenNeko's database every five seconds. A trigger on customer data needs the customer GraphJin: run `openneko status` and check the `graphjin` line. A `graphjin subscription socket error` line means that GraphJin is unreachable; `openneko web` tries again within a minute.
 
 **Web stops with "the database lacks N migration(s)".** `openneko web` starts
 only on a database that holds every migration of its release. Run

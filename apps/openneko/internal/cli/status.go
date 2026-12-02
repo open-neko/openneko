@@ -84,12 +84,10 @@ func newStatusCmd() *cobra.Command {
 				return err
 			}
 			state, lines := classifyStack(services)
-			for _, name := range []string{"graphjin", "subscriptions"} {
-				if line, ok := graphjinStatus(project, files, services, name); line != "" {
-					lines = append(lines, line)
-					if !ok && state == serving {
-						state = degraded
-					}
+			if line, ok := graphjinStatus(project, files, services); line != "" {
+				lines = append(lines, line)
+				if !ok && state == serving {
+					state = degraded
 				}
 			}
 			writeStatus(cmd.OutOrStdout(), state, lines, probeWeb())
@@ -192,9 +190,8 @@ func classifyStack(services []composeService) (health, []string) {
 	return worst, lines
 }
 
-// graphjinStatus asks openneko serve for the state of a GraphJin child:
-// "graphjin" (customer data) or "subscriptions".
-func graphjinStatus(project string, files []string, services []composeService, name string) (string, bool) {
+// graphjinStatus asks openneko serve for the state of the customer GraphJin.
+func graphjinStatus(project string, files []string, services []composeService) (string, bool) {
 	running := false
 	for _, s := range services {
 		running = running || (s.Service == "openneko-serve" && strings.EqualFold(strings.TrimSpace(s.State), "running"))
@@ -210,11 +207,8 @@ func graphjinStatus(project string, files []string, services []composeService, n
 		args = append(args, "-f", f)
 	}
 	args = append(args, "exec", "-T", "openneko-serve", "/openneko", "graphjin", "status")
-	if name == "subscriptions" {
-		args = append(args, "--subscriptions")
-	}
 	out, err := exec.Command("docker", args...).CombinedOutput()
-	return graphjinStatusLine(name, strings.TrimSpace(string(out)), err == nil)
+	return graphjinStatusLine("graphjin", strings.TrimSpace(string(out)), err == nil)
 }
 
 func graphjinStatusLine(name, out string, ok bool) (string, bool) {

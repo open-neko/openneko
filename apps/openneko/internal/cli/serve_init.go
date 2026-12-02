@@ -22,12 +22,11 @@ import (
 
 const (
 	filesRoleLabel      = "openneko-files-role:v1"
-	subsRoleLabel       = "openneko-subscriptions-role:v1"
 	storeRoleLabel      = "openneko-graphjin-store-role:v1"
 	storeSealLabel      = "openneko-graphjin-store-seal:v1"
 	serveTokenKeyFile   = "token.key"
 	serveDatabaseFile   = "database.url"
-	serveSubsFile       = "subscriptions.url"
+	retiredSubsFile     = "subscriptions.url"
 	serveStoreFile      = "graphjin-store.url"
 	serveStoreKeyFile   = "graphjin-store.key"
 	serveCredentialsEnv = "OPENNEKO_SERVE_CREDENTIALS"
@@ -95,7 +94,6 @@ func writeServeCredentials(ctx context.Context, admin db.ConnConfig, configDir, 
 		grants            []string
 	}{
 		{db.FilesRole(database), filesRoleLabel, serveDatabaseFile, filesRoleGrants},
-		{db.SubscriptionsRole(database), subsRoleLabel, serveSubsFile, subsRoleGrants},
 		{db.GraphjinStoreRole(database), storeRoleLabel, serveStoreFile, []string{
 			"grant create on database " + pgx.Identifier{database}.Sanitize() + " to %s",
 		}},
@@ -115,6 +113,12 @@ func writeServeCredentials(ctx context.Context, admin db.ConnConfig, configDir, 
 		if err := writeFileAtomic(filepath.Join(dir, r.file), []byte(roleURL+"\n")); err != nil {
 			return err
 		}
+	}
+	if err := retireSubscriptionsRole(ctx, conn, db.RetiredSubscriptionsRole(database)); err != nil {
+		return err
+	}
+	if err := os.Remove(filepath.Join(dir, retiredSubsFile)); err != nil && !os.IsNotExist(err) {
+		return err
 	}
 	storeRole := db.GraphjinStoreRole(database)
 	var canCreate bool
@@ -140,11 +144,29 @@ var (
 		"grant select, insert, update, delete on file_content_file, file_content_unit, file_content_table to %s",
 		"grant usage, select on sequence file_content_unit_id_seq to %s",
 	}
-	subsRoleGrants = []string{
-		"grant usage on schema public to %s",
-		"grant select on workflow_output to %s",
-	}
 )
+
+// retireSubscriptionsRole takes the rights and the login from the role of the
+// removed subscriptions GraphJin, then drops it. A login that cannot drop the
+// role leaves it with no rights and no login.
+func retireSubscriptionsRole(ctx context.Context, conn *pgx.Conn, role string) error {
+	var exists bool
+	if err := conn.QueryRow(ctx, "select exists (select from pg_roles where rolname = $1)", role).Scan(&exists); err != nil || !exists {
+		return err
+	}
+	quoted := pgx.Identifier{role}.Sanitize()
+	for _, q := range []string{
+		"revoke all on workflow_output from " + quoted,
+		"revoke all on schema public from " + quoted,
+		"alter role " + quoted + " with nologin password null",
+	} {
+		if _, err := conn.Exec(ctx, q); err != nil {
+			return fmt.Errorf("retire the %s role: %w", role, err)
+		}
+	}
+	_, _ = conn.Exec(ctx, "drop role "+quoted)
+	return nil
+}
 
 func ensureServeRole(ctx context.Context, conn *pgx.Conn, role, password string, grants []string) error {
 	quoted := pgx.Identifier{role}.Sanitize()

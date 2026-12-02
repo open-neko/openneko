@@ -31,7 +31,6 @@ export XDG_CONFIG_HOME="$work/config"
 export OPENNEKO_DATABASE_URL_FILE="$work/database-url"
 . "$here/scripts/checkout-assets.sh"
 export OPENNEKO_SERVE_URL="http://127.0.0.1:$closed"
-export OPENNEKO_GRAPHJIN_URL="http://127.0.0.1:$closed"
 export OPENNEKO_PUBLIC_URL="http://127.0.0.1:$port"
 
 (cd "$here" && pnpm exec tsx scripts/database.ts create "$OPENNEKO_CONTRACT_PG" "$database")

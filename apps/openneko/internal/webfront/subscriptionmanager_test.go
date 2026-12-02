@@ -86,6 +86,10 @@ func TestSubscriptionMatchMatchesNode(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i, q := range fx.Queries {
+		// A trigger on a workflow output reads the database, with no GraphQL.
+		if q.SourceKind == "workflow_output" {
+			continue
+		}
 		query, vars, ok := subscriptionOperation(liveSubscription{SourceKind: q.SourceKind, Filter: q.Filter, OrgID: "org"})
 		if q.Payload == nil {
 			if ok {
@@ -451,13 +455,55 @@ func waitUntil(t *testing.T, what string, ok func() bool) {
 	}
 }
 
-func TestSubscriptionManagerFollowsGraphjin(t *testing.T) {
+func TestWorkflowOutputTriggerReadsTheDatabase(t *testing.T) {
 	a, db := seedSubscriptionMatch(t)
 	seed(t, db, `update subscription set enabled = false where id = $1`, smSourceSub)
+	poll := workflowOutputPollEvery
+	workflowOutputPollEvery = 50 * time.Millisecond
+	defer func() { workflowOutputPollEvery = poll }()
+
+	query, args := workflowOutputQuery(map[string]any{"scope": "inventory", "topic": "reorder", "mood": []any{"act", "watch"}, "kinds": []any{"alert"}}, "org")
+	for _, want := range []string{"org_id = $1", "scope = $2", "topic = $3", "mood = any($4)", "kind = any($5)"} {
+		if !strings.Contains(query, want) {
+			t.Fatalf("query has no %q:\n%s", want, query)
+		}
+	}
+	if !reflect.DeepEqual(args, []any{"org", "inventory", "reorder", []string{"act", "watch"}, []string{"alert"}}) {
+		t.Fatalf("args = %v", args)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	m := &subscriptionManager{api: a, open: map[string]openSubscription{}}
+	if err := m.refresh(ctx); err != nil {
+		t.Fatal(err)
+	}
+	waitUntil(t, "the queued run", func() bool { return len(riverQueueJobs(t, db, "workflow_run_fire", "workflow_run")) == 1 })
+
+	// An output that the filter does not match starts no run.
+	seed(t, db, `insert into workflow_output (org_id, workflow_run_id, work_run_id, kind, title) values ('org', $1, $2, 'finding', 'Fine')`, smRun, smWorkRun)
+	time.Sleep(300 * time.Millisecond)
+	if n := len(riverQueueJobs(t, db, "workflow_run_fire", "workflow_run")); n != 1 {
+		t.Fatalf("%d runs after an output of another kind", n)
+	}
+
+	seed(t, db, `update subscription set enabled = false where id = $1`, smSub)
+	if err := m.refresh(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if len(m.open) != 0 {
+		t.Fatalf("open after disable = %d", len(m.open))
+	}
+}
+
+func TestSubscriptionManagerFollowsGraphjin(t *testing.T) {
+	a, db := seedSubscriptionMatch(t)
+	seed(t, db, `update subscription set enabled = false where id = $1`, smSub)
+	seed(t, db, `update workflow_definition set owner_user_id = 'member' where id = $1`, smConsumer)
 	g := &fakeGraphjinWS{send: make(chan string, 4)}
 	srv := httptest.NewServer(g)
 	defer srv.Close()
-	t.Setenv("OPENNEKO_GRAPHJIN_URL", srv.URL)
+	seed(t, db, `update data_source set graphql_url = $2 where id = $1`, smSource, srv.URL+"/api/v1/graphql")
 	retry := subscriptionRetryMin
 	subscriptionRetryMin = 50 * time.Millisecond
 	defer func() { subscriptionRetryMin = retry }()
@@ -476,14 +522,11 @@ func TestSubscriptionManagerFollowsGraphjin(t *testing.T) {
 	g.mu.Lock()
 	q := g.queries[1]
 	g.mu.Unlock()
-	if !strings.Contains(q, `kind: { in: ["alert"] }`) || !strings.Contains(q, "org_id: { eq: $org_id }") {
+	if !strings.Contains(q, "subscription SourceChangeMatch") || !strings.Contains(q, "product") {
 		t.Fatalf("subscription query = %s", q)
 	}
-	g.send <- `{"data":{"workflow_output":[{"id":"` + smOutput + `","org_id":"org","workflow_run_id":"` + smRun +
-		`","kind":"alert","scope":null,"topic":null,"mood":"act","title":"Low stock","created_at":"2026-11-14T10:00:00Z"}]}}`
-	waitUntil(t, "the queued run", func() bool { return len(riverQueueJobs(t, db, "workflow_run_fire", "workflow_run")) == 1 })
 
-	seed(t, db, `update subscription set enabled = false where id = $1`, smSub)
+	seed(t, db, `update subscription set enabled = false where id = $1`, smSourceSub)
 	if err := m.refresh(ctx); err != nil {
 		t.Fatal(err)
 	}

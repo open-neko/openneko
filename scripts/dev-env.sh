@@ -29,7 +29,6 @@ export OPENNEKO_PG_ENV_OVERRIDE=1
 export NEKO_PG_HOST=127.0.0.1
 export NEKO_PG_PORT="${OPENNEKO_DB_PORT:-5432}"
 
-export OPENNEKO_GRAPHJIN_URL="http://127.0.0.1:${OPENNEKO_GRAPHJIN_PORT:-8089}"
 export OPENNEKO_GRAPHJIN_CONFIG="$OPENNEKO_DEV_STATE/graphjin/agentic.yml"
 
 # scripts/dev-agent.sh runs `openneko serve` on the host. Agent runners run

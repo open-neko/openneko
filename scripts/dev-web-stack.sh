@@ -137,8 +137,6 @@ export NEKO_PG_PORT="$endpoint_port"
 
 export OPENNEKO_PG_ENV_OVERRIDE=1
 
-resolve_endpoint "$subscriptions_container" 8089
-export OPENNEKO_GRAPHJIN_URL="http://${endpoint_host}:${endpoint_port}"
 export OPENNEKO_GRAPHJIN_CONFIG="$state_root/config/graphjin/agentic.yml"
 export OPENNEKO_BROKER_PORT="${OPENNEKO_WEB_BROKER_PORT:-4198}"
 

@@ -70,7 +70,7 @@ func TestConfineProbeChild(t *testing.T) {
 	if err := os.Setenv("TMPDIR", in.TempDir); err != nil {
 		t.Fatal(err)
 	}
-	f := serveFolders{files: in.Folders["files"], index: in.Folders["index"], agentRuns: in.Folders["agentRuns"], subsDir: in.Folders["subs"],
+	f := serveFolders{files: in.Folders["files"], index: in.Folders["index"], agentRuns: in.Folders["agentRuns"],
 		gjConfig: in.Folders["gj"], agentSocket: in.Folders["agentSocket"], checkSocket: in.Folders["checkSocket"], duckdb: "duckdb"}
 	tool := mustRead(t, "/bin/true")
 	var log bytes.Buffer
@@ -278,7 +278,7 @@ func TestConfinedServeOneAccount(t *testing.T) {
 				own, hidden, ownTmp = l.AgentRuns(), []string{userFile, gjFile, tmpFile, netTmpFile}, tmp.Turns
 			}
 			in, _ := json.Marshal(map[string]any{
-				"Folders": map[string]string{"files": l.Files(), "index": l.Index(), "agentRuns": l.AgentRuns(), "subs": l.Subscriptions(),
+				"Folders": map[string]string{"files": l.Files(), "index": l.Index(), "agentRuns": l.AgentRuns(),
 					"gj": l.GraphJin(), "agentSocket": env["OPENNEKO_SERVE_SOCKET"], "checkSocket": env["OPENNEKO_CONFIG_CHECK_SOCKET"]},
 				"Planted": planted, "WebAdmin": l.WebAdmin(), "Door": env["OPENNEKO_KEY_DOOR_SOCKET"], "WebPID": os.Getpid(), "WebAddr": uintptr(unsafe.Pointer(unsafe.StringData(webSecret))),
 				"Outside": filepath.Join(l.Root, "planted-by-serve"), "ExecCopy": filepath.Join(own, "tool"),
@@ -372,7 +372,7 @@ func TestServeSpecKeepsOnlyServesFolders(t *testing.T) {
 	env := native.ServeEnv(l)
 	t.Setenv("TMPDIR", l.Tmp())
 	t.Setenv("OPENNEKO_KEY_DOOR_SOCKET", env["OPENNEKO_KEY_DOOR_SOCKET"])
-	f := serveFolders{files: l.Files(), index: l.Index(), agentRuns: l.AgentRuns(), subsDir: l.Subscriptions(), gjConfig: l.GraphJin(),
+	f := serveFolders{files: l.Files(), index: l.Index(), agentRuns: l.AgentRuns(), gjConfig: l.GraphJin(),
 		agentSocket: env["OPENNEKO_SERVE_SOCKET"], checkSocket: env["OPENNEKO_CONFIG_CHECK_SOCKET"], gjSocket: filepath.Join(l.Tmp(), "s", "gj.sock")}
 	network, host := serveSpec(f), hostSpec(f)
 	for name, spec := range map[string]confine.Spec{"network": network, "host": host} {
@@ -386,7 +386,7 @@ func TestServeSpecKeepsOnlyServesFolders(t *testing.T) {
 			t.Errorf("the %s part cannot run its own program", name)
 		}
 	}
-	for _, want := range []string{l.Files(), l.Index(), l.Subscriptions(), l.Tmp(), filepath.Dir(l.GraphJin())} {
+	for _, want := range []string{l.Files(), l.Index(), l.Tmp(), filepath.Dir(l.GraphJin())} {
 		if !hasPath(network.ReadWrite, want) {
 			t.Errorf("the network part does not write %s: %v", want, network.ReadWrite)
 		}

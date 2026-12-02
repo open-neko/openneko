@@ -151,7 +151,7 @@ func TestPackagedComposeKeepsRuntimeTrafficOnDockerNetwork(t *testing.T) {
 		"neko-db":        bundled.Services["neko-db"].Expose,
 		"openneko-serve": core.Services["openneko-serve"].Expose,
 	} {
-		want := map[string][]string{"neko-db": {"5432"}, "openneko-serve": {"8080", "8089"}}[service]
+		want := map[string][]string{"neko-db": {"5432"}, "openneko-serve": {"8080"}}[service]
 		if !reflect.DeepEqual(ports, want) {
 			t.Fatalf("%s expose = %v, want internal ports %v", service, ports, want)
 		}
@@ -284,7 +284,7 @@ func TestServeKeepsItsFoldersOnVolumes(t *testing.T) {
 			t.Fatal(err)
 		}
 		serve, web := doc.Services["openneko-serve"], doc.Services["web"]
-		for _, env := range []string{"OPENNEKO_AGENT_RUNS_DIR", "OPENNEKO_SUBSCRIPTIONS_DIR", "OPENNEKO_FILES_DIR", "OPENNEKO_FILES_INDEX_DIR"} {
+		for _, env := range []string{"OPENNEKO_AGENT_RUNS_DIR", "OPENNEKO_FILES_DIR", "OPENNEKO_FILES_INDEX_DIR"} {
 			dir, _ := serve.Environment[env].(string)
 			onVolume := false
 			for _, v := range serve.Volumes {

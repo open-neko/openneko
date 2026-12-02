@@ -17,8 +17,8 @@ import (
 )
 
 type serveFolders struct {
-	dsn, files, index, agentRuns, subsDir, subsURLFile, gjConfig, duckdb string
-	agentSocket, checkSocket, sandboxURL, gjSocket, subsSocket           string
+	dsn, files, index, agentRuns, gjConfig, duckdb string
+	agentSocket, checkSocket, sandboxURL, gjSocket string
 }
 
 // serveSystemReads holds /proc because DuckDB reads its own /proc/self; Landlock
@@ -54,16 +54,16 @@ func programSpec(duckdb string) confine.Spec {
 }
 
 // serveSpec is the network part of serve: the files service, the customer
-// and subscriptions GraphJin and the config check. It keeps no agent run,
+// GraphJin and the config check. It keeps no agent run,
 // no key door and no credentials folder.
 func serveSpec(f serveFolders) confine.Spec {
 	spec := programSpec(f.duckdb)
 	spec.Read = append(spec.Read, postgresCertPaths(f.dsn)...)
-	spec.ReadWrite = []string{os.DevNull, os.TempDir(), f.files, f.index, f.subsDir}
+	spec.ReadWrite = []string{os.DevNull, os.TempDir(), f.files, f.index}
 	if f.gjConfig != "" {
 		spec.ReadWrite = append(spec.ReadWrite, filepath.Dir(f.gjConfig))
 	}
-	for _, s := range []string{f.checkSocket, f.gjSocket, f.subsSocket} {
+	for _, s := range []string{f.checkSocket, f.gjSocket} {
 		if s != "" {
 			spec.Listen = append(spec.Listen, s)
 		}
@@ -112,7 +112,7 @@ func confineTurnHost(out io.Writer, f serveFolders) (confine.State, turnHostStar
 // Production refuses to start only when a system that can confine refuses
 // the rules.
 func confineServe(out io.Writer, f serveFolders) (confine.State, error) {
-	dirs := []string{os.TempDir(), f.files, f.index, f.subsDir}
+	dirs := []string{os.TempDir(), f.files, f.index}
 	if f.checkSocket != "" {
 		dirs = append(dirs, filepath.Dir(f.checkSocket))
 	}

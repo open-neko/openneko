@@ -133,7 +133,7 @@ func freePort(t *testing.T) int {
 // show one of them in its arguments or environment.
 func TestTheRealStartShowsNoPlantedSecret(t *testing.T) {
 	dbURL, password := plantedDatabase(t)
-	for _, addr := range []string{native.ServeAddr, native.GraphJinAddr, native.SubscriptionsAddr} {
+	for _, addr := range []string{native.ServeAddr, native.GraphJinAddr} {
 		if ln, err := net.Listen("tcp", addr); err != nil {
 			t.Fatalf("this test needs %s free for the native install: %v", addr, err)
 		} else {

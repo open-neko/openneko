@@ -15,7 +15,6 @@ import (
 
 	"github.com/open-neko/neko/apps/openneko/assets"
 	"github.com/open-neko/neko/apps/openneko/internal/db"
-	"github.com/open-neko/neko/apps/openneko/internal/gjhost"
 	"github.com/open-neko/neko/apps/openneko/internal/testpg"
 )
 
@@ -31,10 +30,10 @@ func newTestInstall(t *testing.T, ctx context.Context, admin *pgx.Conn, base *pg
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		admin.Exec(context.Background(), "drop database "+name+" with (force)")             //nolint:errcheck
-		admin.Exec(context.Background(), "drop role if exists "+db.FilesRole(name))         //nolint:errcheck
-		admin.Exec(context.Background(), "drop role if exists "+db.SubscriptionsRole(name)) //nolint:errcheck
-		admin.Exec(context.Background(), "drop role if exists "+db.GraphjinStoreRole(name)) //nolint:errcheck
+		admin.Exec(context.Background(), "drop database "+name+" with (force)")                    //nolint:errcheck
+		admin.Exec(context.Background(), "drop role if exists "+db.FilesRole(name))                //nolint:errcheck
+		admin.Exec(context.Background(), "drop role if exists "+db.RetiredSubscriptionsRole(name)) //nolint:errcheck
+		admin.Exec(context.Background(), "drop role if exists "+db.GraphjinStoreRole(name))        //nolint:errcheck
 	})
 	conn := db.ConnConfig{Host: base.Host, Port: int(base.Port), User: base.User, Password: base.Password, Database: name, SSLMode: "disable"}
 	mig, err := pgx.Connect(ctx, conn.DSN())
@@ -59,7 +58,6 @@ func (i testInstall) checkLogins(t *testing.T, ctx context.Context) {
 	t.Helper()
 	for file, query := range map[string]string{
 		serveDatabaseFile: "select count(*) from file_content_file",
-		serveSubsFile:     "select count(*) from workflow_output",
 	} {
 		raw, err := os.ReadFile(filepath.Join(i.credentials, file))
 		if err != nil {
@@ -68,12 +66,6 @@ func (i testInstall) checkLogins(t *testing.T, ctx context.Context) {
 		dsn := strings.TrimSpace(string(raw))
 		u, _ := url.Parse(dsn)
 		want := db.FilesRole(i.database)
-		if file == serveSubsFile {
-			want = db.SubscriptionsRole(i.database)
-			if _, err := gjhost.RenderSubscriptionsConfig(dsn); err != nil {
-				t.Fatalf("%s: %v", i.database, err)
-			}
-		}
 		if u.User.Username() != want {
 			t.Fatalf("%s logs in as %s, want %s", file, u.User.Username(), want)
 		}
@@ -122,7 +114,7 @@ func TestTwoInstallsOnOneServerKeepEachOthersLogins(t *testing.T) {
 	first.checkLogins(t, ctx)
 	second.checkLogins(t, ctx)
 
-	other, err := os.ReadFile(filepath.Join(second.credentials, serveSubsFile))
+	other, err := os.ReadFile(filepath.Join(second.credentials, serveDatabaseFile))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -130,11 +122,11 @@ func TestTwoInstallsOnOneServerKeepEachOthersLogins(t *testing.T) {
 	u.Path = "/" + first.database
 	conn, err := pgx.Connect(ctx, u.String())
 	if err == nil {
-		_, err = conn.Exec(ctx, "select count(*) from workflow_output")
+		_, err = conn.Exec(ctx, "select count(*) from file_content_file")
 		conn.Close(ctx)
 	}
 	if err == nil {
-		t.Fatalf("%s reads workflow_output in %s", u.User.Username(), first.database)
+		t.Fatalf("%s reads file_content_file in %s", u.User.Username(), first.database)
 	}
 }
 
@@ -186,7 +178,7 @@ grant select on workflow_output to neko_subscriptions`); err != nil {
 		}
 		return got
 	}
-	for legacy, current := range map[string]string{db.FilesRolePrefix: db.FilesRole(install.database), db.SubscriptionsRolePrefix: db.SubscriptionsRole(install.database)} {
+	for legacy, current := range map[string]string{db.FilesRolePrefix: db.FilesRole(install.database)} {
 		before, after := strings.Join(rights(legacy), ","), strings.Join(rights(current), ",")
 		if before == "" || before != after {
 			t.Fatalf("%s has %q; %s has %q", legacy, before, current, after)

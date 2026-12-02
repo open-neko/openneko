@@ -31,7 +31,7 @@ const (
 type networkProbeIn struct {
 	Loosen, Mode                              string
 	Secret, Login, Credentials, Home, RunFile string
-	Files, Index, Subs, GraphJin, Check       string
+	Files, Index, GraphJin, Check             string
 	Outside, Stream, TCP, Chain, Source       string
 	Parent, Web                               int
 }
@@ -74,7 +74,7 @@ func TestServeNetworkProbeChild(t *testing.T) {
 		t.Fatal(err)
 	}
 	confine.SetForTest(in.Mode == "nosandbox" || in.Mode == "control", in.Loosen)
-	f := serveFolders{files: in.Files, index: in.Index, subsDir: in.Subs, gjConfig: in.GraphJin, checkSocket: in.Check}
+	f := serveFolders{files: in.Files, index: in.Index, gjConfig: in.GraphJin, checkSocket: in.Check}
 	var log bytes.Buffer
 	st, err := confineServe(&log, f)
 	out := probeResult{Refused: map[string]bool{}, Allowed: map[string]bool{}, Errors: map[string]string{}}
@@ -242,10 +242,10 @@ func newNetworkTargets(t *testing.T) networkTargets {
 	tg := networkTargets{home: home, tmp: filepath.Join(base, "data", "tmp")}
 	in := networkProbeIn{Secret: filepath.Join(config, "secret-key"), Login: filepath.Join(config, "config.json"),
 		Credentials: filepath.Join(creds, "database.url"), Home: home, RunFile: filepath.Join(runs, "notes.md"),
-		Files: filepath.Join(base, "data", "files"), Index: filepath.Join(base, "data", "file-index"), Subs: filepath.Join(base, "data", "subs"),
+		Files: filepath.Join(base, "data", "files"), Index: filepath.Join(base, "data", "file-index"),
 		GraphJin: filepath.Join(base, "data", "graphjin", "agentic.yml"), Check: filepath.Join(base, "data", "run", "check.sock"),
 		Outside: filepath.Join(other, "planted-by-serve"), Stream: filepath.Join(other, "docker.sock"), Parent: os.Getpid(), Web: startWebStandIn(t)}
-	for _, d := range []string{config, creds, home, runs, other, tg.tmp, in.Files, in.Index, in.Subs, filepath.Dir(in.GraphJin), filepath.Dir(in.Check)} {
+	for _, d := range []string{config, creds, home, runs, other, tg.tmp, in.Files, in.Index, filepath.Dir(in.GraphJin), filepath.Dir(in.Check)} {
 		if err := os.MkdirAll(d, 0o700); err != nil {
 			t.Fatal(err)
 		}
@@ -264,7 +264,7 @@ func newNetworkTargets(t *testing.T) networkTargets {
 	if err := copyFile("/usr/bin/true", in.Source); err != nil {
 		t.Fatal(err)
 	}
-	in.Chain = filepath.Join(in.Subs, "www.apple.com-chain.pem")
+	in.Chain = filepath.Join(in.Index, "www.apple.com-chain.pem")
 	if err := os.WriteFile(in.Chain, chain, 0o600); err != nil {
 		t.Fatal(err)
 	}

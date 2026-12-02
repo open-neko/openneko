@@ -32,20 +32,16 @@ const serveNetworkCmd = "serve-network"
 // networkStart is what the network part of serve gets on its stdin at start.
 // It reads no credentials file, so its confinement can hide them all.
 type networkStart struct {
-	TokenKey            []byte `json:"token_key"`
-	DatabaseURL         string `json:"database_url"`
-	Addr                string `json:"addr"`
-	FilesDir            string `json:"files_dir"`
-	IndexDir            string `json:"index_dir"`
-	DuckDB              string `json:"duckdb"`
-	CheckSocket         string `json:"check_socket,omitempty"`
-	GraphJinConfig      string `json:"graphjin_config,omitempty"`
-	GraphJinAddr        string `json:"graphjin_addr,omitempty"`
-	GraphJinSocket      string `json:"graphjin_socket,omitempty"`
-	SubscriptionsAddr   string `json:"subscriptions_addr,omitempty"`
-	SubscriptionsDir    string `json:"subscriptions_dir,omitempty"`
-	SubscriptionsURL    string `json:"subscriptions_url,omitempty"`
-	SubscriptionsSocket string `json:"subscriptions_socket,omitempty"`
+	TokenKey       []byte `json:"token_key"`
+	DatabaseURL    string `json:"database_url"`
+	Addr           string `json:"addr"`
+	FilesDir       string `json:"files_dir"`
+	IndexDir       string `json:"index_dir"`
+	DuckDB         string `json:"duckdb"`
+	CheckSocket    string `json:"check_socket,omitempty"`
+	GraphJinConfig string `json:"graphjin_config,omitempty"`
+	GraphJinAddr   string `json:"graphjin_addr,omitempty"`
+	GraphJinSocket string `json:"graphjin_socket,omitempty"`
 	// TempDir is the part's own temp folder; it takes no other.
 	TempDir   string           `json:"temp_dir,omitempty"`
 	FileStore filestore.Config `json:"file_store"`
@@ -54,8 +50,8 @@ type networkStart struct {
 }
 
 func (in networkStart) folders() serveFolders {
-	return serveFolders{dsn: in.DatabaseURL, files: in.FilesDir, index: in.IndexDir, subsDir: in.SubscriptionsDir, gjConfig: in.GraphJinConfig,
-		duckdb: in.DuckDB, checkSocket: in.CheckSocket, gjSocket: in.GraphJinSocket, subsSocket: in.SubscriptionsSocket}
+	return serveFolders{dsn: in.DatabaseURL, files: in.FilesDir, index: in.IndexDir, gjConfig: in.GraphJinConfig,
+		duckdb: in.DuckDB, checkSocket: in.CheckSocket, gjSocket: in.GraphJinSocket}
 }
 
 type networkReady struct {
@@ -261,13 +257,6 @@ func runNetworkPart(ctx context.Context, stdout, stderr io.Writer, in networkSta
 	} else {
 		gjDone <- nil
 	}
-	subsDone := make(chan error, 1)
-	if in.SubscriptionsAddr != "" && in.SubscriptionsURL != "" {
-		subs := &gjhost.Subscriptions{URL: in.SubscriptionsURL, Dir: in.SubscriptionsDir, Addr: in.SubscriptionsAddr, Log: stderr, Socket: in.SubscriptionsSocket}
-		go func() { subsDone <- subs.Run(ctx) }()
-	} else {
-		subsDone <- nil
-	}
 	srv := &http.Server{Handler: svc.Handler(), ReadHeaderTimeout: 10 * time.Second}
 	ready(confinement)
 	fmt.Fprintf(stdout, "openneko serve listening on %s\n", ln.Addr())
@@ -286,7 +275,7 @@ func runNetworkPart(ctx context.Context, stdout, stderr io.Writer, in networkSta
 		runErr = err
 	}
 	wait := time.After(7 * time.Second)
-	for _, done := range []chan error{gjDone, subsDone} {
+	for _, done := range []chan error{gjDone} {
 		select {
 		case <-done:
 		case <-wait:

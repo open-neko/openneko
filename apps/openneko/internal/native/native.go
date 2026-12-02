@@ -36,21 +36,20 @@ func (l Layout) shared() string {
 	return l.Root
 }
 
-func (l Layout) Files() string         { return filepath.Join(l.agent(), "files") }
-func (l Layout) Index() string         { return filepath.Join(l.agent(), "file-index") }
-func (l Layout) Subscriptions() string { return filepath.Join(l.agent(), "subscriptions") }
-func (l Layout) Tmp() string           { return filepath.Join(l.agent(), "tmp") }
-func (l Layout) Credentials() string   { return filepath.Join(l.shared(), "credentials") }
-func (l Layout) GraphJin() string      { return filepath.Join(l.shared(), "graphjin", "agentic.yml") }
-func (l Layout) Seed() string          { return filepath.Join(l.shared(), "graphjin", "seed.yml") }
-func (l Layout) Run() string           { return filepath.Join(l.shared(), "run") }
-func (l Layout) Door() string          { return filepath.Join(l.shared(), "door") }
-func (l Layout) Check() string         { return filepath.Join(l.shared(), "check") }
-func (l Layout) AgentRuns() string     { return filepath.Join(l.shared(), "agent-runs") }
-func (l Layout) WebAdmin() string      { return filepath.Join(l.Root, "web-admin.sock") }
-func (l Layout) Logs() string          { return filepath.Join(l.Root, "logs") }
-func (l Layout) State() string         { return filepath.Join(l.Run(), "state.json") }
-func (l Layout) Lock() string          { return filepath.Join(l.Run(), "supervisor.lock") }
+func (l Layout) Files() string       { return filepath.Join(l.agent(), "files") }
+func (l Layout) Index() string       { return filepath.Join(l.agent(), "file-index") }
+func (l Layout) Tmp() string         { return filepath.Join(l.agent(), "tmp") }
+func (l Layout) Credentials() string { return filepath.Join(l.shared(), "credentials") }
+func (l Layout) GraphJin() string    { return filepath.Join(l.shared(), "graphjin", "agentic.yml") }
+func (l Layout) Seed() string        { return filepath.Join(l.shared(), "graphjin", "seed.yml") }
+func (l Layout) Run() string         { return filepath.Join(l.shared(), "run") }
+func (l Layout) Door() string        { return filepath.Join(l.shared(), "door") }
+func (l Layout) Check() string       { return filepath.Join(l.shared(), "check") }
+func (l Layout) AgentRuns() string   { return filepath.Join(l.shared(), "agent-runs") }
+func (l Layout) WebAdmin() string    { return filepath.Join(l.Root, "web-admin.sock") }
+func (l Layout) Logs() string        { return filepath.Join(l.Root, "logs") }
+func (l Layout) State() string       { return filepath.Join(l.Run(), "state.json") }
+func (l Layout) Lock() string        { return filepath.Join(l.Run(), "supervisor.lock") }
 func (l Layout) Log(name string) string {
 	if name == "serve" {
 		return filepath.Join(l.agent(), "logs", "serve.log")
@@ -61,7 +60,7 @@ func (l Layout) Log(name string) string {
 // DataFolders maps each data folder that a backup holds to its path.
 func (l Layout) DataFolders() map[string]string {
 	return map[string]string{
-		"files": l.Files(), "file-index": l.Index(), "subscriptions": l.Subscriptions(),
+		"files": l.Files(), "file-index": l.Index(),
 		"credentials": l.Credentials(), "graphjin": filepath.Dir(l.GraphJin()),
 	}
 }
@@ -101,7 +100,7 @@ func (l Layout) Prepare() error {
 			return err
 		}
 	}
-	for _, dir := range []string{l.Root, l.Files(), l.Index(), l.Credentials(), filepath.Dir(l.GraphJin()), l.Run(), l.Door(), l.Check(), l.Logs(), l.AgentRuns(), l.Subscriptions(), l.Tmp()} {
+	for _, dir := range []string{l.Root, l.Files(), l.Index(), l.Credentials(), filepath.Dir(l.GraphJin()), l.Run(), l.Door(), l.Check(), l.Logs(), l.AgentRuns(), l.Tmp()} {
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			return err
 		}
@@ -116,9 +115,8 @@ func (l Layout) Prepare() error {
 }
 
 const (
-	ServeAddr         = "127.0.0.1:8090"
-	GraphJinAddr      = "127.0.0.1:8080"
-	SubscriptionsAddr = "127.0.0.1:8089"
+	ServeAddr    = "127.0.0.1:8090"
+	GraphJinAddr = "127.0.0.1:8080"
 )
 
 type Options struct {
@@ -181,8 +179,6 @@ func ServeEnv(l Layout) map[string]string {
 	serve["OPENNEKO_SERVE_CREDENTIALS"] = l.Credentials()
 	serve["OPENNEKO_SERVE_ADDR"] = ServeAddr
 	serve["OPENNEKO_GRAPHJIN_ADDR"] = GraphJinAddr
-	serve["OPENNEKO_SUBSCRIPTIONS_ADDR"] = SubscriptionsAddr
-	serve["OPENNEKO_SUBSCRIPTIONS_DIR"] = l.Subscriptions()
 	serve["TMPDIR"] = l.Tmp()
 	if runtime.GOOS == "windows" {
 		serve["TMP"], serve["TEMP"] = l.Tmp(), l.Tmp()
@@ -200,7 +196,6 @@ func WebEnv(l Layout, o Options) map[string]string {
 		web["OPENNEKO_APP_URL"] = v
 	}
 	web["OPENNEKO_SERVE_URL"] = "http://" + ServeAddr
-	web["OPENNEKO_GRAPHJIN_URL"] = "http://" + SubscriptionsAddr
 	web["OPENNEKO_WEB_ADMIN_SOCKET"] = l.WebAdmin()
 	if !hasEnv(o.Env, "OPENNEKO_METRICS_REFRESH") {
 		web["OPENNEKO_METRICS_REFRESH"] = "off"

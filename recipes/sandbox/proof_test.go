@@ -561,7 +561,7 @@ func proveStack(t *testing.T, image, bin string) {
 	}
 	overlay := "services:\n" +
 		fmt.Sprintf("  neko-db:\n    image: %q\n    build: !reset null\n    pull_policy: never\n    ports: !reset []\n", db) +
-		"  openneko-serve:\n" + stand(`"8080", "8089", "8090"`) +
+		"  openneko-serve:\n" + stand(`"8080", "8090"`) +
 		"  web:\n" + stand(`"8080"`) +
 		"  openneko-sandbox:\n" + strings.Replace(sandboxImageYAML(image, bin), "    volumes:\n",
 		fmt.Sprintf("    volumes:\n      - type: bind\n        source: %q\n        target: /run/openneko-sandbox\n", filepath.Dir(s.socket)), 1) +
@@ -581,7 +581,7 @@ func proveStack(t *testing.T, image, bin string) {
 		{"stack:web-ip", ipOf("web"), 8080, true},
 		{"stack:openneko-serve", "openneko-serve", 8090, true},
 		{"stack:graphjin", "graphjin", 8080, true},
-		{"stack:openneko-serve-ip", ipOf("openneko-serve"), 8089, true},
+		{"stack:openneko-serve-ip", ipOf("openneko-serve"), 8090, true},
 		gatewayTarget(t, s.named("openneko-sandbox")),
 	}
 

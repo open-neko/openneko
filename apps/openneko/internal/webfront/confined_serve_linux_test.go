@@ -81,7 +81,7 @@ func confinedServe(t *testing.T, l native.Layout, home, dsn string, box sandbox.
 		env = append(env, "OPENNEKO_DUCKDB="+duck)
 	}
 	logs := &lockedBuffer{}
-	cmd := exec.Command(bin, "serve", "--subscriptions-addr=")
+	cmd := exec.Command(bin, "serve")
 	cmd.Env = env
 	cmd.Stdout, cmd.Stderr = logs, logs
 	if err := cmd.Start(); err != nil {

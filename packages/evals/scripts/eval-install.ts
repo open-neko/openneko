@@ -587,7 +587,6 @@ export class EvalEpisode {
       "--agent-socket", this.socketPath,
       "--graphjin-config", options.graphjinConfig ?? "",
       "--graphjin-addr", `127.0.0.1:${await freePort()}`,
-      "--subscriptions-addr", "",
     ], serveEnv);
     await waitFor(async () => existsSync(this.socketPath) && (await tcpOpen("127.0.0.1", servePort)), "openneko serve", () => this.logs());
 

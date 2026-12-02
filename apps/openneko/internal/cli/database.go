@@ -141,14 +141,14 @@ func databaseFindings(ctx context.Context, conn *pgx.Conn, sslMode, user, databa
 	}
 
 	findings = append(findings, vectorFinding(ctx, conn, database))
-	for _, role := range []string{db.FilesRole(database), db.SubscriptionsRole(database), db.GraphjinStoreRole(database)} {
+	for _, role := range []string{db.FilesRole(database), db.GraphjinStoreRole(database)} {
 		f, err := roleFinding(ctx, conn, role, quotedUser)
 		if err != nil {
 			return nil, err
 		}
 		findings = append(findings, f)
 	}
-	for _, role := range db.LegacyServeRoles {
+	for _, role := range append([]string{db.RetiredSubscriptionsRole(database)}, db.LegacyServeRoles...) {
 		var exists bool
 		if err := conn.QueryRow(ctx, `select exists (select from pg_roles where rolname = $1)`, role).Scan(&exists); err != nil {
 			return nil, err

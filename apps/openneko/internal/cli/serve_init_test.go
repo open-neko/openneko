@@ -19,7 +19,6 @@ import (
 	"github.com/open-neko/neko/apps/openneko/internal/config"
 	"github.com/open-neko/neko/apps/openneko/internal/db"
 	"github.com/open-neko/neko/apps/openneko/internal/files"
-	"github.com/open-neko/neko/apps/openneko/internal/gjhost"
 	"github.com/open-neko/neko/apps/openneko/internal/testmode"
 	"github.com/open-neko/neko/apps/openneko/internal/testpg"
 )
@@ -42,7 +41,7 @@ func TestServeInitGivesEachServeRoleOnlyItsTables(t *testing.T) {
 	if _, err := admin.Exec(ctx, "create database "+name); err != nil {
 		t.Fatal(err)
 	}
-	filesRole, subsRole, storeRole := db.FilesRole(name), db.SubscriptionsRole(name), db.GraphjinStoreRole(name)
+	filesRole, subsRole, storeRole := db.FilesRole(name), db.RetiredSubscriptionsRole(name), db.GraphjinStoreRole(name)
 	t.Cleanup(func() {
 		admin.Exec(context.Background(), "drop database "+name+" with (force)") //nolint:errcheck
 		admin.Exec(context.Background(), "drop role if exists "+filesRole)      //nolint:errcheck
@@ -62,16 +61,33 @@ func TestServeInitGivesEachServeRoleOnlyItsTables(t *testing.T) {
 	if _, err := mig.Exec(ctx, `insert into organization (id, name) values (gen_random_uuid(), 'x')`); err != nil {
 		t.Fatal(err)
 	}
+	// An install from a release before 7.0 has the subscriptions role and its login file.
+	if _, err := mig.Exec(ctx, "create role "+subsRole+" login password 'old'; grant usage on schema public to "+subsRole+"; grant select on workflow_output to "+subsRole); err != nil {
+		t.Fatal(err)
+	}
 	mig.Close(ctx)
 
 	configDir := t.TempDir()
 	out := filepath.Join(t.TempDir(), "credentials")
+	if err := os.MkdirAll(out, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(out, retiredSubsFile), []byte("postgres://old\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	for i := 0; i < 2; i++ {
 		if err := writeServeCredentials(ctx, conn, configDir, out); err != nil {
 			t.Fatalf("run %d: %v", i, err)
 		}
 	}
-	for _, f := range []string{serveTokenKeyFile, serveDatabaseFile, serveSubsFile, serveStoreFile, serveStoreKeyFile} {
+	var retired bool
+	if err := admin.QueryRow(ctx, "select exists (select from pg_roles where rolname = $1)", subsRole).Scan(&retired); err != nil || retired {
+		t.Fatalf("the %s role is still there: %v", subsRole, err)
+	}
+	if _, err := os.Stat(filepath.Join(out, retiredSubsFile)); !os.IsNotExist(err) {
+		t.Fatalf("%s is still there: %v", retiredSubsFile, err)
+	}
+	for _, f := range []string{serveTokenKeyFile, serveDatabaseFile, serveStoreFile, serveStoreKeyFile} {
 		info, err := os.Stat(filepath.Join(out, f))
 		if err != nil {
 			t.Fatal(err)
@@ -103,7 +119,7 @@ func TestServeInitGivesEachServeRoleOnlyItsTables(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, f := range []string{serveTokenKeyFile, serveDatabaseFile, serveSubsFile, serveStoreFile} {
+	for _, f := range []string{serveTokenKeyFile, serveDatabaseFile, serveStoreFile} {
 		raw, _ := os.ReadFile(filepath.Join(out, f))
 		if bytes.Contains(raw, bytes.TrimSpace(secret)) {
 			t.Fatalf("%s holds the secret-key", f)
@@ -161,38 +177,6 @@ func TestServeInitGivesEachServeRoleOnlyItsTables(t *testing.T) {
 			t.Fatalf("%s running %q: want permission denied, got %v", filesRole, sql, err)
 		}
 	}
-	subsURL, err := os.ReadFile(filepath.Join(out, serveSubsFile))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := gjhost.RenderSubscriptionsConfig(strings.TrimSpace(string(subsURL))); err != nil {
-		t.Fatal(err)
-	}
-	subs, err := pgx.Connect(ctx, strings.TrimSpace(string(subsURL)))
-	if err != nil {
-		t.Fatalf("connect as %s: %v", subsRole, err)
-	}
-	defer subs.Close(ctx)
-	if _, err := subs.Exec(ctx, `select count(*) from workflow_output`); err != nil {
-		t.Fatal(err)
-	}
-	for _, sql := range []string{
-		`select count(*) from organization`,
-		`select count(*) from file_content_unit`,
-		`select count(*) from llm_provider_config`,
-		`select count(*) from app_user`,
-		`select count(*) from app_device`,
-		`select count(*) from user_group_membership`,
-		`delete from workflow_output`,
-		`create table subs_owned (id int)`,
-	} {
-		_, err := subs.Exec(ctx, sql)
-		var pgErr *pgconn.PgError
-		if !errors.As(err, &pgErr) || pgErr.Code != "42501" {
-			t.Fatalf("%s running %q: want permission denied, got %v", subsRole, sql, err)
-		}
-	}
-
 	sealKey, err := os.ReadFile(filepath.Join(out, serveStoreKeyFile))
 	if err != nil {
 		t.Fatal(err)

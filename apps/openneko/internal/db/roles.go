@@ -27,7 +27,9 @@ var LegacyServeRoles = []string{FilesRolePrefix, SubscriptionsRolePrefix}
 
 func FilesRole(database string) string { return serveRole(FilesRolePrefix, database) }
 
-func SubscriptionsRole(database string) string {
+// RetiredSubscriptionsRole is the role of the subscriptions GraphJin, which
+// releases before 7.0 ran. serve-init removes it.
+func RetiredSubscriptionsRole(database string) string {
 	return serveRole(SubscriptionsRolePrefix, database)
 }
 

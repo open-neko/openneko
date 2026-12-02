@@ -365,8 +365,9 @@ door. The agent zone is serve and its turns. Serve holds only these:
 - the `neko_files_<database>` login. The role can read and write the three
   `file_content_*` tables and nothing else. `openneko serve-init` creates it
   and grants its rights at each start.
-- the `neko_subscriptions_<database>` login. The role can read
-  `workflow_output` and nothing else, and comes from the same step.
+- the `neko_graphjin_store_<database>` login and the store key. The role
+  owns the schema `_graphjin` and can read no OpenNeko table. It comes from
+  the same step.
 - the token key, `HMAC(secret key, "openneko-serve:v1")`. It checks the
   tokens that `openneko web` signs. It cannot decrypt a stored value.
 - a door token for each turn, host call or embedding call, while it runs.
@@ -387,12 +388,12 @@ outside its zone.
 `openneko serve` runs as two processes. The turn part listens on the agent
 socket and starts an agent runner for each turn. The network part is a
 child, `openneko serve-network`, that runs the files service, the customer
-GraphJin, the subscriptions GraphJin and the config check. It holds the
+GraphJin and the config check. It holds the
 network and the database logins of serve.
 
 The turn part reads the serve credentials folder at start. It gives the
-network part the derived token key, the files role database URL and the
-subscriptions URL on its stdin, then forgets the key. The network part gets
+network part the derived token key and the files role database URL on its
+stdin, then forgets the key. The network part gets
 no credentials path, no sandbox key and no variable that can hold a model
 key, a database URL or the secret key. It confines itself before it opens
 its database pool or listens, and it tells the turn part its state in one
@@ -411,10 +412,9 @@ The network part keeps only these paths:
 - read: the TLS certificate folders, `/etc/resolv.conf`, `/etc/hosts` and
   the other name files, the time zone files, `/proc`, `/sys/fs/cgroup`,
   `~/.postgresql` and the certificate files named in the database URL.
-- read and write: the files folder, the file index, the subscriptions
-  folder, the GraphJin config folder, its own temp folder and `/dev/null`.
-- listen: the config check socket and the sockets of its two GraphJin
-  children.
+- read and write: the files folder, the file index, the GraphJin config
+  folder, its own temp folder and `/dev/null`.
+- listen: the config check socket and the socket of its GraphJin child.
 
 The turn part keeps the `openneko` program, the same system files, the
 agent runs folder, its own temp folder, its own socket, the key door socket and
@@ -1001,24 +1001,16 @@ own container.
   container, so it can still read files that serve can read. Those files
   hold agent-zone secrets only, so this crosses no zone line.
 
-## The subscriptions GraphJin
+## Workflow output triggers
 
-Serve also runs the GraphJin that serves the workflow output
-subscriptions of `openneko web`, on port 8089. It is a second child process of the same kind,
-with the same restarts, 503 answer and state file.
+A workflow can start when another workflow emits an output. `openneko web`
+reads `workflow_output` in OpenNeko's database every five seconds for each
+such trigger, with its own database login. It starts the workflow when the
+newest matching output changes.
 
-- It connects as `neko_subscriptions_<database>`. Serve reads the role's URL from
-  `subscriptions.url` in the credentials folder at start and gives it to the
-  network part, which writes the GraphJin config into a private folder
-  (`OPENNEKO_SUBSCRIPTIONS_DIR`, default `subscriptions` in the data
-  folder, mode 0700). A new URL takes effect when serve restarts. A URL for another
-  role is refused.
-- The child gets no `GJ_*` variables and no `GO_ENV`, because those are for
-  the customer GraphJin.
-- `openneko graphjin status --subscriptions` prints its state, and
-  `openneko status` shows it as the `subscriptions` line.
-- This replaces the `neko-graphjin` container, which logged in as `neko`.
-  `openneko start` and `upgrade` remove the old container.
+Releases before 7.0 ran a second GraphJin on port 8089 for this, as the role
+`neko_subscriptions_<database>`. `openneko serve-init` removes that role and
+its `subscriptions.url` file at the first start of this release.
 
 ## The sandbox service
 
@@ -1113,9 +1105,6 @@ Compose sets all of these. They matter only for custom deployments.
 | `OPENNEKO_GRAPHJIN_CONFIG` | web, serve, serve-init | the customer GraphJin config (`/config/graphjin/agentic.yml`); empty runs no GraphJin in serve |
 | `OPENNEKO_GRAPHJIN_ADDR` | serve | where the customer GraphJin listens (default `127.0.0.1:8080`; Compose sets `0.0.0.0:8080`) |
 | `OPENNEKO_GRAPHJIN_SEED` | serve-init | the template for a new config; the serve image sets it |
-| `OPENNEKO_SUBSCRIPTIONS_ADDR` | serve | where the subscriptions GraphJin listens (default `127.0.0.1:8089`; Compose sets `0.0.0.0:8089`); empty runs none |
-| `OPENNEKO_SUBSCRIPTIONS_DIR` | serve | the private folder for its config and state |
-| `OPENNEKO_GRAPHJIN_URL` | web | the subscriptions GraphJin (`http://openneko-serve:8089`) |
 
 `openneko web` checks that serve answers on its socket before setup
 completes and before onboarding work starts. When serve does not answer, it

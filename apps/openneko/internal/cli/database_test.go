@@ -74,8 +74,8 @@ func TestDatabaseCheckPrintsTheSQLForEachMissingRight(t *testing.T) {
 			t.Fatalf("output does not hold %q:\n%s", want, &out)
 		}
 	}
-	if strings.Count(out.String(), "CREATEROLE;") != 3 {
-		t.Fatalf("want the CREATEROLE line for neko_files, neko_subscriptions and neko_graphjin_store:\n%s", &out)
+	if strings.Count(out.String(), "CREATEROLE;") != 2 {
+		t.Fatalf("want the CREATEROLE line for neko_files and neko_graphjin_store:\n%s", &out)
 	}
 
 	out.Reset()

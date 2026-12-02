@@ -90,7 +90,7 @@ func validName(v string) bool {
 // Dirs lists each folder of the install. The user owns each one, mode 0700.
 func (s Server) Dirs() []string {
 	l := s.Layout()
-	dirs := []string{s.ConfigDir, s.DataDir, l.Root, l.Logs(), l.agent(), l.Files(), l.Index(), l.Subscriptions(), l.Tmp(),
+	dirs := []string{s.ConfigDir, s.DataDir, l.Root, l.Logs(), l.agent(), l.Files(), l.Index(), l.Tmp(),
 		filepath.Dir(l.Log("serve")), l.shared(), l.Run(), l.Check(), l.Door(), l.AgentRuns(), filepath.Dir(l.GraphJin()), l.Credentials()}
 	if s.SandboxDir != "" {
 		dirs = append(dirs, s.SandboxDir)
