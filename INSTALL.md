@@ -176,6 +176,59 @@ can reach: `localhost` names the container itself, so setup refuses it. For a
 Postgres server on the same host, use `host.docker.internal` or the host's
 name.
 
+### Keep the database logins out of files
+
+Some sites do not permit a database login in a file. OpenNeko has two root
+secrets: its database URL and its secret-key. The secret-key derives the
+logins of the serve roles, so it counts as a database login. Each root
+secret can come from outside the config folder. OpenNeko looks in this
+order:
+
+1. the variable: `OPENNEKO_DATABASE_URL`, `OPENNEKO_SECRET_KEY`;
+2. the file that `OPENNEKO_DATABASE_URL_FILE` or `OPENNEKO_SECRET_KEY_FILE`
+   names, for example a secret that your platform mounts in memory;
+3. a command that prints the secret, for example a call to your secret
+   manager. Set it in `OPENNEKO_DATABASE_URL_COMMAND` or
+   `OPENNEKO_SECRET_KEY_COMMAND`, or store it once:
+
+   ```sh
+   openneko secrets source \
+     --database-url-command 'vault kv get -field=url secret/openneko/database' \
+     --secret-key-command 'vault kv get -field=key secret/openneko/secret-key'
+   ```
+
+   `config.json` then holds the two commands and no secret;
+4. the config folder, as before.
+
+To move an install that runs today:
+
+1. Copy the content of the install's `secret-key` file into your secret
+   manager. On a Docker install the file is in the config volume:
+   `docker compose -p <project> exec web cat /config/openneko/secret-key`.
+   On a native install it is `~/.config/openneko/secret-key`.
+2. Supply both secrets by one of the ways above.
+3. Run `openneko start`. The start step compares the supplied key with the
+   key file. When they are the same key, it deletes the file. When they
+   differ, it stops and changes nothing.
+
+With a supplied secret-key, `openneko start` behaves this way:
+
+- Native: the supervisor gives `openneko web` the two secrets on its stdin.
+  No file holds them.
+- Docker on Linux: `openneko start` writes the two secrets, and the TLS
+  files that the URL names, to `/dev/shm/openneko-<project>`, which is in
+  memory. The containers mount them from there. After a reboot of the host
+  that folder is empty, so run `openneko start` again, for example from a
+  boot unit.
+- Docker on macOS and Windows: Docker Compose copies each secret into the
+  container that reads it. Use these hosts for trials only.
+
+Without a supplied secret-key nothing changes: the key file stays in the
+config folder, and the stack starts by itself after a reboot.
+
+Serve's own narrow logins are in memory on every install
+([AGENT_RUNTIME.md](AGENT_RUNTIME.md#two-zones)).
+
 - `sslmode=verify-full` checks the server certificate and its host name.
   `verify-ca` checks only the certificate, and `require` encrypts without
   checking it. Use one of these three. With `prefer` or `allow`, `openneko web`
@@ -1285,8 +1338,8 @@ openneko upgrade
 
 ### What `openneko start` does
 
-1. **Start steps.** Writes the embedded compose files to `.openneko/runtime/`, then runs the start steps in order, each in its own container: the database check (prod mode), the storage check, the migrations under a Postgres advisory lock, the config volume, and serve's credentials and GraphJin config. Demo mode also loads the sample data. A failed step stops the start. [AGENT_RUNTIME.md](AGENT_RUNTIME.md#start-steps) lists each step.
-2. **Compose up.** Runs `docker compose up` for `web` and `openneko-serve`. Docker pulls the pinned image tags.
+1. **Start steps.** Writes the embedded compose files to `.openneko/runtime/`, then runs the start steps in order, each in its own container: the database check (prod mode), the storage check, the migrations under a Postgres advisory lock, the config volume, and the serve roles and GraphJin config. Demo mode also loads the sample data. A failed step stops the start. [AGENT_RUNTIME.md](AGENT_RUNTIME.md#start-steps) lists each step.
+2. **Compose up.** Runs `docker compose up` for `web`, `openneko-serve` and `openneko-serve-keys`, which keeps serve's logins in a memory volume. Docker pulls the pinned image tags.
 
 `openneko stop` doesn't touch volumes. Use `--volumes` for a clean slate (wipes the metadata DB, demo state, agent workspaces).
 
@@ -1376,7 +1429,7 @@ wizard there. `openneko setup` drives the Docker stack and does not run on
 Windows.
 
 1. **Start steps.** The command runs the database check, the migrations and
-   serve's credentials and GraphJin config, in that order. A failed step
+   the serve roles and GraphJin config, in that order. A failed step
    stops the start.
 2. **Processes.** A supervisor starts `openneko serve` and `openneko web`.
    When a process stops, the supervisor starts it again after a delay
@@ -1396,7 +1449,7 @@ and `upgrade` act on the native install. `openneko logs` reads the
   and the processes.
 - `openneko backup` writes one encrypted file. It holds a `pg_dump` of the
   database, the config folder (`installation.json` stays out) and the data
-  folders: files, file index, serve credentials and GraphJin config. Logs, `run` and the agent runs stay out. The default folder is
+  folders: files, file index and GraphJin config. Logs, `run` and the agent runs stay out. The default folder is
   `~/.local/share/openneko/backups/<installation>/openneko-native`.
 - `openneko restore <file> --confirm RESTORE` verifies the whole file, stops
   OpenNeko, replaces those folders and the objects that the login owns in
@@ -1448,7 +1501,7 @@ serve roles; the database check prints the SQL when it does not have it.
 | Web app files | `--web-dir`, else `OPENNEKO_WEB_DIR`, else `share/openneko/web` beside the release's `bin` folder |
 | Built-in packs | `OPENNEKO_PACKS_DIR`, else `share/openneko/packs` beside the release's `bin` folder (a Docker install: `/usr/local/share/openneko/packs` in the web image) |
 | Bundled skills | `OPENNEKO_BUILTIN_SKILLS_ROOT` and `OPENNEKO_SANDBOX_SKILLS_ROOT`, else `share/openneko/skills/builtin` and `share/openneko/skills/sandbox` beside the release's `bin` folder (a Docker install: `/usr/local/share/openneko/skills` in the web image) |
-| Files, file index, serve credentials, GraphJin config, agent runs | `$XDG_DATA_HOME/openneko` (default `~/.local/share/openneko`) |
+| Files, file index, GraphJin config, agent runs | `$XDG_DATA_HOME/openneko` (default `~/.local/share/openneko`) |
 | Logs | `~/.local/share/openneko/logs` |
 | Supervisor state and the sockets | `~/.local/share/openneko/run` |
 | Web port | `OPENNEKO_PORT` and `OPENNEKO_WEB_BIND_ADDRESS` at the first start, then `installation.json` |
@@ -1719,7 +1772,7 @@ docker compose -f compose.yml -f compose.db.yml -f compose.adventureworks.yml ru
 ```
 
 The `run --rm openneko-serve-init` line runs the start steps in order:
-storage check, migrations, config volume, serve credentials. With your own
+storage check, migrations, config volume, serve roles. With your own
 database in place of `compose.db.yml`, run `docker compose run --rm
 database-check` first. Run it again
 after each `git pull`, before `up`.

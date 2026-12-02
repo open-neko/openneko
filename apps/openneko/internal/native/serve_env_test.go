@@ -174,6 +174,7 @@ func TestWebReadsIsComplete(t *testing.T) {
 		"ADVENTUREWORKS_RECONCILE_AUTH_MODE": "seed",
 		"PGPASSWORD":                         "seed",
 		"NEKO_SECRET_KEY":                    "container init",
+		"OPENNEKO_OLD_SERVE_CREDENTIALS":     "the serve start step",
 		"OPENNEKO_BACKUP_KEY_FILE":           "backup and restore commands",
 		"OPENNEKO_FILES_BUCKET_KEY_ID":       "serve, on stdin",
 		"OPENNEKO_FILES_BUCKET_SECRET":       "serve, on stdin",

@@ -34,12 +34,6 @@ func keyPath(overrideDir string) string {
 // loadOrCreateKey reads the shared secret-key file, generating and
 // persisting one (0600) when absent — same behavior as the TS side.
 func loadOrCreateKey(overrideDir string) ([]byte, error) {
-	if supplied, err := suppliedSecret("OPENNEKO_SECRET_KEY", overrideDir, secretKeyCommandKey); err != nil {
-		return nil, err
-	} else if supplied != "" {
-		sum := sha256.Sum256([]byte(supplied))
-		return sum[:], nil
-	}
 	path := keyPath(overrideDir)
 	raw, err := os.ReadFile(path)
 	if err == nil {
@@ -50,6 +44,12 @@ func loadOrCreateKey(overrideDir string) ([]byte, error) {
 		}
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return nil, err
+	}
+	if supplied, err := suppliedSecret("OPENNEKO_SECRET_KEY", overrideDir, secretKeyCommandKey); err != nil {
+		return nil, err
+	} else if supplied != "" {
+		sum := sha256.Sum256([]byte(supplied))
+		return sum[:], nil
 	}
 	if err := ownonly.Mkdir(filepath.Dir(path)); err != nil {
 		return nil, err
@@ -186,18 +186,22 @@ func IsEncrypted(value string) bool {
 // SigningSecret matches deriveSigningSecret in packages/secret-crypt. It
 // never creates the key file: a reader with a missing key must fail.
 func SigningSecret(overrideDir, label string) ([]byte, error) {
-	secret, err := suppliedSecret("OPENNEKO_SECRET_KEY", overrideDir, secretKeyCommandKey)
-	if err != nil {
+	path := keyPath(overrideDir)
+	raw, err := os.ReadFile(path)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, err
 	}
+	secret := strings.TrimSpace(string(raw))
+	if secret == "" && err == nil {
+		return nil, fmt.Errorf("secret-key at %s is empty", path)
+	}
 	if secret == "" {
-		path := keyPath(overrideDir)
-		raw, err := os.ReadFile(path)
-		if err != nil {
-			return nil, err
+		supplied, serr := suppliedSecret("OPENNEKO_SECRET_KEY", overrideDir, secretKeyCommandKey)
+		if serr != nil {
+			return nil, serr
 		}
-		if secret = strings.TrimSpace(string(raw)); secret == "" {
-			return nil, fmt.Errorf("secret-key at %s is empty", path)
+		if secret = supplied; secret == "" {
+			return nil, err
 		}
 	}
 	sum := sha256.Sum256([]byte(secret))

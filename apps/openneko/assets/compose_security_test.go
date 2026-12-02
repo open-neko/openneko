@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -234,6 +235,50 @@ func TestServeHoldsNoControlZoneSecrets(t *testing.T) {
 			if _, ok := doc.Services["openneko-serve-init"]; !ok {
 				t.Fatalf("%s has no openneko-serve-init step", name)
 			}
+		}
+	}
+}
+
+func TestServeLoginsAreInAMemoryVolume(t *testing.T) {
+	root := repoRootForTest(t)
+	for _, name := range []string{"compose.yml", "apps/openneko/assets/compose/core.yml"} {
+		raw, err := os.ReadFile(filepath.Join(root, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var doc struct {
+			Services map[string]composeParityService `yaml:"services"`
+			Volumes  map[string]struct {
+				DriverOpts map[string]string `yaml:"driver_opts"`
+			} `yaml:"volumes"`
+		}
+		if err := yaml.Unmarshal(raw, &doc); err != nil {
+			t.Fatal(err)
+		}
+		if opts := doc.Volumes["openneko-serve-memory"].DriverOpts; opts["type"] != "tmpfs" || !strings.Contains(opts["o"], "mode=0700") {
+			t.Fatalf("%s: openneko-serve-memory must be a private memory volume, got %v", name, opts)
+		}
+		serve, keys, step := doc.Services["openneko-serve"], doc.Services["openneko-serve-keys"], doc.Services["openneko-serve-init"]
+		if !slices.Contains(serve.Volumes, "openneko-serve-memory:/credentials:ro") {
+			t.Fatalf("%s: openneko-serve must read its logins from the memory volume: %v", name, serve.Volumes)
+		}
+		if serve.DependsOn["openneko-serve-keys"].Condition != "service_healthy" {
+			t.Fatalf("%s: openneko-serve must start after its logins are in the memory volume", name)
+		}
+		if !slices.Contains(keys.Volumes, "openneko-serve-memory:/credentials") || !slices.Contains(keys.Command, "--hold") ||
+			keys.Restart != "unless-stopped" || keys.Healthcheck == nil || len(keys.Profiles) != 0 {
+			t.Fatalf("%s: openneko-serve-keys must hold the memory volume and write the logins at each start: %+v", name, keys)
+		}
+		for _, service := range []composeParityService{serve, keys} {
+			for _, mount := range service.Volumes {
+				if strings.HasPrefix(mount, "openneko-serve-credentials:") {
+					t.Fatalf("%s: a running service mounts the old disk volume: %s", name, mount)
+				}
+			}
+		}
+		if slices.Contains(step.Command, "--dir") || step.Environment["OPENNEKO_OLD_SERVE_CREDENTIALS"] != "/old-credentials" ||
+			!slices.Contains(step.Volumes, "openneko-serve-credentials:/old-credentials") {
+			t.Fatalf("%s: the serve step must write no login and must delete the old ones: %+v", name, step)
 		}
 	}
 }

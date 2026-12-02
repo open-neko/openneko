@@ -11,8 +11,8 @@ services:
       OPENNEKO_GRAPHJIN_SEED: /seed/dev.sources.yml
     volumes: !override
       - ${OPENNEKO_CONFIG_VOLUME:-openneko-config}:/config/openneko
-      - openneko-serve-credentials:/credentials
       - ${OPENNEKO_DEV_STATE:-./.openneko/dev}/graphjin:/config/graphjin
+      - openneko-serve-credentials:/old-credentials
 
   # scripts/dev-up.sh runs openneko-serve-init before it starts serve.
   openneko-serve:
@@ -21,6 +21,8 @@ services:
         condition: service_healthy
       adventureworks-init:
         condition: service_completed_successfully
+      openneko-serve-keys:
+        condition: service_healthy
     environment: !override
       OPENNEKO_SERVE_CREDENTIALS: /credentials
       OPENNEKO_SERVE_ADDR: 0.0.0.0:8090
@@ -35,7 +37,7 @@ services:
     volumes: !override
       - openneko-agent-runs:/var/lib/openneko/agent-runs
       - openneko-run:/run/openneko
-      - openneko-serve-credentials:/credentials:ro
+      - openneko-serve-memory:/credentials:ro
       - openneko-files:/data
       - ${OPENNEKO_DEV_STATE:-./.openneko/dev}/graphjin:/config/graphjin
       - ./:/workspace:ro

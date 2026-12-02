@@ -19,6 +19,18 @@ start and print one message. To upgrade, copy each secret into the local file
 with `openneko secrets set <section> <key>`, remove the `secrets` block from
 `config.json`, then start again.
 
+## The secret-key and the database URL
+
+The secret-key encrypts every stored secret and derives the logins of the
+serve roles. By default it is the file `secret-key` in the config folder.
+It can come from a variable, a mounted file or a command in place of that
+file, and the database URL can too. OpenNeko then keeps neither in a file.
+See [INSTALL.md](INSTALL.md#keep-the-database-logins-out-of-files).
+
+A key file in the config folder wins over a supplied key while the file is
+there, because the stored secrets need that key. The start step deletes the
+file when the supplied key is the same key.
+
 ## Model keys
 
 Admin, Settings, Models stores each model key in the database, encrypted

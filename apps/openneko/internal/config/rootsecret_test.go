@@ -74,6 +74,21 @@ func TestDatabaseURLSources(t *testing.T) {
 	}
 }
 
+func TestKeyFileWinsOverASuppliedKey(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "secret-key"), []byte("install-key\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	enc, err := EncryptValue(dir, "stored")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(SecretKeyEnv, "another-key")
+	if plain, err := MaybeDecryptValue(dir, enc); err != nil || plain != "stored" {
+		t.Fatalf("a supplied key must not hide the key of the install: %q, %v", plain, err)
+	}
+}
+
 func TestSecretCommandFailureIsAnError(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("uses sh")
@@ -84,5 +99,33 @@ func TestSecretCommandFailureIsAnError(t *testing.T) {
 	}
 	if _, err := EncryptValue(t.TempDir(), "x"); err == nil {
 		t.Fatal("a failed command must not make a key file")
+	}
+}
+
+func TestSuppliedKeyRetiresTheSameKeyFile(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "secret-key")
+	if err := os.WriteFile(path, []byte("install-key\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := RetireSecretKeyFile(dir); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(path); err != nil {
+		t.Fatalf("with no supplied key the file must stay: %v", err)
+	}
+	t.Setenv(SecretKeyEnv, "another-key")
+	if err := RetireSecretKeyFile(dir); err == nil {
+		t.Fatal("a supplied key that differs from the file must stop the start")
+	}
+	if _, err := os.Stat(path); err != nil {
+		t.Fatalf("the file must stay when the keys differ: %v", err)
+	}
+	t.Setenv(SecretKeyEnv, "install-key")
+	if err := RetireSecretKeyFile(dir); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("the same key must retire the file: %v", err)
 	}
 }

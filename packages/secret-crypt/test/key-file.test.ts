@@ -26,7 +26,23 @@ function freshConfigHome(): string {
 
 afterEach(() => {
   delete process.env.XDG_CONFIG_HOME;
+  delete process.env.OPENNEKO_SECRET_KEY;
   _resetSecretKeyCacheForTesting();
+});
+
+describe("supplied secret-key", () => {
+  it("makes no key file, and a key file wins over it", () => {
+    const dir = freshConfigHome();
+    process.env.OPENNEKO_SECRET_KEY = "operator-key";
+    const sealed = maybeEncryptSecret("hello");
+    expect(() => statSync(join(dir, "openneko", "secret-key"))).toThrow();
+
+    mkdirSync(join(dir, "openneko"), { recursive: true });
+    writeFileSync(join(dir, "openneko", "secret-key"), "operator-key\n");
+    process.env.OPENNEKO_SECRET_KEY = "another-key";
+    _resetSecretKeyCacheForTesting();
+    expect(maybeDecryptSecret(sealed)).toBe("hello");
+  });
 });
 
 describe("secret-key creation", () => {

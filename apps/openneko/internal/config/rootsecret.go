@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -19,6 +21,8 @@ import (
 // The two root secrets of an install. Each one comes from its variable,
 // else from the file that NAME_FILE names, else from the output of the
 // command in NAME_COMMAND or in config.json, else from the config folder.
+// A secret-key file in the config folder wins over a supplied key while it
+// is there, because the stored secrets of the install need that key.
 const (
 	DatabaseURLEnv = "OPENNEKO_DATABASE_URL"
 	SecretKeyEnv   = "OPENNEKO_SECRET_KEY"
@@ -63,6 +67,28 @@ func DatabaseURLSupplied(override string) (bool, error) {
 func SecretKeySupplied(override string) (bool, error) {
 	v, err := suppliedSecret("OPENNEKO_SECRET_KEY", override, secretKeyCommandKey)
 	return v != "", err
+}
+
+// RetireSecretKeyFile deletes the secret-key file of the config folder when
+// the supplied key is the same key. A different key in the file is an
+// error, because the stored secrets of the install need the key in the file.
+func RetireSecretKeyFile(override string) error {
+	supplied, err := suppliedSecret("OPENNEKO_SECRET_KEY", override, secretKeyCommandKey)
+	if err != nil || supplied == "" {
+		return err
+	}
+	path := keyPath(override)
+	raw, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if stored := strings.TrimSpace(string(raw)); stored != "" && stored != supplied {
+		return fmt.Errorf("the supplied secret-key is not the key in %s, and the stored secrets of this install need the key in that file. Supply that key, then start again", path)
+	}
+	return os.Remove(path)
 }
 
 // SuppliedRootSecrets returns each root secret that comes from outside the

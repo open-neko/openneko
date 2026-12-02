@@ -373,10 +373,23 @@ door. The agent zone is serve and its turns. Serve holds only these:
 - a door token for each turn, host call or embedding call, while it runs.
   Serve holds no model key.
 
-The `openneko-serve-init` start step writes the first three into the
-`openneko-serve-credentials` volume before serve starts. It runs on every
-start, so a new secret key reaches serve on the next start. Serve does not
-mount the config volume.
+Serve gets the first three in memory. No file on a disk holds them.
+
+- Docker: the service `openneko-serve-keys` derives them at each start and
+  writes them to `openneko-serve-memory`, a memory volume (tmpfs). Serve
+  mounts that volume read-only and starts after the service is healthy.
+  The service stays up, so the volume keeps its content when serve
+  restarts. It holds the main database login and the secret key, as
+  `openneko web` does.
+- A one-user native install: the start step prints them once, and the
+  supervisor gives them to serve on its stdin.
+- A server install: the start step writes them to
+  `/run/openneko/credentials`. systemd makes that folder in memory for the
+  web unit.
+
+A new secret key reaches serve on the next start. Serve does not mount the
+config volume. A release before 7.0 kept the logins in the disk volume
+`openneko-serve-credentials`; the start step deletes those files.
 
 Containers and credentials separate the zones. The network does not: serve
 shares the stack network with the database and `openneko web`. The
@@ -391,7 +404,8 @@ child, `openneko serve-network`, that runs the files service, the customer
 GraphJin and the config check. It holds the
 network and the database logins of serve.
 
-The turn part reads the serve credentials folder at start. It gives the
+The turn part reads the serve credentials at start, from the memory folder
+or from its stdin. It gives the
 network part the derived token key and the files role database URL on its
 stdin, then forgets the key. The network part gets
 no credentials path, no sandbox key and no variable that can hold a model
@@ -401,9 +415,9 @@ line. When the network part stops, serve stops, and the supervisor starts
 both again. When serve stops, it closes the network part's stdin, and the
 network part stops.
 
-In production mode, serve refuses to start without `--credentials`, so no
-part of serve holds the secret key or the main database login. After
-`openneko serve-init` writes new logins, restart serve.
+In production mode, serve refuses to start without its credentials, so no
+part of serve holds the secret key or the main database login. After the
+logins change, restart serve.
 
 The network part keeps only these paths:
 
@@ -944,13 +958,16 @@ an upgrade changes nothing. Every change still needs an admin's approval.
 4. `openneko-config-init` gives the config volume to user 1001.
 5. Demo mode only: `adventureworks-init` loads the sample data and
    `neko-adventureworks-seed` creates the demo organization.
-6. `openneko-serve-init` writes serve's credentials and the GraphJin config.
+6. `openneko-serve-init` creates the serve roles and the GraphJin config.
 
 Then `docker compose up` starts the services. `openneko upgrade` and
 `openneko restore` run the same steps. The steps are in the compose profile
 `steps`, so `up` does not start them and no running service waits for them.
 From a source checkout, `docker compose run --rm openneko-serve-init` runs
 steps 2, 3, 4 and 6 in order.
+
+`up` then starts `openneko-serve-keys` before serve. It writes serve's
+logins to the memory volume (see "Two zones").
 
 In prod mode, steps 1, 2, 3 and 6 and `web` read OpenNeko's database
 URL from the Compose secret `database-url`. Serve does not get it. When the

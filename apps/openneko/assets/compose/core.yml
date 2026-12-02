@@ -115,14 +115,13 @@ services:
       - openneko-config:/config/openneko
     restart: "no"
 
-  # Creates the serve roles of this database and sets their passwords,
-  # writes serve's credentials
+  # Creates the serve roles of this database, sets their passwords
   # and creates the customer GraphJin config from the image's seed when it is
   # missing. Serve holds no main database login and no secret-key.
   openneko-serve-init:
     profiles: ["steps"]
     image: ghcr.io/open-neko/neko-serve:${OPENNEKO_VERSION:-latest}
-    command: ["serve-init", "--dir", "/credentials"]
+    command: ["serve-init"]
     depends_on:
       neko-migrate:
         condition: service_completed_successfully
@@ -133,11 +132,34 @@ services:
       OPENNEKO_DATABASE_URL_FILE: /run/secrets/database-url
       XDG_CONFIG_HOME: /config
       OPENNEKO_GRAPHJIN_CONFIG: /config/graphjin/agentic.yml
+      # A release before 7.0 kept serve's logins in this disk volume. The
+      # step deletes them.
+      OPENNEKO_OLD_SERVE_CREDENTIALS: /old-credentials
     volumes:
       - openneko-config:/config/openneko
-      - openneko-serve-credentials:/credentials
       - openneko-graphjin-cli:/config/graphjin
+      - openneko-serve-credentials:/old-credentials
     restart: "no"
+
+  # Keeps serve's logins in a memory volume, so that they are on no disk.
+  # It derives them again at each start. It holds the main database login
+  # and the secret-key; serve holds neither.
+  openneko-serve-keys:
+    image: ghcr.io/open-neko/neko-serve:${OPENNEKO_VERSION:-latest}
+    command: ["serve-init", "--dir", "/credentials", "--hold"]
+    secrets: *database-url
+    environment:
+      OPENNEKO_DATABASE_URL_FILE: /run/secrets/database-url
+      XDG_CONFIG_HOME: /config
+    volumes:
+      - openneko-config:/config/openneko
+      - openneko-serve-memory:/credentials
+    healthcheck:
+      test: ["CMD", "/openneko", "serve-init", "--dir", "/credentials", "--check"]
+      interval: 2s
+      timeout: 5s
+      retries: 60
+    restart: unless-stopped
 
   # openneko serve: each user's private files, their keyword index in
   # OpenNeko's database, SQL over sheet tables, agent turns and the customer
@@ -148,6 +170,9 @@ services:
   openneko-serve:
     image: ghcr.io/open-neko/neko-serve:${OPENNEKO_VERSION:-latest}
     command: ["serve"]
+    depends_on:
+      openneko-serve-keys:
+        condition: service_healthy
     networks:
       default:
         aliases: [graphjin]
@@ -170,7 +195,7 @@ services:
     volumes:
       - openneko-agent-runs:/var/lib/openneko/agent-runs
       - openneko-run:/run/openneko
-      - openneko-serve-credentials:/credentials:ro
+      - openneko-serve-memory:/credentials:ro
       - openneko-files:/data
       - openneko-graphjin-cli:/config/graphjin
     restart: unless-stopped
@@ -220,6 +245,11 @@ volumes:
   openneko-config:
   openneko-files:
   openneko-serve-credentials:
+  openneko-serve-memory:
+    driver_opts:
+      type: tmpfs
+      device: tmpfs
+      o: "uid=1001,gid=1001,mode=0700,size=1m"
   openneko-graphjin-cli:
   openneko-agent-home:
   openneko-agent-tmp:

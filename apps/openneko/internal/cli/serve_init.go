@@ -58,6 +58,9 @@ func newServeInitCmd() *cobra.Command {
 			if hold && dir == "" {
 				return fmt.Errorf("--hold needs --dir")
 			}
+			if err := config.RetireSecretKeyFile(""); err != nil {
+				return err
+			}
 			admin, err := defaultConn()
 			if err != nil {
 				return err
@@ -83,6 +86,13 @@ func newServeInitCmd() *cobra.Command {
 				fmt.Fprintf(notes, "openneko serve credentials written to %s\n", dir)
 			} else if _, err := serveCredentials(cmd.Context(), admin, ""); err != nil {
 				return err
+			}
+			if old := os.Getenv("OPENNEKO_OLD_SERVE_CREDENTIALS"); old != "" {
+				for _, file := range []string{serveTokenKeyFile, serveDatabaseFile, serveStoreFile, serveStoreKeyFile, retiredSubsFile} {
+					if err := os.Remove(filepath.Join(old, file)); err != nil && !os.IsNotExist(err) {
+						return fmt.Errorf("delete the old serve login %s: %w", file, err)
+					}
+				}
 			}
 			if hold {
 				ctx, stop := native.NotifyStop(cmd.Context())
