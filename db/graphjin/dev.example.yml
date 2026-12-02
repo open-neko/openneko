@@ -43,15 +43,17 @@ blocklist:
   - encrypted
   - token
 
-# GraphJin reads connection details from GJ_DATABASE_* env vars when set
-# (see compose.adventureworks.yml). The block below is only used as a fallback
-# / shape reference; copy this file to dev.yml and edit if you need to point at
-# a database other than the one in the compose stack.
-databases:
-  adventureworks:
+sources:
+  - name: adventureworks
+    kind: database
+    default: true
     type: postgres
     host: adventureworks-db
     port: 5432
     dbname: adventureworks
     user: postgres
     password: postgres
+    access:
+      read: public
+      write: blocked
+      delete: blocked

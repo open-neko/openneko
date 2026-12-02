@@ -200,7 +200,7 @@ func TestSubscriptionsRenderFromTheURLGivenAtStart(t *testing.T) {
 func TestSupervisorServesOnTheSocketItIsGiven(t *testing.T) {
 	dir := t.TempDir()
 	file := filepath.Join(dir, "agentic.yml")
-	if err := os.WriteFile(file, []byte("app_name: x\n"), 0o600); err != nil {
+	if err := os.WriteFile(file, []byte("app_name: x\nsources: []\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	sock := filepath.Join(testsock.Dir(t), "gj.sock")

@@ -56,11 +56,6 @@ services:
         condition: service_completed_successfully
     environment:
       OPENNEKO_GRAPHJIN_CONFIG: /config/graphjin/dev.yml
-      GJ_DATABASE_HOST: adventureworks-db
-      GJ_DATABASE_PORT: 5432
-      GJ_DATABASE_USER: ${CUSTOMER_PGUSER:-postgres}
-      GJ_DATABASE_PASSWORD: ${CUSTOMER_PGPASSWORD:-postgres}
-      GJ_DATABASE_DBNAME: ${ADVENTUREWORKS_DB:-adventureworks}
     volumes:
       - graphjin-config:/config/graphjin
 

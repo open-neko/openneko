@@ -962,7 +962,7 @@ points the same services at it.
 ## The customer GraphJin
 
 The network part of serve runs the customer GraphJin from the pinned
-GraphJin module (v3.21.18) as a child process of the same executable:
+GraphJin module (v3.28.4) as a child process of the same executable:
 `openneko graphjin serve --child`. The child keeps the network part's
 confinement.
 A GraphJin crash ends only the child. Serve listens on port 8080 and answers as `graphjin` on the

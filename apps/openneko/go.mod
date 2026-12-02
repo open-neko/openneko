@@ -12,7 +12,7 @@ require (
 	github.com/charmbracelet/huh/spinner v0.0.0-20260223110133-9dc45e34a40b
 	github.com/charmbracelet/lipgloss v1.1.0
 	github.com/coder/websocket v1.8.15
-	github.com/dosco/graphjin/core/v3 v3.21.18
+	github.com/dosco/graphjin/core/v3 v3.28.4
 	github.com/go-sql-driver/mysql v1.9.3
 	github.com/go-webauthn/webauthn v0.18.2
 	github.com/google/uuid v1.6.0
@@ -75,7 +75,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/sso v1.25.2 // indirect
 	github.com/aws/aws-sdk-go-v2/service/ssooidc v1.30.0 // indirect
 	github.com/aws/aws-sdk-go-v2/service/sts v1.33.17 // indirect
-	github.com/ax-llm/ax/packages/go v0.0.0-20261120064204-f60ce12a5a7a // indirect
+	github.com/ax-llm/ax/packages/go v0.0.0-20261201024436-eb0d2e3a57b5 // indirect
 	github.com/bahlo/generic-list-go v0.2.0 // indirect
 	github.com/buger/jsonparser v1.1.1 // indirect
 	github.com/cenkalti/backoff/v5 v5.0.3 // indirect
@@ -85,13 +85,14 @@ require (
 	github.com/dgryski/go-rendezvous v0.0.0-20200823014737-9f7001d12a5f // indirect
 	github.com/dlclark/regexp2 v1.11.5 // indirect
 	github.com/dop251/goja v0.0.0-20260219130522-0ba9a5494a59 // indirect
-	github.com/dosco/graphjin/agent/v3 v3.21.18 // indirect
-	github.com/dosco/graphjin/auth/v3 v3.21.18 // indirect
+	github.com/dosco/graphjin/agent/v3 v3.28.4 // indirect
+	github.com/dosco/graphjin/auth/v3 v3.28.4 // indirect
+	github.com/dosco/graphjin/bigquerydriver v0.0.0 // indirect
 	github.com/dosco/graphjin/cassandradriver v0.0.0 // indirect
 	github.com/dosco/graphjin/clickhousedriver v0.0.0 // indirect
 	github.com/dosco/graphjin/codesql v0.0.0 // indirect
 	github.com/dosco/graphjin/mongodriver v0.0.0 // indirect
-	github.com/dosco/graphjin/plugin/otel/v3 v3.21.18 // indirect
+	github.com/dosco/graphjin/plugin/otel/v3 v3.28.4 // indirect
 	github.com/dvsekhvalnov/jose2go v1.7.0 // indirect
 	github.com/envoyproxy/go-control-plane/envoy v1.36.0 // indirect
 	github.com/envoyproxy/protoc-gen-validate v1.3.0 // indirect
@@ -251,7 +252,7 @@ require (
 	github.com/distribution/reference v0.6.0 // indirect
 	github.com/docker/go-connections v0.6.0 // indirect
 	github.com/docker/go-units v0.5.0 // indirect
-	github.com/dosco/graphjin/serv/v3 v3.21.18
+	github.com/dosco/graphjin/serv/v3 v3.28.4
 	github.com/dustin/go-humanize v1.0.1 // indirect
 	github.com/ebitengine/purego v0.10.0 // indirect
 	github.com/erikgeiser/coninput v0.0.0-20211004153227-1c3628e74d0f // indirect
@@ -295,7 +296,7 @@ require (
 	github.com/rivo/uniseg v0.4.7 // indirect
 	github.com/shirou/gopsutil/v4 v4.26.3 // indirect
 	github.com/sirupsen/logrus v1.9.4 // indirect
-	github.com/spf13/pflag v1.0.10 // indirect
+	github.com/spf13/pflag v1.0.10
 	github.com/stretchr/testify v1.12.1 // indirect
 	github.com/tiendc/go-deepcopy v1.7.2 // indirect
 	github.com/tklauser/go-sysconf v0.3.16 // indirect
@@ -320,14 +321,16 @@ require (
 
 replace github.com/open-neko/openneko/apps/ax-harness => ../ax-harness
 
-replace github.com/dosco/graphjin/agent/v3 => github.com/dosco/graphjin/agent/v3 v3.0.0-20261031100023-6f14910d5e64
+replace github.com/dosco/graphjin/agent/v3 => github.com/dosco/graphjin/agent/v3 v3.0.0-20261201062536-d2979f9713e2
 
-replace github.com/dosco/graphjin/codesql => github.com/dosco/graphjin/codesql v0.0.0-20261031100023-6f14910d5e64
+replace github.com/dosco/graphjin/codesql => github.com/dosco/graphjin/codesql v0.0.0-20261201062536-d2979f9713e2
 
-replace github.com/dosco/graphjin/mongodriver => github.com/dosco/graphjin/mongodriver v0.0.0-20261031100023-6f14910d5e64
+replace github.com/dosco/graphjin/mongodriver => github.com/dosco/graphjin/mongodriver v0.0.0-20261201062536-d2979f9713e2
 
-replace github.com/dosco/graphjin/cassandradriver => github.com/dosco/graphjin/cassandradriver v0.0.0-20261031100023-6f14910d5e64
+replace github.com/dosco/graphjin/cassandradriver => github.com/dosco/graphjin/cassandradriver v0.0.0-20261201062536-d2979f9713e2
 
-replace github.com/dosco/graphjin/clickhousedriver => github.com/dosco/graphjin/clickhousedriver v0.0.0-20261031100023-6f14910d5e64
+replace github.com/dosco/graphjin/clickhousedriver => github.com/dosco/graphjin/clickhousedriver v0.0.0-20261201062536-d2979f9713e2
 
 replace github.com/atotto/clipboard => ./third_party/clipboard
+
+replace github.com/dosco/graphjin/bigquerydriver => github.com/dosco/graphjin/bigquerydriver v0.0.0-20261201062536-d2979f9713e2

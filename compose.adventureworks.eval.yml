@@ -102,8 +102,8 @@ services:
       context: .
       target: graphjin-runtime
       args:
-        GRAPHJIN_VERSION: "3.21.18"
-    image: openneko-backend-eval-graphjin:3.21.18
+        GRAPHJIN_VERSION: "3.28.4"
+    image: openneko-backend-eval-graphjin:3.28.4
     entrypoint: ["/sbin/tini", "--", "graphjin"]
     command: ["serve", "--path", "/config"]
     restart: unless-stopped

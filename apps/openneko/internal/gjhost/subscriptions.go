@@ -22,6 +22,7 @@ import (
 const SubscriptionsConfig = "subscriptions.yml"
 
 const subscriptionsTemplate = `app_name: OpenNeko subscriptions
+mode: api
 production: false
 log_format: plain
 log_level: info
@@ -40,8 +41,10 @@ mcp:
   disable: true
 db_schema_poll_duration: 10s
 subs_poll_duration: 5s
-databases:
-  neko:
+sources:
+  - name: neko
+    kind: database
+    default: true
     type: postgres
     connection_string: %s
     dbname: %s
