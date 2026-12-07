@@ -65,7 +65,7 @@ func warnStackSocketMounts(out io.Writer, files []string) error {
 		return err
 	}
 	fmt.Fprintf(out, "\nWARNING: these services mount %s, the folder of serve's sockets: %s.\n", stackSocketVolume, strings.Join(services, ", "))
-	fmt.Fprintln(out, "WARNING: a command in those services can reach serve.sock and config-check.sock.")
+	fmt.Fprintln(out, "WARNING: a command in those services can reach serve.sock.")
 	fmt.Fprintln(out, "WARNING: give the sandbox the openneko-sandbox-socket volume instead (INSTALL.md, \"Sandbox\").")
 	fmt.Fprintln(out)
 	return nil

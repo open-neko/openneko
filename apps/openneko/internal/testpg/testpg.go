@@ -4,6 +4,7 @@ package testpg
 import (
 	"context"
 	"fmt"
+	"net/url"
 	"os"
 	"testing"
 	"time"
@@ -107,4 +108,32 @@ func publicVector(ctx context.Context, admin *pgxpool.Pool) error {
 		return err
 	}
 	return tx.Commit(ctx)
+}
+
+// Database makes a new database on the test server and returns its URL. A
+// test that needs GraphJin's store takes one, because the store has one
+// fixed schema in a database.
+func Database(t testing.TB) string {
+	t.Helper()
+	base := URL(t)
+	ctx := context.Background()
+	admin, err := pgxpool.New(ctx, base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	name := fmt.Sprintf("test_db_%d", time.Now().UnixNano())
+	if _, err := admin.Exec(ctx, "create database "+name); err != nil {
+		admin.Close()
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = admin.Exec(context.Background(), "drop database if exists "+name+" with (force)")
+		admin.Close()
+	})
+	u, err := url.Parse(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u.Path = "/" + name
+	return u.String()
 }

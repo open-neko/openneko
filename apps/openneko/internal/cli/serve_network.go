@@ -38,7 +38,6 @@ type networkStart struct {
 	FilesDir       string `json:"files_dir"`
 	IndexDir       string `json:"index_dir"`
 	DuckDB         string `json:"duckdb"`
-	CheckSocket    string `json:"check_socket,omitempty"`
 	GraphJinConfig string `json:"graphjin_config,omitempty"`
 	GraphJinAddr   string `json:"graphjin_addr,omitempty"`
 	GraphJinSocket string `json:"graphjin_socket,omitempty"`
@@ -51,7 +50,7 @@ type networkStart struct {
 
 func (in networkStart) folders() serveFolders {
 	return serveFolders{dsn: in.DatabaseURL, files: in.FilesDir, index: in.IndexDir, gjConfig: in.GraphJinConfig,
-		duckdb: in.DuckDB, checkSocket: in.CheckSocket, gjSocket: in.GraphJinSocket}
+		duckdb: in.DuckDB, gjSocket: in.GraphJinSocket}
 }
 
 type networkReady struct {
@@ -243,13 +242,6 @@ func runNetworkPart(ctx context.Context, stdout, stderr io.Writer, in networkSta
 	if err != nil {
 		return err
 	}
-	var checkDone <-chan error
-	if in.CheckSocket != "" && in.GraphJinConfig != "" {
-		if checkDone, err = serveConfigCheck(ctx, stdout, in.CheckSocket, in.GraphJinConfig); err != nil {
-			_ = ln.Close()
-			return err
-		}
-	}
 	gjDone := make(chan error, 1)
 	if in.GraphJinConfig != "" {
 		gj := &gjhost.Supervisor{ConfigFile: in.GraphJinConfig, Addr: in.GraphJinAddr, Log: stderr, Command: gjhost.SelfCommand(in.GraphJinConfig), Socket: in.GraphJinSocket, Secrets: in.GraphJinSecrets}
@@ -265,8 +257,6 @@ func runNetworkPart(ctx context.Context, stdout, stderr io.Writer, in networkSta
 	var runErr error
 	select {
 	case runErr = <-errc:
-	case err := <-checkDone:
-		runErr = fmt.Errorf("config check socket: %w", err)
 	case <-ctx.Done():
 	}
 	shut, cancel := context.WithTimeout(context.Background(), time.Second)

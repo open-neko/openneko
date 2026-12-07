@@ -18,13 +18,11 @@ import (
 	"github.com/open-neko/neko/apps/openneko/internal/native"
 	"github.com/open-neko/neko/apps/openneko/internal/secretenv"
 	"github.com/open-neko/neko/apps/openneko/internal/webfront"
-	"github.com/open-neko/openneko/apps/ax-harness/keydoor"
 	"github.com/open-neko/openneko/apps/ax-harness/ownacl"
-	"github.com/open-neko/openneko/apps/ax-harness/sandbox"
 )
 
 func newServeCmd() *cobra.Command {
-	var addr, filesDir, indexDir, duckdb, agentSocket, checkSocket, sandboxURL, credentials, gjConfig, gjAddr string
+	var addr, filesDir, indexDir, duckdb, agentSocket, sandboxURL, credentials, gjConfig, gjAddr string
 	var maxTurns int
 	cmd := &cobra.Command{
 		Use:   "serve",
@@ -59,7 +57,7 @@ func newServeCmd() *cobra.Command {
 				return err
 			}
 			in := networkStart{TokenKey: key, DatabaseURL: dsn, Addr: addr, FilesDir: filesDir, IndexDir: indexDir, DuckDB: duckdb,
-				CheckSocket: checkSocket, GraphJinConfig: gjConfig, GraphJinAddr: gjAddr, FileStore: filestore.FromEnv(filesDir), GraphJinSecrets: graphJinSecrets()}
+				GraphJinConfig: gjConfig, GraphJinAddr: gjAddr, FileStore: filestore.FromEnv(filesDir), GraphJinSecrets: graphJinSecrets()}
 			if credentials != "" || handed {
 				dir := credentials
 				if handed {
@@ -70,10 +68,6 @@ func newServeCmd() *cobra.Command {
 						in.GraphJinSecrets[serveHandNames[file]] = v
 					}
 				}
-			}
-			sandboxSocket, _ := sandbox.SocketPath(sandboxURL)
-			if err := networkSocketFolder(checkSocket, agentSocket, keydoor.SocketPath(os.Getenv, agentSocket), sandboxSocket, webAdminSocket()); err != nil {
-				return err
 			}
 			tmp, err := serveTemp(os.TempDir())
 			if err != nil {
@@ -128,7 +122,6 @@ func newServeCmd() *cobra.Command {
 	cmd.Flags().StringVar(&filesDir, "files-dir", envOr("OPENNEKO_FILES_DIR", filepath.Join(data, "files")), "Folder that holds each user's private files. OPENNEKO_FILES_BUCKET=s3://bucket[/prefix] keeps them in a bucket instead")
 	cmd.Flags().StringVar(&indexDir, "index-dir", envOr("OPENNEKO_FILES_INDEX_DIR", filepath.Join(data, "file-index")), "Folder for the sheet tables derived from the files; safe to delete")
 	cmd.Flags().StringVar(&agentSocket, "agent-socket", os.Getenv("OPENNEKO_SERVE_SOCKET"), "Unix socket for agent turns; empty turns them off")
-	cmd.Flags().StringVar(&checkSocket, "config-check-socket", os.Getenv("OPENNEKO_CONFIG_CHECK_SOCKET"), "Unix socket where web asks serve to load a candidate GraphJin config with the pinned loader; empty turns the check off")
 	cmd.Flags().StringVar(&sandboxURL, "sandbox-url", os.Getenv("OPENNEKO_SANDBOX_URL"), "Sandbox service for agent terminal commands (unix:///path or http(s)://host:port); empty turns the terminal off. Its key is read from OPENNEKO_SANDBOX_KEY")
 	cmd.Flags().IntVar(&maxTurns, "max-turns", envInt("OPENNEKO_SERVE_MAX_TURNS", 32), "Agent turns that run at once; more are refused")
 	cmd.Flags().StringVar(&credentials, "credentials", os.Getenv(serveCredentialsEnv), "Folder written by `openneko serve-init`: the token key and the files role database URL. Production mode needs it, or the same values handed on stdin; in development mode, empty reads the secret-key and the main database login")

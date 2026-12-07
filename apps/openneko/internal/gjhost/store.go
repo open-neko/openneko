@@ -32,9 +32,14 @@ func StoreFromEnv() Store {
 
 func (s Store) Set() bool { return s.URL != "" && s.SealKey != "" && s.JWTSecret != "" }
 
-var errStoredConfigChanged = errors.New("the stored configuration changed")
+// ChangedReason is in the exit text of a child that stops for a new
+// stored configuration.
+const ChangedReason = "the stored configuration changed"
 
-const noStoredConfig = "none"
+var errStoredConfigChanged = errors.New(ChangedReason)
+
+// NoStoredConfig is the version of a store that holds no configuration.
+const NoStoredConfig = "none"
 
 // BaseConfig holds the settings that GraphJin refuses in a stored
 // configuration. OpenNeko sets them in code at each start. It leaves
@@ -54,23 +59,12 @@ func BaseConfig(jwtSecret string) (string, error) {
 	return string(raw), err
 }
 
-// storedConfig loads the base settings and the stored configuration. It
-// returns nil when the store holds no configuration yet.
-func storedConfig(store Store, configDir string) (*serv.Config, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	version, err := serv.StoredConfigVersion(ctx, store.URL)
-	if err != nil {
-		return nil, fmt.Errorf("read the version of the stored GraphJin configuration: %w", err)
+// loadStored lays doc over the base settings, as GraphJin does at a start.
+func loadStored(doc, jwtSecret, configDir string) (*serv.Config, error) {
+	if err := serv.ValidateStoredConfig(doc); err != nil {
+		return nil, err
 	}
-	if version == noStoredConfig {
-		return nil, nil
-	}
-	doc, err := serv.ReadStoredConfig(ctx, store.URL, store.SealKey)
-	if err != nil {
-		return nil, fmt.Errorf("read the stored GraphJin configuration: %w", err)
-	}
-	base, err := BaseConfig(store.JWTSecret)
+	base, err := BaseConfig(jwtSecret)
 	if err != nil {
 		return nil, err
 	}
@@ -83,7 +77,72 @@ func storedConfig(store Store, configDir string) (*serv.Config, error) {
 		return nil, err
 	}
 	conf.Serv.ConfigPath = filepath.Clean(configDir)
+	return conf, nil
+}
+
+// CheckStored loads doc as a start does and runs GraphJin's config checks.
+func CheckStored(doc, jwtSecret, configDir string) error {
+	conf, err := loadStored(doc, jwtSecret, configDir)
+	if err != nil {
+		return err
+	}
+	// GraphJin keeps its artifacts in the store and adds that source at a
+	// start, after its own source checks.
+	conf.Core.Artifacts.Enabled, conf.Core.Artifacts.Source = false, ""
+	conf.Core.Watches.Enabled, conf.Core.Tasks.Enabled = false, false
+	return conf.Core.Validate()
+}
+
+// storedConfig loads the stored configuration and its version. It returns
+// a nil config when the store holds no configuration yet.
+func storedConfig(store Store, configDir string) (*serv.Config, string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	version, err := serv.StoredConfigVersion(ctx, store.URL)
+	if err != nil {
+		return nil, "", fmt.Errorf("read the version of the stored GraphJin configuration: %w", err)
+	}
+	if version == NoStoredConfig {
+		return nil, version, nil
+	}
+	doc, err := serv.ReadStoredConfig(ctx, store.URL, store.SealKey)
+	if err != nil {
+		return nil, "", fmt.Errorf("read the stored GraphJin configuration: %w", err)
+	}
+	conf, err := loadStored(doc, store.JWTSecret, configDir)
+	if err != nil {
+		return nil, "", err
+	}
 	conf.SetStore(store.URL, store.SealKey)
 	conf.SetStoreVersion(version)
-	return conf, nil
+	return conf, version, nil
+}
+
+// fixedKeys are the settings of a config file that the stored document does
+// not hold: GraphJin refuses them, or OpenNeko sets them in BaseConfig.
+var fixedKeys = map[string]bool{
+	"mode": true, "production": true, "host_port": true, "auth": true, "auth_fail_block": true,
+	"secrets": true, "artifacts": true, "config_path": true,
+	"app_name": true, "web_ui": true, "reload_on_config_change": true, "admin_secret_key": true, "secret_key": true,
+}
+
+// StoredDocument turns the text of a config file into the document that
+// the store holds: the file without its fixed settings.
+func StoredDocument(file []byte) ([]byte, error) {
+	var doc yaml.Node
+	if err := yaml.Unmarshal(file, &doc); err != nil {
+		return nil, fmt.Errorf("the GraphJin configuration is not valid YAML: %w", err)
+	}
+	if len(doc.Content) == 0 || doc.Content[0].Kind != yaml.MappingNode {
+		return nil, errors.New("the GraphJin configuration must be a YAML object")
+	}
+	root := doc.Content[0]
+	kept := root.Content[:0]
+	for i := 0; i+1 < len(root.Content); i += 2 {
+		if !fixedKeys[root.Content[i].Value] {
+			kept = append(kept, root.Content[i], root.Content[i+1])
+		}
+	}
+	root.Content = kept
+	return yaml.Marshal(&doc)
 }

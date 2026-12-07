@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
@@ -21,6 +22,7 @@ import (
 	"github.com/open-neko/neko/apps/openneko/internal/compose"
 	"github.com/open-neko/neko/apps/openneko/internal/dockerproxy"
 	"github.com/open-neko/neko/apps/openneko/internal/gjhost"
+	"github.com/open-neko/neko/apps/openneko/internal/gjstore"
 )
 
 func newGraphjinServeCmd() *cobra.Command {
@@ -83,16 +85,22 @@ func newGraphjinCheckCmd() *cobra.Command {
 	var file string
 	cmd := &cobra.Command{
 		Use:   "check",
-		Short: "Load a GraphJin config file with the pinned loader and print what is wrong",
+		Short: "Load a GraphJin config file as an import does and print what is wrong",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if file == "" {
 				return fmt.Errorf("--config is required")
 			}
-			if _, err := os.Stat(file); err != nil {
+			text, err := os.ReadFile(file)
+			if err != nil {
 				return err
 			}
-			if err := gjhost.CheckConfig(file); err != nil {
+			dir := filepath.Dir(file)
+			imported, err := gjstore.Import(text, dir)
+			if err == nil {
+				err = gjhost.CheckStored(string(imported.Document), "c2VjcmV0LXNlY3JldC1zZWNyZXQtc2VjcmV0LXNlY3JldA==", dir)
+			}
+			if err != nil {
 				fmt.Fprintf(cmd.OutOrStdout(), "%s: not valid for GraphJin %s: %v\n", file, gjhost.Version(), err)
 				return WithExit(1, nil)
 			}

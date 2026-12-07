@@ -71,7 +71,7 @@ func TestConfineProbeChild(t *testing.T) {
 		t.Fatal(err)
 	}
 	f := serveFolders{files: in.Folders["files"], index: in.Folders["index"], agentRuns: in.Folders["agentRuns"],
-		gjConfig: in.Folders["gj"], agentSocket: in.Folders["agentSocket"], checkSocket: in.Folders["checkSocket"], duckdb: "duckdb"}
+		gjConfig: in.Folders["gj"], agentSocket: in.Folders["agentSocket"], duckdb: "duckdb"}
 	tool := mustRead(t, "/bin/true")
 	var log bytes.Buffer
 	var st confine.State
@@ -279,7 +279,7 @@ func TestConfinedServeOneAccount(t *testing.T) {
 			}
 			in, _ := json.Marshal(map[string]any{
 				"Folders": map[string]string{"files": l.Files(), "index": l.Index(), "agentRuns": l.AgentRuns(),
-					"gj": l.GraphJin(), "agentSocket": env["OPENNEKO_SERVE_SOCKET"], "checkSocket": env["OPENNEKO_CONFIG_CHECK_SOCKET"]},
+					"gj": l.GraphJin(), "agentSocket": env["OPENNEKO_SERVE_SOCKET"]},
 				"Planted": planted, "WebAdmin": l.WebAdmin(), "Door": env["OPENNEKO_KEY_DOOR_SOCKET"], "WebPID": os.Getpid(), "WebAddr": uintptr(unsafe.Pointer(unsafe.StringData(webSecret))),
 				"Outside": filepath.Join(l.Root, "planted-by-serve"), "ExecCopy": filepath.Join(own, "tool"),
 				"FilesFile": filepath.Join(own, "kept.txt"), "Part": part, "Hidden": hidden, "TempDir": ownTmp, "KeyFile": keyFile,
@@ -373,7 +373,7 @@ func TestServeSpecKeepsOnlyServesFolders(t *testing.T) {
 	t.Setenv("TMPDIR", l.Tmp())
 	t.Setenv("OPENNEKO_KEY_DOOR_SOCKET", env["OPENNEKO_KEY_DOOR_SOCKET"])
 	f := serveFolders{files: l.Files(), index: l.Index(), agentRuns: l.AgentRuns(), gjConfig: l.GraphJin(),
-		agentSocket: env["OPENNEKO_SERVE_SOCKET"], checkSocket: env["OPENNEKO_CONFIG_CHECK_SOCKET"], gjSocket: filepath.Join(l.Tmp(), "s", "gj.sock")}
+		agentSocket: env["OPENNEKO_SERVE_SOCKET"], gjSocket: filepath.Join(l.Tmp(), "s", "gj.sock")}
 	network, host := serveSpec(f), hostSpec(f)
 	for name, spec := range map[string]confine.Spec{"network": network, "host": host} {
 		all := append(append(append([]string{}, spec.Read...), spec.ReadWrite...), spec.Exec...)
@@ -397,7 +397,7 @@ func TestServeSpecKeepsOnlyServesFolders(t *testing.T) {
 	if hasPath(network.ReadWrite, l.AgentRuns()) || hasPath(network.Sockets, env["OPENNEKO_KEY_DOOR_SOCKET"]) || hasPath(network.Listen, env["OPENNEKO_SERVE_SOCKET"]) {
 		t.Errorf("the network part reaches the agent runs, the key door or the turn socket: %+v", network)
 	}
-	for _, want := range []string{env["OPENNEKO_CONFIG_CHECK_SOCKET"], f.gjSocket} {
+	for _, want := range []string{f.gjSocket} {
 		if !hasPath(network.Listen, want) {
 			t.Errorf("the network part cannot listen on %s: %v", want, network.Listen)
 		}
@@ -422,28 +422,4 @@ func hasPath(list []string, s string) bool {
 		}
 	}
 	return false
-}
-
-func TestTheCheckSocketNeedsAFolderOfItsOwn(t *testing.T) {
-	for _, c := range []struct {
-		name, check string
-		kept        []string
-		ok          bool
-	}{
-		{"native before", "/d/run/config-check.sock", []string{"/d/run/serve.sock", "/d/door/keydoor.sock"}, false},
-		{"native", "/d/check/check.sock", []string{"/d/run/serve.sock", "/d/door/keydoor.sock", "/d/web-admin.sock"}, true},
-		{"docker before", "/run/openneko/config-check.sock", []string{"/run/openneko/serve.sock"}, false},
-		{"docker", "/run/openneko/check/check.sock", []string{"/run/openneko/serve.sock", "/run/openneko-sandbox/sandbox.sock"}, true},
-		{"above the serve socket", "/run/check.sock", []string{"/run/openneko/serve.sock"}, false},
-		{"beside the sandbox", "/run/box/check.sock", []string{"/run/openneko/serve.sock", "/run/box/sandbox.sock"}, false},
-		{"check off", "", []string{"/run/openneko/serve.sock"}, true},
-	} {
-		err := networkSocketFolder(c.check, c.kept...)
-		if (err == nil) != c.ok {
-			t.Errorf("%s: %v", c.name, err)
-		}
-		if err != nil && !strings.Contains(err.Error(), "OPENNEKO_CONFIG_CHECK_SOCKET") {
-			t.Errorf("%s: the refusal names no setting: %v", c.name, err)
-		}
-	}
 }

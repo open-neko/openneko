@@ -74,35 +74,36 @@ func listen(addr string) (net.Listener, error) {
 	return net.Listen("tcp", addr)
 }
 
-// start runs GraphJin from the stored configuration when the store holds
-// one, else from the config file.
+// VersionLine starts the line that the child prints when it serves a
+// stored configuration; the version follows it.
+const VersionLine = "graphjin serves stored configuration version "
+
+// LegacyFiles are the files of the file-based configuration. The first
+// start from the store deletes them, because they hold the source logins.
+var LegacyFiles = []string{"agentic.yml", "secrets.enc.yml"}
+
+// start runs GraphJin from the stored configuration. The folder of
+// configFile holds GraphJin's spec, query and state files.
 func start(configFile, addr string, store Store, log io.Writer) (*instance, error) {
-	done := make(chan error, 1)
-	var conf *serv.Config
-	var opts []serv.Option
-	from := configFile
-	if store.Set() {
-		stored, err := storedConfig(store, filepath.Dir(configFile))
-		if err != nil {
-			return nil, err
-		}
-		if stored != nil {
-			conf, from = stored, "the stored configuration"
-			opts = append(opts, serv.OptionSetConfigApplier(func() error {
-				select {
-				case done <- errStoredConfigChanged:
-				default:
-				}
-				return nil
-			}))
-		}
+	if !store.Set() {
+		return nil, errors.New("GraphJin got no store login; openneko serve hands it over")
+	}
+	dir := filepath.Dir(configFile)
+	conf, version, err := storedConfig(store, dir)
+	if err != nil {
+		return nil, err
 	}
 	if conf == nil {
-		var err error
-		if conf, err = serv.ReadInConfig(strings.TrimSuffix(configFile, filepath.Ext(configFile))); err != nil {
-			return nil, err
-		}
+		return nil, errors.New("the GraphJin store holds no configuration; the start step `openneko serve-init` writes it")
 	}
+	done := make(chan error, 1)
+	opts := []serv.Option{serv.OptionSetConfigApplier(func() error {
+		select {
+		case done <- errStoredConfigChanged:
+		default:
+		}
+		return nil
+	})}
 	gj, err := serv.NewGraphJinService(conf, opts...)
 	if err != nil {
 		return nil, err
@@ -120,7 +121,7 @@ func start(configFile, addr string, store Store, log io.Writer) (*instance, erro
 	// The write timeout matches upstream's server; config mutations extend
 	// their own deadline per request.
 	srv := &http.Server{
-		Handler:           withTraceContext(mux),
+		Handler:           withTraceContext(withoutAccountRoutes(mux)),
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      10 * time.Second,
 		ReadHeaderTimeout: 10 * time.Second,
@@ -137,10 +138,32 @@ func start(configFile, addr string, store Store, log io.Writer) (*instance, erro
 		default:
 		}
 	}()
+	for _, name := range LegacyFiles {
+		if err := os.Remove(filepath.Join(dir, name)); err != nil && !os.IsNotExist(err) && log != nil {
+			fmt.Fprintf(log, "delete the old config file %s: %v\n", name, err)
+		}
+	}
 	if log != nil {
-		fmt.Fprintf(log, "graphjin listening on %s (%s)\n", ln.Addr(), from)
+		fmt.Fprintf(log, "%s%s\ngraphjin listening on %s\n", VersionLine, version, ln.Addr())
 	}
 	return in, nil
+}
+
+// accountRoutes are GraphJin's routes for its own admin, invites, people
+// and model. OpenNeko holds the accounts, so GraphJin gets none.
+var accountRoutes = []string{"/api/v1/setup/admin", "/api/v1/setup/invite", "/api/v1/setup/invites", "/api/v1/setup/people", "/api/v1/setup/model"}
+
+func withoutAccountRoutes(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		path := strings.TrimRight(r.URL.Path, "/")
+		for _, route := range accountRoutes {
+			if path == route || strings.HasPrefix(path, route+"/") {
+				http.NotFound(w, r)
+				return
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 func stop(in *instance, drain time.Duration) {

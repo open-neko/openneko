@@ -50,7 +50,6 @@ func (l Layout) GraphJin() string       { return filepath.Join(l.shared(), "grap
 func (l Layout) Seed() string           { return filepath.Join(l.shared(), "graphjin", "seed.yml") }
 func (l Layout) Run() string            { return filepath.Join(l.shared(), "run") }
 func (l Layout) Door() string           { return filepath.Join(l.shared(), "door") }
-func (l Layout) Check() string          { return filepath.Join(l.shared(), "check") }
 func (l Layout) AgentRuns() string      { return filepath.Join(l.shared(), "agent-runs") }
 func (l Layout) WebAdmin() string       { return filepath.Join(l.Root, "web-admin.sock") }
 func (l Layout) Logs() string           { return filepath.Join(l.Root, "logs") }
@@ -109,7 +108,7 @@ func (l Layout) Prepare() error {
 	if err := os.RemoveAll(l.OldCredentials()); err != nil {
 		return err
 	}
-	for _, dir := range []string{l.Root, l.Files(), l.Index(), filepath.Dir(l.GraphJin()), l.Run(), l.Door(), l.Check(), l.Logs(), l.AgentRuns(), l.Tmp()} {
+	for _, dir := range []string{l.Root, l.Files(), l.Index(), filepath.Dir(l.GraphJin()), l.Run(), l.Door(), l.Logs(), l.AgentRuns(), l.Tmp()} {
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			return err
 		}
@@ -173,14 +172,13 @@ func (o Options) env(extra map[string]string) []string {
 
 func sharedEnv(l Layout) map[string]string {
 	return map[string]string{
-		"OPENNEKO_GRAPHJIN_CONFIG":     l.GraphJin(),
-		"OPENNEKO_SERVE_SOCKET":        filepath.Join(l.Run(), "serve.sock"),
-		"OPENNEKO_CONFIG_CHECK_SOCKET": filepath.Join(l.Check(), "check.sock"),
-		"OPENNEKO_KEY_DOOR_SOCKET":     filepath.Join(l.Door(), "keydoor.sock"),
-		"OPENNEKO_AGENT_RUNS_DIR":      l.AgentRuns(),
-		"OPENNEKO_FILES_DIR":           l.Files(),
-		"OPENNEKO_FILES_INDEX_DIR":     l.Index(),
-		"OPENNEKO_IN_CONTAINER":        "false",
+		"OPENNEKO_GRAPHJIN_CONFIG": l.GraphJin(),
+		"OPENNEKO_SERVE_SOCKET":    filepath.Join(l.Run(), "serve.sock"),
+		"OPENNEKO_KEY_DOOR_SOCKET": filepath.Join(l.Door(), "keydoor.sock"),
+		"OPENNEKO_AGENT_RUNS_DIR":  l.AgentRuns(),
+		"OPENNEKO_FILES_DIR":       l.Files(),
+		"OPENNEKO_FILES_INDEX_DIR": l.Index(),
+		"OPENNEKO_IN_CONTAINER":    "false",
 	}
 }
 

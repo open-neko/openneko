@@ -100,7 +100,7 @@ func validName(v string) bool {
 func (s Server) Dirs() []string {
 	l := s.Layout()
 	dirs := []string{s.ConfigDir, s.DataDir, l.Root, l.Logs(), l.agent(), l.Files(), l.Index(), l.Tmp(),
-		filepath.Dir(l.Log("serve")), l.shared(), l.Run(), l.Check(), l.Door(), l.AgentRuns(), filepath.Dir(l.GraphJin())}
+		filepath.Dir(l.Log("serve")), l.shared(), l.Run(), l.Door(), l.AgentRuns(), filepath.Dir(l.GraphJin())}
 	if s.SandboxDir != "" {
 		dirs = append(dirs, s.SandboxDir)
 	}

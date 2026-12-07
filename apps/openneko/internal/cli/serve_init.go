@@ -2,14 +2,10 @@ package cli
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/base64"
 	"encoding/hex"
 	"fmt"
-	"net/url"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -19,14 +15,13 @@ import (
 	"github.com/open-neko/neko/apps/openneko/internal/db"
 	"github.com/open-neko/neko/apps/openneko/internal/files"
 	"github.com/open-neko/neko/apps/openneko/internal/gjconfig"
+	"github.com/open-neko/neko/apps/openneko/internal/gjstore"
 	"github.com/open-neko/neko/apps/openneko/internal/native"
 	"github.com/open-neko/neko/apps/openneko/internal/secretenv"
 )
 
 const (
 	filesRoleLabel      = "openneko-files-role:v1"
-	storeRoleLabel      = "openneko-graphjin-store-role:v1"
-	storeSealLabel      = "openneko-graphjin-store-seal:v1"
 	serveTokenKeyFile   = "token.key"
 	serveDatabaseFile   = "database.url"
 	retiredSubsFile     = "subscriptions.url"
@@ -103,24 +98,15 @@ func newServeInitCmd() *cobra.Command {
 				<-ctx.Done()
 				return nil
 			}
-			if gjConfig != "" {
-				created, err := seedGraphjinConfig(gjConfig, gjSeed)
-				if err != nil {
-					return err
-				}
-				if created {
-					fmt.Fprintf(notes, "customer GraphJin config written to %s\n", gjConfig)
-				}
-			}
-			return prepareGraphjinAuth(cmd.Context(), notes, admin, "", gjConfig)
+			return prepareGraphjinStore(cmd.Context(), notes, admin, "", gjConfig, gjSeed)
 		},
 	}
 	cmd.Flags().StringVar(&dir, "dir", os.Getenv(serveCredentialsEnv), "Folder for the serve credentials; empty with no --hand sets up the serve roles and writes nothing")
 	cmd.Flags().BoolVar(&hold, "hold", false, "Stay up after the credentials are in --dir, so that a memory volume keeps them")
 	cmd.Flags().BoolVar(&check, "check", false, "Only check that --dir holds each credential")
 	cmd.Flags().BoolVar(&hand, "hand", false, "Print the credentials as one JSON line and write no file; the start step hands the line to serve")
-	cmd.Flags().StringVar(&gjConfig, "graphjin-config", os.Getenv("OPENNEKO_GRAPHJIN_CONFIG"), "Customer GraphJin config file to create when it is missing; empty skips this step")
-	cmd.Flags().StringVar(&gjSeed, "graphjin-seed", os.Getenv("OPENNEKO_GRAPHJIN_SEED"), "Template for a new customer GraphJin config")
+	cmd.Flags().StringVar(&gjConfig, "graphjin-config", os.Getenv("OPENNEKO_GRAPHJIN_CONFIG"), "Path in the folder of the customer GraphJin; a config file there from an earlier release moves into the store. Empty skips the GraphJin step")
+	cmd.Flags().StringVar(&gjSeed, "graphjin-seed", os.Getenv("OPENNEKO_GRAPHJIN_SEED"), "Template for the customer GraphJin configuration of a new install")
 	return cmd
 }
 
@@ -168,7 +154,7 @@ func serveCredentials(ctx context.Context, admin db.ConnConfig, configDir string
 		grants            []string
 	}{
 		{db.FilesRole(database), filesRoleLabel, serveDatabaseFile, filesRoleGrants},
-		{db.GraphjinStoreRole(database), storeRoleLabel, serveStoreFile, []string{
+		{db.GraphjinStoreRole(database), gjstore.RoleLabel, serveStoreFile, []string{
 			"grant create on database " + pgx.Identifier{database}.Sanitize() + " to %s",
 		}},
 	} {
@@ -180,7 +166,7 @@ func serveCredentials(ctx context.Context, admin db.ConnConfig, configDir string
 		if err := ensureServeRole(ctx, conn, r.role, password, r.grants); err != nil {
 			return nil, err
 		}
-		if values[r.file], err = roleDatabaseURL(admin, r.role, password); err != nil {
+		if values[r.file], err = gjstore.RoleURL(admin, r.role, password); err != nil {
 			return nil, err
 		}
 	}
@@ -195,7 +181,7 @@ func serveCredentials(ctx context.Context, admin db.ConnConfig, configDir string
 	if !canCreate {
 		return nil, fmt.Errorf("the %s role cannot create its schema in %s: the database login cannot grant CREATE on the database (`openneko database check` prints the SQL)", storeRole, database)
 	}
-	sealKey, err := config.SigningSecret(configDir, storeSealLabel)
+	sealKey, err := config.SigningSecret(configDir, gjstore.SealLabel)
 	if err != nil {
 		return nil, err
 	}
@@ -260,69 +246,6 @@ func ensureServeRole(ctx context.Context, conn *pgx.Conn, role, password string,
 		return fmt.Errorf("set the %s password (the database login needs CREATEROLE or ADMIN on the role): %w", role, err)
 	}
 	return nil
-}
-
-const graphjinKeystorePlaceholder = "REPLACE_WITH_BASE64_32_BYTE_KEY"
-
-func seedGraphjinConfig(file, seed string) (bool, error) {
-	dir := filepath.Dir(file)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return false, err
-	}
-	_ = os.Remove(filepath.Join(dir, ".openneko-graphjin-supervisor.sh"))
-	if _, err := os.Stat(file); err == nil {
-		return false, nil
-	} else if !os.IsNotExist(err) {
-		return false, err
-	}
-	if seed == "" {
-		return false, fmt.Errorf("%s is missing and no --graphjin-seed is set", file)
-	}
-	raw, err := os.ReadFile(seed)
-	if err != nil {
-		return false, err
-	}
-	key := make([]byte, 32)
-	if _, err := rand.Read(key); err != nil {
-		return false, err
-	}
-	conf := strings.ReplaceAll(string(raw), graphjinKeystorePlaceholder, base64.StdEncoding.EncodeToString(key))
-	return true, writeFileAtomic(file, []byte(conf))
-}
-
-func roleDatabaseURL(c db.ConnConfig, user, password string) (string, error) {
-	if c.URL != "" {
-		u, err := url.Parse(c.URL)
-		if err != nil || (u.Scheme != "postgres" && u.Scheme != "postgresql") {
-			return "", fmt.Errorf("the database URL must start with postgres:// or postgresql://")
-		}
-		u.User = url.UserPassword(user, password)
-		return u.String(), nil
-	}
-	host := c.Host
-	if host == "" {
-		host = "localhost"
-	}
-	port := c.Port
-	if port == 0 {
-		port = 5432
-	}
-	ssl := c.SSLMode
-	if ssl == "" {
-		ssl = "disable"
-	}
-	database := c.Database
-	if database == "" {
-		database = "neko"
-	}
-	u := url.URL{
-		Scheme:   "postgres",
-		User:     url.UserPassword(user, password),
-		Host:     host + ":" + strconv.Itoa(port),
-		Path:     "/" + database,
-		RawQuery: url.Values{"sslmode": {ssl}}.Encode(),
-	}
-	return u.String(), nil
 }
 
 func writeFileAtomic(path string, data []byte) error {

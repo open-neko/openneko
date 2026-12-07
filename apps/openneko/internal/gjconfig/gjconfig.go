@@ -76,6 +76,23 @@ func Reconcile(raw, secret string) (Result, error) {
 	return r, nil
 }
 
+// ReconcileDocument is Reconcile for the document in the store, which holds
+// no token secret.
+func ReconcileDocument(raw string) (Result, error) {
+	r := Result{Content: raw}
+	var err error
+	if r.Content, r.System, err = editYAML(r.Content, migrateSystemSource); err != nil {
+		return r, err
+	}
+	if r.Content, r.WritePolicy, err = editYAML(r.Content, reconcileWritePolicy); err != nil {
+		return r, err
+	}
+	if r.Content, r.Paths, err = editYAML(r.Content, migrateManagedPaths); err != nil {
+		return r, err
+	}
+	return r, nil
+}
+
 // migrateManagedPaths moves the old /config paths of the managed folders
 // beside the config file, unless an environment value sets the folder.
 func migrateManagedPaths(root *yaml.Node) (bool, error) {

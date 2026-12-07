@@ -74,7 +74,7 @@ func TestServeNetworkProbeChild(t *testing.T) {
 		t.Fatal(err)
 	}
 	confine.SetForTest(in.Mode == "nosandbox" || in.Mode == "control", in.Loosen)
-	f := serveFolders{files: in.Files, index: in.Index, gjConfig: in.GraphJin, checkSocket: in.Check}
+	f := serveFolders{files: in.Files, index: in.Index, gjConfig: in.GraphJin, gjSocket: in.Check}
 	var log bytes.Buffer
 	st, err := confineServe(&log, f)
 	out := probeResult{Refused: map[string]bool{}, Allowed: map[string]bool{}, Errors: map[string]string{}}
@@ -127,7 +127,7 @@ func TestServeNetworkProbeChild(t *testing.T) {
 	allowed("write and read its files folder", err)
 	allowed("connect to a TCP service of the install", dial("tcp", in.TCP))
 	allowed("listen on TCP and accept", listenAndAccept("tcp", "127.0.0.1:0"))
-	allowed("listen on the config check socket", listenAndAccept("unix", in.Check))
+	allowed("listen on the GraphJin socket", listenAndAccept("unix", in.Check))
 	_, err = net.LookupHost("example.com")
 	allowed("resolve a name", err)
 	allowed("verify a TLS certificate with the system trust store", verifyAppleChain(in.Chain))

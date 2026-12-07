@@ -132,7 +132,6 @@ func freePort(t *testing.T) int {
 // shell and the database URL in its arguments. No process of the chain may
 // show one of them in its arguments or environment.
 func TestTheRealStartShowsNoPlantedSecret(t *testing.T) {
-	dbURL, password := plantedDatabase(t)
 	for _, addr := range []string{native.ServeAddr, native.GraphJinAddr} {
 		if ln, err := net.Listen("tcp", addr); err != nil {
 			t.Fatalf("this test needs %s free for the native install: %v", addr, err)
@@ -141,14 +140,16 @@ func TestTheRealStartShowsNoPlantedSecret(t *testing.T) {
 		}
 	}
 	bin := buildOpenNeko(t)
-	planted := []string{dbURL, password}
+	var fixed []string
 	for name, v := range plantedSecrets {
 		if !notForRealStart[name] {
-			planted = append(planted, v)
+			fixed = append(fixed, v)
 		}
 	}
 	for _, detach := range []bool{true, false} {
 		t.Run(fmt.Sprintf("detach=%v", detach), func(t *testing.T) {
+			dbURL, password := plantedDatabase(t)
+			planted := append([]string{dbURL, password}, fixed...)
 			home := filepath.Join(testsock.Dir(t), "h")
 			web := filepath.Join(home, "web")
 			if err := os.MkdirAll(web, 0o700); err != nil {

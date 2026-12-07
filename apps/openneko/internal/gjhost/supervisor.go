@@ -47,6 +47,8 @@ type State struct {
 	Since    time.Time `json:"since"`
 	Restarts int       `json:"restarts"`
 	PID      int       `json:"pid,omitempty"`
+	// ConfigVersion is the stored configuration that the running engine serves.
+	ConfigVersion string `json:"config_version,omitempty"`
 }
 
 const (
@@ -128,9 +130,16 @@ type child struct {
 var ansi = regexp.MustCompile(`\x1b\[[0-9;]*[A-Za-z]`)
 
 type tail struct {
-	mu    sync.Mutex
-	lines []string
-	at    time.Time
+	mu      sync.Mutex
+	lines   []string
+	at      time.Time
+	version string
+}
+
+func (t *tail) configVersion() string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.version
 }
 
 func (t *tail) add(line string) {
@@ -138,6 +147,9 @@ func (t *tail) add(line string) {
 	defer t.mu.Unlock()
 	if line = strings.TrimSpace(ansi.ReplaceAllString(line, "")); line == "" {
 		return
+	}
+	if v, ok := strings.CutPrefix(line, VersionLine); ok {
+		t.version = v
 	}
 	if len(t.lines) == 20 {
 		t.lines = t.lines[1:]
@@ -179,16 +191,16 @@ type supervisorState struct {
 }
 
 func (s *supervisorState) set(state, reason string, restart bool) {
-	s.setPID(state, reason, restart, 0)
+	s.setPID(state, reason, restart, 0, "")
 }
 
-func (s *supervisorState) setPID(state, reason string, restart bool, pid int) {
+func (s *supervisorState) setPID(state, reason string, restart bool, pid int, version string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.state.State == state && s.state.Reason == reason && s.state.PID == pid && !restart {
+	if s.state.State == state && s.state.Reason == reason && s.state.PID == pid && s.state.ConfigVersion == version && !restart {
 		return
 	}
-	s.state.State, s.state.Reason, s.state.Since, s.state.PID = state, reason, time.Now().UTC(), pid
+	s.state.State, s.state.Reason, s.state.Since, s.state.PID, s.state.ConfigVersion = state, reason, time.Now().UTC(), pid, version
 	if restart {
 		s.state.Restarts++
 	}
@@ -300,11 +312,14 @@ func (s *Supervisor) Run(ctx context.Context) error {
 			cur = nil
 			ack()
 		case <-ready:
-			st.setPID(StateRunning, "", false, cur.cmd.Process.Pid)
+			st.setPID(StateRunning, "", false, cur.cmd.Process.Pid, cur.tail.configVersion())
 			s.logf("graphjin is running")
 			backoff = minB
 			ack()
 		case <-tick.C:
+			if cur != nil && st.get().State == StateRunning {
+				st.setPID(StateRunning, "", false, cur.cmd.Process.Pid, cur.tail.configVersion())
+			}
 		}
 		if token := readToken(filepath.Join(dir, RestartFile)); token != "" && token != last {
 			if cur != nil {

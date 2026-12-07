@@ -57,3 +57,13 @@ sources:
       read: public
       write: blocked
       delete: blocked
+
+system:
+  capabilities:
+    raw_graphql.mutate: true
+
+roles:
+  - name: member
+    comment: OpenNeko organization member (JWT role minted by the worker)
+  - name: service
+    comment: OpenNeko worker service identity (JWT role minted by the worker)

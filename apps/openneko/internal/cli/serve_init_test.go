@@ -19,6 +19,7 @@ import (
 	"github.com/open-neko/neko/apps/openneko/internal/config"
 	"github.com/open-neko/neko/apps/openneko/internal/db"
 	"github.com/open-neko/neko/apps/openneko/internal/files"
+	"github.com/open-neko/neko/apps/openneko/internal/gjstore"
 	"github.com/open-neko/neko/apps/openneko/internal/secretenv"
 	"github.com/open-neko/neko/apps/openneko/internal/testmode"
 	"github.com/open-neko/neko/apps/openneko/internal/testpg"
@@ -248,7 +249,7 @@ func TestServeInitGivesEachServeRoleOnlyItsTables(t *testing.T) {
 }
 
 func TestRoleDatabaseURLKeepsHostAndTLS(t *testing.T) {
-	got, err := roleDatabaseURL(db.ConnConfig{
+	got, err := gjstore.RoleURL(db.ConnConfig{
 		URL: "postgres://neko:old@db.example.com:6432/meta?sslmode=verify-full&sslrootcert=%2Fetc%2Fca.pem",
 	}, db.FilesRolePrefix, "p@ss/word")
 	if err != nil {
@@ -259,7 +260,7 @@ func TestRoleDatabaseURLKeepsHostAndTLS(t *testing.T) {
 		t.Fatalf("got %s, want %s", got, want)
 	}
 
-	got, err = roleDatabaseURL(db.ConnConfig{Host: "neko-db", Port: 5432, User: "neko", Password: "x", Database: "neko"}, db.FilesRolePrefix, "pw")
+	got, err = gjstore.RoleURL(db.ConnConfig{Host: "neko-db", Port: 5432, User: "neko", Password: "x", Database: "neko"}, db.FilesRolePrefix, "pw")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -267,50 +268,7 @@ func TestRoleDatabaseURLKeepsHostAndTLS(t *testing.T) {
 		t.Fatalf("fields: got %s", got)
 	}
 
-	if _, err := roleDatabaseURL(db.ConnConfig{URL: "mysql://x@y/z"}, db.FilesRolePrefix, "pw"); err == nil {
+	if _, err := gjstore.RoleURL(db.ConnConfig{URL: "mysql://x@y/z"}, db.FilesRolePrefix, "pw"); err == nil {
 		t.Fatal("a non-postgres URL must fail")
-	}
-}
-
-func TestSeedGraphjinConfigCreatesOnceAndDropsTheShellSupervisor(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "graphjin")
-	seed := filepath.Join(t.TempDir(), "seed.yml")
-	if err := os.WriteFile(seed, []byte("secrets:\n  keystore:\n    key: \"REPLACE_WITH_BASE64_32_BYTE_KEY\"\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	file := filepath.Join(dir, "agentic.yml")
-	created, err := seedGraphjinConfig(file, seed)
-	if err != nil || !created {
-		t.Fatalf("first seed: created=%v err=%v", created, err)
-	}
-	first, err := os.ReadFile(file)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if bytes.Contains(first, []byte(graphjinKeystorePlaceholder)) {
-		t.Fatalf("the keystore placeholder is still in the config:\n%s", first)
-	}
-	if info, _ := os.Stat(file); !testmode.Is(t, info, 0o640) {
-		t.Fatalf("config mode %v", info.Mode().Perm())
-	}
-
-	stale := filepath.Join(dir, ".openneko-graphjin-supervisor.sh")
-	if err := os.WriteFile(stale, []byte("#!/bin/sh\n"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	created, err = seedGraphjinConfig(file, seed)
-	if err != nil || created {
-		t.Fatalf("second seed: created=%v err=%v", created, err)
-	}
-	again, _ := os.ReadFile(file)
-	if !bytes.Equal(first, again) {
-		t.Fatal("an existing config was replaced")
-	}
-	if _, err := os.Stat(stale); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("the shell supervisor copy is still there: %v", err)
-	}
-
-	if _, err := seedGraphjinConfig(filepath.Join(t.TempDir(), "agentic.yml"), ""); err == nil {
-		t.Fatal("a missing config with no seed must fail")
 	}
 }

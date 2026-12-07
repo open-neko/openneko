@@ -82,7 +82,7 @@ func newReleaseCheckCmd() *cobra.Command {
 				fmt.Fprintf(out, "runner_confinement=%s\n", runner)
 			}
 			if sandboxCheck {
-				state, err := checkSandboxSocket(ctx, os.Getenv("OPENNEKO_SANDBOX_URL"), os.Getenv("OPENNEKO_SERVE_SOCKET"), os.Getenv("OPENNEKO_CONFIG_CHECK_SOCKET"))
+				state, err := checkSandboxSocket(ctx, os.Getenv("OPENNEKO_SANDBOX_URL"), os.Getenv("OPENNEKO_SERVE_SOCKET"))
 				if err != nil {
 					return err
 				}
