@@ -26,6 +26,8 @@ func modelSettingsFront(t *testing.T) (*Front, *pgxpool.Pool) {
 		t.Fatal(err)
 	}
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("AppData", t.TempDir())
 	t.Setenv("OPENNEKO_GRAPHJIN_CONFIG", "")
 	t.Setenv("OPENNEKO_STACK_MODE", "")
 	old := provisionRetryDelay
@@ -166,7 +168,8 @@ func TestDataSourceSettings(t *testing.T) {
 	if w.Code != 200 || strings.TrimSpace(w.Body.String()) != `{"source":"org","kind":"graphjin","graphqlUrl":"http://gj.example:8080/api/v1/graphql","mcpUrl":"","label":"Sales"}` {
 		t.Fatalf("save: %d %s", w.Code, w.Body.String())
 	}
-	raw, err := os.ReadFile(filepath.Join(os.Getenv("XDG_CONFIG_HOME"), "graphjin", "client.json"))
+	configDir, _ := os.UserConfigDir()
+	raw, err := os.ReadFile(filepath.Join(configDir, "graphjin", "client.json"))
 	if err != nil || string(raw) != "{\n  \"expires_at\": \"0001-01-01T00:00:00Z\",\n  \"server\": \"http://gj.example:8080\",\n  \"token\": \"\"\n}" {
 		t.Errorf("client.json: %q %v", raw, err)
 	}
