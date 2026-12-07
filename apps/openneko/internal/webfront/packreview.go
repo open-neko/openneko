@@ -12,7 +12,6 @@ import (
 	"math"
 	"net/http"
 	"net/url"
-	"os"
 	"regexp"
 	"slices"
 	"strings"
@@ -202,11 +201,7 @@ func (a *API) resolvePackSecretState(bundle *packs.Bundle, request *jsObj) (map[
 	return values, cleared, store, nil
 }
 
-func graphjinConfigTables(file string) ([]any, error) {
-	raw, err := os.ReadFile(file)
-	if err != nil {
-		return nil, err
-	}
+func graphjinConfigTables(raw []byte) ([]any, error) {
 	parsed, err := packs.ParseYAML(raw)
 	if err != nil {
 		return nil, err
@@ -217,15 +212,18 @@ func graphjinConfigTables(file string) ([]any, error) {
 }
 
 // verifyPackQueryTables is verifyPackQueryTables() of packages/llm/src/graphjin/pack-source.ts.
-func verifyPackQueryTables(tables []any) error {
+func (a *API) verifyPackQueryTables(ctx context.Context, tables []any) error {
 	if len(tables) == 0 {
 		return nil
 	}
-	file := os.Getenv("OPENNEKO_GRAPHJIN_CONFIG")
-	if file == "" {
+	doc, err := a.graphjinDocument(ctx)
+	if err != nil {
+		return err
+	}
+	if doc == nil {
 		return errors.New("Pack query routing cannot be verified")
 	}
-	current, err := graphjinConfigTables(file)
+	current, err := graphjinConfigTables(doc)
 	if err != nil {
 		return err
 	}
@@ -277,7 +275,7 @@ func (a *API) packRuntime(ctx context.Context, orgID string, bundle *packs.Bundl
 	}
 	if prior != nil {
 		tables, _ := prior.vals["tables"].([]any)
-		if err := verifyPackQueryTables(tables); err != nil {
+		if err := a.verifyPackQueryTables(ctx, tables); err != nil {
 			return nil, err
 		}
 	}
@@ -375,7 +373,7 @@ func (a *API) packRuntime(ctx context.Context, orgID string, bundle *packs.Bundl
 			}
 			configured, _ = live["sources"].([]any)
 		} else {
-			raw, err := os.ReadFile(target.ConfigFile)
+			raw, err := a.graphjinDocument(ctx)
 			if err != nil {
 				return nil, err
 			}

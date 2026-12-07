@@ -297,7 +297,7 @@ func TestTurnActionsDatabase(t *testing.T) {
 	creates = len(worker.created(t))
 	seed(t, db, `insert into action_policy (org_id, name, applies_to_kinds, applies_to_scopes, mode, priority) values ('org', 'gj', '{source_config_admin}', '{}', 'approval_required', 70)`)
 	out, _ = callTool(t, s, "action_request", map[string]any{"scope": "internal", "kind": "source_config_admin", "summary": "Add a role"})
-	if !strings.Contains(out, `"text":"source_config_admin: GraphJin config`) || len(worker.created(t)) != creates {
+	if !strings.Contains(out, `"text":"An admin makes this change in Admin settings, GraphJin config.`) || len(worker.created(t)) != creates {
 		t.Fatalf("source config gate: %s", out)
 	}
 	seed(t, db, `insert into item_grant (org_id, group_id, item_type, item_id) select 'org', id, 'action', '*' from user_group where org_id = 'org' and slug = 'everyone'`)

@@ -262,14 +262,13 @@ func TestAxHelpersMatchNode(t *testing.T) {
 	}
 	var fixture struct {
 		Cores []struct {
-			Name                string
-			WantsCards          *bool
-			CardSchema          string
-			SourceConfigEnabled bool
-			PackActions         []packActionDescriptor
-			FilesURL            string `json:"filesUrl"`
-			NativeDelegation    string
-			Servers             []string
+			Name             string
+			WantsCards       *bool
+			CardSchema       string
+			PackActions      []packActionDescriptor
+			FilesURL         string `json:"filesUrl"`
+			NativeDelegation string
+			Servers          []string
 		}
 		Limits []struct {
 			Kind   string
@@ -315,7 +314,7 @@ func TestAxHelpersMatchNode(t *testing.T) {
 	}
 	for _, c := range fixture.Cores {
 		in := agentCoreInput{CardsOff: c.WantsCards != nil && !*c.WantsCards, CoreCards: c.CardSchema == "core",
-			SourceConfigEnabled: c.SourceConfigEnabled, PackActions: c.PackActions,
+			PackActions:  c.PackActions,
 			FilesEnabled: func() bool { return c.FilesURL != "" }}
 		got := agentCoreServers(in, len(packActionTools(in.binding(), &fakeTools{})))
 		if !slices.Equal(got, c.Servers) {

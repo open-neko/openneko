@@ -1,12 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, Input } from "@/components/ui/field";
 
-type SourceSecretSummary = {
+export type SourceSecretSummary = {
   name: string;
   description: string | null;
   host?: string | null;
@@ -19,10 +19,15 @@ type SourceSecretSummary = {
 
 export default function SourceSecretsPanel({
   initialSecrets,
+  onSecrets,
 }: {
   initialSecrets: SourceSecretSummary[];
+  onSecrets?: (secrets: SourceSecretSummary[]) => void;
 }) {
   const [secrets, setSecrets] = useState(initialSecrets);
+  useEffect(() => {
+    onSecrets?.(secrets);
+  }, [secrets, onSecrets]);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [value, setValue] = useState("");
@@ -105,7 +110,7 @@ export default function SourceSecretsPanel({
         <div>
           <h2 className="settings-card-title">Connection secrets</h2>
           <p className="settings-card-copy">
-            Named credentials for GraphJin source registration requests. OpenNeko sends a password only to the host and port saved with it, with the database and login saved with it.
+            Named passwords for database sources. OpenNeko sends a password only to the host and port saved with it, with the database and login saved with it.
           </p>
         </div>
       </div>

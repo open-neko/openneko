@@ -1,14 +1,13 @@
 # Production source-mode template for the CUSTOMER-data GraphJin.
 #
-# A fresh install intentionally has no customer database source. OpenNeko ships
-# GraphJin inside openneko serve with its governed config plane; an admin registers
-# the customer's existing database or API source through setup/chat. The demo
-# overlay replaces this seed with dev.sources.example.yml, which includes the
+# A fresh install has no customer database source. The start step
+# `openneko serve-init` imports this seed into GraphJin's store in OpenNeko's
+# database; an admin then adds the customer's database in Admin settings,
+# GraphJin config. The demo uses dev.sources.example.yml, which includes the
 # AdventureWorks source.
 #
-# The worker replaces the JWT placeholder with the deployment/org-derived
-# signing secret at boot. openneko serve-init replaces the keystore
-# placeholder with a random 32-byte key before GraphJin starts.
+# The import drops the two placeholders below. openneko serve hands GraphJin
+# the JWT secret, and the store seals the source passwords.
 
 app_name: OpenNeko Customer Data
 mode: agentic
@@ -52,9 +51,9 @@ subs_poll_duration: 5s
 
 mcp:
   disable: false
-  # The approved OpenNeko worker applies reviewed gj_config previews. The
-  # GraphJin server agent itself remains read-only.
-  allow_config_updates: true
+  # OpenNeko is the one writer of the stored configuration. GraphJin's own
+  # config tools stay off.
+  allow_config_updates: false
   include_tools_with_agent: true
   # Mutations pass the MCP layer so API sources can take governed writes.
   # Every database source stays read_only: true; GraphJin core blocks its
@@ -115,7 +114,7 @@ system:
     catalog.read: true
     security.read: true
     config.read: true
-    config.write: true
+    config.write: false
     runtime.read: true
     raw_graphql.query: true
     raw_graphql.mutate: true

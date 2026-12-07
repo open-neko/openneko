@@ -1,39 +1,15 @@
-# GJ4 — source/agentic-mode template for the CUSTOMER-data GraphJin
-# (compare dev.example.yml, the legacy anonymous config). Copy to agentic.yml,
-# fill the secret, and set data_source.auth_mode='jwt' in neko-db to
-# activate per-run actor tokens.
+# Source-mode seed for the CUSTOMER-data GraphJin of the demo and of a
+# development checkout (compare dev.example.yml, the legacy anonymous config).
+# The start step `openneko serve-init` imports it into GraphJin's store in
+# OpenNeko's database.
 #
-# The JWT secret is per-org, derived from the deployment secret-key:
-#   graphjinSigningSecretB64(orgId)   (packages/llm/src/graphjin/token.ts)
-# Claims OpenNeko mints: { sub, role (admin|member|service), org_id,
-# iat, exp } — 5-minute TTL, re-minted per run.
+# The JWT secret is per org, derived from the install's secret-key. openneko
+# serve hands it to GraphJin, and the import drops the placeholder below.
+# Claims OpenNeko mints: { sub, role (admin|member|service), org_id, iat, exp },
+# with a 5-minute life.
 #
-# NOTE (3.18.32+): in sources mode, GJ_DATABASE_* env vars are a hard
-# boot error — connection details live HERE, not in compose env.
-#
-# OL5 — chat-first config: this CUSTOMER GraphJin enables config updates
-# (mcp.allow_config_updates) so an OpenNeko admin can register/shape
-# sources, roles, and access from chat. The agent only PROPOSES (its CLI
-# guard blocks mutations); the worker applies the approved gj_config
-# preview→apply with a minted admin token.
-#
-# THE ADMIN-ONLY GUARANTEE IS LAYERED: OpenNeko rechecks the live app_user role
-# for every config-agent/proposal call and again before apply; GraphJin verifies
-# the short-lived JWT and independently enforces its admin system roots.
-#
-# TWO PRECONDITIONS for a durable apply:
-#   1. roles: must explicitly define every token role (admin, user).
-#      gj_config role/source updates re-normalize roles; without explicit
-#      entries the implicit admin role is dropped and all tokens break
-#      ("roles 'admin' not defined").
-#   2. secrets.keystore.key (base64 → 32 bytes) is REQUIRED to register a
-#      DB source with a password — GraphJin seals it to a gjsecret:// ref.
-# GraphJin 3.18.42 includes the upstream saveConfigToDisk persistence fix, so
-# gj_config apply can safely persist and reload this sources-mode config.
-#
-# The OpenNeko INTERNAL neko-graphjin MUST NOT enable any of this:
-# keep allow_config_updates:false and no gj_config root there — it is
-# never reconfigurable from chat.
+# roles: must define every token role. Connection details are in `sources`;
+# GraphJin refuses GJ_DATABASE_* variables in sources mode.
 
 app_name: ./Graphjin/Neko-AdventureWorks (source mode)
 mode: agentic
@@ -84,9 +60,9 @@ subs_poll_duration: 5s
 
 mcp:
   disable: false
-  # OpenNeko's approved worker uses gj_config preview/apply directly. The
-  # server agent itself remains globally read-only.
-  allow_config_updates: true
+  # OpenNeko is the one writer of the stored configuration. GraphJin's own
+  # config tools stay off.
+  allow_config_updates: false
   # The OpenNeko CLI still drives the low-level data/config tools directly.
   # Without this, enabling the server agent collapses MCP to only
   # ask_graphjin_agent and breaks existing query/discovery paths.
@@ -156,7 +132,7 @@ system:
     catalog.read: true
     security.read: true
     config.read: true
-    config.write: true
+    config.write: false
     runtime.read: true
     raw_graphql.query: true
     raw_graphql.mutate: true

@@ -133,13 +133,6 @@ type toolBackend interface {
 	listChannels(ctx context.Context, in orgIn) (any, error)
 	listDataSources(ctx context.Context, in orgIn) (any, error)
 	listAuditTrail(ctx context.Context, in auditTrailIn) (any, error)
-	describeSourceGraph(ctx context.Context, in sourceConfigIn) (any, error)
-	listSourceSecretNames(ctx context.Context, in sourceConfigIn) (any, error)
-	describeSourceConfig(ctx context.Context, in sourceConfigDescribeIn) (any, error)
-	checkSource(ctx context.Context, in sourceCheckIn) (any, error)
-	importOpenAPISpec(ctx context.Context, in openAPIImportIn) (any, error)
-	listOpenAPISpecs(ctx context.Context, in openAPIListIn) (any, error)
-	previewSourceConfigChange(ctx context.Context, in sourceConfigPreviewIn) (any, error)
 }
 
 var memoryKindEnum = []string{"preference", "business_rule", "metric_definition", "thread_note", "correction", "company_context", "other"}
@@ -188,8 +181,6 @@ func turnTools(b turnBinding, be toolBackend, servers []string) (*toolServer, er
 			groups = append(groups, toolGroup{static: dataSourceManagerTools(b, be)})
 		case "neko_audit":
 			groups = append(groups, toolGroup{static: auditTools(b, be)})
-		case "neko_source_config_manager":
-			groups = append(groups, toolGroup{static: sourceConfigTools(b, be)})
 		case "neko_pack_actions":
 			tools := packActionTools(b, be)
 			if len(tools) == 0 {
@@ -556,45 +547,12 @@ func (r *runTools) updateMemory(ctx context.Context, in memoryUpdateIn) (string,
 	return m.ID, tx.Commit(ctx)
 }
 
-// runSourceConfigAdmin is requireSourceConfigAccess() for a run: true only
-// for an admin run while the org allows the source-config tools.
-func (a *API) runSourceConfigAdmin(ctx context.Context, orgID, runID string) (bool, error) {
-	if enabled, err := a.sourceConfigEnabled(ctx, orgID); err != nil || !enabled {
-		return false, err
-	}
-	if runID == "" {
-		return false, nil
-	}
-	var runOrg string
-	var userID, role *string
-	err := a.DB.QueryRow(ctx, `select org_id, actor_user_id, actor_role from work_run where id::text = $1`, runID).Scan(&runOrg, &userID, &role)
-	if errors.Is(err, pgx.ErrNoRows) || err == nil && runOrg != orgID {
-		return false, nil
-	}
-	if err != nil {
-		return false, err
-	}
-	if deref(userID) != "" {
-		r, err := a.role(ctx, orgID, *userID)
-		return r == "admin", err
-	}
-	var anyUser bool
-	if err := a.DB.QueryRow(ctx, `select exists (select 1 from app_user where org_id = $1)`, orgID).Scan(&anyUser); err != nil {
-		return false, err
-	}
-	return !anyUser && deref(role) == "admin", nil
-}
-
 const skillKeywordQuery = `nullif(replace(plainto_tsquery('english', $2)::text, ' & ', ' | '), '')::tsquery`
 
 // searchSkills is searchSkillsForRun() with the admin-only skills left out
 // of a run that is not an admin run.
 func (r *runTools) searchSkills(ctx context.Context, in skillSearchIn) (any, error) {
 	a := r.api
-	adminRun, err := a.runSourceConfigAdmin(ctx, in.OrgID, in.RunID)
-	if err != nil {
-		return nil, err
-	}
 	query := jsTrim(in.Query)
 	results := []any{}
 	if query == "" {
@@ -618,7 +576,7 @@ func (r *runTools) searchSkills(ctx context.Context, in skillSearchIn) (any, err
 	if err != nil {
 		return nil, err
 	}
-	own, _, ownNames := runSkillsWithOwn(nil, nil, ownRunSkills(orgAgentRoot(in.OrgID), act.UserID), adminRun, terminal)
+	own, _, ownNames := runSkillsWithOwn(nil, nil, ownRunSkills(orgAgentRoot(in.OrgID), act.UserID), terminal)
 	for _, s := range matchOwnSkills(own, query) {
 		if len(results) < limit {
 			results = append(results, jsObjOf("name", s.Name, "score", 1.0))
@@ -633,9 +591,7 @@ func (r *runTools) searchSkills(ctx context.Context, in skillSearchIn) (any, err
 			hidden = append(hidden, name)
 		}
 	}
-	if !adminRun {
-		hidden = append(hidden, "graphjin-config")
-	}
+	hidden = append(hidden, retiredChatSkill)
 	hidden = append(hidden, ownNames...)
 	limit -= len(results)
 	type hit struct {

@@ -5,12 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/open-neko/neko/apps/openneko/internal/gjstore"
+	"github.com/open-neko/neko/apps/openneko/internal/gjstore/gjstoretest"
 )
 
 func TestGroupGrantsNodeParity(t *testing.T) {
@@ -154,17 +156,13 @@ sources:
         operations:
           refund: {}
 `
-	configFile := filepath.Join(t.TempDir(), "dev.yml")
-	if err := os.WriteFile(configFile, []byte(configYAML), 0o640); err != nil {
-		t.Fatal(err)
-	}
+	store := storeDocument(t, f.API, configYAML)
 	var restarts atomic.Int32
+	store.Reloaded = func(context.Context, string, time.Time) error {
+		restarts.Add(1)
+		return nil
+	}
 	deps := &groupGrantsDeps{
-		ConfigFile: configFile,
-		Restart: func(ctx context.Context, path string) error {
-			restarts.Add(1)
-			return nil
-		},
 		Catalog: func(ctx context.Context, sources []string) (map[string][]catalogTableColumns, error) {
 			return map[string][]catalogTableColumns{
 				"shop": {{Schema: "public", Table: "orders", Columns: []string{"id", "amount"}}},
@@ -211,10 +209,7 @@ sources:
 		t.Fatalf("enable result: %+v restarts=%d", enabled, restarts.Load())
 	}
 
-	rawAfterEnable, err := os.ReadFile(configFile)
-	if err != nil {
-		t.Fatal(err)
-	}
+	rawAfterEnable := []byte(gjstoretest.Document(t, store))
 	parsedAfterEnable, err := yamlToJS(rawAfterEnable)
 	if err != nil {
 		t.Fatal(err)
@@ -241,10 +236,7 @@ sources:
 	if err != nil || !disabled.Changed || restarts.Load() != 2 {
 		t.Fatalf("disable: %+v err=%v restarts=%d", disabled, err, restarts.Load())
 	}
-	rawAfterDisable, err := os.ReadFile(configFile)
-	if err != nil {
-		t.Fatal(err)
-	}
+	rawAfterDisable := []byte(gjstoretest.Document(t, store))
 	parsedAfterDisable, err := yamlToJS(rawAfterDisable)
 	if err != nil {
 		t.Fatal(err)
@@ -285,35 +277,24 @@ func TestGroupGrantsFailureKeepsOldConfig(t *testing.T) {
 	f, _, _ := groupsFront(t)
 	ctx := t.Context()
 	const configYAML = "sources:\n  - name: shop\n    kind: database\n    access:\n      read: authenticated\n"
-	configFile := filepath.Join(t.TempDir(), "dev.yml")
-	if err := os.WriteFile(configFile, []byte(configYAML), 0o640); err != nil {
-		t.Fatal(err)
-	}
+	store := storeDocument(t, f.API, configYAML)
 	var restarts []string
 	failFirst := true
+	store.Reloaded = func(context.Context, string, time.Time) error {
+		restarts = append(restarts, gjstoretest.Document(t, store))
+		if failFirst && len(restarts) == 1 {
+			return errors.New("GraphJin did not answer")
+		}
+		return nil
+	}
 	deps := &groupGrantsDeps{
-		ConfigFile: configFile,
-		Restart: func(ctx context.Context, path string) error {
-			raw, _ := os.ReadFile(path)
-			restarts = append(restarts, string(raw))
-			if failFirst && len(restarts) == 1 {
-				return errors.New("graphjin_restart_required: GraphJin did not answer")
-			}
-			return nil
-		},
 		Catalog: func(ctx context.Context, sources []string) (map[string][]catalogTableColumns, error) {
 			return map[string][]catalogTableColumns{"shop": {{Schema: "public", Table: "orders", Columns: []string{"id"}}}}, nil
 		},
 	}
-	readConfig := func() string {
-		raw, err := os.ReadFile(configFile)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return string(raw)
-	}
+	readConfig := func() string { return gjstoretest.Document(t, store) }
 
-	if _, err := f.API.enableGroupGrants(ctx, "org", nil, deps); err == nil || !strings.Contains(err.Error(), "graphjin_restart_required") {
+	if _, err := f.API.enableGroupGrants(ctx, "org", nil, deps); !errors.Is(err, gjstore.ErrReload) {
 		t.Fatalf("enable with a failed restart: err=%v", err)
 	}
 	if got := readConfig(); got != configYAML {
@@ -346,25 +327,5 @@ func TestGroupGrantsFailureKeepsOldConfig(t *testing.T) {
 	}
 	if on, err := f.API.groupGrantsEnabled(ctx, "org"); err != nil || !on {
 		t.Errorf("group grants off after a failed disable: %v %v", on, err)
-	}
-}
-
-func TestScheduledGroupGrantsApplyRetriesWhenTheConfigIsBusy(t *testing.T) {
-	f, _, _ := groupsFront(t)
-	f.API.GroupGrantsDelay = 10 * time.Millisecond
-	var runs atomic.Int32
-	done := make(chan struct{})
-	f.API.GroupGrantsRun = func(string) error {
-		if runs.Add(1) == 1 {
-			return errGraphjinConfigBusy
-		}
-		close(done)
-		return nil
-	}
-	f.API.scheduleGroupGrantsApply(t.Context(), "org")
-	select {
-	case <-done:
-	case <-time.After(2 * time.Second):
-		t.Fatalf("no retry after a busy config lock; runs=%d", runs.Load())
 	}
 }

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"log"
 	"net/http"
-	"os"
 	"path"
 	"strings"
 	"time"
@@ -276,10 +275,9 @@ func (a *API) packDoctor(ctx context.Context, orgID, packID string) (*jsObj, err
 			graphqlURL = *url
 		}
 	}
-	configFile := strings.TrimSpace(os.Getenv("OPENNEKO_GRAPHJIN_CONFIG"))
-	_, statErr := os.Stat(configFile)
-	if graphqlURL == "" || configFile == "" || statErr != nil {
-		checks = append(checks, packCheck{"graphjin", "blocked", "customer GraphJin endpoint/config volume is unavailable"})
+	stored, storeErr := a.graphjinDocument(ctx)
+	if graphqlURL == "" || graphjinFolder() == "" || storeErr != nil || stored == nil {
+		checks = append(checks, packCheck{"graphjin", "blocked", "customer GraphJin endpoint or stored configuration is unavailable"})
 	} else if revision, err := a.magentoGraphjinCheck(ctx, graphjinGraphQLEndpoint(graphqlURL), orgID); err != nil {
 		checks = append(checks, packCheck{"graphjin", "blocked", err.Error()})
 	} else {

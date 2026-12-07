@@ -147,7 +147,7 @@ openneko setup --mode prod --database-url 'postgres://neko:PASSWORD@db.example.c
 Prod mode runs no database of its own. Give it [OpenNeko's database](#opennekos-database)
 with `--database-url`, or enter the URL when setup asks for it. Keep the pre-filled GraphJin URL.
 
-Then connect your data from chat. As an admin, ask the assistant to connect a database, and it shows a card for a PostgreSQL, MySQL or MariaDB source: where the database runs, the read-only login and its password. **Check connection** tests each step and lists the tables the login can read. You approve the change in the card, and OpenNeko writes the GraphJin config. For a system with a pack, such as Magento or Shopify, the assistant shows the pack's setup card. You enter the address and the login only. See [Solution packs and skills](#solution-packs-and-skills).
+Then connect your data. As an admin, open Admin settings, GraphJin config. Save the password of the read-only login under **Connection secrets**. In **Sources**, add the PostgreSQL, MySQL or MariaDB source: where the database runs and the login. **Test the connection** tests each step and lists the tables the login can read. **Add the source** writes the GraphJin config and answers when GraphJin serves it. **Table access** sets each table to everyone, admins only, or nobody. For a system with a pack, such as Magento or Shopify, install the pack in Admin settings, Packs. You enter the address and the login only. See [Solution packs and skills](#solution-packs-and-skills).
 
 If you run your own GraphJin on the host, give setup `http://host.docker.internal:8080`. OpenNeko adds the GraphQL and MCP paths.
 
@@ -399,7 +399,9 @@ openneko serve [--agent-socket path]  # user files and file search; agent turns 
 openneko files copy-to-bucket      # copy user files from the files folder to OPENNEKO_FILES_BUCKET
 openneko seed adventureworks       # one-shot demo data load (already done by --mode demo)
 openneko [--instance name] graphjin import <customer-config.yml|->
-openneko graphjin check [--config file]  # load a GraphJin config with the pinned loader; exit 1 and the reason when it is not valid
+openneko graphjin check --config file   # load a GraphJin config file as an import does; exit 1 and the reason when it is not valid
+openneko graphjin get --out file        # write the stored GraphJin config, with its secrets, to a file
+openneko graphjin put <file|-> [--reason text]  # check and store a whole GraphJin config
 openneko source check --type postgres|mysql|mariadb --host H [--port N] \
   --database D --user U (--secret NAME | --password-stdin) [-o json]
 openneko reset [--all]             # tear down + clear local config (--all also wipes secrets)
@@ -425,8 +427,8 @@ The seed steps `openneko seed adventureworks --load` and `--org` write to the da
 
 `graphjin import` accepts a YAML fragment with `sources`, `tables`, and/or
 `relationships`. Use `-` to read it from standard input. It requires a running
-production installation, validates the change through GraphJin, seals source
-credentials, and preserves OpenNeko-managed authentication and keystore settings.
+production installation, checks the result with the GraphJin loader, and
+writes it to the stored config. It keeps the settings that OpenNeko manages.
 
 `source check` tests one customer database before you connect it, in this
 order: the host resolves, the port answers, TLS, the login, the rights to read
@@ -443,8 +445,16 @@ PostgreSQL, MySQL and MariaDB, and says so for any other type.
 
 `graphjin check` loads a GraphJin config file with the GraphJin version built
 into `openneko` and runs the checks GraphJin runs at start. It prints the first
-problem and exits 1, or prints "valid" and exits 0. The default file is
-`OPENNEKO_GRAPHJIN_CONFIG`.
+problem and exits 1, or prints "valid" and exits 0.
+
+The GraphJin config is one document in OpenNeko's database, sealed with a
+key from the install's secret-key. No file holds it. `graphjin get` writes
+the document to a file that you name, with the source passwords in it, so
+keep that file private and delete it after use. `graphjin put` checks a
+document, stores it, and waits until GraphJin serves it. When GraphJin
+cannot load the document, `put` stores the previous one again and says so.
+Both commands need a running OpenNeko, and each change is in the history
+on the settings page.
 
 `jobs run` runs one job body once, in the command's own process, with the
 main database login, and prints what it did as JSON. Today it runs
@@ -454,9 +464,10 @@ workflow, as the minute job does. `--at` sets the job's clock (RFC 3339), so
 you can rerun the sweep for a minute that a stopped web missed. The command
 does not stop the scheduled job.
 
-Admin settings, GraphJin config shows this file read-only, with secrets and
-comments hidden, and says whether GraphJin is running. Edit the file on the
-server, then run `openneko graphjin check`.
+Admin settings, GraphJin config shows the stored config read-only, with
+secrets and comments hidden, and says whether GraphJin is running. The same
+page has the Sources, Table access and History sections. For a change that
+has no section there, use `openneko graphjin get` and `put` on the server.
 
 ### Audit logging failure alerts
 
@@ -857,7 +868,7 @@ another host: use an `https://` URL and a key. The compose recipe
 (`recipes/sandbox/compose.yml`) runs it beside the stack. The sandbox shares
 one volume with web and serve, `openneko-sandbox-socket`, which holds only
 `sandbox.sock`. It does not mount `openneko-run`, the folder of serve's
-sockets (`serve.sock`, `check/check.sock`). It never gets a model key,
+socket (`serve.sock`). It never gets a model key,
 the broker token, the run's job file or a database password. The first
 sandbox service is `recipes/sandbox`; see `recipes/sandbox/README.md`.
 
@@ -1223,6 +1234,25 @@ so later `openneko start`, `backup`, `restore` and `database move` run the
 same tag. Upgrading the host binary is still
 recommended when a release includes CLI changes.
 
+### Upgrade to 7.0: the GraphJin config moves into the database
+
+Before 7.0 the GraphJin config was the file `agentic.yml` in the config
+volume, with the source passwords in the keystore file `secrets.enc.yml`.
+From 7.0 the config is one sealed document in OpenNeko's database.
+
+- The first start of 7.0 reads the two files, writes the document, and
+  deletes the files when GraphJin serves the stored config. You do nothing.
+- `openneko upgrade` takes a backup first. Keep that backup: it is the way
+  back. Do not pass `--skip-backup` for this upgrade.
+- To go back to 6.x, install the 6.x `openneko` and run
+  `openneko restore <backup file> --confirm RESTORE`. The restore puts back
+  the database and the config volume with the two files. Changes made after
+  the upgrade are lost.
+- Admins no longer change data sources from chat. They use Admin settings,
+  GraphJin config. The setting "Ask-based config" is gone.
+- A script that edited `agentic.yml` must use `openneko graphjin get` and
+  `openneko graphjin put`.
+
 ### Upgrade from a release before November 2026
 
 This release has fewer parts. The upgrade migrates your data in place:
@@ -1449,7 +1479,7 @@ and `upgrade` act on the native install. `openneko logs` reads the
   and the processes.
 - `openneko backup` writes one encrypted file. It holds a `pg_dump` of the
   database, the config folder (`installation.json` stays out) and the data
-  folders: files, file index and GraphJin config. Logs, `run` and the agent runs stay out. The default folder is
+  folders: files, file index and GraphJin's folder. Logs, `run` and the agent runs stay out. The default folder is
   `~/.local/share/openneko/backups/<installation>/openneko-native`.
 - `openneko restore <file> --confirm RESTORE` verifies the whole file, stops
   OpenNeko, replaces those folders and the objects that the login owns in
@@ -1702,11 +1732,10 @@ connection, the built-in action adapters, and River background jobs in Go.
 The Docker images hold no Node.js either.
 
 After a change to group grants or data access rules, `openneko web` writes
-the GraphJin config 30 seconds after the last change and restarts GraphJin.
-When another change holds the config, it tries again 30 seconds later. When
-GraphJin does not answer after the restart, `openneko web` puts the previous
-config file back, restarts GraphJin again, and undoes a change that turned
-group grants on or off. An external-event subscription fires when the event
+the stored GraphJin config 30 seconds after the last change, and GraphJin
+loads it. When another change holds the config, it tries again 30 seconds
+later. When GraphJin cannot load the new config, `openneko web` stores the
+previous config again and undoes a change that turned group grants on or off. An external-event subscription fires when the event
 name equals the filter's `name` and the event source equals its `source`. A
 filter with neither key fires on every external event of the org.
 

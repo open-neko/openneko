@@ -6,6 +6,7 @@ import (
 	"math"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -258,9 +259,11 @@ func buildGraphjinConfigUpdate(payload *jsObj, resolve func(string) (string, err
 		if len(admin) > 0 {
 			access.set("admin_tables_add", stringsToAny(admin))
 		}
-		if len(open) > 0 {
-			access.set("blocked_tables_remove", stringsToAny(open))
-			access.set("admin_tables_remove", stringsToAny(open))
+		if unblock := append(slices.Clone(open), admin...); len(unblock) > 0 {
+			access.set("blocked_tables_remove", stringsToAny(unblock))
+		}
+		if unlist := append(slices.Clone(open), blocked...); len(unlist) > 0 {
+			access.set("admin_tables_remove", stringsToAny(unlist))
 		}
 		update.set("source_patches", []any{jsObjOf("name", name, "access", access)})
 		return update, nil

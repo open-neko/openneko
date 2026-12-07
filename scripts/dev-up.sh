@@ -31,8 +31,7 @@ fi
 compose up -d --wait neko-db
 (cd apps/openneko && go run ./cmd/openneko migrate)
 
-# GraphJin in serve reads its auth key only at start, so the per-org secret
-# goes into agentic.yml before serve starts.
+# The start step writes the GraphJin config to the store before serve starts.
 compose build openneko-serve
 compose run --rm --no-deps openneko-serve-init
 

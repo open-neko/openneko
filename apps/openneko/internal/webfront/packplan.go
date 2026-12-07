@@ -110,8 +110,8 @@ func (a *API) resolvePackGraphjinTarget(ctx context.Context, orgID, graphqlURL s
 		return t, nil
 	}
 	if file := strings.TrimSpace(os.Getenv("OPENNEKO_GRAPHJIN_CONFIG")); file != "" {
-		if _, err := os.Stat(file); err == nil {
-			return &packGraphjinTarget{GraphjinTarget: packs.GraphjinTarget{Mode: "files", ConfigFile: file}, Endpoint: endpoint}, nil
+		if doc, err := a.graphjinDocument(ctx); err == nil && doc != nil {
+			return &packGraphjinTarget{GraphjinTarget: packs.GraphjinTarget{Mode: "files", ConfigFile: file, Config: a.graphjinDocument}, Endpoint: endpoint}, nil
 		}
 	}
 	return nil, fmt.Errorf("The GraphJin at %s runs in production mode, so it does not keep configuration changes made through its API. Set production: false on that GraphJin, or connect OpenNeko to the GraphJin whose config folder it manages.", endpoint)

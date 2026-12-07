@@ -2,86 +2,24 @@ package webfront
 
 import (
 	"bytes"
-	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
-	"net"
-	"net/http"
-	"os"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 
-	"github.com/google/uuid"
 	"gopkg.in/yaml.v3"
 )
 
 // This file is mergeGraphjinSourceConfigUpdate() of
-// packages/llm/src/graphjin/persist-source-config.ts,
-// describeGraphjinConfigChange() of config-describe.ts and
-// checkGraphjinConfigCandidate() of config-file-check.ts.
-
-const graphjinCheckDir = ".openneko-check"
+// packages/llm/src/graphjin/persist-source-config.ts and
+// describeGraphjinConfigChange() of config-describe.ts.
 
 var (
-	diskSecretParts = []string{"password", "secret", "token", "passphrase", "private_key", "client_key",
-		"api_key", "apikey", "authorization", "cookie"}
 	tableListPatch = regexp.MustCompile(`^(public_tables|admin_tables|blocked_tables)_(add|remove)$`)
 	tableGroups    = []string{"public_tables", "admin_tables", "blocked_tables"}
 )
-
-func isDiskSecretKey(key string) bool {
-	k := strings.ReplaceAll(strings.ToLower(key), "-", "_")
-	if k == "connection_string" || k == "key_value" {
-		return true
-	}
-	for _, part := range diskSecretParts {
-		if strings.Contains(k, part) {
-			return true
-		}
-	}
-	return false
-}
-
-func secretRefSegment(s string) string {
-	return strings.NewReplacer("/", "_", "\\", "_", "\x00", "_").Replace(jsTrim(s))
-}
-
-// sealForDisk swaps each secret value for a gjsecret:// reference named by
-// its path, as the approval worker writes the file.
-func sealForDisk(v any, path []string, parentKey string) any {
-	switch t := v.(type) {
-	case []any:
-		out := make([]any, len(t))
-		for i, item := range t {
-			named := strconv.Itoa(i)
-			if o, ok := item.(*jsObj); ok {
-				if name, ok := o.vals["name"].(string); ok {
-					named = name
-				}
-			}
-			out[i] = sealForDisk(item, append(slices.Clone(path), secretRefSegment(named)), "")
-		}
-		return out
-	case *jsObj:
-		out := &jsObj{}
-		for _, k := range t.ordered() {
-			out.set(k, sealForDisk(t.vals[k], append(slices.Clone(path), secretRefSegment(k)), k))
-		}
-		return out
-	case string:
-		if isDiskSecretKey(parentKey) && jsTrim(t) != "" && !strings.HasPrefix(jsTrim(t), "gjsecret://") && !strings.Contains(t, "${") {
-			parts := slices.DeleteFunc(slices.Clone(path), func(s string) bool { return s == "" })
-			return "gjsecret://" + strings.Join(parts, "/")
-		}
-	}
-	return v
-}
 
 func yamlScalar(tag, value string) *yaml.Node {
 	return &yaml.Node{Kind: yaml.ScalarNode, Tag: tag, Value: value}
@@ -309,9 +247,8 @@ func mergeGraphjinRoot(root *yaml.Node, update *jsObj) error {
 			if _, err := persistSourceName(o); err != nil {
 				return err
 			}
-			name, _ := o.vals["name"].(string)
-			patch := sealForDisk(o, []string{"sources", secretRefSegment(name)}, "").(*jsObj)
-			name = trimmedText(patch.vals["name"])
+			patch := o
+			name := trimmedText(patch.vals["name"])
 			if existing := yamlSourceByName(sources, name); existing != nil {
 				mergeYAMLMap(existing, patch)
 			} else {
@@ -537,90 +474,4 @@ func describeGraphjinConfigChange(currentSources, currentRoles any, update *jsOb
 	return jsObjOf("before", describeGraphjinConfig(beforeSources, beforeRoles),
 		"after", describeGraphjinConfig(afterSources, afterRoles),
 		"yaml", jsObjOf("before", beforeYAML, "after", afterYAML)), nil
-}
-
-// checkGraphjinConfigCandidate writes the config as the approval worker
-// would after this update, and asks serve to load it with the pinned
-// GraphJin loader. The candidate is deleted before this returns.
-func checkGraphjinConfigCandidate(ctx context.Context, configFile, socketPath string, update *jsObj) (*jsObj, error) {
-	configFile, socketPath = strings.TrimSpace(configFile), strings.TrimSpace(socketPath)
-	if configFile == "" {
-		return jsObjOf("checked", false, "reason", "OPENNEKO_GRAPHJIN_CONFIG is not set"), nil
-	}
-	if socketPath == "" {
-		return jsObjOf("checked", false, "reason", "OPENNEKO_CONFIG_CHECK_SOCKET is not set"), nil
-	}
-	raw, err := os.ReadFile(configFile)
-	if err != nil {
-		return nil, err
-	}
-	doc, err := mergeGraphjinConfigUpdate(raw, update)
-	if err != nil {
-		return nil, err
-	}
-	merged, err := encodeYAML(doc)
-	if err != nil {
-		return nil, err
-	}
-	id := uuid.NewString()
-	root := filepath.Join(filepath.Dir(configFile), graphjinCheckDir)
-	dir := filepath.Join(root, id)
-	if err := os.MkdirAll(root, 0o700); err != nil {
-		return nil, err
-	}
-	if err := os.Mkdir(dir, 0o700); err != nil {
-		return nil, err
-	}
-	defer os.RemoveAll(dir)
-	if err := writeNew(filepath.Join(dir, filepath.Base(configFile)), []byte(merged), 0o600); err != nil {
-		return nil, err
-	}
-	valid, errs, err := postConfigCandidate(ctx, socketPath, id)
-	if err != nil {
-		return nil, err
-	}
-	return jsObjOf("checked", true, "valid", valid, "errors", errs), nil
-}
-
-func postConfigCandidate(ctx context.Context, socketPath, candidate string) (bool, []any, error) {
-	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
-	defer cancel()
-	client := &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-		return (&net.Dialer{}).DialContext(ctx, "unix", socketPath)
-	}}}
-	body := jsStringify(jsObjOf("candidate", candidate), false)
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://serve/v1/graphjin/config-check", strings.NewReader(body))
-	if err != nil {
-		return false, nil, err
-	}
-	req.Header.Set("content-type", "application/json")
-	resp, err := client.Do(req)
-	if err != nil {
-		if ctx.Err() != nil {
-			return false, nil, errors.New("config check timed out")
-		}
-		return false, nil, err
-	}
-	defer resp.Body.Close()
-	raw, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return false, nil, err
-	}
-	if resp.StatusCode != http.StatusOK {
-		return false, nil, fmt.Errorf("config check returned %d: %s", resp.StatusCode, cutUTF16(strings.TrimFunc(string(raw), isJSSpace), 200))
-	}
-	var parsed struct {
-		Valid  any `json:"valid"`
-		Errors any `json:"errors"`
-	}
-	if err := json.Unmarshal(raw, &parsed); err != nil {
-		return false, nil, errors.New("config check returned no JSON")
-	}
-	errs := []any{}
-	if list, ok := parsed.Errors.([]any); ok {
-		for _, item := range list {
-			errs = append(errs, jsTemplate(item))
-		}
-	}
-	return parsed.Valid == true, errs, nil
 }

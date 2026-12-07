@@ -31,6 +31,23 @@ A key file in the config folder wins over a supplied key while the file is
 there, because the stored secrets need that key. The start step deletes the
 file when the supplied key is the same key.
 
+## Data source logins
+
+The logins of the customer's data sources are in the GraphJin config. The
+config is one document in the schema `_graphjin` of OpenNeko's database.
+GraphJin seals it with a key that OpenNeko derives from the secret-key, and
+reads it with a database role of its own, `neko_graphjin_store_<database>`.
+No config file holds a source login, and no environment block does.
+
+Each change adds a row to the history table with the document, encrypted
+under the secret-key. The settings page and its history hide every secret.
+`openneko graphjin get --out file` writes the document with its secrets to a
+file on the server, for an operator. Delete that file after use.
+
+A release before 7.0 kept the config in `agentic.yml` and the passwords in
+the keystore file `secrets.enc.yml`. The first start of 7.0 moves both into
+the store and deletes the two files.
+
 ## Model keys
 
 Admin, Settings, Models stores each model key in the database, encrypted

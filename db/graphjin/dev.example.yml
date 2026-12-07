@@ -61,6 +61,7 @@ sources:
 system:
   capabilities:
     raw_graphql.mutate: true
+    config.write: false
 
 roles:
   - name: member

@@ -77,6 +77,14 @@ func loadStored(doc, jwtSecret, configDir string) (*serv.Config, error) {
 		return nil, err
 	}
 	conf.Serv.ConfigPath = filepath.Clean(configDir)
+	// GraphJin's artifact store must be on for the store watch. These parts
+	// of GraphJin follow it by default and stay off: OpenNeko has its own
+	// agent, memory, tasks and watches.
+	conf.Agent.Enabled, conf.Agent.Lead.Enabled = false, false
+	conf.Memory.Enabled = false
+	conf.Core.Watches.Enabled, conf.Core.Watches.Runner = false, "off"
+	conf.Core.Tasks.Enabled, conf.Core.Threads.Enabled = false, false
+	conf.MCP.AllowConfigUpdates = false
 	return conf, nil
 }
 

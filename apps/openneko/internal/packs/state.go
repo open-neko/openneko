@@ -205,8 +205,12 @@ func jsText(v any, fallback string) string {
 // GraphjinTarget is where an installed pack's GraphJin state lives: the live
 // API ("api") or the config folder that OpenNeko writes ("files").
 type GraphjinTarget struct {
-	Mode       string
+	Mode string
+	// ConfigFile is a path in GraphJin's folder, where the pack's files go.
 	ConfigFile string
+	// Config reads the stored configuration in the "files" mode; nil when
+	// the store holds none.
+	Config     func(context.Context) ([]byte, error)
 	Live       func(context.Context) (map[string]any, error)
 	SavedQuery func(context.Context, string) (*string, error)
 }
@@ -403,11 +407,11 @@ func configView(ctx context.Context, g *GraphjinTarget) (map[string]any, error) 
 	if g.Mode == "api" {
 		return g.Live(ctx)
 	}
-	raw, err := os.ReadFile(g.ConfigFile)
-	if errors.Is(err, fs.ErrNotExist) {
+	if g.Config == nil {
 		return nil, nil
 	}
-	if err != nil {
+	raw, err := g.Config(ctx)
+	if err != nil || raw == nil {
 		return nil, err
 	}
 	v, err := parseYAML(raw)

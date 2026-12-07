@@ -9,11 +9,12 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/open-neko/neko/apps/openneko/internal/gjstore"
 )
 
 func TestProfileBehaviorThresholds(t *testing.T) {
@@ -345,14 +346,14 @@ func TestPackWatcherSource(t *testing.T) {
 	sourceYAML := "name: shop\ntype: mysql\nport: 3306\n"
 	srcVal, _ := yamlToJS([]byte(sourceYAML))
 	table := `{"name":"orders","table":"sales_order","source":"shop"}`
-	config := filepath.Join(t.TempDir(), "agentic.yml")
+	store := storeDocument(t, f.API, "")
 	write := func(body string) {
-		if err := os.WriteFile(config, []byte(body), 0o600); err != nil {
+		t.Helper()
+		if _, err := store.Apply(ctx, gjstore.Change{Actor: "test", Reason: "test", Edit: func([]byte) ([]byte, error) { return []byte(body), nil }}); err != nil {
 			t.Fatal(err)
 		}
 	}
 	write("sources:\n  - name: shop\n    type: mysql\n    port: 3306\ntables:\n  - {source: shop, name: orders, table: sales_order}\n")
-	t.Setenv("OPENNEKO_GRAPHJIN_CONFIG", config)
 	runtime := `{"_runtime":{"source":{"id":"` + source + `","graphqlUrl":"` + srv.URL + `/api/v1/graphql","authMode":"jwt"},
 		"bindings":{"store":"shop"},"bindingHashes":{"store":"` + graphjinConfigPatchHash(srcVal) + `"},"tables":[` + table + `]}}`
 	seed(t, db, `insert into pack_install (id, org_id, pack_id, version, status, manifest_hash, config) values ($1, 'org', 'magento', '1', 'installed', 'h', $2::jsonb)`, install, runtime)
@@ -382,11 +383,11 @@ func TestPackWatcherSource(t *testing.T) {
 		t.Errorf("changed table: %q", e)
 	}
 	write("sources:\n  - name: shop\n    type: mysql\n    port: 3306\ntables:\n  - {source: shop, name: orders, table: sales_order}\n")
-	t.Setenv("OPENNEKO_GRAPHJIN_CONFIG", "")
+	f.API.GJ = nil
 	if e := errorAfter(3); e != "Pack source bindings cannot be verified" {
-		t.Errorf("no config file: %q", e)
+		t.Errorf("no store: %q", e)
 	}
-	t.Setenv("OPENNEKO_GRAPHJIN_CONFIG", config)
+	f.API.GJ = store
 	seed(t, db, `update data_source set graphql_url = 'http://changed.invalid' where id = $1`, source)
 	if e := errorAfter(4); e != "Pack data source changed or is unavailable; reconfigure and revalidate the pack" {
 		t.Errorf("changed source: %q", e)

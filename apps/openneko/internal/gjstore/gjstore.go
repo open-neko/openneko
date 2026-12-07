@@ -99,6 +99,8 @@ type Store struct {
 	Dir string
 	// Reloaded waits until the running GraphJin serves version. Nil skips the wait.
 	Reloaded func(ctx context.Context, version string, since time.Time) error
+	// Loads checks a document in place of the GraphJin loader. Tests set it.
+	Loads func(doc []byte) error
 }
 
 // Open derives the store login and the token secret for a process that
@@ -140,6 +142,9 @@ func (s *Store) Read(ctx context.Context) ([]byte, string, error) {
 
 // Check loads doc as GraphJin does at a start.
 func (s *Store) Check(doc []byte) error {
+	if s.Loads != nil {
+		return s.Loads(doc)
+	}
 	return gjhost.CheckStored(string(doc), s.JWTSecret, s.Dir)
 }
 
@@ -151,6 +156,9 @@ type Change struct {
 	Reason string
 	// Edit returns the new document for the current one.
 	Edit func(doc []byte) ([]byte, error)
+	// Reload writes a new version when the document did not change, so that
+	// GraphJin reads its folder again.
+	Reload bool
 }
 
 // Applied is the result of a change.
@@ -196,7 +204,7 @@ func (s *Store) Apply(ctx context.Context, change Change) (Applied, error) {
 	if err != nil {
 		return Applied{}, err
 	}
-	if version != gjhost.NoStoredConfig && bytes.Equal(before, after) {
+	if version != gjhost.NoStoredConfig && bytes.Equal(before, after) && !change.Reload {
 		return Applied{Version: version, Before: before, After: after}, nil
 	}
 	if err := s.Check(after); err != nil {
@@ -207,7 +215,7 @@ func (s *Store) Apply(ctx context.Context, change Change) (Applied, error) {
 	if err != nil {
 		return Applied{}, err
 	}
-	out := Applied{Version: version, Before: before, After: after, Changed: true}
+	out := Applied{Version: version, Before: before, After: after, Changed: !bytes.Equal(before, after)}
 	if s.Reloaded == nil {
 		return out, nil
 	}

@@ -661,11 +661,10 @@ func (a *API) packArtifactSource(ctx context.Context, orgID, kind, nativeID stri
 		if config != nil {
 			return config, nil
 		}
-		file := os.Getenv("OPENNEKO_GRAPHJIN_CONFIG")
-		if file == "" {
+		raw, err := a.graphjinDocument(ctx)
+		if errors.Is(err, errNoGraphjinStore) || err == nil && raw == nil {
 			return nil, errors.New(missing)
 		}
-		raw, err := os.ReadFile(file)
 		if err != nil {
 			return nil, err
 		}

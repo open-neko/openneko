@@ -313,10 +313,10 @@ func ownRunSkills(orgRoot, userID string) []installedSkill {
 // runSkillsWithOwn adds the member's own skills to a run's skills and
 // scope. An own skill takes the place of a team skill of the same name.
 // A nil scope stays nil: the run may load every skill.
-func runSkillsWithOwn(team []installedSkill, allowed []string, own []installedSkill, admin, terminal bool) ([]installedSkill, []string, []string) {
+func runSkillsWithOwn(team []installedSkill, allowed []string, own []installedSkill, terminal bool) ([]installedSkill, []string, []string) {
 	var ownNames []string
 	for _, s := range own {
-		if !admin && s.Name == "graphjin-config" || sandboxSkills[s.Name] && !terminal {
+		if s.Name == retiredChatSkill || sandboxSkills[s.Name] && !terminal {
 			continue
 		}
 		ownNames = append(ownNames, s.Name)

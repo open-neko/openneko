@@ -29,7 +29,6 @@ func TestPackUserConnectionHeaders(t *testing.T) {
 	f, db := memoryFront(t)
 	a := f.API
 	ctx := context.Background()
-	t.Setenv("OPENNEKO_GRAPHJIN_URL", "http://127.0.0.1:8089")
 	t.Setenv("OPENNEKO_GRAPHJIN_CONFIG", "")
 	t.Setenv("NODE_ENV", "")
 

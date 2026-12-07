@@ -428,7 +428,7 @@ The network part keeps only these paths:
   `~/.postgresql` and the certificate files named in the database URL.
 - read and write: the files folder, the file index, the GraphJin config
   folder, its own temp folder and `/dev/null`.
-- listen: the config check socket and the socket of its GraphJin child.
+- listen: the socket of its GraphJin child.
 
 The turn part keeps the `openneko` program, the same system files, the
 agent runs folder, its own temp folder, its own socket, the key door socket and
@@ -474,13 +474,9 @@ web` writes beside it (`web-admin.sock.token`, mode 0600). Serve cannot read
 that file. From ABI 9, the turn part may connect only to the key door socket
 and the sandbox socket, and the network part only to its own sockets.
 
-The config check socket has a folder of its own (`check/check.sock` in the
-data folder, `/run/openneko/check/check.sock` in Docker), so the network
-part cannot make, replace or remove a file beside the agent socket, the
-key door or the sandbox socket. Serve refuses to start when
-`OPENNEKO_CONFIG_CHECK_SOCKET` names a folder that holds, or lies above,
-one of those sockets or the web admin socket. Below ABI 9 the network part
-can still connect to a named socket, so:
+The network part has no rights on the folder of the agent socket, the key
+door or the sandbox socket, so it cannot make, replace or remove a file
+there. Below ABI 9 the network part can still connect to a named socket, so:
 
 - the agent socket reads the peer process of each connection and closes a
   connection from serve itself or any process under it: the network part,
@@ -846,68 +842,91 @@ the Go runtime only.
 
 Agent runs read customer data only through the direct GraphJin tools. No run
 hands a question to GraphJin's own agent, so GraphJin gets no provider key.
-Migration 0128 removed the setting that did that. Admin chat plans GraphJin
-config changes with OpenNeko's own model: the `graphjin-config` skill reads
-the redacted config through `describe_source_config`, and the seed configs
-set `agent.enabled: false`. The model fills a typed proposal
-(`request_source_config_change`) and never writes YAML. After an admin
-approves, `openneko web` applies the change to the running GraphJin and writes it
-to `OPENNEKO_GRAPHJIN_CONFIG`: sources, access, table lists and roles.
+Migration 0128 removed the setting that did that. The seed configs set
+`agent.enabled: false`, and GraphJin's loader in OpenNeko turns its agent,
+memory, threads, tasks and watches off whatever the config says.
 
-Before a proposal reaches an admin, the control plane checks it three times:
-the answers (an empty login, a password name that is not saved, a port out of
-range, a source or table that does not exist), then GraphJin's live preview,
-then the config file. For the file check, the control plane writes the config
-as it would be after approval to a private folder beside the config
-(`.openneko-check/<id>/`, mode 0700) and asks serve to load it with the
-pinned GraphJin loader. Serve listens on the Unix socket
-`OPENNEKO_CONFIG_CHECK_SOCKET` (mode 0660, the same rule as the agent
-socket). The request names the candidate by id only, serve reads only that
-folder, and the reply holds errors only. The control plane deletes the
-candidate after the check. Each problem names the answer at fault, and the
-source form shows it beside that field. API and local-file sources skip the
-file check, because their files exist only after approval.
+### The stored GraphJin config
 
-An admin uploads the files of a local-file source in the source form
-(`POST /api/v1/settings/file-sources`; `openneko web` answers it). Go
-writes them to a folder per org and source under `files/` beside the
-GraphJin config, or under `OPENNEKO_GRAPHJIN_FILES_LOCAL_DIR`. It refuses
-new files for a source that GraphJin already serves or that an admin
-approved. The upload and the approval job take the same lock file.
+The customer GraphJin config is one YAML document in GraphJin's store: the
+schema `_graphjin` in OpenNeko's Postgres. GraphJin seals the document with
+a key that OpenNeko derives from the install's secret-key. The document
+holds the sources with their logins, the access rules, the table lists and
+the roles. No file holds a source login.
 
-An admin adds an API source from an OpenAPI 3 document in the source form
-(`GET` and `POST /api/v1/settings/openapi-specs`; `openneko web` answers
-them). The admin uploads a YAML or JSON file of up to 2 MB, or gives an
+`openneko web` is the one writer (`apps/openneko/internal/gjstore`). For each
+change it takes a Postgres advisory lock, reads the document, edits it,
+loads the result with the pinned GraphJin loader, and writes it. Then it
+waits until the running GraphJin reports the new version in its state
+file. When GraphJin cannot load the new version, `openneko web` writes the
+old document again and waits until GraphJin serves it. Each write adds a
+row to `graphjin_config_version` with the document (encrypted with the
+secret-key), the actor, the reason and the time. The wait limit is 10
+minutes, because a large source list can take minutes to load.
+
+GraphJin cannot change its own config. The document sets
+`mcp.allow_config_updates: false` and `system.capabilities.config.write:
+false`; the start step sets them again at each start, and the loader forces
+the first one.
+
+No chat tool reads or changes the config. An admin changes it in Admin
+settings, GraphJin config:
+
+- Sources (`GET` and `POST /api/v1/admin/graphjin/sources`): add a
+  PostgreSQL, MySQL or MariaDB source, replace its connection, or remove it.
+  OpenNeko registers each database source as `read_only: true` and refuses a
+  change that would make one writable.
+- Table access (`GET /api/v1/admin/graphjin/tables`): for each table of a
+  source, everyone, admins only, or nobody.
+- History (`GET /api/v1/admin/graphjin/history`, `.../{id}` and
+  `POST .../{id}/restore`): who changed the config, when and why, the changed
+  lines with secrets hidden, and Restore.
+
+Each write answers only when GraphJin serves the new config (HTTP 200), when
+the change was not valid (400, nothing changed), or when GraphJin did not
+load it and the old config is back (409 with `restored: true`).
+
+An operator on the server can read and replace the whole document:
+`openneko graphjin get --out file` and `openneko graphjin put file`. Both
+go through the admin socket of `openneko web`, and `put` uses the same
+check, wait and rollback. Packs, group grants and `openneko graphjin import`
+write through the same store code.
+
+An admin uploads the files of a local-file source with
+`POST /api/v1/settings/file-sources`; `openneko web` answers it. Go
+writes them to a folder per org and source under `files/` in GraphJin's
+folder, or under `OPENNEKO_GRAPHJIN_FILES_LOCAL_DIR`. It refuses
+new files for a source that GraphJin already serves.
+
+An admin stores an OpenAPI 3 document with `GET` and
+`POST /api/v1/settings/openapi-specs`; `openneko web` answers them. The
+admin uploads a YAML or JSON file of up to 2 MB, or gives an
 HTTPS URL. Go fetches a URL only when every address of its host is public,
 connects to the address it checked, and follows at most three redirects.
 It refuses a document with an external `$ref`, sets the one base URL in
 `servers`, counts the read and mutating operations, and stores the
-document as YAML with its SHA-256 checksum. The approval job checks
-that checksum before it writes the file for GraphJin.
+document as YAML with its SHA-256 checksum. A change that adds the API
+source checks that checksum before it writes the file for GraphJin.
 
 OpenNeko says what a config does in plain sentences
 (`apps/openneko/internal/webfront/configdescribe.go`): for each source, its kind,
 host and database, whether GraphJin blocks changes, who may read, change and
-delete, and which tables are hidden, admin-only or open. `describe_source_config`
-returns them as `summary`, and Admin settings, GraphJin config shows them.
-A valid preview also carries `summary` with the touched sources and roles
-before and after the change, and their redacted YAML. The approval card shows
-the sentences side by side and keeps the YAML diff behind a disclosure.
+delete, and which tables are hidden, admin-only or open. Admin settings,
+GraphJin config shows them.
 
-Admin settings, GraphJin config also shows the config file as read-only YAML
-(`readGraphjinFileView` in `apps/openneko/internal/webfront/admingraphjin.go`). The page names the file's
-path on the server and GraphJin's state from `.openneko-graphjin-state`:
-running, or restarting with the reason. The same redaction code as
-`describe_source_config` hides the secrets, and the view drops comments. The
-page has no edit control and no route behind it. Admins edit the file on the
-server and run `openneko graphjin check`.
+The same page shows the stored config as read-only YAML
+(`graphjinStoredView` in `apps/openneko/internal/webfront/admingraphjin.go`),
+with its version and GraphJin's state from `.openneko-graphjin-state`:
+running, or restarting with the reason. The view hides the secrets and
+drops comments.
 
-A database source needs a login with a password. OpenNeko refuses a
-proposal with no saved password, or with a saved password that is empty, at
-the answer check and again at apply. The password goes to GraphJin only. The
-control plane replaces it with `[REDACTED]` in every
-error text, so GraphJin's errors cannot carry it to the model, a log line or
-the thread.
+A database source needs a login with a password. The admin saves the
+password under Connection secrets on the same page, with the host, port,
+database and login that it belongs to. OpenNeko refuses a source with no
+saved password, or with a saved password that is empty. The password goes
+into the stored config only. `openneko web` replaces it with `[REDACTED]` in
+every error text, so GraphJin's errors cannot carry it to a log line or a
+page.
 
 The source check (`apps/openneko/internal/sourcecheck` and `apps/openneko/internal/webfront/sourcecheck.go`) tests one
 PostgreSQL, MySQL or MariaDB source in order: the host resolves, the port
@@ -916,31 +935,21 @@ It stops at the first failed step. Each failure names the answer at fault and,
 where SQL fixes it, gives the SQL for the database administrator. A passed
 check lists the tables the login can read, with the planner's row estimates.
 The check runs in the control zone, because it needs the stored password.
-Three callers use it: the `check_source` tool (through the broker, admin runs
-only), the "Check connection" part of the source form
+Two callers use it: "Test the connection" in the Sources section
 (`POST /api/v1/settings/source-check`, admins only), and `openneko source check`
-(`POST /admin/sources/check` on the admin socket of `openneko web`). The form shows the tables with all
-selected; the tables the admin clears become `blockedTables` in the proposal.
+(`POST /admin/sources/check` on the admin socket of `openneko web`).
 TLS: the check reports whether the server offers TLS and whether its
 certificate verifies against the system's trusted certificates. It then signs
 in with TLS when the server offers it, without certificate checks, as pgx does
 by default for GraphJin.
 
-For a system with a pack, `present_pack_setup` shows the pack's setup card
-in chat. The card is the same component as Admin settings, Packs
-(`apps/web/src/components/admin/PackSetup.tsx`) and calls the same admin pack
-routes: install, review, then install or configure with the review hash. The
-pack's own `graphjin/sources.yaml` is the ready config, so the admin enters
-only the inputs and secrets that the pack declares. The secrets go from the
-card to the pack API. The model gets the pack ID and, after apply, one
-message that names the pack and its status. A pack source does not file a
-`source_config_admin` request: the admin's approval in the card is the
-approval, as it is on the settings page.
-
-The org setting "Ask-based config" (Admin settings, Data access rules) turns
-these tools on. It is on for an organization made after migration 0130.
-Migration 0130 saves "off" for each organization that had no saved value, so
-an upgrade changes nothing. Every change still needs an admin's approval.
+An admin installs a pack in Admin settings, Packs
+(`apps/web/src/components/admin/PackSetup.tsx`): install, review, then
+install or configure with the review hash. The pack's own
+`graphjin/sources.yaml` is the ready config, so the admin enters only the
+inputs and secrets that the pack declares. The admin's approval on the page
+is the approval. A pack install writes the stored config through the same
+store code as the Sources section.
 
 ## Start steps
 
@@ -984,30 +993,32 @@ GraphJin module (v3.28.4) as a child process of the same executable:
 confinement.
 A GraphJin crash ends only the child. Serve listens on port 8080 and answers as `graphjin` on the
 stack network, so stored endpoints such as `http://graphjin:8080` keep
-working. Its config, `agentic.yml`, holds the customer's source logins and the
-per-org JWT secret. It is in the agent zone, as it was when GraphJin had its
-own container.
+working. Its config is the stored document in the section "The stored
+GraphJin config". Serve hands the child the store login and the per-org JWT
+secret on stdin, so no file and no environment block holds them.
 
-- `openneko-serve-init` creates `agentic.yml` from the seed in the serve image
-  when the file is missing, with a new keystore key. It then finds or creates
-  the organization row and writes the per-org JWT secret, the write policy and
-  the `system` block into the file. GraphJin reads auth keys only when it
-  starts, so `openneko start` runs this step before it starts serve and
-  `web`.
-- When `openneko web` changes the config, it writes a new token to
-  `.openneko-graphjin-restart`. Serve then starts a new child with the file
-  and writes the token to `.openneko-graphjin-restart-ack` when the child
-  answers or exits. Serve answers `.openneko-graphjin-supervisor-ping` the
-  same way. These are the files the old supervisor script used.
+- `openneko-serve-init` finds or creates the organization row. Then it
+  makes sure that the store holds a config. A new install gets the seed in
+  the serve image. An install from an earlier release has `agentic.yml` and
+  the keystore file `secrets.enc.yml` in the config folder: the start step
+  puts each sealed secret and each private key file into the document as
+  text, writes the document to the store, and serve deletes the two files
+  when its first child serves the stored config. On each later start the
+  step adds the settings that the release needs (the write policy, the
+  `system` block, the closed config writes). `openneko start` runs this step
+  before it starts serve and `web`.
+- GraphJin watches the store. When the stored version changes, the child
+  stops with "the stored configuration changed" and serve starts a new child
+  at once.
 - Serve passes each request on port 8080 to the child through a private
   socket. When the child exits, serve starts it again after 1 s, then 2 s,
-  up to 30 s. It starts the child at once when the config file changes or a
-  restart token arrives. While the child is down, file search and agent
+  up to 30 s. It starts the child at once when the stored config changes. While the child is down, file search and agent
   turns keep working, and port 8080 answers HTTP 503 with "GraphJin is
   restarting" and the child's last line of output.
-- Serve writes the child's state to `.openneko-graphjin-state` beside the
-  config. `openneko graphjin status` prints it, and `openneko status` shows
-  it as the `graphjin` line.
+- Serve writes the child's state, with the version of the config that it
+  serves, to `.openneko-graphjin-state` in GraphJin's folder.
+  `openneko graphjin status` prints it, and `openneko status` shows it as the
+  `graphjin` line.
 - The child gets the config path, the socket and a short list of variables:
   `GJ_*`, `OTEL_*` and `OPENNEKO_OTEL_ENABLED` for its trace exporter,
   `GO_ENV`, `PATH`, `HOME`, `TZ`, the locale, the CA file paths and the Go
@@ -1096,8 +1107,7 @@ status page shows the Sandbox card as failing.
   `1001:1001`. `web` and serve share it. The sandbox does not
   mount it.
 - `openneko-run` → `/run/openneko`, `1001:1001`, mode `0770`. It holds
-  `serve.sock`, and `check/check.sock` in a folder of its own: the network
-  part of serve gets rights on that folder only. The sandbox does not
+  `serve.sock`. The sandbox does not
   mount it.
 - `openneko-sandbox-socket` → `/run/openneko-sandbox`, with the sandbox
   overlay only. It holds `sandbox.sock` (`root:1001`, mode `0660`). The
@@ -1119,9 +1129,9 @@ Compose sets all of these. They matter only for custom deployments.
 | `OPENNEKO_SANDBOX_KEY` | web, serve, sandbox | the bearer key of the sandbox service |
 | `OPENNEKO_SANDBOX_EGRESS_PROXY` | sandbox | the egress proxy that the sandbox's relay at `127.0.0.1:3128` passes commands to (`openneko-egress:3128`); empty gives commands no proxy |
 | `OPENNEKO_SANDBOX_EGRESS_CONTROL` | sandbox | the control socket that the proxy asks (`unix:///run/openneko-egress/control.sock`) |
-| `OPENNEKO_GRAPHJIN_CONFIG` | web, serve, serve-init | the customer GraphJin config (`/config/graphjin/agentic.yml`); empty runs no GraphJin in serve |
+| `OPENNEKO_GRAPHJIN_CONFIG` | web, serve, serve-init | a path in GraphJin's folder (`/config/graphjin/agentic.yml`). The folder holds the OpenAPI files, the saved queries, the source files and the state file; the config itself is in the store. Empty runs no GraphJin in serve |
 | `OPENNEKO_GRAPHJIN_ADDR` | serve | where the customer GraphJin listens (default `127.0.0.1:8080`; Compose sets `0.0.0.0:8080`) |
-| `OPENNEKO_GRAPHJIN_SEED` | serve-init | the template for a new config; the serve image sets it |
+| `OPENNEKO_GRAPHJIN_SEED` | serve-init | the template for the stored config of a new install; the serve image sets it |
 
 `openneko web` checks that serve answers on its socket before setup
 completes and before onboarding work starts. When serve does not answer, it

@@ -55,7 +55,7 @@ func TestFileSourceUpload(t *testing.T) {
 	const path = "/api/v1/settings/file-sources"
 	root := t.TempDir()
 	configFile := filepath.Join(root, "agentic.yml")
-	os.WriteFile(configFile, []byte("sources:\n  - name: live\n    type: postgres\n"), 0o644)
+	storeDocument(t, f.API, "sources:\n  - name: live\n    type: postgres\n")
 	sum := sha256.Sum256([]byte("org"))
 	dirName := "org_" + hex.EncodeToString(sum[:])[:12] + "_documents"
 	dir := filepath.Join(root, "files", dirName)
@@ -82,10 +82,6 @@ func TestFileSourceUpload(t *testing.T) {
 
 	code, body = post(sessionCookie("member"), doc, csv("a.csv", "x"))
 	expect("member", code, body, 403, `{"error":"admin only"}`)
-	call(f, "PATCH", "/api/v1/settings/graphjin-config", `{"sourceConfigEnabled":false}`, admin)
-	code, body = post(admin, doc, csv("a.csv", "x"))
-	expect("disabled", code, body, 404, `{"error":"not found"}`)
-	call(f, "PATCH", "/api/v1/settings/graphjin-config", `{"sourceConfigEnabled":true}`, admin)
 
 	big := withCookie(map[string]string{"Content-Type": "multipart/form-data; boundary=x", "Content-Length": strconv.Itoa(26<<20 + 1)}, admin)
 	if w := call(f, "POST", path, "", big); w.Code != 413 || strings.TrimSpace(w.Body.String()) != `{"error":"file upload is too large"}` {

@@ -67,7 +67,6 @@ func TestSkillStageMatchesNode(t *testing.T) {
 			} `json:"matches"`
 			Scopes []struct {
 				Allowed  []string
-				Admin    bool
 				Terminal bool
 				Out      struct {
 					Skills   []installedSkill
@@ -201,7 +200,7 @@ func TestSkillStageMatchesNode(t *testing.T) {
 		}
 	}
 	for i, c := range n.Scopes {
-		got, allowed, own := runSkillsWithOwn([]installedSkill{{"report", "Team"}, {"other", "Other"}}, c.Allowed, skills, c.Admin, c.Terminal)
+		got, allowed, own := runSkillsWithOwn([]installedSkill{{"report", "Team"}, {"other", "Other"}}, c.Allowed, skills, c.Terminal)
 		if !slices.Equal(got, c.Out.Skills) || !slices.Equal(allowed, c.Out.Allowed) || !slices.Equal(own, c.Out.OwnNames) {
 			t.Errorf("scope %d: %v %v %v, Node %+v", i, got, allowed, own, c.Out)
 		}

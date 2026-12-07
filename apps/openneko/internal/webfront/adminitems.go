@@ -11,7 +11,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"os"
 	"regexp"
 	"slices"
 	"strings"
@@ -160,7 +159,7 @@ func (a *API) listItemOptions(ctx context.Context, orgID, typ string) ([]itemOpt
 		}
 		return out, nil
 	case "api_operation":
-		for _, id := range listGraphjinAPIOperations(os.Getenv("OPENNEKO_GRAPHJIN_CONFIG")) {
+		for _, id := range a.graphjinAPIOperations(ctx) {
 			parts := strings.Split(id, ":")
 			out = append(out, option(id, strings.Join(parts[1:], " · "), parts[0]))
 		}

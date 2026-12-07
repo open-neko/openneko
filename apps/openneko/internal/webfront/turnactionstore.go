@@ -336,28 +336,6 @@ func (r *runTools) evaluatePolicy(ctx context.Context, in policyIn) (any, error)
 	return evaluateActionPolicy(subject, policies), nil
 }
 
-// sourceConfigGate is requireSourceConfigAccess() for a run; "" when the run
-// may use the source config tools.
-func (a *API) sourceConfigGate(ctx context.Context, orgID, runID string) (string, error) {
-	if enabled, err := a.sourceConfigEnabled(ctx, orgID); err != nil || !enabled {
-		return "GraphJin config capability is disabled.", err
-	}
-	if runID != "" {
-		var runOrg string
-		err := a.DB.QueryRow(ctx, `select org_id from work_run where id::text = $1`, runID).Scan(&runOrg)
-		if errors.Is(err, pgx.ErrNoRows) || err == nil && runOrg != orgID {
-			return "GraphJin config run is not available.", nil
-		}
-		if err != nil {
-			return "", err
-		}
-	}
-	if admin, err := a.runSourceConfigAdmin(ctx, orgID, runID); err != nil || !admin {
-		return "GraphJin config tools are admin-only.", err
-	}
-	return "", nil
-}
-
 // createActionRequest is InProcessControlPlane.createActionRequest(): the
 // run's grant checks, then the store and the preflight hooks.
 func (r *runTools) createActionRequest(ctx context.Context, in *jsObj) (any, error) {
@@ -367,13 +345,7 @@ func (r *runTools) createActionRequest(ctx context.Context, in *jsObj) (any, err
 	scope, _ := in.vals["scope"].(string)
 	runID, _ := in.vals["workRunId"].(string)
 	if kind == "source_config_admin" {
-		denied, err := a.sourceConfigGate(ctx, orgID, runID)
-		if err != nil {
-			return nil, err
-		}
-		if denied != "" {
-			return nil, errors.New("source_config_admin: " + denied)
-		}
+		return nil, errors.New("An admin makes this change in Admin settings, GraphJin config.")
 	}
 	if kind == graphjinAPIMutationKind && runID != "" {
 		if err := a.runHoldsDataSource(ctx, orgID, &runID); err != nil {

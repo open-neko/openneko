@@ -292,7 +292,7 @@ func (u *packUninstallRun) run(ctx context.Context, bundle *packs.Bundle, usesGr
 
 	runtime := packRuntimeOf(installation.Config)
 	tables, _ := runtime["tables"].([]any)
-	if err := verifyPackQueryTables(tables); err != nil {
+	if err := a.verifyPackQueryTables(ctx, tables); err != nil {
 		return nil, err
 	}
 	graphqlURL := ""
@@ -356,8 +356,8 @@ func (u *packUninstallRun) run(ctx context.Context, bundle *packs.Bundle, usesGr
 		}
 		u.graphjin = applied.restore
 	case usesGraphjin:
-		applied, err := a.applyPackGraphjinConfig(ctx, graphjinGraphQLEndpoint(graphqlURL), orgID, configFile,
-			packGraphjinUpdate{update: jsObjOf("source_patches", revoked), ownedSources: sourceNames}, true)
+		applied, err := a.applyPackGraphjinConfig(ctx,
+			packGraphjinUpdate{update: jsObjOf("source_patches", revoked), ownedSources: sourceNames, reason: "pack removed"})
 		if err != nil {
 			return nil, err
 		}

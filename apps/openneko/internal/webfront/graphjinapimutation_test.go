@@ -38,7 +38,9 @@ paths:
 
 const apiMutationQuery = `mutation Pick($request: JSON) { select_fulfillment_route(request: $request) { receipt } }`
 
-func writeAPIMutationConfig(t *testing.T, readOnly string) string {
+// writeAPIMutationConfig returns the config and the folder that holds its
+// spec file.
+func writeAPIMutationConfig(t *testing.T, readOnly string) ([]byte, string) {
 	t.Helper()
 	dir := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(dir, "specs"), 0o755); err != nil {
@@ -47,24 +49,20 @@ func writeAPIMutationConfig(t *testing.T, readOnly string) string {
 	if err := os.WriteFile(filepath.Join(dir, "specs", "selection-api.yaml"), []byte(apiMutationSpec), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	file := filepath.Join(dir, "graphjin.yml")
-	if err := os.WriteFile(file, []byte(strings.Replace(apiMutationConfig, "%s", readOnly, 1)), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	return file
+	return []byte(strings.Replace(apiMutationConfig, "%s", readOnly, 1)), dir
 }
 
 func TestPlanGraphjinAPIMutation(t *testing.T) {
-	file := writeAPIMutationConfig(t, "true")
+	config, dir := writeAPIMutationConfig(t, "true")
 	vars := map[string]any{"request": map[string]any{"body": map[string]any{"order_id": "SO-43659", "priority": "expedite"}}}
-	plan, err := planGraphjinAPIMutation(file, apiMutationQuery, vars)
+	plan, err := planGraphjinAPIMutation(config, dir, apiMutationQuery, vars)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got := jsStringify(plan.payload(), false); !strings.Contains(got, `"source":"selection_api","operation":"select_fulfillment_route","method":"POST","path":"/selections","body":{"request":{"body":{"order_id":"SO-43659","priority":"expedite"}}}`) {
 		t.Fatalf("payload: %s", got)
 	}
-	if plan, err := planGraphjinAPIMutation(file, `query { orders { id } }`, nil); plan != nil || err != nil {
+	if plan, err := planGraphjinAPIMutation(config, dir, `query { orders { id } }`, nil); plan != nil || err != nil {
 		t.Fatalf("a query: %v %v", plan, err)
 	}
 	for query, want := range map[string]string{
@@ -74,14 +72,15 @@ func TestPlanGraphjinAPIMutation(t *testing.T) {
 		`mutation { ...F } fragment F on Mutation { orders { id } }`:                                                "fragment",
 		`mutation { select_fulfillment_route(`:                                                                      "cannot parse",
 	} {
-		if _, err := planGraphjinAPIMutation(file, query, nil); err == nil || !strings.Contains(err.Error(), want) {
+		if _, err := planGraphjinAPIMutation(config, dir, query, nil); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: %v, want %q", query, err, want)
 		}
 	}
-	if _, err := planGraphjinAPIMutation(writeAPIMutationConfig(t, "false"), apiMutationQuery, nil); err == nil || !strings.Contains(err.Error(), `"shop" is not read_only`) {
+	writable, dir := writeAPIMutationConfig(t, "false")
+	if _, err := planGraphjinAPIMutation(writable, dir, apiMutationQuery, nil); err == nil || !strings.Contains(err.Error(), `"shop" is not read_only`) {
 		t.Errorf("a writable database source: %v", err)
 	}
-	if _, err := planGraphjinAPIMutation("", apiMutationQuery, nil); err == nil || !strings.Contains(err.Error(), "cannot prove") {
+	if _, err := planGraphjinAPIMutation(nil, "", apiMutationQuery, nil); err == nil || !strings.Contains(err.Error(), "cannot prove") {
 		t.Errorf("no config: %v", err)
 	}
 }
@@ -89,7 +88,9 @@ func TestPlanGraphjinAPIMutation(t *testing.T) {
 func TestRunGraphjinAPIMutationBecomesAnApprovalRequest(t *testing.T) {
 	f, db := memoryFront(t)
 	a := f.API
-	t.Setenv("OPENNEKO_GRAPHJIN_CONFIG", writeAPIMutationConfig(t, "true"))
+	config, dir := writeAPIMutationConfig(t, "true")
+	t.Setenv("OPENNEKO_GRAPHJIN_CONFIG", filepath.Join(dir, "agentic.yml"))
+	storeDocument(t, a, string(config))
 	if err := a.seedDefaultActionPolicies(t.Context(), "org"); err != nil {
 		t.Fatal(err)
 	}

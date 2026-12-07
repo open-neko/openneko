@@ -62,7 +62,9 @@ openneko logs [service…] [-f]
 openneko migrate
 openneko seed adventureworks
 openneko [--instance name] graphjin import <customer-config.yml|->
-openneko graphjin check [--config file]
+openneko graphjin check --config file
+openneko graphjin get --out file
+openneko graphjin put <config.yml|-> [--reason text]
 openneko backup [--to <file>]
 openneko backup key {export,adopt}
 openneko restore <file> --confirm RESTORE [--key-file <key>] [--drop-foreign-objects]
@@ -85,8 +87,9 @@ matching `compose.override.yml` automatically when present.
 
 `graphjin import` accepts a YAML fragment containing `sources`, `tables`,
 and/or `relationships`. Use `-` to read it from standard input. It requires a
-running production installation and applies the update through GraphJin's
-preview/apply path while preserving managed authentication and keystore settings.
+running production installation, checks the result with the GraphJin loader,
+and writes it to the stored config in OpenNeko's database. `graphjin get`
+and `graphjin put` read and replace the whole stored config.
 
 Named instances allow multiple production stacks on one Docker host. Setup
 persists the web port; Compose resources use `openneko-<instance>-<mode>`. Always pass `--instance <name>` to
@@ -126,7 +129,7 @@ database, and stores the URL only after the stack starts on it.
 `openneko backup` writes one encrypted file containing a `pg_dump` of OpenNeko's database
 (the bundled neko-db, or the database that the URL names, dumped from a web
 container) and archives of the volumes `openneko-config`, `openneko-graphjin-cli` (the
-customer GraphJin config), `openneko-files` (each user's files) and, in the
+folder of the customer GraphJin; its config is in the database), `openneko-files` (each user's files) and, in the
 demo, `graphjin-config`. With `OPENNEKO_FILES_BUCKET` set, the user files are
 in a bucket and not in the backup. The stack must be running. Files
 go to `${XDG_DATA_HOME:-$HOME/.local/share}/openneko/backups/<installation>/<project>/`

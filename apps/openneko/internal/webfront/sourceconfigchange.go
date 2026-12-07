@@ -1,0 +1,362 @@
+package webfront
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"gopkg.in/yaml.v3"
+
+	"github.com/open-neko/neko/apps/openneko/internal/gjconfig"
+	"github.com/open-neko/neko/apps/openneko/internal/gjstore"
+)
+
+type openAPIActionAsset struct {
+	id             string
+	content        string
+	checksumSha256 string
+	title          string
+	version        *string
+}
+
+func scrubSourcePasswords(message string, passwords []string) string {
+	out := message
+	for _, secret := range passwords {
+		if secret != "" {
+			out = strings.ReplaceAll(out, secret, redactedValue)
+		}
+	}
+	return out
+}
+
+// applySourceConfigChange makes one change of the sources, roles or table
+// access of the customer GraphJin for an admin. payload has the shape of
+// sourceConfigChangeShape. No error text holds a password.
+func (a *API) applySourceConfigChange(ctx context.Context, orgID, userID string, payload *jsObj) (*jsObj, error) {
+	var passwords []string
+	res, err := a.runSourceConfigChange(ctx, orgID, userID, payload, &passwords)
+	if err != nil {
+		return nil, errors.New(scrubSourcePasswords(err.Error(), passwords))
+	}
+	return res, nil
+}
+
+func documentSection(doc []byte, key string) any {
+	var plain any
+	if yaml.Unmarshal(doc, &plain) != nil {
+		return nil
+	}
+	root, _ := jsValueOf(plain).(*jsObj)
+	if root == nil {
+		return nil
+	}
+	return root.vals[key]
+}
+
+func (a *API) runSourceConfigChange(ctx context.Context, orgID, userID string, payload *jsObj, passwords *[]string) (*jsObj, error) {
+	if payload == nil {
+		payload = &jsObj{vals: map[string]any{}}
+	}
+	action, _ := payload.vals["action"].(string)
+	if action == "" {
+		return nil, errors.New("the change needs an action")
+	}
+	store, err := a.graphjinStore(ctx)
+	if err != nil {
+		return nil, err
+	}
+	selectedKind, _ := firstOf(payload.vals["kind"]).(string)
+	selectedBackend, _ := firstOf(payload.vals["backend"]).(string)
+	isManagedOpenAPI := action == "register_source" && selectedKind == "api"
+	isManagedLocalFile := action == "register_source" && selectedKind == "file" && selectedBackend == "local"
+	sourceName := strings.TrimSpace(jsStr(payload.vals["name"]))
+
+	var specAsset *openAPIActionAsset
+	var managedRuntimeDir, managedLocalFile string
+	if isManagedOpenAPI {
+		specAssetID, _ := payload.vals["specAssetId"].(string)
+		if specAssetID == "" {
+			return nil, errors.New("the API source has no OpenAPI document")
+		}
+		var asset openAPIActionAsset
+		err := a.DB.QueryRow(ctx, `
+			select id::text, content, checksum_sha256, title, version
+			  from openapi_spec_asset
+			 where org_id = $1 and id = $2::uuid
+			 limit 1`, orgID, specAssetID).Scan(&asset.id, &asset.content, &asset.checksumSha256, &asset.title, &asset.version)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, errors.New("the OpenAPI document is not available")
+		}
+		if err != nil {
+			return nil, err
+		}
+		sum := sha256.Sum256([]byte(asset.content))
+		if hex.EncodeToString(sum[:]) != asset.checksumSha256 {
+			return nil, errors.New("the OpenAPI document failed its integrity check")
+		}
+		specAsset = &asset
+		managedRuntimeDir = gjconfig.RuntimeSpecsDir()
+		specFilename, err := managedOpenAPISpecFilename(orgID, sourceName)
+		if err != nil {
+			return nil, err
+		}
+		managedLocalFile = filepath.Join(store.Dir, "specs", specFilename)
+	}
+
+	var localFileManifest *jsObj
+	var managedLocalFilesRoot string
+	var managedFileSrc managedSource
+	if isManagedLocalFile {
+		manifest, err := parseManagedFileSourceManifest(payload.vals["localFiles"], sourceName)
+		if err != nil {
+			return nil, err
+		}
+		localFileManifest = manifest
+		managedLocalFilesRoot, err = managedFileSourceRuntimeRoot(orgID, sourceName, gjconfig.RuntimeFilesDir())
+		if err != nil {
+			return nil, err
+		}
+		managedFileSrc = newManagedSource(filepath.Join(store.Dir, "agentic.yml"), orgID, sourceName)
+		dirName, err := managedFileSrc.dirName()
+		if err != nil {
+			return nil, err
+		}
+		if dirName != filepath.Base(managedLocalFilesRoot) {
+			return nil, errors.New("the storage paths of the file source do not agree")
+		}
+	}
+
+	var secretName string
+	update, err := buildGraphjinConfigUpdate(payload, a.sourcePasswordResolver(ctx, orgID, payload, func(ref, password string) {
+		secretName = ref
+		if password != "" {
+			*passwords = append(*passwords, password)
+		}
+	}), configUpdateOptions{managedOpenAPISpecsDir: managedRuntimeDir, managedLocalFilesRoot: managedLocalFilesRoot})
+	if err != nil {
+		return nil, err
+	}
+
+	if localFileManifest != nil {
+		release, err := managedFileSrc.lock()
+		if err != nil {
+			return nil, err
+		}
+		defer release()
+		if err := managedFileSrc.assertMutable(); err != nil {
+			return nil, err
+		}
+		if err := managedFileSrc.verifyManifest(localFileManifest); err != nil {
+			return nil, err
+		}
+	}
+	restoreSpec := func() error { return nil }
+	if specAsset != nil {
+		if restoreSpec, err = writeManagedSpec(managedLocalFile, specAsset.content); err != nil {
+			return nil, err
+		}
+	}
+
+	var summary *jsObj
+	applied, err := store.Apply(ctx, gjstore.Change{Actor: userID, Reason: sourceChangeReason(action, payload), Reload: specAsset != nil || localFileManifest != nil,
+		Edit: func(doc []byte) ([]byte, error) {
+			sources := documentSection(doc, "sources")
+			if err := assertDatabaseSourcesStayReadOnly(update, sources); err != nil {
+				return nil, err
+			}
+			if action == "register_source" && !jsTruthy(payload.vals["replace"]) {
+				for _, item := range configObjects(sources) {
+					if o, ok := item.(*jsObj); ok && strings.EqualFold(jsStr(o.vals["name"]), sourceName) {
+						return nil, fmt.Errorf("a source named %q already exists", sourceName)
+					}
+				}
+			}
+			var err error
+			if summary, err = describeGraphjinConfigChange(sources, documentSection(doc, "roles"), update); err != nil {
+				return nil, err
+			}
+			merged, err := mergeGraphjinConfigUpdate(doc, update)
+			if err != nil {
+				return nil, err
+			}
+			text, err := encodeYAML(merged)
+			return []byte(text), err
+		}})
+	if err != nil {
+		if rbErr := restoreSpec(); rbErr != nil {
+			return nil, fmt.Errorf("%w; the OpenAPI file was not put back: %v", err, rbErr)
+		}
+		return nil, err
+	}
+
+	res := jsObjOf("action", action, "changeSummary", summary, "version", applied.Version, "changed", applied.Changed)
+	verify := func() error {
+		if specAsset == nil && localFileManifest == nil {
+			return nil
+		}
+		endpoint, err := a.defaultGraphjinEndpoint(ctx, orgID)
+		if err != nil {
+			return err
+		}
+		if endpoint == "" {
+			return errors.New("no enabled GraphJin data source")
+		}
+		token, err := a.mintGraphjinToken(graphjinClaims{orgID: orgID, userID: userID, role: "admin"}, 120*time.Second)
+		if err != nil {
+			return err
+		}
+		if specAsset != nil {
+			specFile, err := managedOpenAPISpecFilename(orgID, sourceName)
+			if err != nil {
+				return err
+			}
+			prefix := strings.TrimSuffix(specFile, ".yaml") + "_"
+			found, err := catalogTables(ctx, endpoint, token, func(id, name string) bool {
+				return strings.HasPrefix(id, prefix) || strings.HasPrefix(name, prefix)
+			})
+			if err != nil {
+				return err
+			}
+			if found == 0 {
+				return errors.New("GraphJin loaded the source but shows no operation from its OpenAPI document")
+			}
+			if err := pgx.BeginFunc(ctx, a.DB, func(tx pgx.Tx) error {
+				if _, err := tx.Exec(ctx, `
+					update openapi_spec_asset
+					   set status = 'superseded', updated_at = now()
+					 where org_id = $1 and source_name = $2 and status = 'active' and id <> $3::uuid`,
+					orgID, sourceName, specAsset.id); err != nil {
+					return err
+				}
+				_, err := tx.Exec(ctx, `
+					update openapi_spec_asset
+					   set status = 'active', source_name = $2, activated_at = now(), updated_at = now()
+					 where org_id = $1 and id = $3::uuid`,
+					orgID, sourceName, specAsset.id)
+				return err
+			}); err != nil {
+				return err
+			}
+			res.set("openApi", jsObjOf("assetId", specAsset.id, "title", specAsset.title, "version", orNilPtr(specAsset.version),
+				"operationCount", float64(found), "checksumSha256", specAsset.checksumSha256))
+		}
+		if localFileManifest != nil {
+			found, err := catalogTables(ctx, endpoint, token, func(id, name string) bool { return id == sourceName || name == sourceName })
+			if err != nil {
+				return err
+			}
+			if found == 0 {
+				return errors.New("GraphJin loaded the file source but does not show its table")
+			}
+			if err := managedFileSrc.markApproved(); err != nil {
+				return err
+			}
+			files, _ := localFileManifest.vals["files"].([]any)
+			res.set("fileSource", jsObjOf("backend", "local", "fileCount", float64(len(files)),
+				"totalSize", localFileManifest.vals["totalSize"], "readOnly", true))
+		}
+		return nil
+	}
+	if err := verify(); err != nil {
+		var failures []string
+		if rbErr := restoreSpec(); rbErr != nil {
+			failures = append(failures, "the OpenAPI file was not put back: "+rbErr.Error())
+		}
+		if rbErr := a.restoreGraphjin(context.WithoutCancel(ctx), userID, "put back: "+sourceChangeReason(action, payload), applied); rbErr != nil {
+			failures = append(failures, "the old configuration was not put back: "+rbErr.Error())
+		}
+		if len(failures) > 0 {
+			return nil, fmt.Errorf("%w; %s", err, strings.Join(failures, "; "))
+		}
+		return nil, err
+	}
+	if secretName != "" {
+		res.set("secretRef", secretName)
+	}
+	return res, nil
+}
+
+func sourceChangeReason(action string, payload *jsObj) string {
+	name := strings.TrimSpace(jsStr(payload.vals["name"]))
+	if name == "" {
+		name = strings.TrimSpace(jsStr(payload.vals["source"]))
+	}
+	if name == "" {
+		return strings.ReplaceAll(action, "_", " ")
+	}
+	return strings.ReplaceAll(action, "_", " ") + ": " + name
+}
+
+// writeManagedSpec writes an OpenAPI document into GraphJin's folder. The
+// returned function puts the old file back.
+func writeManagedSpec(file, content string) (func() error, error) {
+	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+		return nil, err
+	}
+	previous, err := os.ReadFile(file)
+	had := err == nil
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, err
+	}
+	write := func(data []byte, suffix string) error {
+		tmp := fmt.Sprintf("%s.%s.%s", file, rand.Text(), suffix)
+		if err := os.WriteFile(tmp, data, 0o600); err != nil {
+			return err
+		}
+		if err := os.Rename(tmp, file); err != nil {
+			_ = os.Remove(tmp)
+			return err
+		}
+		return nil
+	}
+	if err := write([]byte(content), "tmp"); err != nil {
+		return nil, err
+	}
+	return func() error {
+		if !had {
+			if err := os.Remove(file); err != nil && !errors.Is(err, fs.ErrNotExist) {
+				return err
+			}
+			return nil
+		}
+		return write(previous, "rollback")
+	}, nil
+}
+
+// catalogTables counts the catalog tables that match, with retries while
+// GraphJin builds its catalog.
+func catalogTables(ctx context.Context, endpoint, token string, match func(id, name string) bool) (int, error) {
+	for attempt := 0; attempt < 20; attempt++ {
+		data, messages, err := gjPost(ctx, endpoint, token, `query { gj_catalog(where: { kind: { eq: "table" } }, limit: 500) { id name summary } }`)
+		if err != nil {
+			return 0, err
+		}
+		if len(messages) > 0 {
+			return 0, fmt.Errorf("the catalog check failed: %s", strings.Join(messages, "; "))
+		}
+		found := 0
+		if list, ok := jsGet(data, "gj_catalog").([]any); ok {
+			for _, item := range list {
+				if o, ok := item.(*jsObj); ok && o != nil && match(jsStr(o.vals["id"]), jsStr(o.vals["name"])) {
+					found++
+				}
+			}
+		}
+		if found > 0 {
+			return found, nil
+		}
+		if !sleepCtx(ctx, 500*time.Millisecond) {
+			return 0, ctx.Err()
+		}
+	}
+	return 0, nil
+}

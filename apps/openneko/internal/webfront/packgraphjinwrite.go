@@ -1,29 +1,20 @@
 package webfront
 
 import (
-	"bytes"
 	"context"
-	"crypto/rand"
 	"errors"
 	"fmt"
-	"io/fs"
-	"net/http"
 	"os"
-	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/open-neko/neko/apps/openneko/internal/gjstore"
 	"gopkg.in/yaml.v3"
-
-	"github.com/open-neko/neko/apps/openneko/internal/gjhost"
 )
 
-const (
-	packConfigAttempts      = 8
-	graphjinConfigLockStale = 10 * time.Minute
-)
+const packConfigAttempts = 8
 
 var (
 	conflictRevision        = regexp.MustCompile(`(?i)current catalog_revision[^a-f0-9]*([a-f0-9]{64})`)
@@ -43,6 +34,8 @@ type packGraphjinUpdate struct {
 	ownedTables       map[string]bool
 	ownedSavedQueries map[string]bool
 	replaceSections   bool
+	// actor and reason go in the history of the stored configuration.
+	actor, reason string
 }
 
 func unsupportedGraphjinConfigAPI(messages []string) error {
@@ -232,15 +225,6 @@ func failureText(messages []string, fallback string) string {
 	return strings.Join(messages, "; ")
 }
 
-func pause(ctx context.Context) error {
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	case <-time.After(250 * time.Millisecond):
-		return nil
-	}
-}
-
 type liveConfig struct {
 	revision                       any
 	sources, tables, relationships []any
@@ -376,37 +360,6 @@ func (a *API) applyPackGraphjinConfigLive(ctx context.Context, endpoint, orgID s
 	}}, nil
 }
 
-var errGraphjinConfigBusy = errors.New("GraphJin config has another approved change in progress")
-
-// acquireGraphjinConfigLock is acquireGraphjinConfigLock(): a lock file next
-// to the config that a stale holder loses after ten minutes.
-func acquireGraphjinConfigLock(configFile string) (func(), error) {
-	path := filepath.Join(filepath.Dir(configFile), "."+filepath.Base(configFile)+".openneko.lock")
-	token := rand.Text()
-	busy := errGraphjinConfigBusy
-	if err := writeNew(path, []byte(token), 0o600); err != nil {
-		if !errors.Is(err, fs.ErrExist) {
-			return nil, err
-		}
-		info, statErr := os.Stat(path)
-		if statErr == nil && time.Since(info.ModTime()) <= graphjinConfigLockStale {
-			return nil, busy
-		}
-		_ = os.Remove(path)
-		if err := writeNew(path, []byte(token), 0o600); err != nil {
-			if errors.Is(err, fs.ErrExist) {
-				return nil, busy
-			}
-			return nil, err
-		}
-	}
-	return func() {
-		if current, _ := os.ReadFile(path); string(current) == token {
-			_ = os.Remove(path)
-		}
-	}, nil
-}
-
 func writeFileAtomic(path string, content []byte, mode os.FileMode, suffix string) error {
 	temporary := path + "." + uuid.NewString() + suffix
 	if err := os.WriteFile(temporary, content, mode); err != nil {
@@ -423,277 +376,74 @@ func writeFileAtomic(path string, content []byte, mode os.FileMode, suffix strin
 	return nil
 }
 
-func waitForToken(ctx context.Context, file, token string, limit time.Duration, ready func() bool) bool {
-	deadline := time.Now().Add(limit)
-	for time.Now().Before(deadline) {
-		if raw, _ := os.ReadFile(file); strings.TrimSpace(string(raw)) == token && (ready == nil || ready()) {
-			return true
-		}
-		if pause(ctx) != nil {
-			return false
-		}
+// applyPackGraphjinConfig writes a pack's update to the stored configuration
+// and waits for GraphJin to load it. The restore puts the old document back
+// when no later change is in the store.
+func (a *API) applyPackGraphjinConfig(ctx context.Context, in packGraphjinUpdate) (*appliedPackGraphjin, error) {
+	actor, reason := in.actor, in.reason
+	if actor == "" {
+		actor = "pack"
 	}
-	return false
-}
-
-func assertGraphjinSupervisor(ctx context.Context, configFile string) error {
-	dir := filepath.Dir(configFile)
-	token := uuid.NewString()
-	if err := writeFileAtomic(filepath.Join(dir, gjhost.PingFile), []byte(token), 0o666, ".tmp"); err != nil {
-		return err
+	if reason == "" {
+		reason = "pack configuration"
 	}
-	if !waitForToken(ctx, filepath.Join(dir, gjhost.PingAckFile), token, 10*time.Second, nil) {
-		return errors.New("graphjin_restart_required: this deployment has not adopted the GraphJin supervisor")
-	}
-	return nil
-}
-
-// requestGraphjinRestart is requestGraphjinRestart() in restart.ts.
-func requestGraphjinRestart(ctx context.Context, configFile, endpoint string) error {
-	dir := filepath.Dir(configFile)
-	token := uuid.NewString()
-	if err := writeFileAtomic(filepath.Join(dir, gjhost.RestartFile), []byte(token), 0o666, ".tmp"); err != nil {
-		return err
-	}
-	answers := func() bool {
-		probe, cancel := context.WithTimeout(ctx, 2*time.Second)
-		defer cancel()
-		req, err := http.NewRequestWithContext(probe, http.MethodPost, endpoint, strings.NewReader(`{"query":"query OpenNekoRestartReady { __typename }"}`))
-		if err != nil {
-			return false
-		}
-		req.Header.Set("Content-Type", "application/json")
-		resp, err := http.DefaultClient.Do(req)
-		if err != nil {
-			return false
-		}
-		resp.Body.Close()
-		return resp.StatusCode != http.StatusServiceUnavailable
-	}
-	if !waitForToken(ctx, filepath.Join(dir, gjhost.RestartAckFile), token, 45*time.Second, answers) {
-		return errors.New("graphjin_restart_required: GraphJin did not answer after the restart; see `openneko graphjin status`")
-	}
-	return nil
-}
-
-func readOptional(path string) ([]byte, error) {
-	raw, err := os.ReadFile(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
-	}
-	return raw, err
-}
-
-func packKeystorePath(configFile string, durable *jsObj) (string, error) {
-	dir := filepath.Dir(configFile)
-	configured := jsTrim(packText(jsGet(jsGet(durable, "secrets"), "keystore"), "path"))
-	if configured == "" {
-		configured = "secrets.enc.yml"
-	}
-	configured = strings.TrimPrefix(configured, "/config/")
-	keystore := configured
-	if !filepath.IsAbs(keystore) {
-		keystore = filepath.Join(dir, keystore)
-	}
-	rel, err := filepath.Rel(dir, keystore)
-	if err != nil || rel == ".." || strings.HasPrefix(rel, "../") || filepath.IsAbs(rel) {
-		return "", errors.New("pack credential keystore must be inside the shared GraphJin config directory")
-	}
-	return keystore, nil
-}
-
-func packText(v any, key string) string {
-	s, _ := jsGet(v, key).(string)
-	return s
-}
-
-// applyPackGraphjinConfig is applyPackGraphjinConfig(): GraphJin seals the
-// credentials through its live preview and apply, then OpenNeko writes the
-// shared config file, which holds only gjsecret:// references.
-func (a *API) applyPackGraphjinConfig(ctx context.Context, endpoint, orgID, configFile string, in packGraphjinUpdate, restart bool) (*appliedPackGraphjin, error) {
-	release, err := acquireGraphjinConfigLock(configFile)
+	applied, err := a.changeGraphjin(ctx, gjstore.Change{Actor: actor, Reason: reason, Reload: true, Edit: func(doc []byte) ([]byte, error) {
+		return packDocument(doc, in)
+	}})
 	if err != nil {
 		return nil, err
 	}
-	defer release()
-	previous, err := os.ReadFile(configFile)
-	if err != nil {
-		return nil, err
-	}
-	info, err := os.Stat(configFile)
-	if err != nil {
-		return nil, err
-	}
-	previousMode := info.Mode().Perm()
-	if restart {
-		if err := assertGraphjinSupervisor(ctx, configFile); err != nil {
-			return nil, err
-		}
-	}
+	return &appliedPackGraphjin{catalogRevision: applied.Version, restore: func(ctx context.Context) error {
+		return a.restoreGraphjin(ctx, actor, "put back: "+reason, applied)
+	}}, nil
+}
+
+// packDocument is doc with a pack's update: its sources, and its roles,
+// tables and relationships merged by name.
+func packDocument(doc []byte, in packGraphjinUpdate) ([]byte, error) {
 	var plain any
-	if err := yaml.Unmarshal(previous, &plain); err != nil {
+	if err := yaml.Unmarshal(doc, &plain); err != nil {
 		return nil, fmt.Errorf("GraphJin config is not valid YAML: %w", err)
 	}
 	durable, _ := jsValueOf(plain).(*jsObj)
 	if durable == nil {
 		durable = &jsObj{}
 	}
-	keystore, err := packKeystorePath(configFile, durable)
-	if err != nil {
-		return nil, err
-	}
-	previousKeystore, err := readOptional(keystore)
-	if err != nil {
-		return nil, err
-	}
 	requestedTables := configObjects(in.update.vals["tables"])
 	requestedRelationships := configObjects(in.update.vals["relationships"])
 	requestedRoles := configObjects(in.update.vals["roles"])
-	requestedSources := configObjects(in.update.vals["update_sources"])
 	_, hasTables := in.update.vals["tables"]
 	_, hasRelationships := in.update.vals["relationships"]
-
-	var appliedUpdate *jsObj
-	var revisionOut, conflict any
-	for attempt := 1; attempt <= packConfigAttempts && appliedUpdate == nil; attempt++ {
-		operation := fmt.Sprintf("PackConfigRevision_%d_%s", attempt, strings.ReplaceAll(uuid.NewString(), "-", ""))
-		data, messages, err := a.packGraphjinMutation(ctx, endpoint, orgID,
-			`query `+operation+` { gj_config(id: "current") { catalog_revision sources tables relationships } }`, &jsObj{})
-		if err != nil {
-			return nil, err
-		}
-		if err := unsupportedGraphjinConfigAPI(messages); err != nil {
-			return nil, err
-		}
-		current, _ := firstOf(jsGet(data, "gj_config")).(*jsObj)
-		reported, _ := jsGet(current, "catalog_revision").(string)
-		if reported == "" || len(messages) > 0 {
-			return nil, fmt.Errorf("pack GraphJin config revision unavailable: %s", failureText(messages, "no revision"))
-		}
-		var revision any = reported
-		if conflict != nil {
-			revision = conflict
-		}
-		if err := assertPackOwnsSources(requestedSources, objectNames(configObjects(jsGet(current, "sources"))), in.ownedSources); err != nil {
-			return nil, err
-		}
-		existingTables := objectNames(append(configObjects(durable.vals["tables"]), configObjects(jsGet(current, "tables"))...))
-		if err := assertPackOwnsTables(requestedTables, existingTables, in.ownedTables); err != nil {
-			return nil, err
-		}
-		update := &jsObj{}
-		for _, k := range in.update.ordered() {
-			if k != "relationships" {
-				update.set(k, in.update.vals[k])
-			}
-		}
-		if len(requestedRoles) > 0 {
-			update.set("roles", mergeByKey(configObjects(durable.vals["roles"]), requestedRoles, nameKey))
-		}
-		if in.replaceSections && hasTables {
-			update.set("tables", requestedTables)
-		} else if len(requestedTables) > 0 {
-			update.set("tables", mergeByKey(configObjects(durable.vals["tables"]), requestedTables, tableKey))
-		}
-		if in.replaceSections && hasRelationships {
-			update.set("relationships", requestedRelationships)
-		} else if len(requestedRelationships) > 0 {
-			update.set("relationships", mergeByKey(configObjects(durable.vals["relationships"]), requestedRelationships, relationshipKey))
-		}
-		preview, err := a.runGjConfig(ctx, endpoint, orgID, "preview", nil, revision, update, "valid preview_id errors_json")
-		if err != nil {
-			return nil, err
-		}
-		if preview.failed || preview.row.vals["valid"] != true || !jsTruthy(preview.row.vals["preview_id"]) {
-			if attempt < packConfigAttempts && isCatalogRevisionConflict(preview.messages) {
-				conflict = revisionFromConflict(preview.messages)
-				if err := pause(ctx); err != nil {
-					return nil, err
-				}
-				continue
-			}
-			return nil, fmt.Errorf("pack GraphJin config preview failed: %s", failureText(preview.messages, "invalid preview"))
-		}
-		applied, err := a.runGjConfig(ctx, endpoint, orgID, "apply", preview.row.vals["preview_id"], revision, update, "applied catalog_revision errors_json")
-		if err != nil {
-			return nil, err
-		}
-		if applied.failed || applied.row.vals["applied"] != true {
-			if attempt < packConfigAttempts && isCatalogRevisionConflict(applied.messages) {
-				conflict = revisionFromConflict(applied.messages)
-				if err := pause(ctx); err != nil {
-					return nil, err
-				}
-				continue
-			}
-			return nil, fmt.Errorf("pack GraphJin config apply failed: %s", failureText(applied.messages, "apply rejected"))
-		}
-		appliedUpdate, revisionOut = update, applied.row.vals["catalog_revision"]
-	}
-	if appliedUpdate == nil {
-		return nil, errors.New("pack GraphJin config revision did not stabilize")
-	}
-
-	restoreSnapshot := func(ctx context.Context) error {
-		if previousKeystore != nil {
-			if err := writeFileAtomic(keystore, previousKeystore, 0o600, ".pack-rollback"); err != nil {
-				return err
-			}
-		} else if err := os.Remove(keystore); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return err
-		}
-		if err := writeFileAtomic(configFile, previous, previousMode, ".pack-rollback"); err != nil {
-			return err
-		}
-		if restart {
-			return requestGraphjinRestart(ctx, configFile, endpoint)
-		}
-		return nil
-	}
-	appliedConfig, err := persistPackGraphjin(ctx, configFile, endpoint, appliedUpdate, previousMode, restart)
-	var appliedKeystore []byte
-	if err == nil {
-		appliedKeystore, err = readOptional(keystore)
-	}
-	if err != nil {
-		if rollbackErr := restoreSnapshot(ctx); rollbackErr != nil {
-			return nil, fmt.Errorf("pack GraphJin persistence failed and its live update could not be rolled back: %w; %v", err, rollbackErr)
-		}
+	if err := assertPackOwnsSources(configObjects(in.update.vals["update_sources"]), objectNames(configObjects(durable.vals["sources"])), in.ownedSources); err != nil {
 		return nil, err
 	}
-	return &appliedPackGraphjin{catalogRevision: revisionOut, restore: func(ctx context.Context) error {
-		unlock, err := acquireGraphjinConfigLock(configFile)
-		if err != nil {
-			return err
+	if err := assertPackOwnsTables(requestedTables, objectNames(configObjects(durable.vals["tables"])), in.ownedTables); err != nil {
+		return nil, err
+	}
+	update := &jsObj{}
+	for _, k := range in.update.ordered() {
+		if k != "relationships" {
+			update.set(k, in.update.vals[k])
 		}
-		defer unlock()
-		currentConfig, err := os.ReadFile(configFile)
-		if err != nil {
-			return err
-		}
-		currentKeystore, err := readOptional(keystore)
-		if err != nil {
-			return err
-		}
-		if !bytes.Equal(currentConfig, appliedConfig) || (currentKeystore == nil) != (appliedKeystore == nil) || !bytes.Equal(currentKeystore, appliedKeystore) {
-			return errors.New("GraphJin configuration changed after pack apply; rollback preserved the newer state")
-		}
-		return restoreSnapshot(ctx)
-	}}, nil
-}
-
-// persistPackGraphjin is persistGraphjinSourceConfigUpdate() followed by
-// persistPackSections(), in one write.
-func persistPackGraphjin(ctx context.Context, configFile, endpoint string, update *jsObj, mode os.FileMode, restart bool) ([]byte, error) {
-	raw, err := os.ReadFile(configFile)
+	}
+	if len(requestedRoles) > 0 {
+		update.set("roles", mergeByKey(configObjects(durable.vals["roles"]), requestedRoles, nameKey))
+	}
+	if in.replaceSections && hasTables {
+		update.set("tables", requestedTables)
+	} else if len(requestedTables) > 0 {
+		update.set("tables", mergeByKey(configObjects(durable.vals["tables"]), requestedTables, tableKey))
+	}
+	if in.replaceSections && hasRelationships {
+		update.set("relationships", requestedRelationships)
+	} else if len(requestedRelationships) > 0 {
+		update.set("relationships", mergeByKey(configObjects(durable.vals["relationships"]), requestedRelationships, relationshipKey))
+	}
+	merged, err := mergeGraphjinConfigUpdate(doc, update)
 	if err != nil {
 		return nil, err
 	}
-	doc, err := mergeGraphjinConfigUpdate(raw, update)
-	if err != nil {
-		return nil, err
-	}
-	root := doc.Content[0]
+	root := merged.Content[0]
 	if tables, ok := update.vals["tables"]; ok {
 		yamlMapSet(root, "tables", jsToYAMLNode(durablePackTables(tables)))
 	}
@@ -703,17 +453,6 @@ func persistPackGraphjin(ctx context.Context, configFile, endpoint string, updat
 	if relationships, ok := update.vals["relationships"]; ok {
 		yamlMapSet(root, "relationships", jsToYAMLNode(relationships))
 	}
-	text, err := encodeYAML(doc)
-	if err != nil {
-		return nil, err
-	}
-	if err := writeFileAtomic(configFile, []byte(text), mode, ".graphjin-config.tmp"); err != nil {
-		return nil, err
-	}
-	if restart {
-		if err := requestGraphjinRestart(ctx, configFile, endpoint); err != nil {
-			return nil, err
-		}
-	}
-	return os.ReadFile(configFile)
+	text, err := encodeYAML(merged)
+	return []byte(text), err
 }

@@ -54,7 +54,6 @@
       "supportsMemoryTool": true,
       "supportsWorkflowTool": true,
       "supportsPolicyTool": true,
-      "supportsSourceConfigTool": true,
       "supportsClarificationTool": true,
       "supportsNativeDelegation": true,
       "inlineTranscript": true,
@@ -64,8 +63,8 @@
       },
       "scriptData": true
     },
-    "bytes": 56260,
-    "sha256": "b4783217ee8fb2dff16f03cc30eac5da8fb8fdbbcff6e6e8a8fb36fb2b36db05"
+    "bytes": 52040,
+    "sha256": "3dc081d4c0d41c91f8ba00516c24794f9cb84e5da1dc1e43184c1580b600ce83"
   },
   {
     "name": "telegram member",
@@ -104,7 +103,6 @@
       "supportsMemoryTool": true,
       "supportsWorkflowTool": true,
       "supportsPolicyTool": true,
-      "supportsSourceConfigTool": false,
       "supportsClarificationTool": true,
       "supportsNativeDelegation": true,
       "inlineTranscript": true,
@@ -151,7 +149,6 @@
       "supportsMemoryTool": true,
       "supportsWorkflowTool": true,
       "supportsPolicyTool": true,
-      "supportsSourceConfigTool": false,
       "supportsClarificationTool": true,
       "supportsNativeDelegation": false,
       "inlineTranscript": true,
@@ -201,7 +198,6 @@
       "supportsMemoryTool": false,
       "supportsWorkflowTool": false,
       "supportsPolicyTool": false,
-      "supportsSourceConfigTool": false,
       "supportsClarificationTool": false,
       "supportsNativeDelegation": true,
       "inlineTranscript": false,
@@ -257,15 +253,14 @@
       "supportsMemoryTool": true,
       "supportsWorkflowTool": true,
       "supportsPolicyTool": true,
-      "supportsSourceConfigTool": true,
       "supportsClarificationTool": true,
       "supportsNativeDelegation": true,
       "inlineTranscript": true,
       "bot": null,
       "scriptData": true
     },
-    "bytes": 36633,
-    "sha256": "e7079689d9dd8e91b6398f5fa05e2a0b308bd6fa16e8d91f0cdd8698d0a4e7b8"
+    "bytes": 32413,
+    "sha256": "2f4d1e0ff5e977b2a2fe86e6328faeff5f3f0faf1ffca995653c9984aabd498c"
   },
   {
     "name": "skill list catalog empty",
@@ -304,15 +299,14 @@
       "supportsMemoryTool": true,
       "supportsWorkflowTool": true,
       "supportsPolicyTool": true,
-      "supportsSourceConfigTool": true,
       "supportsClarificationTool": true,
       "supportsNativeDelegation": true,
       "inlineTranscript": true,
       "bot": null,
       "scriptData": true
     },
-    "bytes": 36393,
-    "sha256": "4b50736bda28aeca0fdf3be6a8f92034493cc27ff1ba65f0963aa32a0b555feb"
+    "bytes": 32173,
+    "sha256": "899cf007dc4f242151db5f3f9a759ed50f95d25ab34c1efebc290df3b7a7d506"
   },
   {
     "name": "no sandbox, so no script data",
@@ -351,14 +345,13 @@
       "supportsMemoryTool": true,
       "supportsWorkflowTool": true,
       "supportsPolicyTool": true,
-      "supportsSourceConfigTool": true,
       "supportsClarificationTool": true,
       "supportsNativeDelegation": true,
       "inlineTranscript": true,
       "bot": null,
       "scriptData": false
     },
-    "bytes": 54460,
-    "sha256": "7159991620b3830499ac3caa2215e945c8902c86f7b660e772d7174938dd3e07"
+    "bytes": 50240,
+    "sha256": "2047ed475516291db13374c8f7aa530dc127b3c127238602c7d052f8efd69a53"
   }
 ]

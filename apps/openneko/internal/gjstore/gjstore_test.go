@@ -146,3 +146,19 @@ func TestTheReloadWaitReadsTheSupervisorState(t *testing.T) {
 		t.Fatalf("a restart for the new document must keep the wait going: %v", err)
 	}
 }
+
+func TestApplyWithReloadWritesAVersionForTheSameDocument(t *testing.T) {
+	s := testStore(t)
+	ctx := context.Background()
+	first, err := s.Apply(ctx, Change{Actor: "migration", Reason: "first", Edit: edit(firstDoc)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, err := s.Apply(ctx, Change{Actor: "pack", Reason: "new files", Reload: true, Edit: edit(firstDoc)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again.Changed || again.Version == first.Version {
+		t.Fatalf("reload of the same document: %+v after version %s", again, first.Version)
+	}
+}

@@ -587,8 +587,8 @@ func (p *packApplyRun) run(ctx context.Context) (*jsObj, error) {
 		if err != nil {
 			return nil, err
 		}
-		applied, err := a.applyPackGraphjinConfig(ctx, graphjinGraphQLEndpoint(graphqlURL), orgID, configFile,
-			packGraphjinUpdate{update: jsObjOrEmpty(jsValueOf(update)), ownedSources: ownedSources}, true)
+		applied, err := a.applyPackGraphjinConfig(ctx,
+			packGraphjinUpdate{update: jsObjOrEmpty(jsValueOf(update)), ownedSources: ownedSources, reason: "pack " + bundle.Manifest.Metadata.ID + " applied"})
 		if err != nil {
 			return nil, err
 		}
@@ -628,7 +628,8 @@ func (p *packApplyRun) run(ctx context.Context) (*jsObj, error) {
 			applied, err = a.applyPackGraphjinConfigLive(ctx, graphjin.Endpoint, orgID, in)
 		} else {
 			in.update = jsObjOrEmpty(jsValueOf(update))
-			applied, err = a.applyPackGraphjinConfig(ctx, graphjinGraphQLEndpoint(graphqlURL), orgID, configFile, in, true)
+			in.reason = "pack " + bundle.Manifest.Metadata.ID + " applied"
+			applied, err = a.applyPackGraphjinConfig(ctx, in)
 		}
 		if err != nil {
 			return nil, err

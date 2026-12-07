@@ -96,3 +96,39 @@ func TestCheckStoredAcceptsTheShippedSeeds(t *testing.T) {
 		t.Fatal("a fixed setting passed the check")
 	}
 }
+
+func TestLoadStoredKeepsGraphJinsOwnAgentPartsOff(t *testing.T) {
+	doc := `agent:
+  enabled: true
+  lead:
+    enabled: true
+memory:
+  enabled: true
+tasks:
+  enabled: true
+threads:
+  enabled: true
+watches:
+  enabled: true
+  runner: all
+mcp:
+  allow_config_updates: true
+roles:
+  - name: user
+  - name: admin
+sources: []
+`
+	conf, err := loadStored(doc, testJWTSecret, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if conf.Agent.Enabled || conf.Agent.Lead.Enabled || conf.Memory.Enabled || conf.Core.Tasks.Enabled ||
+		conf.Core.Threads.Enabled || conf.Core.Watches.Enabled || conf.MCP.AllowConfigUpdates {
+		t.Fatalf("a stored document turned on a part of GraphJin that OpenNeko keeps off: agent %v lead %v memory %v tasks %v threads %v watches %v config updates %v",
+			conf.Agent.Enabled, conf.Agent.Lead.Enabled, conf.Memory.Enabled, conf.Core.Tasks.Enabled,
+			conf.Core.Threads.Enabled, conf.Core.Watches.Enabled, conf.MCP.AllowConfigUpdates)
+	}
+	if !conf.Core.Artifacts.Enabled {
+		t.Fatal("the artifact store is off, so GraphJin does not watch the store")
+	}
+}

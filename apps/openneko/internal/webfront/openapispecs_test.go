@@ -269,12 +269,6 @@ func TestOpenAPISpecRoutes(t *testing.T) {
 		w = call(f, m, path, `{}`, withCookie(map[string]string{"Content-Type": "application/json"}, sessionCookie("member")))
 		expect("member "+m, w.Code, strings.TrimSpace(w.Body.String()), 403, `{"error":"admin only"}`)
 	}
-	call(f, "PATCH", "/api/v1/settings/graphjin-config", `{"sourceConfigEnabled":false}`, admin)
-	for _, m := range []string{"GET", "POST"} {
-		w = call(f, m, path, `{"url":"https://example.com/a.yaml"}`, jsonHeader)
-		expect("disabled "+m, w.Code, strings.TrimSpace(w.Body.String()), 404, `{"error":"not found"}`)
-	}
-	call(f, "PATCH", "/api/v1/settings/graphjin-config", `{"sourceConfigEnabled":true}`, admin)
 
 	for _, body := range []string{``, `{}`, `[]`, `"x"`, `{"url":"  "}`, `{"url":5}`, `not json`} {
 		w = call(f, "POST", path, body, jsonHeader)

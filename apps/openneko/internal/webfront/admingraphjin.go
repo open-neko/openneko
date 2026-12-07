@@ -3,17 +3,15 @@ package webfront
 import (
 	"context"
 	"encoding/json"
-	"errors"
-	"io/fs"
 	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
-	"strings"
 	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/open-neko/neko/apps/openneko/internal/gjhost"
 )
 
 const (
@@ -30,10 +28,10 @@ type graphjinRunState struct {
 }
 
 type graphjinFileView struct {
-	Path  *string           `json:"path"`
-	YAML  *string           `json:"yaml"`
-	Error *string           `json:"error"`
-	State *graphjinRunState `json:"state"`
+	Version *string           `json:"version"`
+	YAML    *string           `json:"yaml"`
+	Error   *string           `json:"error"`
+	State   *graphjinRunState `json:"state"`
 }
 
 type graphjinDescription struct {
@@ -70,34 +68,38 @@ func readGraphjinRunState(configFile string) *graphjinRunState {
 	return out
 }
 
+// graphjinStoredView is the stored configuration with each secret hidden.
 // Comments are dropped: a comment can hold a secret that no key names.
-func readGraphjinFileView(configFile string) graphjinFileView {
-	path := strings.TrimSpace(configFile)
-	if path == "" {
-		return graphjinFileView{Error: strPtr("OPENNEKO_GRAPHJIN_CONFIG is not set")}
+func (a *API) graphjinStoredView(ctx context.Context) graphjinFileView {
+	view := graphjinFileView{}
+	if dir := graphjinFolder(); dir != "" {
+		view.State = readGraphjinRunState(filepath.Join(dir, "agentic.yml"))
 	}
-	view := graphjinFileView{Path: &path, State: readGraphjinRunState(path)}
-	raw, err := os.ReadFile(path)
+	store, err := a.graphjinStore(ctx)
+	if err != nil {
+		view.Error = strPtr("this OpenNeko has no GraphJin store")
+		return view
+	}
+	raw, version, err := store.Read(ctx)
 	switch {
-	case errors.Is(err, fs.ErrNotExist):
-		view.Error = strPtr("the file does not exist")
-	case errors.Is(err, fs.ErrPermission):
-		view.Error = strPtr("OpenNeko may not read the file")
 	case err != nil:
-		view.Error = strPtr("OpenNeko could not read the file")
+		view.Error = strPtr("OpenNeko could not read the stored configuration")
+	case version == gjhost.NoStoredConfig:
+		view.Error = strPtr("the store holds no configuration")
 	case len(raw) > graphjinConfigMaxLen:
-		view.Error = strPtr("the file is larger than 512 KB")
+		view.Error = strPtr("the configuration is larger than 512 KB")
 	}
 	if view.Error != nil {
 		return view
 	}
+	view.Version = &version
 	doc, err := yamlToJS(raw)
 	if err != nil {
 		line := "?"
 		if m := yamlErrorLine.FindStringSubmatch(err.Error()); m != nil {
 			line = m[1]
 		}
-		view.Error = strPtr("the file is not valid YAML (line " + line + ")")
+		view.Error = strPtr("the configuration is not valid YAML (line " + line + ")")
 		return view
 	}
 	if doc == nil {
@@ -105,7 +107,7 @@ func readGraphjinFileView(configFile string) graphjinFileView {
 	}
 	text, err := encodeYAML(jsToYAMLNode(redactSourceConfig(doc)))
 	if err != nil {
-		view.Error = strPtr("OpenNeko could not read the file")
+		view.Error = strPtr("OpenNeko could not read the stored configuration")
 		return view
 	}
 	view.YAML = &text
@@ -118,6 +120,15 @@ func (a *API) adminGraphjinConfig(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
+	if doc, err := a.graphjinDocument(ctx); err == nil && doc != nil {
+		summary := describeGraphjinConfig(redactSourceConfig(orEmptyList(documentSection(doc, "sources"))),
+			redactSourceConfig(orEmptyList(documentSection(doc, "roles"))))
+		sendJSON(w, http.StatusOK, map[string]any{
+			"descriptions": []*graphjinDescription{{Source: map[string]string{"id": "stored", "name": "Stored config"}, Summary: summary}},
+			"file":         a.graphjinStoredView(ctx),
+		})
+		return
+	}
 	rows, err := a.DB.Query(ctx, `select id::text, name from data_source
 		where org_id = $1 and enabled and kind = 'graphjin' order by name limit $2`, act.OrgID, describedSourceLimit)
 	if err != nil {
@@ -164,6 +175,6 @@ func (a *API) adminGraphjinConfig(w http.ResponseWriter, r *http.Request) {
 	}
 	sendJSON(w, http.StatusOK, map[string]any{
 		"descriptions": descriptions,
-		"file":         readGraphjinFileView(os.Getenv("OPENNEKO_GRAPHJIN_CONFIG")),
+		"file":         a.graphjinStoredView(r.Context()),
 	})
 }

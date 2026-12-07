@@ -8,20 +8,12 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 
 	"gopkg.in/yaml.v3"
 
 	"github.com/open-neko/neko/apps/openneko/internal/config"
 )
-
-const Placeholder = "REPLACE_WITH_PER_ORG_SECRET_B64"
-
-var jwtSecretRE = regexp.MustCompile(`(?m)(^auth:\s*\n\s+type:\s*jwt\s*\n\s+jwt:\s*\n(?:\s+#.*\n)*\s+secret:\s*")([^"]*)(")`)
-
-// HasJWTSecret reports whether the config holds an auth.jwt.secret line.
-func HasJWTSecret(raw string) bool { return jwtSecretRE.MatchString(raw) }
 
 func SigningSecretB64(configDir, orgID string) (string, error) {
 	key, err := config.SigningSecret(configDir, "graphjin:"+orgID)
@@ -54,30 +46,16 @@ func RuntimeSpecsDir() string { return runtimeDir(specsDirEnv, SpecsDir) }
 func RuntimeFilesDir() string { return runtimeDir(filesDirEnv, FilesDir) }
 
 type Result struct {
-	Content                            string
-	System, Secret, WritePolicy, Paths bool
+	Content                    string
+	System, WritePolicy, Paths bool
+	// Store is true when the config writes through GraphJin were closed.
+	Store bool
 }
 
-func (r Result) Changed() bool { return r.System || r.Secret || r.WritePolicy || r.Paths }
+func (r Result) Changed() bool { return r.System || r.WritePolicy || r.Paths || r.Store }
 
-func Reconcile(raw, secret string) (Result, error) {
-	r := Result{Content: raw}
-	var err error
-	if r.Content, r.System, err = editYAML(r.Content, migrateSystemSource); err != nil {
-		return r, err
-	}
-	r.Content, r.Secret = PatchJWTSecret(r.Content, secret)
-	if r.Content, r.WritePolicy, err = editYAML(r.Content, reconcileWritePolicy); err != nil {
-		return r, err
-	}
-	if r.Content, r.Paths, err = editYAML(r.Content, migrateManagedPaths); err != nil {
-		return r, err
-	}
-	return r, nil
-}
-
-// ReconcileDocument is Reconcile for the document in the store, which holds
-// no token secret.
+// ReconcileDocument adds the settings that this release needs to the
+// document in the store.
 func ReconcileDocument(raw string) (Result, error) {
 	r := Result{Content: raw}
 	var err error
@@ -90,7 +68,33 @@ func ReconcileDocument(raw string) (Result, error) {
 	if r.Content, r.Paths, err = editYAML(r.Content, migrateManagedPaths); err != nil {
 		return r, err
 	}
+	if r.Content, r.Store, err = editYAML(r.Content, closeConfigWrites); err != nil {
+		return r, err
+	}
 	return r, nil
+}
+
+// closeConfigWrites turns off the configuration writes through GraphJin's
+// own API and MCP tools. OpenNeko is the one writer of the store.
+func closeConfigWrites(root *yaml.Node) (bool, error) {
+	changed := false
+	for _, path := range [][]string{{"mcp", "allow_config_updates"}, {"system", "capabilities", "config.write"}} {
+		m := root
+		for i, key := range path[:len(path)-1] {
+			next, made, err := yamlMapIn(m, key, strings.Join(path[:i+1], "."))
+			if err != nil {
+				return false, err
+			}
+			changed, m = changed || made, next
+		}
+		last := path[len(path)-1]
+		if _, v := yamlLookup(m, last); v != nil && v.Kind == yaml.ScalarNode && v.Value == "false" {
+			continue
+		}
+		yamlSet(m, last, yamlBool(false))
+		changed = true
+	}
+	return changed, nil
 }
 
 // migrateManagedPaths moves the old /config paths of the managed folders
@@ -116,52 +120,6 @@ func migrateManagedPaths(root *yaml.Node) (bool, error) {
 		}
 	}
 	return changed, nil
-}
-
-func ReconcileFile(path, secret string) (Result, error) {
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		return Result{}, err
-	}
-	r, err := Reconcile(string(raw), secret)
-	if err != nil {
-		return r, fmt.Errorf("%s: %w", path, err)
-	}
-	if !r.Changed() {
-		return r, nil
-	}
-	info, err := os.Stat(path)
-	if err != nil {
-		return r, err
-	}
-	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".tmp-*")
-	if err != nil {
-		return r, err
-	}
-	defer os.Remove(tmp.Name())
-	if _, err := tmp.WriteString(r.Content); err != nil {
-		tmp.Close()
-		return r, err
-	}
-	if err := tmp.Chmod(info.Mode().Perm()); err != nil {
-		tmp.Close()
-		return r, err
-	}
-	if err := tmp.Close(); err != nil {
-		return r, err
-	}
-	return r, os.Rename(tmp.Name(), path)
-}
-
-func PatchJWTSecret(raw, secret string) (string, bool) {
-	if content := strings.ReplaceAll(raw, Placeholder, secret); content != raw {
-		return content, true
-	}
-	m := jwtSecretRE.FindStringSubmatchIndex(raw)
-	if m == nil || raw[m[4]:m[5]] == secret {
-		return raw, false
-	}
-	return raw[:m[4]] + secret + raw[m[5]:], true
 }
 
 func editYAML(raw string, edit func(root *yaml.Node) (bool, error)) (string, bool, error) {

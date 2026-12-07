@@ -328,7 +328,7 @@ func TestPackDoctorRoute(t *testing.T) {
 	_ = json.Unmarshal([]byte(body), &got)
 	if code != 200 || got.Status != "blocked" || len(got.Checks) != 3 ||
 		got.Checks[0].ID != "analytics" || got.Checks[0].Status != "blocked" || !strings.Contains(got.Checks[0].Detail, "connection refused") ||
-		got.Checks[1] != struct{ ID, Status, Detail string }{"graphjin", "blocked", "customer GraphJin endpoint/config volume is unavailable"} ||
+		got.Checks[1] != struct{ ID, Status, Detail string }{"graphjin", "blocked", "customer GraphJin endpoint or stored configuration is unavailable"} ||
 		got.Checks[2] != struct{ ID, Status, Detail string }{"changes", "optional", operatorReadinessDetail("")} {
 		t.Errorf("magento without a database: %d %s", code, body)
 	}

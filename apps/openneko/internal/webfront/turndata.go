@@ -7,15 +7,12 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
-	"os"
 	"regexp"
 	"strings"
 	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"gopkg.in/yaml.v3"
 )
 
 // neko_graphjin relays the org's GraphJin MCP tools under the run's
@@ -556,45 +553,6 @@ func assertGraphjinMutationAllowed(query string) error {
 
 var leadingMutation = regexp.MustCompile(`^(?:\s|#[^\n]*\n)*mutation\b`)
 
-func yamlField(m *yaml.Node, key string) *yaml.Node {
-	for i := 0; i+1 < len(m.Content); i += 2 {
-		if m.Content[i].Value == key {
-			return m.Content[i+1]
-		}
-	}
-	return nil
-}
-
-func isInternalGraphjinURL(candidate string) bool {
-	internal := os.Getenv("OPENNEKO_GRAPHJIN_URL")
-	if internal == "" {
-		internal = "http://127.0.0.1:8089"
-	}
-	c, ok := jsURLHost(candidate)
-	if !ok {
-		return true
-	}
-	i, ok := jsURLHost(internal)
-	return !ok || c == i
-}
-
-// jsURLHost is new URL(s).host: the port drops when it is the scheme's own.
-func jsURLHost(s string) (string, bool) {
-	u, err := url.Parse(s)
-	if err != nil || u.Scheme == "" || u.Host == "" {
-		return "", false
-	}
-	host := strings.ToLower(u.Hostname())
-	if strings.Contains(host, ":") {
-		host = "[" + host + "]"
-	}
-	port := u.Port()
-	if port == "" || (u.Scheme == "http" && port == "80") || (u.Scheme == "https" && port == "443") {
-		return host, true
-	}
-	return host + ":" + port, true
-}
-
 type graphjinPrincipal struct {
 	userID, role string
 }
@@ -686,9 +644,6 @@ func (a *API) graphjinMCPAccess(ctx context.Context, orgID string, runID *string
 	}
 	if kind != "graphjin" {
 		return graphjinEndpoint{}, errors.New("the default enabled data source is not a GraphJin server")
-	}
-	if isInternalGraphjinURL(graphqlURL) || isInternalGraphjinURL(*mcpURL) {
-		return graphjinEndpoint{}, errors.New("refusing to expose the OpenNeko internal GraphJin MCP")
 	}
 	headers := map[string]string{}
 	switch authMode {

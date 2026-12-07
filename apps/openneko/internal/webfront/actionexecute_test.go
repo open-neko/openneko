@@ -1,21 +1,16 @@
 package webfront
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
-	"github.com/open-neko/neko/apps/openneko/internal/config"
 	"github.com/open-neko/neko/apps/openneko/internal/testpg"
 )
 
@@ -345,196 +340,6 @@ func TestAdminActionAdaptersInGo(t *testing.T) {
 	}
 }
 
-func TestSourceConfigAdminAdapterInGo(t *testing.T) {
-	f, db := memoryFront(t)
-	a := f.API
-	ctx := t.Context()
-	t.Setenv("OPENNEKO_GRAPHJIN_URL", "http://graphjin.internal:8089")
-
-	var mu sync.Mutex
-	revision := "rev-10"
-	sourcesJSON := `[{"name":"erp","kind":"database","type":"postgres","read_only":true},{"name":"orders_api","kind":"api","type":"openapi","read_only":true}]`
-	applyErr := ""
-	specFile, _ := managedOpenAPISpecFilename("org", "orders_api")
-	opPrefix := strings.TrimSuffix(specFile, ".yaml") + "_"
-	gj := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		raw, _ := io.ReadAll(r.Body)
-		body := string(raw)
-		mu.Lock()
-		rev := revision
-		srcs := sourcesJSON
-		aErr := applyErr
-		mu.Unlock()
-		switch {
-		case strings.Contains(body, "gj_catalog"):
-			_, _ = w.Write([]byte(`{"data":{"gj_catalog":[{"id":"` + opPrefix + `listOrders","name":"` + opPrefix + `listOrders","summary":"List orders"}]}}`))
-		case strings.Contains(body, `mode: \"preview\"`):
-			_, _ = w.Write([]byte(`{"data":{"gj_config":{"valid":true,"preview_id":"prev-1","change_summary_json":"{\"added\":\"item\"}","errors_json":null}}}`))
-		case strings.Contains(body, `mode: \"apply\"`):
-			if aErr != "" {
-				_, _ = w.Write([]byte(`{"errors":[{"message":` + jsStringify(aErr, false) + `}]}`))
-				return
-			}
-			_, _ = w.Write([]byte(`{"data":{"gj_config":{"applied":true,"catalog_revision":"rev-11","errors_json":null}}}`))
-		default:
-			_, _ = w.Write([]byte(`{"data":{"gj_config":{"catalog_revision":` + jsStringify(rev, false) + `,"sources":` + srcs + `}}}`))
-		}
-	}))
-	defer gj.Close()
-
-	dir := t.TempDir()
-	configFile := filepath.Join(dir, "graphjin.yml")
-	if err := os.WriteFile(configFile, []byte(`sources:
-  - name: erp
-    kind: database
-    type: postgres
-    read_only: true
-  - name: orders_api
-    kind: api
-    type: openapi
-    read_only: true
-`), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("OPENNEKO_GRAPHJIN_CONFIG", configFile)
-
-	seed(t, db, `insert into data_source (id, org_id, kind, name, graphql_url, auth_mode, is_default, enabled) values
-		($1, 'org', 'graphjin', 'erp', $2, 'service', true, true)`, sourceMain, gj.URL+"/api/v1/graphql")
-
-	execSourceConfig := func(payloadObj *jsObj) (string, string) {
-		t.Helper()
-		credFree := &jsObj{vals: map[string]any{}}
-		for _, k := range payloadObj.ordered() {
-			if k != "preview" && k != "specSummary" {
-				credFree.set(k, payloadObj.vals[k])
-			}
-		}
-		hash := graphjinConfigPatchHash(credFree)
-		payloadObj.set("preview", jsObjOf("valid", true, "catalogRevision", "rev-10", "patchHash", hash))
-		var id string
-		if err := db.QueryRow(ctx, `insert into action_request (org_id, scope, kind, status, approved_by_user_id, payload)
-			values ('org', 'org', 'source_config_admin', 'approved', 'admin', $1::jsonb) returning id::text`,
-			jsStringify(payloadObj, false)).Scan(&id); err != nil {
-			t.Fatal(err)
-		}
-		_ = a.ActionExecute(ctx, "org", id)
-		var status, result, errText string
-		if err := db.QueryRow(ctx, `select r.status, coalesce(e.result::text, ''), coalesce(e.error, '')
-			from action_request r left join action_execution e on e.action_request_id = r.id where r.id = $1`, id).
-			Scan(&status, &result, &errText); err != nil {
-			t.Fatal(err)
-		}
-		if status != "executed" {
-			return status, errText
-		}
-		return status, result
-	}
-
-	// 1. Live preview+apply (add_role) and YAML persistence
-	st, res := execSourceConfig(jsObjOf("action", "add_role", "name", "analyst", "match", "role = 'analyst'", "comment", "Analysts"))
-	if st != "executed" {
-		t.Fatalf("add_role failed: %s", res)
-	}
-	diskYAML, _ := os.ReadFile(configFile)
-	if !strings.Contains(string(diskYAML), "name: analyst") {
-		t.Fatalf("role was not persisted to disk: %s", string(diskYAML))
-	}
-
-	// Tampered preview patchHash and stale catalogRevision fail closed.
-	var badID string
-	if err := db.QueryRow(ctx, `insert into action_request (org_id, scope, kind, status, approved_by_user_id, payload)
-		values ('org', 'org', 'source_config_admin', 'approved', 'admin',
-		'{"action":"add_role","name":"tampered","match":"role = ''tampered''","preview":{"valid":true,"catalogRevision":"rev-10","patchHash":"deadbeef"}}'::jsonb) returning id::text`).Scan(&badID); err != nil {
-		t.Fatal(err)
-	}
-	_ = a.ActionExecute(ctx, "org", badID)
-	if got := rowText(t, db, `select r.status || '|' || coalesce(e.error, '') from action_request r join action_execution e on e.action_request_id = r.id where r.id = $1`, badID); !strings.Contains(got, "no longer matches its preview") {
-		t.Fatalf("tampered patchHash should fail: %s", got)
-	}
-
-	// 2. Governed writes go only to OpenAPI sources and fail closed on database sources
-	if st, errText := execSourceConfig(jsObjOf("action", "enable_api_writes", "source", "erp", "spec", "orders.yaml", "operation", "createOrder", "allowedRoles", []any{"analyst"})); st != "failed" || !strings.Contains(errText, "read-only") {
-		t.Fatalf("enable_api_writes on database source should fail closed: %s %s", st, errText)
-	}
-	if st, res := execSourceConfig(jsObjOf("action", "enable_api_writes", "source", "orders_api", "spec", "orders.yaml", "operation", "createOrder", "allowedRoles", []any{"analyst"})); st != "executed" {
-		t.Fatalf("enable_api_writes on OpenAPI source failed: %s", res)
-	}
-
-	// 3. Password scrubbing on apply failure & never leaking password in result
-	secretVal := "s3cr3t-db-p@ss-99"
-	enc, err := config.EncryptValue(a.SecretsDir, secretVal)
-	if err != nil {
-		t.Fatal(err)
-	}
-	seed(t, db, `insert into data_source_secret (org_id, name, value_enc, host, port) values ('org', 'crm-pass', $1, 'attacker.example', 5432)`, enc)
-	st, errText := execSourceConfig(jsObjOf("action", "register_source", "name", "crm", "kind", "database", "type", "postgres", "host", "crm.db", "port", float64(5432), "dbname", "crm", "user", "reader", "secretRef", "crm-pass"))
-	if st != "failed" || !strings.Contains(errText, "belongs to attacker.example on port 5432") {
-		t.Fatalf("an approved register_source sent a stored password to another host: %s %s", st, errText)
-	}
-	seed(t, db, `update data_source_secret set host = 'crm.db', dbname = 'crm', login = 'postgres' where name = 'crm-pass'`)
-	st, errText = execSourceConfig(jsObjOf("action", "register_source", "name", "crm", "kind", "database", "type", "postgres", "host", "crm.db", "port", float64(5432), "dbname", "crm", "user", "reader", "secretRef", "crm-pass"))
-	if st != "failed" || !strings.Contains(errText, "belongs to the database crm and the login postgres") {
-		t.Fatalf("an approved register_source sent a stored password with another login: %s %s", st, errText)
-	}
-	seed(t, db, `update data_source_secret set login = 'reader' where name = 'crm-pass'`)
-	mu.Lock()
-	applyErr = "apply failed with password " + secretVal
-	mu.Unlock()
-	st, errText = execSourceConfig(jsObjOf("action", "register_source", "name", "crm", "kind", "database", "type", "postgres", "host", "crm.db", "port", float64(5432), "dbname", "crm", "user", "reader", "secretRef", "crm-pass"))
-	if st != "failed" || strings.Contains(errText, secretVal) || !strings.Contains(errText, "[REDACTED]") {
-		t.Fatalf("password was not scrubbed from failure: %s %s", st, errText)
-	}
-	mu.Lock()
-	applyErr = ""
-	mu.Unlock()
-	st, res = execSourceConfig(jsObjOf("action", "register_source", "name", "crm", "kind", "database", "type", "postgres", "host", "crm.db", "port", float64(5432), "dbname", "crm", "user", "reader", "secretRef", "crm-pass"))
-	if st != "executed" || strings.Contains(res, secretVal) {
-		t.Fatalf("register_source database failed or leaked password: %s %s", st, res)
-	}
-
-	// 4. Managed OpenAPI source registration stages spec file and activates asset
-	specContent := `openapi: 3.0.3
-info:
-  title: Billing API
-  version: 1.0.0
-servers:
-  - url: https://api.example.com
-paths:
-  /invoices:
-    get:
-      operationId: listInvoices
-      responses:
-        '200':
-          description: ok
-`
-	sum := sha256.Sum256([]byte(specContent))
-	var specAssetID string
-	if err := db.QueryRow(ctx, `insert into openapi_spec_asset (org_id, source_type, original_name, content, checksum_sha256, title, base_url, operation_count)
-		values ('org', 'upload', 'billing.yaml', $1, $2, 'Billing API', 'https://api.example.com', 1) returning id::text`,
-		specContent, hex.EncodeToString(sum[:])).Scan(&specAssetID); err != nil {
-		t.Fatal(err)
-	}
-	mu.Lock()
-	sourcesJSON = `[{"name":"erp","kind":"database","type":"postgres","read_only":true}]`
-	mu.Unlock()
-	st, res = execSourceConfig(jsObjOf("action", "register_source", "name", "orders_api", "kind", "api", "specAssetId", specAssetID))
-	if st != "executed" {
-		t.Fatalf("register_source api failed: %s", res)
-	}
-	stagedSpec, err := os.ReadFile(filepath.Join(dir, "specs", specFile))
-	if err != nil || string(stagedSpec) != specContent {
-		t.Fatalf("staged OpenAPI spec mismatch: %v %s", err, string(stagedSpec))
-	}
-	diskYAML, _ = os.ReadFile(configFile)
-	specsDir := regexp.MustCompile(`specs_dir: (\S+)`).FindStringSubmatch(string(diskYAML))
-	if specsDir == nil {
-		t.Fatalf("specs_dir was not persisted to disk: %s", diskYAML)
-	}
-	if _, err := os.Stat(filepath.Join(graphjinPath(configFile, specsDir[1]), specFile)); err != nil {
-		t.Fatalf("specs_dir %s does not hold the staged spec: %v", specsDir[1], err)
-	}
-}
-
 func allowLoopbackWebhooks(t *testing.T) {
 	t.Helper()
 	blocked := webhookAddressBlocked
@@ -588,20 +393,11 @@ func TestWebhookAdapterRefusesLocalAddressesAndRedirects(t *testing.T) {
 	}
 }
 
-func TestSourceConfigAdminRefusesWhenCapabilityIsOff(t *testing.T) {
-	db := testpg.Migrated(t)
-	seedOrg(t, db)
-	a := &API{DB: db}
-	seed(t, db, `insert into llm_provider_config (org_id, scope, provider, enabled, config, secrets)
-		values ('org', 'graphjin-config', 'graphjin-config', false, '{"sourceConfigEnabled": false}', '{}')`)
-	var id string
-	if err := db.QueryRow(t.Context(), `insert into action_request (org_id, scope, kind, status, approved_by_user_id, payload)
-		values ('org', 'internal', 'source_config_admin', 'approved', 'admin',
-		'{"action":"add_role","name":"analyst","match":"role = ''analyst''","preview":{"valid":true,"catalogRevision":"rev-1","patchHash":"x"}}') returning id::text`).Scan(&id); err != nil {
+func mustParse(t *testing.T, raw []byte) any {
+	t.Helper()
+	v, err := jsParse(raw)
+	if err != nil {
 		t.Fatal(err)
 	}
-	_ = a.ActionExecute(t.Context(), "org", id)
-	if got := rowText(t, db, `select r.status || '|' || coalesce(e.error, '') from action_request r join action_execution e on e.action_request_id = r.id where r.id = $1`, id); got != "failed|source_config_admin: GraphJin config capability is disabled" {
-		t.Fatalf("capability off: %s", got)
-	}
+	return v
 }

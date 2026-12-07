@@ -20,7 +20,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"golang.org/x/text/unicode/norm"
 	"gopkg.in/yaml.v3"
 )
@@ -277,11 +276,7 @@ func (s managedSource) stage(uploads []managedUpload) error {
 
 // graphjinConfigHasSource is graphjinConfigHasSource() in
 // packages/llm/src/graphjin/persist-source-config.ts.
-func graphjinConfigHasSource(configFile, name string) (bool, error) {
-	raw, err := os.ReadFile(configFile)
-	if err != nil {
-		return false, err
-	}
+func graphjinConfigHasSource(raw []byte, name string) (bool, error) {
 	var doc yaml.Node
 	if yaml.Unmarshal(raw, &doc) != nil || len(doc.Content) != 1 || doc.Content[0].Kind != yaml.MappingNode {
 		return false, errors.New("GraphJin config is unavailable for source validation")
@@ -310,17 +305,6 @@ func graphjinConfigHasSource(configFile, name string) (bool, error) {
 	return false, nil
 }
 
-func (a *API) sourceConfigEnabled(ctx context.Context, orgID string) (bool, error) {
-	var enabled bool
-	var raw []byte
-	err := a.DB.QueryRow(ctx, `select enabled, config from llm_provider_config
-		where org_id = $1 and scope = 'graphjin-config' limit 1`, orgID).Scan(&enabled, &raw)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return true, nil
-	}
-	return graphjinConfigSettingsFrom(true, enabled, raw).SourceConfigEnabled, err
-}
-
 // readUploadForm is `request.formData()`: it takes multipart and URL-encoded
 // bodies and refuses any other type with the undici message.
 func readUploadForm(r *http.Request) (*multipart.Form, error) {
@@ -347,13 +331,6 @@ func (a *API) fileSourceUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !act.Admin {
-		sendError(w, http.StatusNotFound, "not found")
-		return
-	}
-	if on, err := a.sourceConfigEnabled(r.Context(), act.OrgID); err != nil {
-		a.fail(w, r, err)
-		return
-	} else if !on {
 		sendError(w, http.StatusNotFound, "not found")
 		return
 	}
@@ -405,7 +382,7 @@ func (a *API) fileSourceUpload(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	files, err := a.stageFileSource(newManagedSource(configFile, act.OrgID, sourceName), configFile, headers)
+	files, err := a.stageFileSource(r.Context(), newManagedSource(configFile, act.OrgID, sourceName), headers)
 	if err != nil {
 		sendError(w, http.StatusBadRequest, err.Error())
 		return
@@ -434,7 +411,7 @@ func partFilename(h *multipart.FileHeader) string {
 	return h.Filename
 }
 
-func (a *API) stageFileSource(src managedSource, configFile string, headers []*multipart.FileHeader) ([]managedFile, error) {
+func (a *API) stageFileSource(ctx context.Context, src managedSource, headers []*multipart.FileHeader) ([]managedFile, error) {
 	release, err := src.lock()
 	if err != nil {
 		return nil, err
@@ -443,7 +420,11 @@ func (a *API) stageFileSource(src managedSource, configFile string, headers []*m
 	if err := src.assertMutable(); err != nil {
 		return nil, err
 	}
-	active, err := graphjinConfigHasSource(configFile, src.name)
+	config, err := a.graphjinDocument(ctx)
+	if err != nil {
+		return nil, err
+	}
+	active, err := graphjinConfigHasSource(config, src.name)
 	if err != nil {
 		return nil, err
 	}

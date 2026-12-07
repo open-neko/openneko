@@ -724,7 +724,6 @@
     "scopes": [
       {
         "allowed": null,
-        "admin": false,
         "terminal": false,
         "out": {
           "skills": [
@@ -747,7 +746,6 @@
           "report",
           "other"
         ],
-        "admin": false,
         "terminal": true,
         "out": {
           "skills": [
@@ -771,41 +769,6 @@
           ],
           "ownNames": [
             "report",
-            "pdf"
-          ]
-        }
-      },
-      {
-        "allowed": [],
-        "admin": true,
-        "terminal": true,
-        "out": {
-          "skills": [
-            {
-              "name": "graphjin-config",
-              "description": "Edit sources"
-            },
-            {
-              "name": "other",
-              "description": "Other"
-            },
-            {
-              "name": "pdf",
-              "description": "Make a PDF file"
-            },
-            {
-              "name": "report",
-              "description": "Monthly revenue report"
-            }
-          ],
-          "allowed": [
-            "report",
-            "graphjin-config",
-            "pdf"
-          ],
-          "ownNames": [
-            "report",
-            "graphjin-config",
             "pdf"
           ]
         }

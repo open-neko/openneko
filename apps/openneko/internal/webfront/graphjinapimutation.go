@@ -105,8 +105,7 @@ func configAPIOperations(root *yaml.Node) map[string]graphjinAPIOperation {
 
 // specOperationRoute reads the method and path of an operation from its
 // OpenAPI file; specs_dir may name the GraphJin container's own folder.
-func specOperationRoute(configFile string, op graphjinAPIOperation) (string, string) {
-	configDir := filepath.Dir(configFile)
+func specOperationRoute(configDir string, op graphjinAPIOperation) (string, string) {
 	dirs := []string{}
 	if op.specsDir != "" {
 		if filepath.IsAbs(op.specsDir) {
@@ -143,10 +142,22 @@ func specOperationRoute(configFile string, op graphjinAPIOperation) (string, str
 	return "", ""
 }
 
+// planAPIMutation is planGraphjinAPIMutation on the stored configuration.
+func (a *API) planAPIMutation(ctx context.Context, query string, variables map[string]any) (*graphjinMutationPlan, error) {
+	if !graphqlMutationWord.MatchString(query) {
+		return planGraphjinAPIMutation(nil, "", query, variables)
+	}
+	doc, err := a.graphjinDocument(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return planGraphjinAPIMutation(doc, graphjinFolder(), query, variables)
+}
+
 // planGraphjinAPIMutation gives nil for a document with no mutation. A
 // mutation passes only when the config proves every database source
 // read-only and its one root field is an API operation.
-func planGraphjinAPIMutation(configFile, query string, variables map[string]any) (*graphjinMutationPlan, error) {
+func planGraphjinAPIMutation(config []byte, configDir, query string, variables map[string]any) (*graphjinMutationPlan, error) {
 	doc, perr := parser.ParseQuery(&ast.Source{Input: query})
 	if perr != nil {
 		if graphqlMutationWord.MatchString(query) {
@@ -166,15 +177,10 @@ func planGraphjinAPIMutation(configFile, query string, variables map[string]any)
 	if len(doc.Operations) != 1 || len(doc.Fragments) != 0 {
 		return nil, errors.New("send the mutation alone, with no other operation and no fragment")
 	}
-	configFile = strings.TrimSpace(configFile)
-	if configFile == "" {
-		return nil, errors.New("OPENNEKO_GRAPHJIN_CONFIG is not set, so OpenNeko cannot prove that database sources are read-only")
+	if config == nil {
+		return nil, errors.New("OpenNeko cannot read the GraphJin configuration, so it cannot prove that database sources are read-only")
 	}
-	raw, err := os.ReadFile(configFile)
-	if err != nil {
-		return nil, fmt.Errorf("cannot read %s: %v", configFile, err)
-	}
-	root, err := parseGroupGrantsYAML(string(raw))
+	root, err := parseGroupGrantsYAML(string(config))
 	if err != nil {
 		return nil, err
 	}
@@ -211,7 +217,7 @@ func planGraphjinAPIMutation(configFile, query string, variables map[string]any)
 		body[arg.Name] = v
 	}
 	op := operations[field.Name]
-	method, path := specOperationRoute(configFile, op)
+	method, path := specOperationRoute(configDir, op)
 	return &graphjinMutationPlan{source: op.source, operation: field.Name, method: orDefault(method, "unknown"),
 		path: orDefault(path, "not found in the OpenAPI file"), body: body, query: query, variables: variables}, nil
 }
@@ -299,7 +305,7 @@ func (r *runTools) planGraphjinMutation(ctx context.Context, in graphjinToolCall
 	if err != nil {
 		return nil, errors.New("GraphJin mutation blocked: " + err.Error())
 	}
-	plan, err := planGraphjinAPIMutation(os.Getenv("OPENNEKO_GRAPHJIN_CONFIG"), query, variables)
+	plan, err := r.api.planAPIMutation(ctx, query, variables)
 	if err != nil {
 		return nil, errors.New("GraphJin mutation blocked: " + err.Error())
 	}
@@ -333,7 +339,7 @@ func (a *API) executeGraphjinAPIMutation(ctx context.Context, req *actionRequest
 	if err != nil {
 		return nil, err
 	}
-	plan, err := planGraphjinAPIMutation(os.Getenv("OPENNEKO_GRAPHJIN_CONFIG"), query, variables)
+	plan, err := a.planAPIMutation(ctx, query, variables)
 	if err == nil && plan == nil {
 		err = errors.New("the request holds no mutation")
 	}

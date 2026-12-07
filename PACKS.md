@@ -227,24 +227,16 @@ and applying that configuration activates the pack through the shared lifecycle.
 In particular, an administrator cannot configure a personal OAuth client for an
 uninstalled pack. Custom packs retain the upload, review, and install flow.
 
-An admin can also start a pack from chat. When the admin names a system that
-has a pack, the assistant shows the pack's setup card. It is the same
-component and the same review and install as the settings page, so a pack
-needs no extra file for it. A pack whose `graphjin/sources.yaml` holds a
-ready config must be named in the `graphjin-config` skill and the
-`present_pack_setup` tool; a test checks this for the built-in packs.
-
 ### Install into any GraphJin
 
 OpenNeko installs a pack into the GraphJin of the selected data connection,
-including a GraphJin that the customer runs outside OpenNeko. It sends the pack's
-sources, OpenAPI documents, saved queries, and credentials through that GraphJin's
-`gj_config` API, and GraphJin writes them to its own config folder. That
-GraphJin needs:
+including a GraphJin that the customer runs outside OpenNeko. For the GraphJin
+that ships with OpenNeko, it writes the pack's sources, OpenAPI documents,
+saved queries, and credentials to the stored config. For an outside GraphJin,
+it sends them through that GraphJin's `gj_config` API, and GraphJin writes
+them to its own config folder. An outside GraphJin needs:
 
-- `production: false`, so it keeps changes made through its API. A production
-  GraphJin keeps them only when OpenNeko manages its config folder, as with the
-  GraphJin that ships with OpenNeko.
+- `production: false`, so it keeps changes made through its API.
 - `config.read` and `config.write` capabilities, with `gj_config` open to
   OpenNeko.
 - `secrets.keystore.key` set, for a pack that brings a credential. GraphJin seals

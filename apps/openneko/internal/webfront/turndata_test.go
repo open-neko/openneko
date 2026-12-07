@@ -93,7 +93,6 @@ func TestTurnDataDatabase(t *testing.T) {
 	gj := &fakeGraphjinMCP{}
 	srv := httptest.NewServer(gj)
 	defer srv.Close()
-	t.Setenv("OPENNEKO_GRAPHJIN_URL", "http://127.0.0.1:8089")
 	t.Setenv("OPENNEKO_GRAPHJIN_CONFIG", "")
 	t.Setenv("OPENNEKO_ENV", "development")
 	t.Setenv("NODE_ENV", "")
@@ -196,7 +195,7 @@ func TestTurnDataDatabase(t *testing.T) {
 
 	before := gj.count()
 	for _, query := range []string{"mutation { delete_orders { id } }", "mutation { crm_create_note(text: \"x\") { id } }"} {
-		if _, rpcErr = execute(map[string]any{"query": query}); rpcErr == nil || !strings.Contains(rpcErr.Message, "GraphJin mutation blocked: OPENNEKO_GRAPHJIN_CONFIG is not set") {
+		if _, rpcErr = execute(map[string]any{"query": query}); rpcErr == nil || !strings.Contains(rpcErr.Message, "GraphJin mutation blocked: this OpenNeko has no GraphJin store") {
 			t.Fatalf("a run's mutation: %v", rpcErr)
 		}
 	}
@@ -241,10 +240,6 @@ func TestTurnDataDatabase(t *testing.T) {
 	if _, rpcErr = execute(map[string]any{"query": "{ orders { id } }"}); rpcErr == nil || !strings.Contains(rpcErr.Message, "forbidden in production") {
 		t.Fatalf("development auth in production: %v", rpcErr)
 	}
-	t.Setenv("OPENNEKO_GRAPHJIN_URL", srv.URL)
-	if _, rpcErr = execute(map[string]any{"query": "{ orders { id } }"}); rpcErr == nil || !strings.Contains(rpcErr.Message, "refusing to expose the OpenNeko internal GraphJin MCP") {
-		t.Fatalf("internal GraphJin: %v", rpcErr)
-	}
 	seed(t, db, `update data_source set kind = 'postgres' where org_id = 'org'`)
 	if _, rpcErr = execute(map[string]any{"query": "{ orders { id } }"}); rpcErr == nil || !strings.Contains(rpcErr.Message, "is not a GraphJin server") {
 		t.Fatalf("not GraphJin: %v", rpcErr)
@@ -260,7 +255,7 @@ func TestTurnDataDatabase(t *testing.T) {
 		_ = rows.Scan(&path)
 		audits = append(audits, strings.TrimPrefix(path, "/v1/graphjin/tools/"))
 	}
-	if strings.Join(audits, ",") != "list,list,list,call,call,call,list,call,call,call,call,call,call" {
+	if strings.Join(audits, ",") != "list,list,list,call,call,call,list,call,call,call,call,call" {
 		t.Fatalf("audit rows: %v", audits)
 	}
 
@@ -294,24 +289,6 @@ func TestGraphjinMutationCheck(t *testing.T) {
 		if err := assertGraphjinMutationAllowed(query); (err != nil) != blocked {
 			t.Errorf("%q: %v", query, err)
 		}
-	}
-}
-
-func TestGraphjinInternalURL(t *testing.T) {
-	t.Setenv("OPENNEKO_GRAPHJIN_URL", "")
-	for url, want := range map[string]bool{
-		"http://127.0.0.1:8089/api/v1/mcp": true,
-		"http://127.0.0.1:8090/api/v1/mcp": false,
-		"https://gj.example.com/mcp":       false,
-		"not a url":                        true,
-	} {
-		if isInternalGraphjinURL(url) != want {
-			t.Errorf("%s: want %v", url, want)
-		}
-	}
-	t.Setenv("OPENNEKO_GRAPHJIN_URL", "http://GraphJin:80")
-	if !isInternalGraphjinURL("http://graphjin/api/v1/graphql") || isInternalGraphjinURL("http://graphjin:8443/api") {
-		t.Fatal("the scheme's own port must drop and the host must compare in lower case")
 	}
 }
 

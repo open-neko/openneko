@@ -20,6 +20,7 @@ import (
 	"github.com/open-neko/neko/apps/openneko/internal/appdir"
 	"github.com/open-neko/neko/apps/openneko/internal/config"
 	"github.com/open-neko/neko/apps/openneko/internal/db"
+	"github.com/open-neko/neko/apps/openneko/internal/gjstore"
 	"github.com/open-neko/neko/apps/openneko/internal/jobs"
 	"github.com/open-neko/neko/apps/openneko/internal/llm"
 	"github.com/open-neko/neko/apps/openneko/internal/native"
@@ -131,6 +132,9 @@ with exit code 0, so its supervisor starts it again.`,
 			secretsDir := config.Dir("")
 			gate := &webfront.Gate{SecretsDir: secretsDir, DB: pool}
 			api := newWebAPI(gate, pool, webfront.AppVersion(dir, version.Version), secretsDir, stop, inserter, trace, cmd.ErrOrStderr())
+			api.OpenGraphJinStore = func(ctx context.Context) (*gjstore.Store, error) {
+				return openGraphjinStore(ctx, pool, conn, secretsDir)
+			}
 			api.CheckAuditWebhook(cmd.ErrOrStderr())
 			doorCtx, stopDoor := context.WithCancel(context.WithoutCancel(ctx))
 			defer stopDoor()
@@ -247,6 +251,21 @@ func startWebJobs(ctx context.Context, api *webfront.API, out, errOut io.Writer,
 	}
 	api.StartAgentConcurrencyRefresh(ctx, func(format string, args ...any) { fmt.Fprintf(errOut, format+"\n", args...) })
 	return start()
+}
+
+// openGraphjinStore opens the store of the customer GraphJin configuration
+// for the web process, which holds the main database login and the
+// secret-key.
+func openGraphjinStore(ctx context.Context, pool *pgxpool.Pool, conn db.ConnConfig, secretsDir string) (*gjstore.Store, error) {
+	file := strings.TrimSpace(os.Getenv("OPENNEKO_GRAPHJIN_CONFIG"))
+	if file == "" {
+		return nil, errors.New("OPENNEKO_GRAPHJIN_CONFIG is not set, so this OpenNeko runs no customer GraphJin")
+	}
+	var orgID string
+	if err := pool.QueryRow(ctx, "select id::text from organization order by created_at asc, id asc limit 1").Scan(&orgID); err != nil {
+		return nil, fmt.Errorf("find the organization: %w", err)
+	}
+	return gjstore.Open(ctx, pool, conn, secretsDir, filepath.Dir(file), orgID)
 }
 
 func newWebAPI(gate *webfront.Gate, pool *pgxpool.Pool, appVersion, secretsDir string, stop func(), inserter *jobs.Inserter, trace *webfront.EvalTrace, errOut io.Writer) *webfront.API {

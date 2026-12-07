@@ -460,6 +460,7 @@ The backend driver runs every episode on this install:
   /api/v1/action-requests/{id}`. River runs the approved action; a second
   approval must be refused.
 
-`OPENNEKO_GRAPHJIN_CONFIG` on the episode's web points at
-`graphjin/eval.yml`, so the mutation check can confirm that the database
-source is read-only.
+`OPENNEKO_GRAPHJIN_CONFIG` on the episode names `graphjin/eval.yml`. The
+episode runs `openneko serve-init` with that file as the seed, so the store
+holds it and the mutation check can confirm that the database source is
+read-only.

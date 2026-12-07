@@ -97,10 +97,13 @@
         "audit"
        ],
        "blocked_tables_remove": [
-        "orders"
+        "orders",
+        "audit"
        ],
        "admin_tables_remove": [
-        "orders"
+        "orders",
+        "payroll",
+        "hr.salary"
        ]
       }
      }
@@ -2446,7 +2449,7 @@
      }
     ]
    },
-   "value": "# GraphJin config\napp_name: test\nsources:\n  - name: erp\n    kind: database\n    type: postgres\n    host: db\n    password: ${ERP_PASSWORD}\n    read_only: true\n    access:\n      read: account\n      blocked_tables: [ payroll, audit ]\n      admin_tables:\n        - salaries\n  - name: crm\n    kind: database\n    read_only: true\n    type: mysql\n    host: h\n    port: 3306\n    user: u\n    password: gjsecret://sources/crm/password\n    access:\n      read: authenticated\n      write: blocked\n      delete: blocked\n      blocked_tables:\n        - x\nroles:\n  - name: user\n    match: id IS NOT NULL\n"
+   "value": "# GraphJin config\napp_name: test\nsources:\n  - name: erp\n    kind: database\n    type: postgres\n    host: db\n    password: ${ERP_PASSWORD}\n    read_only: true\n    access:\n      read: account\n      blocked_tables: [ payroll, audit ]\n      admin_tables:\n        - salaries\n  - name: crm\n    kind: database\n    read_only: true\n    type: mysql\n    host: h\n    port: 3306\n    user: u\n    password: pw-planted\n    access:\n      read: authenticated\n      write: blocked\n      delete: blocked\n      blocked_tables:\n        - x\nroles:\n  - name: user\n    match: id IS NOT NULL\n"
   },
   {
    "name": "existing source merge",
@@ -2468,7 +2471,7 @@
      }
     ]
    },
-   "value": "# GraphJin config\napp_name: test\nsources:\n  - name: erp\n    kind: database\n    type: postgres\n    host: db\n    password: ${ERP_PASSWORD}\n    read_only: true\n    access:\n      read: admin\n      blocked_tables: [ payroll, audit ]\n      admin_tables:\n        - salaries\n    capabilities:\n      api.write: true\n    headers:\n      Authorization: gjsecret://sources/erp/headers/Authorization\n      X-Plain: y\nroles:\n  - name: user\n    match: id IS NOT NULL\n"
+   "value": "# GraphJin config\napp_name: test\nsources:\n  - name: erp\n    kind: database\n    type: postgres\n    host: db\n    password: ${ERP_PASSWORD}\n    read_only: true\n    access:\n      read: admin\n      blocked_tables: [ payroll, audit ]\n      admin_tables:\n        - salaries\n    capabilities:\n      api.write: true\n    headers:\n      Authorization: Bearer x\n      X-Plain: y\nroles:\n  - name: user\n    match: id IS NOT NULL\n"
   },
   {
    "name": "table patch",
@@ -2631,7 +2634,7 @@
      }
     ]
    },
-   "value": "sources:\n  - name: a/b\n    kind: file\n    list:\n      - name: n\n        token: gjsecret://sources/a_b/list/n/token\n      - password: gjsecret://sources/a_b/list/1/password\n"
+   "value": "sources:\n  - name: a/b\n    kind: file\n    list:\n      - name: n\n        token: t\n      - password: p\n"
   },
   {
    "name": "bad yaml",

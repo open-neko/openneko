@@ -7,32 +7,6 @@ import (
 	"testing"
 )
 
-const jwtConfig = `# sources mode
-auth:
-  type: jwt
-  jwt:
-    # per-org actor-token secret
-    secret: "` + Placeholder + `"
-`
-
-func TestPatchGraphjinJWTSecret(t *testing.T) {
-	seeded, changed := PatchJWTSecret(jwtConfig, "old==")
-	if !changed || !strings.Contains(seeded, `secret: "old=="`) || strings.Contains(seeded, Placeholder) {
-		t.Fatalf("placeholder not replaced:\n%s", seeded)
-	}
-	repaired, changed := PatchJWTSecret(seeded, "new==")
-	if !changed || !strings.Contains(repaired, `secret: "new=="`) || strings.Contains(repaired, "old==") {
-		t.Fatalf("stale secret not replaced:\n%s", repaired)
-	}
-	if again, changed := PatchJWTSecret(repaired, "new=="); changed || again != repaired {
-		t.Fatal("a current secret changed the file")
-	}
-	anon := "auth:\n  type: none\n"
-	if got, changed := PatchJWTSecret(anon, "s=="); changed || got != anon {
-		t.Fatal("a config without jwt auth changed")
-	}
-}
-
 func TestMigrateGraphjinSystemSource(t *testing.T) {
 	legacy := `mode: agentic
 sources:
@@ -123,22 +97,18 @@ sources: []
 	}
 }
 
-func TestShippedGraphjinSeedsNeedOnlyTheSecret(t *testing.T) {
+func TestAStartChangesNoShippedGraphjinSeed(t *testing.T) {
 	for _, seed := range []string{"customer.sources.example.yml", "dev.sources.example.yml", "dev.example.yml"} {
 		raw, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "db", "graphjin", seed))
 		if err != nil {
 			t.Fatal(err)
 		}
-		r, err := Reconcile(string(raw), "c2VjcmV0")
+		r, err := ReconcileDocument(string(raw))
 		if err != nil {
 			t.Fatalf("%s: %v", seed, err)
 		}
-		if r.System || r.WritePolicy {
-			t.Fatalf("%s: a new install would rewrite the YAML (system=%v writePolicy=%v)", seed, r.System, r.WritePolicy)
-		}
-		want := strings.ReplaceAll(string(raw), Placeholder, "c2VjcmV0")
-		if r.Content != want {
-			t.Fatalf("%s: more than the secret changed", seed)
+		if r.Changed() || r.Content != string(raw) {
+			t.Fatalf("%s: a new install would rewrite the YAML (system=%v writePolicy=%v paths=%v store=%v)", seed, r.System, r.WritePolicy, r.Paths, r.Store)
 		}
 	}
 }
@@ -161,7 +131,7 @@ func TestMigrateManagedPaths(t *testing.T) {
     backend: local
     root: /srv/data/archive
 `
-	r, err := Reconcile(old, "s")
+	r, err := ReconcileDocument(old)
 	if err != nil || !r.Paths || !r.Changed() {
 		t.Fatalf("paths=%v err=%v", r.Paths, err)
 	}
@@ -170,32 +140,25 @@ func TestMigrateManagedPaths(t *testing.T) {
 			t.Fatalf("missing %q in\n%s", want, r.Content)
 		}
 	}
-	if again, err := Reconcile(r.Content, "s"); err != nil || again.Paths || again.Content != r.Content {
+	if again, err := ReconcileDocument(r.Content); err != nil || again.Paths || again.Content != r.Content {
 		t.Fatalf("second run changed the config: paths=%v err=%v", again.Paths, err)
 	}
 
 	custom := strings.NewReplacer("/config/specs", "/srv/specs", "/config/files/", "/config/files/../").Replace(old)
-	if r, err := Reconcile(custom, "s"); err != nil || r.Paths || !strings.Contains(r.Content, "specs_dir: /srv/specs\n") {
+	if r, err := ReconcileDocument(custom); err != nil || r.Paths || !strings.Contains(r.Content, "specs_dir: /srv/specs\n") {
 		t.Fatalf("custom paths changed: paths=%v err=%v\n%s", r.Paths, err, r.Content)
 	}
 
 	t.Setenv(specsDirEnv, "/config/specs")
 	t.Setenv(filesDirEnv, "/config/files")
-	if r, err := Reconcile(old, "s"); err != nil || r.Paths || !strings.Contains(r.Content, "specs_dir: /config/specs\n") || !strings.Contains(r.Content, "root: /config/files/org_abc_docs\n") {
+	if r, err := ReconcileDocument(old); err != nil || r.Paths || !strings.Contains(r.Content, "specs_dir: /config/specs\n") || !strings.Contains(r.Content, "root: /config/files/org_abc_docs\n") {
 		t.Fatalf("paths under an environment value changed: paths=%v err=%v\n%s", r.Paths, err, r.Content)
 	}
 
 	t.Setenv(specsDirEnv, "")
 	t.Setenv(filesDirEnv, "")
-	file := filepath.Join(t.TempDir(), "agentic.yml")
-	if err := os.WriteFile(file, []byte(old), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if r, err := ReconcileFile(file, "s"); err != nil || !r.Paths {
-		t.Fatalf("file: paths=%v err=%v", r.Paths, err)
-	}
-	if raw, _ := os.ReadFile(file); strings.Contains(string(raw), "/config/") || !strings.Contains(string(raw), "specs_dir: specs\n") {
-		t.Fatalf("file not migrated:\n%s", raw)
+	if r, err := ReconcileDocument(old); err != nil || !r.Paths || strings.Contains(r.Content, "/config/") || !strings.Contains(r.Content, "specs_dir: specs\n") {
+		t.Fatalf("not migrated: paths=%v err=%v\n%s", r.Paths, err, r.Content)
 	}
 }
 
@@ -209,5 +172,20 @@ func TestRuntimeDirs(t *testing.T) {
 	t.Setenv(filesDirEnv, " /srv/files ")
 	if RuntimeSpecsDir() != "/srv/specs" || RuntimeFilesDir() != "/srv/files" {
 		t.Fatalf("overrides: %q %q", RuntimeSpecsDir(), RuntimeFilesDir())
+	}
+}
+
+func TestReconcileDocumentClosesConfigWritesThroughGraphJin(t *testing.T) {
+	r, err := ReconcileDocument("mcp:\n  allow_config_updates: true\nsystem:\n  capabilities:\n    config.write: true\n    config.read: true\nroles:\n  - name: member\n  - name: service\nsources: []\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !r.Store || !strings.Contains(r.Content, "allow_config_updates: false") || !strings.Contains(r.Content, "config.write: false") ||
+		!strings.Contains(r.Content, "config.read: true") {
+		t.Fatalf("store %v:\n%s", r.Store, r.Content)
+	}
+	again, err := ReconcileDocument(r.Content)
+	if err != nil || again.Changed() {
+		t.Fatalf("a second pass changed the document: %+v %v", again, err)
 	}
 }

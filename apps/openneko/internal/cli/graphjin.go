@@ -158,7 +158,7 @@ func newGraphjinCmd() *cobra.Command {
 			fmt.Fprintf(cmd.OutOrStdout(), "GraphJin %s\n", gjhost.Version())
 		},
 	})
-	cmd.AddCommand(newGraphjinCheckCmd(), &cobra.Command{
+	cmd.AddCommand(newGraphjinCheckCmd(), newGraphjinGetCmd(), newGraphjinPutCmd(), &cobra.Command{
 		Use:   "import <customer-config.yml|->",
 		Short: "Import customer sources, tables, and relationships into the running instance",
 		Args:  cobra.ExactArgs(1),
@@ -177,36 +177,8 @@ func newGraphjinCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if os.Getenv(dockerproxy.EnvMarker) != "1" {
-				settings, installed, err := loadCurrentInstallation()
-				if err != nil {
-					return err
-				}
-				if !installed || compose.Mode(settings.Mode) != compose.ModeProd {
-					return fmt.Errorf("graphjin import requires a selected production installation")
-				}
-				code, proxied := MaybeProxyToWeb(cmd, func(container string) int {
-					process := exec.CommandContext(cmd.Context(), "docker", "exec", "-i", "-e", dockerproxy.EnvMarker+"=1",
-						container, "openneko", "graphjin", "import", "-")
-					process.Stdin = bytes.NewReader(input)
-					process.Stdout = cmd.OutOrStdout()
-					process.Stderr = cmd.ErrOrStderr()
-					if err := process.Run(); err != nil {
-						var exit *exec.ExitError
-						if errors.As(err, &exit) {
-							return exit.ExitCode()
-						}
-						fmt.Fprintf(cmd.ErrOrStderr(), "openneko: graphjin import: %v\n", err)
-						return 1
-					}
-					return 0
-				})
-				if proxied {
-					if code != 0 {
-						return WithExit(code, nil)
-					}
-					return nil
-				}
+			if done, err := graphjinInWeb(cmd, "import", []string{"-"}, input); done {
+				return err
 			}
 			if _, err := requestWebAdminAPI(cmd.Context(), "graphjin import", http.MethodPost, "/admin/graphjin/import", json.RawMessage(update), nil); err != nil {
 				return err
@@ -215,6 +187,139 @@ func newGraphjinCmd() *cobra.Command {
 			return nil
 		},
 	})
+	return cmd
+}
+
+// graphjinInWeb runs `openneko graphjin <name>` in the web container of a
+// Docker install, where the web admin socket is. done is false when this
+// process must make the call itself.
+func graphjinInWeb(cmd *cobra.Command, name string, args []string, stdin []byte) (done bool, err error) {
+	if os.Getenv(dockerproxy.EnvMarker) == "1" {
+		return false, nil
+	}
+	settings, installed, err := loadCurrentInstallation()
+	if err != nil {
+		return true, err
+	}
+	if !installed || compose.Mode(settings.Mode) != compose.ModeProd {
+		return true, fmt.Errorf("graphjin %s requires a selected production installation", name)
+	}
+	code, proxied := MaybeProxyToWeb(cmd, func(container string) int {
+		process := exec.CommandContext(cmd.Context(), "docker", append([]string{"exec", "-i", "-e", dockerproxy.EnvMarker + "=1",
+			container, "openneko", "graphjin", name}, args...)...)
+		process.Stdin = bytes.NewReader(stdin)
+		process.Stdout = cmd.OutOrStdout()
+		process.Stderr = cmd.ErrOrStderr()
+		if err := process.Run(); err != nil {
+			var exit *exec.ExitError
+			if errors.As(err, &exit) {
+				return exit.ExitCode()
+			}
+			fmt.Fprintf(cmd.ErrOrStderr(), "openneko: graphjin %s: %v\n", name, err)
+			return 1
+		}
+		return 0
+	})
+	if !proxied {
+		return false, nil
+	}
+	if code != 0 {
+		return true, WithExit(code, nil)
+	}
+	return true, nil
+}
+
+// newGraphjinGetCmd prints the stored configuration with its secrets, for
+// an operator who edits it by hand.
+func newGraphjinGetCmd() *cobra.Command {
+	var out string
+	cmd := &cobra.Command{
+		Use:   "get",
+		Short: "Print the stored GraphJin configuration, with its secrets",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			if info, err := os.Stdout.Stat(); out == "" && err == nil && info.Mode()&os.ModeCharDevice != 0 {
+				return errors.New("the configuration holds source logins; give --out <file>, or send the output to a pipe")
+			}
+			var doc struct {
+				Document string `json:"document"`
+			}
+			if out != "" {
+				var buf bytes.Buffer
+				saved := cmd.OutOrStdout()
+				cmd.SetOut(&buf)
+				done, err := graphjinInWeb(cmd, "get", nil, nil)
+				cmd.SetOut(saved)
+				if err != nil {
+					return err
+				}
+				if !done {
+					if _, err := requestWebAdminAPI(cmd.Context(), "graphjin get", http.MethodGet, "/admin/graphjin/document", nil, &doc); err != nil {
+						return err
+					}
+					buf.WriteString(doc.Document)
+				}
+				if err := os.WriteFile(out, buf.Bytes(), 0o600); err != nil {
+					return err
+				}
+				fmt.Fprintf(cmd.ErrOrStderr(), "wrote %s; it holds source logins, so delete it after `openneko graphjin put`\n", out)
+				return nil
+			}
+			if done, err := graphjinInWeb(cmd, "get", nil, nil); done {
+				return err
+			}
+			if _, err := requestWebAdminAPI(cmd.Context(), "graphjin get", http.MethodGet, "/admin/graphjin/document", nil, &doc); err != nil {
+				return err
+			}
+			_, err := io.WriteString(cmd.OutOrStdout(), doc.Document)
+			return err
+		},
+	}
+	cmd.Flags().StringVar(&out, "out", "", "Write the configuration to this file, mode 0600")
+	return cmd
+}
+
+// newGraphjinPutCmd replaces the stored configuration with a file.
+func newGraphjinPutCmd() *cobra.Command {
+	var reason string
+	cmd := &cobra.Command{
+		Use:   "put <config.yml|->",
+		Short: "Replace the stored GraphJin configuration and wait until GraphJin serves it",
+		Long: "Replace the stored GraphJin configuration with a file from `openneko graphjin get`.\n" +
+			"OpenNeko checks the file, stores it and waits until GraphJin serves it.\n" +
+			"When GraphJin cannot load it, OpenNeko puts the old configuration back.",
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			var input []byte
+			var err error
+			if args[0] == "-" {
+				input, err = io.ReadAll(cmd.InOrStdin())
+			} else {
+				input, err = os.ReadFile(args[0])
+			}
+			if err != nil {
+				return err
+			}
+			if done, err := graphjinInWeb(cmd, "put", []string{"--reason", reason, "-"}, input); done {
+				return err
+			}
+			var res struct {
+				Version string `json:"version"`
+				Changed bool   `json:"changed"`
+			}
+			body := map[string]string{"document": string(input), "reason": reason}
+			if _, err := requestWebAdminAPI(cmd.Context(), "graphjin put", http.MethodPut, "/admin/graphjin/document", body, &res); err != nil {
+				return err
+			}
+			if !res.Changed {
+				fmt.Fprintln(cmd.OutOrStdout(), "the stored GraphJin configuration is the same; nothing changed")
+				return nil
+			}
+			fmt.Fprintf(cmd.OutOrStdout(), "GraphJin serves the new configuration, version %s\n", res.Version)
+			return nil
+		},
+	}
+	cmd.Flags().StringVar(&reason, "reason", "edit by the operator", "Why, in a few words; the history shows it")
 	return cmd
 }
 
