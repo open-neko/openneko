@@ -170,8 +170,8 @@ jobs:
     timeout-minutes: 25
 
     env:
-      GRAPHJIN_VERSION: "3.28.4"
-      GRAPHJIN_IMAGE: openneko/graphjin-integration:3.28.4
+      GRAPHJIN_VERSION: "3.28.10"
+      GRAPHJIN_IMAGE: openneko/graphjin-integration:3.28.10
 
     steps:
       - uses: actions/checkout@v6
@@ -249,7 +249,7 @@ jobs:
 
       - name: Install graphjin CLI
         env:
-          GRAPHJIN_VERSION: "3.28.4"
+          GRAPHJIN_VERSION: "3.28.10"
         run: |
           curl -fsSL -o /tmp/graphjin.tgz \
             "https://github.com/dosco/graphjin/releases/download/v${GRAPHJIN_VERSION}/deeporg_${GRAPHJIN_VERSION}_linux_amd64.tar.gz"

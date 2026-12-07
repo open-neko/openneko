@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-const pinnedCommit = "d2979f9713e2"
+const pinnedCommit = "b7196dff5f73"
 
 func TestGraphJinReplacesPointAtThePinnedUpstreamCommit(t *testing.T) {
 	raw, err := os.ReadFile(filepath.Join("..", "..", "go.mod"))
@@ -31,7 +31,7 @@ func TestGraphJinReplacesPointAtThePinnedUpstreamCommit(t *testing.T) {
 			t.Errorf("GraphJin replace %q points away from github.com/dosco/graphjin", line)
 		}
 		if !strings.HasSuffix(target[1], "-"+pinnedCommit) {
-			t.Errorf("GraphJin replace %q is not upstream's v3.28.4 commit %s", line, pinnedCommit)
+			t.Errorf("GraphJin replace %q is not upstream's v3.28.10 commit %s", line, pinnedCommit)
 		}
 	}
 	if found == 0 {
@@ -42,7 +42,7 @@ func TestGraphJinReplacesPointAtThePinnedUpstreamCommit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(dockerfile), "ARG GRAPHJIN_VERSION=3.28.4") || !strings.Contains(string(dockerfile), pinnedCommit) {
+	if !strings.Contains(string(dockerfile), "ARG GRAPHJIN_VERSION=3.28.10") || !strings.Contains(string(dockerfile), pinnedCommit) {
 		t.Fatalf("the Dockerfile pin and the commit %s must move together", pinnedCommit)
 	}
 }
