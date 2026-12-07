@@ -252,8 +252,9 @@ jobs:
           GRAPHJIN_VERSION: "3.28.4"
         run: |
           curl -fsSL -o /tmp/graphjin.tgz \
-            "https://github.com/dosco/graphjin/releases/download/v${GRAPHJIN_VERSION}/graphjin_${GRAPHJIN_VERSION}_linux_amd64.tar.gz"
-          sudo tar -xzf /tmp/graphjin.tgz -C /usr/local/bin graphjin
+            "https://github.com/dosco/graphjin/releases/download/v${GRAPHJIN_VERSION}/deeporg_${GRAPHJIN_VERSION}_linux_amd64.tar.gz"
+          sudo tar -xzf /tmp/graphjin.tgz -C /usr/local/bin deeporg
+          sudo mv /usr/local/bin/deeporg /usr/local/bin/graphjin
           graphjin version
 
 

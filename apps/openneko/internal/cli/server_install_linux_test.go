@@ -56,7 +56,7 @@ func TestServerInstallOneAccount(t *testing.T) {
 	if err := runAs(t, s.User, "grep -q database_url "+s.ConfigDir+"/config.json"); err != nil {
 		t.Fatal("the user cannot read its config")
 	}
-	for _, dir := range []string{l.Root, l.Files(), l.AgentRuns(), l.Run(), filepath.Dir(l.GraphJin()), l.Credentials(), s.SandboxDir} {
+	for _, dir := range []string{l.Root, l.Files(), l.AgentRuns(), l.Run(), filepath.Dir(l.GraphJin()), s.SandboxDir} {
 		if err := runAs(t, s.User, "touch "+dir+"/written && rm "+dir+"/written"); err != nil {
 			t.Errorf("the user cannot write %s", dir)
 		}

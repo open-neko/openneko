@@ -561,6 +561,7 @@ func proveStack(t *testing.T, image, bin string) {
 	}
 	overlay := "services:\n" +
 		fmt.Sprintf("  neko-db:\n    image: %q\n    build: !reset null\n    pull_policy: never\n    ports: !reset []\n", db) +
+		"  openneko-serve-keys:\n" + stand(`"8080"`) + "    healthcheck:\n      test: [\"CMD\", \"python3\", \"-c\", \"pass\"]\n" +
 		"  openneko-serve:\n" + stand(`"8080", "8090"`) +
 		"  web:\n" + stand(`"8080"`) +
 		"  openneko-sandbox:\n" + strings.Replace(sandboxImageYAML(image, bin), "    volumes:\n",

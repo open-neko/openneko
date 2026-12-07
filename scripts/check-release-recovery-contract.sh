@@ -32,6 +32,6 @@ if grep -Fq "api.github.com/repos/dosco/graphjin/releases/assets" Dockerfile; th
   echo "GraphJin build still depends on the rate-limited GitHub API asset endpoint" >&2
   exit 1
 fi
-grep -Fq 'releases/download/v${GRAPHJIN_VERSION}/graphjin_${GRAPHJIN_VERSION}_linux_${TARGETARCH}.tar.gz' Dockerfile
+grep -Fq 'releases/download/v${GRAPHJIN_VERSION}/deeporg_${GRAPHJIN_VERSION}_linux_${TARGETARCH}.tar.gz' Dockerfile
 
 echo "release recovery contract is intact"

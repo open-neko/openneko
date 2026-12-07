@@ -62,7 +62,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       git openssh-client postgresql-client-16 \
     && rm -rf /var/lib/apt/lists/*
 
-# Pinned GraphJin binary for the backend eval. The customer GraphJin runs inside openneko serve, linked from
+# Pinned GraphJin binary for the backend eval. The release names it deeporg. The customer GraphJin runs inside openneko serve, linked from
 # serv/v3 v3.28.4 (upstream commit d2979f9713e2, the replace lines in
 # apps/openneko/go.mod); bump both together.
 FROM debian:bookworm-slim AS graphjin-bin
@@ -73,8 +73,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
     && case "${TARGETARCH}" in amd64|arm64) ;; *) exit 1 ;; esac \
     && curl -fsSL --retry 10 --retry-delay 5 --retry-all-errors \
       -o /tmp/graphjin.tgz \
-      "https://github.com/dosco/graphjin/releases/download/v${GRAPHJIN_VERSION}/graphjin_${GRAPHJIN_VERSION}_linux_${TARGETARCH}.tar.gz" \
-    && tar -xzf /tmp/graphjin.tgz -C /usr/local/bin graphjin \
+      "https://github.com/dosco/graphjin/releases/download/v${GRAPHJIN_VERSION}/deeporg_${GRAPHJIN_VERSION}_linux_${TARGETARCH}.tar.gz" \
+    && tar -xzf /tmp/graphjin.tgz -C /usr/local/bin deeporg \
+    && mv /usr/local/bin/deeporg /usr/local/bin/graphjin \
     && rm /tmp/graphjin.tgz \
     && rm -rf /var/lib/apt/lists/* \
     && graphjin version

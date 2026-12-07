@@ -457,7 +457,10 @@ func TestSuppliedSecretKeyReachesTheContainersFromMemory(t *testing.T) {
 			t.Fatalf("compose must read %s from the memory file:\n%s", name, overlay)
 		}
 	}
-	testmode.Private(t, dir, 0o700)
+	// The memory folder exists only on Linux.
+	if testmode.HasModes(t) {
+		testmode.Private(t, dir, 0o700)
+	}
 	if _, err := os.Stat(filepath.Join(config.Dir(""), "config.json")); !os.IsNotExist(err) {
 		t.Fatalf("a supplied URL must make no config.json: %v", err)
 	}
