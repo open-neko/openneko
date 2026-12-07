@@ -88,7 +88,7 @@ func TestUseServerInstall(t *testing.T) {
 
 func TestBackupFoldersMoveBetweenLayouts(t *testing.T) {
 	one := native.Layout{Root: t.TempDir()}
-	writeTree(t, one.Root, map[string]string{"files/u1/a.txt": "A", "credentials/database-url": "C", "graphjin/agentic.yml": "G", "logs/web.log": "L"})
+	writeTree(t, one.Root, map[string]string{"files/u1/a.txt": "A", "graphjin/agentic.yml": "G", "logs/web.log": "L"})
 	var archive bytes.Buffer
 	if err := archiveFolder(folderOf(one.DataFolders()), &archive); err != nil {
 		t.Fatal(err)
@@ -100,10 +100,9 @@ func TestBackupFoldersMoveBetweenLayouts(t *testing.T) {
 		t.Fatal(err)
 	}
 	for path, want := range map[string]string{
-		filepath.Join(server.Files(), "u1", "a.txt"):        "A",
-		filepath.Join(server.Files(), "old.txt"):            "missing",
-		filepath.Join(server.Credentials(), "database-url"): "C",
-		server.GraphJin(): "G",
+		filepath.Join(server.Files(), "u1", "a.txt"):  "A",
+		filepath.Join(server.Files(), "old.txt"):      "missing",
+		server.GraphJin():                             "G",
 		filepath.Join(server.Root, "logs", "web.log"): "missing",
 	} {
 		if got := readFileOr(path, "missing"); got != want {

@@ -1245,9 +1245,15 @@ From 7.0 the config is one sealed document in OpenNeko's database.
 - `openneko upgrade` takes a backup first. Keep that backup: it is the way
   back. Do not pass `--skip-backup` for this upgrade.
 - To go back to 6.x, install the 6.x `openneko` and run
-  `openneko restore <backup file> --confirm RESTORE`. The restore puts back
-  the database and the config volume with the two files. Changes made after
-  the upgrade are lost.
+  `openneko restore <backup file> --confirm RESTORE --drop-foreign-objects`.
+  The 6.x restore does not know the table `graphjin_config_version` of 7.0,
+  so it needs that flag and asks for the database name. The restore puts
+  back the database and the config volume with the two files. Changes made
+  after the upgrade are lost. The schema `_graphjin` and its role stay in
+  the database; 6.x does not use them.
+- After a return to 6.x, a second upgrade to 7.0 finds the config file
+  again. The start step stores that file as the new version, and the
+  earlier stored version stays in the history.
 - Admins no longer change data sources from chat. They use Admin settings,
   GraphJin config. The setting "Ask-based config" is gone.
 - A script that edited `agentic.yml` must use `openneko graphjin get` and

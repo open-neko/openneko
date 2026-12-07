@@ -95,6 +95,25 @@ func prepareGraphjinStore(ctx context.Context, out io.Writer, admin db.ConnConfi
 		return err
 	}
 	if version != gjhost.NoStoredConfig {
+		// GraphJin deletes the config file when it serves the store. A file
+		// that is here again came back with a return to an earlier release.
+		if text, err := os.ReadFile(gjConfig); err == nil {
+			imported, err := gjstore.Import(text, dir)
+			if err != nil {
+				return fmt.Errorf("%s: %w", gjConfig, err)
+			}
+			applied, err := store.Apply(ctx, gjstore.Change{Actor: "migration", Reason: "import of " + filepath.Base(gjConfig) + ", which an earlier release wrote",
+				Edit: func([]byte) ([]byte, error) { return imported.Document, nil }})
+			if err != nil {
+				return fmt.Errorf("%s: %w", gjConfig, err)
+			}
+			if applied.Changed {
+				fmt.Fprintf(out, "%s differs from the stored GraphJin configuration, so it is the new version; the history holds the version before it (%d secrets and %d key files moved in)\n",
+					gjConfig, imported.Secrets, imported.KeyFiles)
+			}
+		} else if !os.IsNotExist(err) {
+			return err
+		}
 		var r gjconfig.Result
 		applied, err := store.Apply(ctx, gjstore.Change{Actor: "start", Reason: "settings that this release needs", Edit: func(doc []byte) ([]byte, error) {
 			var err error

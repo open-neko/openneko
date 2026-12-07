@@ -3,7 +3,7 @@ import { join } from "node:path";
 import pg from "pg";
 import { afterAll, describe, expect, it } from "vitest";
 import { buildPoolConfig } from "../../src/connection";
-import { graphjinConfigSettingsFromRow, pool } from "../../src";
+import { pool } from "../../src";
 import { dbReachable } from "./_helpers";
 
 const reachable = await dbReachable();
@@ -47,7 +47,9 @@ async function askBasedConfig(client: pg.Client, orgId: string): Promise<boolean
     "select enabled, config from llm_provider_config where org_id = $1 and scope = 'graphjin-config'",
     [orgId],
   );
-  return graphjinConfigSettingsFromRow(rows[0]).sourceConfigEnabled;
+  const row = rows[0];
+  if (!row) return true;
+  return row.enabled && row.config?.sourceConfigEnabled !== false;
 }
 
 describeIfDb("0130 Ask-based config default", () => {

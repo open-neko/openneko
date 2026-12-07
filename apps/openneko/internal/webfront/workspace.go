@@ -48,7 +48,7 @@ func orgAgentRoot(orgID string) string {
 var (
 	sandboxSkills       = map[string]bool{"docx": true, "pdf": true, "pptx": true, "skill-creator": true, "xlsx": true}
 	retiredBuiltinSkill = []string{"3-statement-model", "comps-analysis", "dcf-model", "document-extraction", "docx",
-		"excel-author", "internal-comms", "lbo-model", "merger-model", "pdf", "pptx", "pptx-author", "xlsx"}
+		"excel-author", "graphjin-config", "internal-comms", "lbo-model", "merger-model", "pdf", "pptx", "pptx-author", "xlsx"}
 	knowledgeFiles = [][2]string{
 		{"INDEX.md", "# OpenNeko Knowledge\n\nThis directory is reserved for org-specific durable knowledge files.\nUse these paths when you need reusable facts beyond the active chat.\n\n- schema.json\n- insights.json\n- syntax.json"},
 		{"schema.json", "{}\n"}, {"insights.json", "{}\n"}, {"syntax.json", "{}\n"},

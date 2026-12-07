@@ -63,8 +63,8 @@ func TestTurnContextMember(t *testing.T) {
 	if tc.Actor != (runActorRow{UserID: "member", Role: "member"}) || tc.Compaction != nil {
 		t.Fatalf("actor %+v, compaction %+v", tc.Actor, tc.Compaction)
 	}
-	if tc.AllowedSkills == nil || slices.Contains(tc.AllowedSkills, "graphjin-config") {
-		t.Fatalf("a member run must name its skills, without graphjin-config: %v", tc.AllowedSkills)
+	if tc.AllowedSkills == nil {
+		t.Fatalf("a member run must name its skills: %v", tc.AllowedSkills)
 	}
 	for _, dir := range []string{tc.Workspace.ArtifactRoot, tc.Workspace.BinRoot, tc.Workspace.ThreadUploadsRoot} {
 		if st, err := os.Stat(dir); err != nil || !st.IsDir() {
@@ -103,7 +103,7 @@ func TestTurnContextAdminAndService(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if tc.AllowedSkills != nil || !tc.HeldActions.All || strings.Contains(tc.Prompt, "<source_config>") || strings.Contains(tc.Prompt, "graphjin-config") {
+	if tc.AllowedSkills != nil || !tc.HeldActions.All || strings.Contains(tc.Prompt, "<source_config>") {
 		t.Fatalf("an admin run holds every skill and has no source config tools: %v", tc.AllowedSkills)
 	}
 	if !strings.Contains(tc.Prompt, "AOV excludes tax") || strings.Contains(tc.Prompt, "Show amounts in INR") {

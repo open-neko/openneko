@@ -115,6 +115,7 @@ func TestSkillStageMatchesNode(t *testing.T) {
 
 	t.Setenv("OPENNEKO_AGENT_RUNS_DIR", t.TempDir())
 	t.Setenv("OPENNEKO_SANDBOX_URL", "")
+	t.Setenv("OPENNEKO_BUILTIN_SKILLS_ROOT", filepath.Join("testdata", "builtin-skills"))
 	for i, c := range fx.Stages {
 		t.Setenv("HOME", t.TempDir())
 		host, err := turnWorkspace("org", "thread", "run")
@@ -199,6 +200,7 @@ func TestSkillStageMatchesNode(t *testing.T) {
 			t.Errorf("match %q: %v, Node %v", c.Query, got, c.Names)
 		}
 	}
+	skills = []installedSkill{{"report", "Monthly revenue report"}, {"pdf", "Make a PDF file"}}
 	for i, c := range n.Scopes {
 		got, allowed, own := runSkillsWithOwn([]installedSkill{{"report", "Team"}, {"other", "Other"}}, c.Allowed, skills, c.Terminal)
 		if !slices.Equal(got, c.Out.Skills) || !slices.Equal(allowed, c.Out.Allowed) || !slices.Equal(own, c.Out.OwnNames) {
@@ -254,7 +256,7 @@ func TestStageTurn(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	st, err := stageTurn(host, stageOptions{Allowed: []string{"report", "graphjin-config"}, Own: []string{"report", "hidden"},
+	st, err := stageTurn(host, stageOptions{Allowed: []string{"report", "connect-data"}, Own: []string{"report", "hidden"},
 		Actor: runActorRow{UserID: "member-1", Role: "member"}})
 	if err != nil {
 		t.Fatal(err)
@@ -289,7 +291,7 @@ func TestStageTurn(t *testing.T) {
 			t.Errorf("%s: %q, want %q", p, got, want)
 		}
 	}
-	if _, err := os.Stat(filepath.Join(ws.SkillsRoot, "graphjin-config", "SKILL.md")); err != nil {
+	if _, err := os.Stat(filepath.Join(ws.SkillsRoot, "connect-data", "SKILL.md")); err != nil {
 		t.Errorf("the built-in skill is not staged: %v", err)
 	}
 	if _, ok := st.baseline["report/scripts/run.py"]; st.baseline["report/SKILL.md"] != skillFileHash([]byte("# My report\n")) || ok ||

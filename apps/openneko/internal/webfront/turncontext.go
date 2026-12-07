@@ -161,7 +161,7 @@ func (a *API) loadTurnContext(ctx context.Context, o turnOptions) (*turnContext,
 	allowed := runSkillScope(heldList(heldSkills), names, act.Role == "admin" && channel == "web")
 	var teamSkills []installedSkill
 	for _, s := range available {
-		if s.Name != retiredChatSkill && (allowed == nil || slices.Contains(allowed, s.Name)) && (!sandboxSkills[s.Name] || terminal) {
+		if (allowed == nil || slices.Contains(allowed, s.Name)) && (!sandboxSkills[s.Name] || terminal) {
 			teamSkills = append(teamSkills, s)
 		}
 	}
@@ -293,11 +293,6 @@ func heldList(h heldSet) []string {
 	return out
 }
 
-// retiredChatSkill once held the chat tools for the GraphJin config. No run
-// lists it. It still ships, because the upgrade command of a 6.x install
-// refuses a release archive with no built-in skill.
-const retiredChatSkill = "graphjin-config"
-
 // runSkillScope gives the skills that a run may load. An admin's web run
 // gets what its groups hold; nil means every skill.
 func runSkillScope(held, installed []string, admin bool) []string {
@@ -308,13 +303,7 @@ func runSkillScope(held, installed []string, admin bool) []string {
 	if list == nil {
 		list = installed
 	}
-	out := []string{}
-	for _, name := range list {
-		if name != retiredChatSkill {
-			out = append(out, name)
-		}
-	}
-	return out
+	return append([]string{}, list...)
 }
 
 func (a *API) orgTerminal(ctx context.Context, orgID string) (bool, error) {

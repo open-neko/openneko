@@ -10,7 +10,7 @@ runs inside OpenNeko.
    The install check lists templates, which a sending-only key cannot do.
 2. Open Admin, Settings, Packs and install Resend.
 3. Set `resend.from` to the sender, for example `Acme Ops <ops@mail.acme.com>`,
-   and paste the API key. GraphJin seals the key in its keystore.
+   and paste the API key. OpenNeko seals the key in the stored GraphJin config.
 4. Review and apply the configuration.
 5. Enable a write policy. Both install disabled:
    - **Resend governed send** asks an administrator to approve each email.

@@ -378,7 +378,7 @@ func TestServeSpecKeepsOnlyServesFolders(t *testing.T) {
 	for name, spec := range map[string]confine.Spec{"network": network, "host": host} {
 		all := append(append(append([]string{}, spec.Read...), spec.ReadWrite...), spec.Exec...)
 		for _, p := range all {
-			if p == l.Root || p == l.Run() || strings.HasPrefix(p, l.Credentials()) || p == "/" || p == "/home" || p == "/etc" || strings.HasPrefix(p, appdirConfigPrefix()) {
+			if p == l.Root || p == l.Run() || strings.HasPrefix(p, l.OldCredentials()) || p == "/" || p == "/home" || p == "/etc" || strings.HasPrefix(p, appdirConfigPrefix()) {
 				t.Errorf("the %s part's spec holds %s", name, p)
 			}
 		}

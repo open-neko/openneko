@@ -193,13 +193,10 @@ func TestFileSourceUpload(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	os.WriteFile(configFile, []byte("sources: x\n"), 0o644)
+	storeDocument(t, f.API, "sources: x\n")
 	code, body = post(admin, upPart{"sourceName", "", "other"}, csv("a.csv", "x"))
 	expect("sources not a list", code, body, 400, `{"error":"GraphJin config sources must be a YAML list"}`)
-	os.WriteFile(configFile, []byte("a: [\n"), 0o644)
-	code, body = post(admin, upPart{"sourceName", "", "other"}, csv("a.csv", "x"))
-	expect("bad yaml", code, body, 400, `{"error":"GraphJin config is unavailable for source validation"}`)
-	os.WriteFile(configFile, []byte("sources:\n  - name: 5\n  - name: other2\n"), 0o644)
+	storeDocument(t, f.API, "sources:\n  - name: 5\n  - name: other2\n")
 	if code, body = post(admin, upPart{"sourceName", "", "other"}, csv("a.csv", "x")); code != 201 {
 		t.Fatalf("other: %d %s", code, body)
 	}

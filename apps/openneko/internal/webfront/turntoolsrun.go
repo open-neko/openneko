@@ -591,7 +591,6 @@ func (r *runTools) searchSkills(ctx context.Context, in skillSearchIn) (any, err
 			hidden = append(hidden, name)
 		}
 	}
-	hidden = append(hidden, retiredChatSkill)
 	hidden = append(hidden, ownNames...)
 	limit -= len(results)
 	type hit struct {

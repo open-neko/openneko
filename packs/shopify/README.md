@@ -12,8 +12,8 @@ OpenNeko.
    install it, and copy the Admin API access token (`shpat_…`).
 2. Open Admin, Settings, Packs and install Shopify.
 3. Set `shopify.store_url` to the store's myshopify.com address, such as
-   `https://acme.myshopify.com`, and paste the token. GraphJin seals it in its
-   keystore. The install check lists open orders with it.
+   `https://acme.myshopify.com`, and paste the token. OpenNeko seals it in the
+   stored GraphJin config. The install check lists open orders with it.
 4. Review and apply the configuration.
 5. Enable **Shopify governed order changes**. It installs disabled and asks an
    administrator to approve each change.

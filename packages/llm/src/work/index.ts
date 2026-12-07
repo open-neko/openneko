@@ -19,10 +19,7 @@ export {
 export {
   InProcessControlPlane,
   inProcessControlPlane,
-  readSourceConfigView,
   type AgentControlPlane,
-  type SourceConfigPreviewResult,
-  type SourceConfigViewResult,
 } from "./control-plane";
 export {
   WORK_SEMANTIC_STEP_ROWS_MAX_BYTES,

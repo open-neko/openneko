@@ -1003,7 +1003,9 @@ secret on stdin, so no file and no environment block holds them.
   the keystore file `secrets.enc.yml` in the config folder: the start step
   puts each sealed secret and each private key file into the document as
   text, writes the document to the store, and serve deletes the two files
-  when its first child serves the stored config. On each later start the
+  when its first child serves the stored config. A config file that is
+  there again, after a return to the earlier release, becomes the new
+  stored version when it differs from the store. On each later start the
   step adds the settings that the release needs (the write policy, the
   `system` block, the closed config writes). `openneko start` runs this step
   before it starts serve and `web`.

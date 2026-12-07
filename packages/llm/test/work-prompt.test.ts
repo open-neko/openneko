@@ -34,7 +34,6 @@ function build(
     supportsMemoryTool?: boolean;
     supportsWorkflowTool?: boolean;
     supportsPolicyTool?: boolean;
-    supportsSourceConfigTool?: boolean;
     supportsClarificationTool?: boolean;
     supportsNativeDelegation?: boolean;
     installedSkills?: Array<{ name: string; description: string }>;
@@ -53,7 +52,6 @@ function build(
     supportsMemoryTool: overrides.supportsMemoryTool ?? false,
     supportsWorkflowTool: overrides.supportsWorkflowTool ?? false,
     supportsPolicyTool: overrides.supportsPolicyTool ?? false,
-    supportsSourceConfigTool: overrides.supportsSourceConfigTool ?? false,
     supportsClarificationTool: overrides.supportsClarificationTool ?? false,
     supportsNativeDelegation: overrides.supportsNativeDelegation ?? true,
     installedSkills: overrides.installedSkills,
@@ -270,28 +268,6 @@ describe("buildWorkPrompt workflow + policy management", () => {
     expect(prompt).not.toContain("mcp_neko_rule_builder_");
   });
 
-  it("advertises GraphJin source-config tools only when enabled", () => {
-    const enabled = build("ax", { supportsSourceConfigTool: true });
-    expect(enabled).toContain("graphjin-config");
-    expect(enabled).toContain(`${workspace.skillsRoot}/graphjin-config/SKILL.md`);
-    expect(enabled).toContain("mcp_neko_source_config_manager_describe_source_graph");
-    expect(enabled).toContain("Call `describe_source_config`");
-    expect(enabled).toContain("mcp_neko_source_config_manager_describe_source_config");
-    expect(enabled).not.toContain("ask_graphjin_config_agent");
-    expect(enabled).toContain("Success for a view or explanation");
-    expect(enabled).toContain("source_config_admin");
-    expect(enabled).toContain("call `present_source_form` with the values you already know");
-    expect(enabled).toContain("mcp_neko_source_config_manager_present_source_form");
-    expect(enabled).toContain("imported OpenAPI asset ID");
-    expect(enabled).toContain("managed local-file manifest or object-store bucket");
-    expect(enabled).not.toContain("trusted host");
-    expect(enabled).not.toContain("globally read-only");
-    expect(enabled).not.toContain("outside the sandbox");
-
-    const disabled = build("ax", { supportsSourceConfigTool: false });
-    expect(disabled).not.toContain("mcp_neko_source_config_manager_");
-  });
-
   it("frames /work as the single chat surface for everything", () => {
     const prompt = build("ax");
     expect(prompt).toMatch(/only chat surface/i);
@@ -367,7 +343,6 @@ describe("cards in the final answer", () => {
         supportsMemoryTool: true,
         supportsWorkflowTool: true,
         supportsPolicyTool: true,
-        supportsSourceConfigTool: false,
         supportsClarificationTool: true,
         supportsNativeDelegation: true,
         inlineTranscript: true,

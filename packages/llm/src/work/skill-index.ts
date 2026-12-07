@@ -107,7 +107,7 @@ export async function searchSkillsForRun(input: {
     [],
     undefined,
     actor.kind === "user" ? await ownRunSkills(getOrgAgentRoot(input.orgId), actor.userId) : [],
-    !exclude.includes("graphjin-config"),
+    true,
     terminal,
   );
   const ownHits = matchOwnSkills(own.filter((skill) => !exclude.includes(skill.name)), query)

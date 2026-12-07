@@ -147,6 +147,22 @@ func TestTheStartStepMovesAConfigFileIntoTheStore(t *testing.T) {
 	if after, _ := store.History(ctx, 9); len(after) != len(before) || out.Len() != 0 {
 		t.Fatalf("a third start changed something: %q", out.String())
 	}
+
+	// An earlier release ran again and changed the file.
+	if err := os.WriteFile(gj, []byte(strings.Replace(fileConfig, "  - name: admin\n", "  - name: admin\n  - name: support\n", 1)), 0o640); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	if err := prepareGraphjinStore(ctx, &out, conn, configDir, gj, ""); err != nil {
+		t.Fatal(err)
+	}
+	doc, _, err = store.Read(ctx)
+	if err != nil || !strings.Contains(string(doc), "name: support") || !strings.Contains(out.String(), "differs from the stored GraphJin configuration") {
+		t.Fatalf("the changed file is not the new version: %v, %q\n%s", err, out.String(), doc)
+	}
+	if after, _ := store.History(ctx, 9); len(after) != len(before)+1 || after[0].Actor != "migration" {
+		t.Fatalf("history after the changed file: %+v", after)
+	}
 }
 
 func TestTheStartStepSeedsANewInstall(t *testing.T) {

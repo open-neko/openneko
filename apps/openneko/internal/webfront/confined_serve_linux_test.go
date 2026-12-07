@@ -54,6 +54,9 @@ func confinedServe(t *testing.T, l native.Layout, home, dsn string, box sandbox.
 	bin := releaseBinary(t)
 	rs := runningServe{socket: native.ServeEnv(l)["OPENNEKO_SERVE_SOCKET"], gjAddr: freeTCP(t), tokenKey: bytes.Repeat([]byte{7}, 32)}
 	creds := l.Credentials()
+	if err := os.MkdirAll(creds, 0o700); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(filepath.Join(creds, "token.key"), []byte(hex.EncodeToString(rs.tokenKey)+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -166,7 +169,7 @@ func TestConfinedServeDoesItsWork(t *testing.T) {
 	dsn += sep + "search_path=" + url.QueryEscape(pool.Config().ConnConfig.RuntimeParams["search_path"])
 
 	base := t.TempDir()
-	l := native.Layout{Root: filepath.Join(base, "data")}
+	l := native.Layout{Root: filepath.Join(base, "data"), CredentialsDir: filepath.Join(base, "credentials")}
 	if err := l.Prepare(); err != nil {
 		t.Fatal(err)
 	}
@@ -392,7 +395,7 @@ func TestServeStopsWithItsNetworkPart(t *testing.T) {
 	dsn += sep + "search_path=" + url.QueryEscape(pool.Config().ConnConfig.RuntimeParams["search_path"])
 	start := func() runningServe {
 		base := t.TempDir()
-		l := native.Layout{Root: filepath.Join(base, "data")}
+		l := native.Layout{Root: filepath.Join(base, "data"), CredentialsDir: filepath.Join(base, "credentials")}
 		if err := l.Prepare(); err != nil {
 			t.Fatal(err)
 		}

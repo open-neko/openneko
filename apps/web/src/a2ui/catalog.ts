@@ -40,10 +40,6 @@ export const ComponentTypes = {
   CheckBox: "CheckBox",
   ChoicePicker: "ChoicePicker",
   Conditional: "Conditional",
-  OpenApiSpecInput: "OpenApiSpecInput",
-  ManagedFileSourceInput: "ManagedFileSourceInput",
-  SourceSecretInput: "SourceSecretInput",
-  SourceConnectionCheck: "SourceConnectionCheck",
   PackSetup: "PackSetup",
   Compare: "Compare",
   WhatIf: "WhatIf",
@@ -323,47 +319,6 @@ export interface ConditionalProps {
   children: string[];
 }
 
-export interface OpenApiSpecInputProps {
-  component: "OpenApiSpecInput";
-  label?: string;
-  value?: unknown;
-  url?: string;
-  baseUrl?: string;
-}
-
-export interface ManagedFileSourceInputProps {
-  component: "ManagedFileSourceInput";
-  label?: string;
-  sourceName?: string;
-  value?: unknown;
-}
-
-export interface SourceSecretInputProps {
-  component: "SourceSecretInput";
-  label?: string;
-  sourceName?: string;
-  type?: unknown;
-  host?: unknown;
-  port?: unknown;
-  dbname?: unknown;
-  user?: unknown;
-  value?: unknown;
-  /** A problem with this answer, shown beside the field. */
-  error?: string;
-}
-
-export interface SourceConnectionCheckProps {
-  component: "SourceConnectionCheck";
-  label?: string;
-  type?: unknown;
-  host?: unknown;
-  port?: unknown;
-  dbname?: unknown;
-  user?: unknown;
-  secretRef?: unknown;
-  value?: unknown;
-}
-
 export interface PackSetupProps {
   component: "PackSetup";
   packId: string;
@@ -420,10 +375,6 @@ export type ComponentProps =
   | CheckBoxProps
   | ChoicePickerProps
   | ConditionalProps
-  | OpenApiSpecInputProps
-  | ManagedFileSourceInputProps
-  | SourceSecretInputProps
-  | SourceConnectionCheckProps
   | PackSetupProps
   | CompareProps
   | WhatIfProps

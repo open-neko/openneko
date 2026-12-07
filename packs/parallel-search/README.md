@@ -9,7 +9,7 @@ server from plugin code. No plugin code runs inside OpenNeko.
 
 1. Create an API key at Parallel.
 2. Open Admin, Settings, Packs and install Parallel web search. Paste the key.
-   GraphJin seals it in its keystore and sends it as `x-api-key`.
+   OpenNeko seals it in the stored GraphJin config, and GraphJin sends it as `x-api-key`.
 3. Choose **ask** or **auto** for `parallel_search.approval`. Each search sends
    its search text to Parallel. With ask (the default), a person approves each
    search; with auto, searches run without approval.

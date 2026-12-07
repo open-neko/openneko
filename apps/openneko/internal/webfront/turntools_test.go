@@ -702,11 +702,10 @@ func TestTurnToolsDatabase(t *testing.T) {
 
 	seed(t, db, `insert into skill_embedding (org_id, skill_name, document) values
 		('org', 'refund-report', 'refund-report'||chr(10)||'Refund report by month'),
-		('org', 'graphjin-config', 'graphjin-config'||chr(10)||'Refund source config'),
 		('org', 'xlsx', 'xlsx'||chr(10)||'Refund spreadsheet'),
 		('org', 'churn', 'churn'||chr(10)||'Customer churn')`)
 	got, _ = callTool(t, as, "guides_find", map[string]any{"query": "refund report", "limit": 5})
-	if !strings.Contains(got, `\"name\":\"refund-report\"`) || strings.Contains(got, `graphjin-config`) || strings.Contains(got, "xlsx") || strings.Contains(got, "churn") {
+	if !strings.Contains(got, `\"name\":\"refund-report\"`) || strings.Contains(got, "xlsx") || strings.Contains(got, "churn") {
 		t.Fatalf("admin guides: %s", got)
 	}
 	seed(t, db, `delete from item_grant where org_id = 'org' and item_type = 'skill'`)
@@ -717,7 +716,7 @@ func TestTurnToolsDatabase(t *testing.T) {
 	seed(t, db, `insert into item_grant (org_id, group_id, item_type, item_id)
 		select 'org', id, 'skill', '*' from user_group where org_id = 'org' and slug = 'everyone'`)
 	got, _ = callTool(t, s, "guides_find", map[string]any{"query": "refund report"})
-	if !strings.Contains(got, "refund-report") || strings.Contains(got, "graphjin-config") {
+	if !strings.Contains(got, "refund-report") {
 		t.Fatalf("member guides: %s", got)
 	}
 

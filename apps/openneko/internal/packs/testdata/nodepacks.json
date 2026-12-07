@@ -1777,7 +1777,7 @@
       "manifest": "{\"apiVersion\":\"openneko.app/v1\",\"artifacts\":{\"actions\":\"actions\",\"graphjin\":{\"relationships\":\"graphjin/relationships.yaml\",\"sources\":\"graphjin/sources.yaml\",\"specs\":[\"graphjin/specs/parallel.yaml\"]},\"policies\":\"policies\",\"skills\":[\"skills/parallel-web-search\"]},\"compatibility\":{\"applications\":[{\"editions\":[\"cloud\"],\"id\":\"parallel\",\"versions\":\"v1beta\"}],\"databases\":[],\"graphjin\":{\"analytics\":\">=3.21.0 <4.0.0\",\"operator\":\">=3.21.0 <4.0.0\"}},\"health\":{\"postInstall\":[],\"postWriteCanary\":[],\"readiness\":{\"search\":[]},\"requiredPreflight\":[]},\"inputs\":[{\"default\":\"ask\",\"description\":\"The search text leaves this install for Parallel (api.parallel.ai). Choose ask to approve each search, or auto to let searches run without approval.\",\"key\":\"parallel_search.approval\",\"required\":true,\"type\":\"enum\",\"values\":[\"ask\",\"auto\"]}],\"kind\":\"SolutionPack\",\"metadata\":{\"category\":\"research\",\"id\":\"parallel-search\",\"name\":\"Parallel web search\",\"publisher\":\"openneko\",\"version\":\"0.2.0\"},\"oauth\":[],\"permissions\":{\"network\":[\"api.parallel.ai\"]},\"secrets\":[{\"key\":\"parallel-search.api_key\",\"purpose\":\"graphjin_api_auth\",\"required\":true}]}",
       "manifestHash": "bb91fd3aaddcbf7d23e7aa080265e52c55675fb675de326704117385a216bed3",
       "bundleHash": "98b3fd042ec34ec7a462fc995cc067d66025158d8eaa3dbcc2c611bc9776f008",
-      "filesHash": "31b6c1c9afa416ac4600c4e54140fcd5219800138225feaa51afc60534c23f81",
+      "filesHash": "5e7984a19999090f5877668097d4c8cea2e4df0aec959463389dc869cb734ddb",
       "artifacts": [
         {
           "kind": "action",
@@ -1828,7 +1828,7 @@
       "manifest": "{\"apiVersion\":\"openneko.app/v1\",\"artifacts\":{\"actions\":\"actions\",\"graphjin\":{\"relationships\":\"graphjin/relationships.yaml\",\"savedQueries\":\"graphjin/saved-queries\",\"sources\":\"graphjin/sources.yaml\",\"specs\":[\"graphjin/specs/resend.yaml\"]},\"policies\":\"policies\",\"skills\":[\"skills/resend-email\"]},\"compatibility\":{\"applications\":[{\"editions\":[\"cloud\"],\"id\":\"resend\",\"versions\":\">=1.0.0\"}],\"databases\":[],\"graphjin\":{\"analytics\":\">=3.21.0 <4.0.0\",\"operator\":\">=3.21.0 <4.0.0\"}},\"health\":{\"postInstall\":[],\"postWriteCanary\":[],\"readiness\":{\"email\":[]},\"requiredPreflight\":[]},\"inputs\":[{\"description\":\"Sender for every email, for example \\\"Acme Ops <ops@mail.acme.com>\\\". The domain must be verified in Resend. The agent cannot change it.\",\"key\":\"resend.from\",\"required\":true,\"type\":\"string\"}],\"kind\":\"SolutionPack\",\"metadata\":{\"category\":\"communication\",\"id\":\"resend\",\"name\":\"Resend\",\"publisher\":\"openneko\",\"version\":\"0.1.0\"},\"oauth\":[],\"permissions\":{\"network\":[\"api.resend.com\"]},\"secrets\":[{\"key\":\"resend.api_key\",\"purpose\":\"graphjin_api_auth\",\"required\":true}]}",
       "manifestHash": "447f40f99d6c516348dfb3df88713167f2e9b45821982be555069a143c562171",
       "bundleHash": "7de49574e962787381a939645069477e959b2409888dd54e3c999aab9058ce5f",
-      "filesHash": "fa93bbb3e400efb372ee6aa7610fe4361b49f4a12cb34c858b8631a4b5c49cfb",
+      "filesHash": "ca6502d054b41eaf4d557bb230f22d6f9a6484ff67c5e0290316aa77d24310bf",
       "artifacts": [
         {
           "kind": "action",
@@ -1893,7 +1893,7 @@
       "manifest": "{\"apiVersion\":\"openneko.app/v1\",\"artifacts\":{\"actions\":\"actions\",\"graphjin\":{\"relationships\":\"graphjin/relationships.yaml\",\"savedQueries\":\"graphjin/saved-queries\",\"sources\":\"graphjin/sources.yaml\",\"specs\":[\"graphjin/specs/shopify.yaml\"]},\"policies\":\"policies\",\"skills\":[\"skills/shopify-orders\"]},\"compatibility\":{\"applications\":[{\"editions\":[\"cloud\"],\"id\":\"shopify\",\"versions\":\"2026-01\"}],\"databases\":[],\"graphjin\":{\"analytics\":\">=3.21.0 <4.0.0\",\"operator\":\">=3.21.0 <4.0.0\"}},\"health\":{\"postInstall\":[],\"postWriteCanary\":[],\"readiness\":{\"orders\":[]},\"requiredPreflight\":[]},\"inputs\":[{\"description\":\"The store's permanent myshopify.com address, for example https://acme.myshopify.com. Use it even if the storefront has a custom domain; the Admin API answers only on myshopify.com.\",\"key\":\"shopify.store_url\",\"required\":true,\"type\":\"url\"}],\"kind\":\"SolutionPack\",\"metadata\":{\"category\":\"commerce\",\"id\":\"shopify\",\"name\":\"Shopify\",\"publisher\":\"openneko\",\"version\":\"0.1.0\"},\"oauth\":[],\"permissions\":{\"network\":[]},\"secrets\":[{\"key\":\"shopify.access_token\",\"purpose\":\"graphjin_api_auth\",\"required\":true}]}",
       "manifestHash": "ebf9b0d2825487333cb47475206fb5bafd6e5c72c598864b6716854833993e95",
       "bundleHash": "a0ae3dbd5149c8cd10907989dbb285e51cf22a63a35d3d448b787f42d5f418a1",
-      "filesHash": "0917d641b2fa98acc2143f3a08bf8ae437b9ba37b925539fce50dad365e0b551",
+      "filesHash": "156f856f78efeadd0b10f1cf77070603d8216d1e141179f8e27a72f63c57e96e",
       "artifacts": [
         {
           "kind": "action",
@@ -1951,7 +1951,7 @@
       "manifest": "{\"apiVersion\":\"openneko.app/v1\",\"artifacts\":{\"actions\":\"actions\",\"graphjin\":{\"relationships\":\"graphjin/relationships.yaml\",\"savedQueries\":\"graphjin/saved-queries\",\"sources\":\"graphjin/sources.yaml\",\"specs\":[\"graphjin/specs/slack.yaml\"]},\"policies\":\"policies\",\"skills\":[\"skills/slack-messages\"]},\"compatibility\":{\"applications\":[{\"editions\":[\"cloud\"],\"id\":\"slack\",\"versions\":\">=1.0.0\"}],\"databases\":[],\"graphjin\":{\"analytics\":\">=3.21.0 <4.0.0\",\"operator\":\">=3.21.0 <4.0.0\"}},\"health\":{\"postInstall\":[],\"postWriteCanary\":[],\"readiness\":{\"messaging\":[]},\"requiredPreflight\":[]},\"inputs\":[],\"kind\":\"SolutionPack\",\"metadata\":{\"category\":\"communication\",\"id\":\"slack\",\"name\":\"Slack\",\"publisher\":\"openneko\",\"version\":\"0.1.0\"},\"oauth\":[],\"permissions\":{\"network\":[\"slack.com\"]},\"secrets\":[{\"key\":\"slack.bot_token\",\"purpose\":\"graphjin_api_auth\",\"required\":true}]}",
       "manifestHash": "2974ea95b92c4e046d7821d3911f27792eca5df76b7974f619a89ee6962c61d9",
       "bundleHash": "931bc89524774aa60d8341c26763077052360956cab05b6bb045ebbc14ec48ca",
-      "filesHash": "86604d9d2be45f453d88756cdd8c109c6c608d8fa41c034c613436e96fb0d867",
+      "filesHash": "61e80f941d65b66c089927acdc2f1436da4aa9b92b28377343f60dcb411a3003",
       "artifacts": [
         {
           "kind": "action",

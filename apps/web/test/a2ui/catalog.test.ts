@@ -38,10 +38,6 @@ describe("A2UI catalog", () => {
       CheckBox: "CheckBox",
       ChoicePicker: "ChoicePicker",
       Conditional: "Conditional",
-      OpenApiSpecInput: "OpenApiSpecInput",
-      ManagedFileSourceInput: "ManagedFileSourceInput",
-      SourceSecretInput: "SourceSecretInput",
-      SourceConnectionCheck: "SourceConnectionCheck",
     });
   });
 
