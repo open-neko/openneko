@@ -656,7 +656,7 @@ work. `openneko doctor` shows the state, and `openneko release-check
 --serve-socket` fails.
 
 On macOS, the network part of `openneko serve` (the files service and the
-GraphJin engines) confines itself with a Seatbelt profile too. It keeps its
+GraphJin engine) confines itself with a Seatbelt profile too. It keeps its
 network and its own folders, and it cannot read the config folder or the
 serve credentials. The part that starts the agent runners is not confined,
 because macOS does not let a confined process start a runner that confines

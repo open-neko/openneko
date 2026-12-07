@@ -50,7 +50,7 @@ OpenNeko reads your data through **[GraphJin](https://graphjin.com)**, a GraphQL
 
 - **Databases.** Postgres, MySQL and [other databases](https://graphjin.com) get a generated query surface.
 - **Files, external APIs and custom code.** GraphJin's script layer gives each one GraphQL fields.
-- **From chat or a pack.** An admin connects a database by answering a few questions in a card. OpenNeko checks the connection, shows what the config will do, and applies it after the admin approves. For Magento, Shopify and the other systems with a pack, the card asks only for the address and the login.
+- **From Admin settings or a pack.** An admin adds a database in Admin settings: where it runs and a read-only login. OpenNeko tests each step of the connection and sets which tables each role can read. It keeps the GraphJin config sealed in its own database, so no file holds a source password. For Magento, Shopify and the other systems with a pack, the pack page asks only for the address and the login.
 
 The agent uses one query surface for all of it, so you write no connector code.
 
