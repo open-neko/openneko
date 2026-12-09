@@ -1,5 +1,13 @@
 # Changelog
 
+## [7.0.1](https://github.com/open-neko/openneko/compare/v7.0.0...v7.0.1) (2026-12-09)
+
+
+### Bug Fixes
+
+* **serve-init:** remove the shell supervisor file of an old release again ([38bf3a0](https://github.com/open-neko/openneko/commit/38bf3a070993815223bc8774105d585368ae7660))
+* **serve-init:** remove the shell supervisor file of an old release again ([0fe51c0](https://github.com/open-neko/openneko/commit/0fe51c0373bb7543d7b02f919d2499a369580911))
+
 ## [7.0.0](https://github.com/open-neko/openneko/compare/v6.5.0...v7.0.0) (2026-12-09)
 
 
