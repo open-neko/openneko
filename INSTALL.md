@@ -46,7 +46,7 @@ Then run `openneko setup` (guided), or `openneko start` to bring the stack up wi
 `openneko setup` walks through the steps below **in the terminal**. Prefer a browser? Choose **browser** at the first prompt (or pass `--skip-onboarding`, or just run `openneko start`) and open [http://localhost:3000](http://localhost:3000) for the same wizard. Either way:
 
 1. With the bundled database (`--mode demo` or `--mode dev`), choose an admin database password. In prod mode, setup asks for [OpenNeko's database](#opennekos-database) URL before it starts the stack.
-2. Confirm the pre-filled GraphJin URL, `http://graphjin:8080`. It names the GraphJin that runs inside `openneko-serve`. Change it only when you run a GraphJin of your own.
+2. Confirm the pre-filled GraphJin URL, `http://graphjin:8080`. It names the DeepORG that runs inside `openneko-serve`. Change it only when you run a DeepORG of your own. DeepORG had the name GraphJin before. The commands, files and screens of OpenNeko still show that name.
 3. Pick the model provider the agent should use (Anthropic / OpenAI / Google / Ollama / others). For any other server that speaks the OpenAI chat API, pick **OpenAI-compatible URL** and enter its Base URL, the model name and, when the server needs one, a key. For a model server on this host, give `127.0.0.1` or `localhost`. In a Docker install, OpenNeko then calls `host.docker.internal`. A [native install](#run-without-docker-native) calls `127.0.0.1`. Every model call, the agent's and the app's own, runs in `openneko serve` and goes out through the key door of `openneko web`. The agent (Ax) runs in a confined runner that serve starts, with the full tool set, including the chat-first management tools. Its terminal runs in the [sandbox](#sandbox), which a Docker install starts by default.
 4. Add your provider API key. To use other models for some tasks, or a fallback model when a provider is down, add them later at Admin, Settings, Models.
 5. Add an industry research provider, or skip.
@@ -102,7 +102,7 @@ globex.example.com {
 ```
 
 Only the reverse proxy needs public `80`/`443` firewall access. The customer web
-ports above stay on host loopback. Databases, GraphJin, brokers, the file
+ports above stay on host loopback. Databases, DeepORG, brokers, the file
 service and the agent runtime stay inside their private Docker networks.
 
 For named instances, omitting `--port` makes setup choose an available port
@@ -147,9 +147,9 @@ openneko setup --mode prod --database-url 'postgres://neko:PASSWORD@db.example.c
 Prod mode runs no database of its own. Give it [OpenNeko's database](#opennekos-database)
 with `--database-url`, or enter the URL when setup asks for it. Keep the pre-filled GraphJin URL.
 
-Then connect your data. As an admin, open Admin settings, GraphJin config. Save the password of the read-only login under **Connection secrets**. In **Sources**, add the PostgreSQL, MySQL or MariaDB source: where the database runs and the login. **Test the connection** tests each step and lists the tables the login can read. **Add the source** writes the GraphJin config and answers when GraphJin serves it. **Table access** sets each table to everyone, admins only, or nobody. For a system with a pack, such as Magento or Shopify, install the pack in Admin settings, Packs. You enter the address and the login only. See [Solution packs and skills](#solution-packs-and-skills).
+Then connect your data. As an admin, open Admin settings, GraphJin config. Save the password of the read-only login under **Connection secrets**. In **Sources**, add the PostgreSQL, MySQL or MariaDB source: where the database runs and the login. **Test the connection** tests each step and lists the tables the login can read. **Add the source** writes the DeepORG config and answers when DeepORG serves it. **Table access** sets each table to everyone, admins only, or nobody. For a system with a pack, such as Magento or Shopify, install the pack in Admin settings, Packs. You enter the address and the login only. See [Solution packs and skills](#solution-packs-and-skills).
 
-If you run your own GraphJin on the host, give setup `http://host.docker.internal:8080`. OpenNeko adds the GraphQL and MCP paths.
+If you run your own DeepORG on the host, give setup `http://host.docker.internal:8080`. OpenNeko adds the GraphQL and MCP paths.
 
 ## OpenNeko's database
 
@@ -287,8 +287,8 @@ has the database name in it, so two installs can use two databases on one
 Postgres server:
 
 - `neko_files_<database>` can read and write the file index tables.
-- `neko_graphjin_store_<database>` owns the schema `_graphjin`, where the
-  customer GraphJin keeps its store. It can read no OpenNeko table.
+- `neko_graphjin_store_<database>` works in the schema `_graphjin`, where the
+  customer DeepORG keeps its store. It can read no OpenNeko table.
 
 Postgres keeps 63 bytes of a role name. When the name does not fit, or the
 database name has a character other than `a` to `z`, `0` to `9` or `_`,
@@ -308,15 +308,8 @@ CREATE ROLE "neko_files_neko" NOLOGIN;
 GRANT "neko_files_neko" TO "neko" WITH ADMIN OPTION;
 ```
 
-GraphJin creates the schema `_graphjin` itself, so the store role needs
-`CREATE` on the database. The start step grants it. A `neko` login that does
-not own the database needs the right to pass that grant on:
-
-```sql
-GRANT CREATE ON DATABASE "neko" TO "neko" WITH GRANT OPTION;
-```
-
-`openneko database check` prints this line when the login needs it.
+The start step also creates the schema `_graphjin` and lets the store role
+work in it. The store role has no right on the database itself.
 
 Releases before this one used two roles for the whole server, `neko_files`
 and `neko_subscriptions`. An upgraded install gets the new roles at its next
@@ -324,7 +317,7 @@ start, with the same rights. The old roles stay, because an install on the
 same server that runs an older release may still use them.
 
 Releases before 7.0 also had `neko_subscriptions_<database>`, for a second
-GraphJin that is gone. The start step takes its rights and its login away,
+DeepORG that is gone. The start step takes its rights and its login away,
 then drops it.
 `openneko database check` names each old role it finds and prints the SQL to
 drop it. Run that SQL when no install on the server runs an older release.
@@ -399,9 +392,9 @@ openneko serve [--agent-socket path]  # user files and file search; agent turns 
 openneko files copy-to-bucket      # copy user files from the files folder to OPENNEKO_FILES_BUCKET
 openneko seed adventureworks       # one-shot demo data load (already done by --mode demo)
 openneko [--instance name] graphjin import <customer-config.yml|->
-openneko graphjin check --config file   # load a GraphJin config file as an import does; exit 1 and the reason when it is not valid
-openneko graphjin get --out file        # write the stored GraphJin config, with its secrets, to a file
-openneko graphjin put <file|-> [--reason text]  # check and store a whole GraphJin config
+openneko graphjin check --config file   # load a DeepORG config file as an import does; exit 1 and the reason when it is not valid
+openneko graphjin get --out file        # write the stored DeepORG config, with its secrets, to a file
+openneko graphjin put <file|-> [--reason text]  # check and store a whole DeepORG config
 openneko source check --type postgres|mysql|mariadb --host H [--port N] \
   --database D --user U (--secret NAME | --password-stdin) [-o json]
 openneko reset [--all]             # tear down + clear local config (--all also wipes secrets)
@@ -427,7 +420,7 @@ The seed steps `openneko seed adventureworks --load` and `--org` write to the da
 
 `graphjin import` accepts a YAML fragment with `sources`, `tables`, and/or
 `relationships`. Use `-` to read it from standard input. It requires a running
-production installation, checks the result with the GraphJin loader, and
+production installation, checks the result with the DeepORG loader, and
 writes it to the stored config. It keeps the settings that OpenNeko manages.
 
 `source check` tests one customer database before you connect it, in this
@@ -438,20 +431,20 @@ a read-only login. A passed check lists the tables the login can read, with
 row estimates. A saved password goes only to the host and port saved with it.
 The check sends a password only over TLS whose certificate verifies, unless an
 admin allowed an unverified certificate for that saved password, and never to
-a server that asks for it in clear text. `--secret` names a password saved in Admin settings, GraphJin
+a server that asks for it in clear text. `--secret` names a password saved in Admin settings, DeepORG
 config; `--password-stdin` reads it from standard input. The check runs in
 `openneko web` on its admin socket, so OpenNeko must be running. It exits 1 when a step fails. It checks
 PostgreSQL, MySQL and MariaDB, and says so for any other type.
 
-`graphjin check` loads a GraphJin config file with the GraphJin version built
-into `openneko` and runs the checks GraphJin runs at start. It prints the first
+`graphjin check` loads a DeepORG config file with the DeepORG version built
+into `openneko` and runs the checks DeepORG runs at start. It prints the first
 problem and exits 1, or prints "valid" and exits 0.
 
-The GraphJin config is one document in OpenNeko's database, sealed with a
+The DeepORG config is one document in OpenNeko's database, sealed with a
 key from the install's secret-key. No file holds it. `graphjin get` writes
 the document to a file that you name, with the source passwords in it, so
 keep that file private and delete it after use. `graphjin put` checks a
-document, stores it, and waits until GraphJin serves it. When GraphJin
+document, stores it, and waits until DeepORG serves it. When DeepORG
 cannot load the document, `put` stores the previous one again and says so.
 Both commands need a running OpenNeko, and each change is in the history
 on the settings page.
@@ -465,7 +458,7 @@ you can rerun the sweep for a minute that a stopped web missed. The command
 does not stop the scheduled job.
 
 Admin settings, GraphJin config shows the stored config read-only, with
-secrets and comments hidden, and says whether GraphJin is running. The same
+secrets and comments hidden, and says whether DeepORG is running. The same
 page has the Sources, Table access and History sections. For a change that
 has no section there, use `openneko graphjin get` and `put` on the server.
 
@@ -594,7 +587,7 @@ whose socket folder holds the session bus.
 
 On RHEL 8 and any other kernel without Landlock, no agent turn runs, but
 the rest of serve runs unconfined. On a server install, the network part
-of serve (the files service and the customer GraphJin) then runs as the
+of serve (the files service and the customer DeepORG) then runs as the
 same system user as web, with only the database roles between them. The
 6.0.0 pre-releases put serve under a second system user; the one-account
 install has no such boundary. Use the Docker install where you need it.
@@ -656,7 +649,7 @@ work. `openneko doctor` shows the state, and `openneko release-check
 --serve-socket` fails.
 
 On macOS, the network part of `openneko serve` (the files service and the
-GraphJin engine) confines itself with a Seatbelt profile too. It keeps its
+DeepORG engine) confines itself with a Seatbelt profile too. It keeps its
 network and its own folders, and it cannot read the config folder or the
 serve credentials. The part that starts the agent runners is not confined,
 because macOS does not let a confined process start a runner that confines
@@ -671,7 +664,7 @@ check that read. So no OpenNeko process keeps a secret there:
   shell in its environment. It gets them on stdin.
 - Web and serve get their secrets on stdin at each start. The network part
   gets the bucket login and the AWS login in its start line, and the
-  customer GraphJin gets the secret `GJ_*` and `OTEL_*` header variables on
+  customer DeepORG gets the secret `GJ_*` and `OTEL_*` header variables on
   its stdin.
 - A variable counts as secret by its name (a key, token, password, database
   URL or webhook URL, such as `OPENNEKO_AUDIT_FAILURE_WEBHOOK_URL`) or by its
@@ -711,7 +704,7 @@ The Windows Firewall service (MpsSvc) must run: its filters keep the app
 container off the network. When it does not run, serve refuses every agent
 turn with one line that names it. Start it with `sc start MpsSvc`.
 The runner can still read what Windows opens to every app container, such
-as the system folders. The network part of serve (files and GraphJin) is
+as the system folders. The network part of serve (files and DeepORG) is
 not confined on Windows.
 
 ### Model keys
@@ -995,13 +988,13 @@ services:
 
 What each process exports:
 
-- `openneko serve` exports the spans of its GraphJin servers, with the
+- `openneko serve` exports the spans of its DeepORG servers, with the
   service name `openneko-graphjin` (`OTEL_SERVICE_NAME` changes it). Each
-  GraphJin query or tool call is its own trace. The spans hold names, times,
+  DeepORG query or tool call is its own trace. The spans hold names, times,
   roles and status codes. Serve removes error text, exception events, SQL
   text and URL query strings before export.
 - `openneko web` exports no traces in this release. An agent run is not a
-  trace, and its GraphJin calls do not join one.
+  trace, and its DeepORG calls do not join one.
   The run's usage, cost and tool steps stay in the run's events in the app.
 
 `OTEL_SDK_DISABLED=true` turns traces off in serve.
@@ -1118,7 +1111,7 @@ The keyword index stays in OpenNeko's database, and the sheet tables stay on
 the `openneko-files` volume. Serve rebuilds both from the bucket.
 
 Serve checks the bucket at start and logs the result. When it cannot reach
-the bucket, serve still starts: agent turns and GraphJin work, and the file
+the bucket, serve still starts: agent turns and DeepORG work, and the file
 tools fail with the bucket's error until it is back. `GET /healthz` on serve
 reports `file_store` and `file_store_ok`.
 
@@ -1234,14 +1227,14 @@ so later `openneko start`, `backup`, `restore` and `database move` run the
 same tag. Upgrading the host binary is still
 recommended when a release includes CLI changes.
 
-### Upgrade to 7.0: the GraphJin config moves into the database
+### Upgrade to 7.0: the DeepORG config moves into the database
 
-Before 7.0 the GraphJin config was the file `agentic.yml` in the config
+Before 7.0 the DeepORG config was the file `agentic.yml` in the config
 volume, with the source passwords in the keystore file `secrets.enc.yml`.
 From 7.0 the config is one sealed document in OpenNeko's database.
 
 - The first start of 7.0 reads the two files, writes the document, and
-  deletes the files when GraphJin serves the stored config. You do nothing.
+  deletes the files when DeepORG serves the stored config. You do nothing.
 - `openneko upgrade` takes a backup first. Keep that backup: it is the way
   back. Do not pass `--skip-backup` for this upgrade.
 - To go back to 6.x, install the 6.x `openneko` and run
@@ -1255,7 +1248,7 @@ From 7.0 the config is one sealed document in OpenNeko's database.
   again. The start step stores that file as the new version, and the
   earlier stored version stays in the history.
 - Admins no longer change data sources from chat. They use Admin settings,
-  GraphJin config. The setting "Ask-based config" is gone.
+  DeepORG config. The setting "Ask-based config" is gone.
 - A script that edited `agentic.yml` must use `openneko graphjin get` and
   `openneko graphjin put`.
 
@@ -1275,8 +1268,8 @@ This release has fewer parts. The upgrade migrates your data in place:
 - **The Library** keeps your files. At start, `openneko web` moves each uploaded
   file into its owner's private folder for [file search](#file-search).
   Concepts and distillation are gone.
-- **The OpenShell runtime, the embedding container and the separate GraphJin
-  containers** are gone. `openneko-serve` runs agent turns and both GraphJins.
+- **The OpenShell runtime, the embedding container and the separate DeepORG
+  containers** are gone. `openneko-serve` runs agent turns and both DeepORGs.
   Search by meaning is off until you connect an
   [embedding service](#semantic-search-optional), and the terminal is off
   until a [sandbox](#sandbox) runs. A Docker install starts one by default.
@@ -1374,7 +1367,7 @@ openneko upgrade
 
 ### What `openneko start` does
 
-1. **Start steps.** Writes the embedded compose files to `.openneko/runtime/`, then runs the start steps in order, each in its own container: the database check (prod mode), the storage check, the migrations under a Postgres advisory lock, the config volume, and the serve roles and GraphJin config. Demo mode also loads the sample data. A failed step stops the start. [AGENT_RUNTIME.md](AGENT_RUNTIME.md#start-steps) lists each step.
+1. **Start steps.** Writes the embedded compose files to `.openneko/runtime/`, then runs the start steps in order, each in its own container: the database check (prod mode), the storage check, the migrations under a Postgres advisory lock, the config volume, and the serve roles and DeepORG config. Demo mode also loads the sample data. A failed step stops the start. [AGENT_RUNTIME.md](AGENT_RUNTIME.md#start-steps) lists each step.
 2. **Compose up.** Runs `docker compose up` for `web`, `openneko-serve` and `openneko-serve-keys`, which keeps serve's logins in a memory volume. Docker pulls the pinned image tags.
 
 `openneko stop` doesn't touch volumes. Use `--volumes` for a clean slate (wipes the metadata DB, demo state, agent workspaces).
@@ -1465,7 +1458,7 @@ wizard there. `openneko setup` drives the Docker stack and does not run on
 Windows.
 
 1. **Start steps.** The command runs the database check, the migrations and
-   the serve roles and GraphJin config, in that order. A failed step
+   the serve roles and DeepORG config, in that order. A failed step
    stops the start.
 2. **Processes.** A supervisor starts `openneko serve` and `openneko web`.
    When a process stops, the supervisor starts it again after a delay
@@ -1478,14 +1471,14 @@ and `upgrade` act on the native install. `openneko logs` reads the
 `supervisor`, `serve` and `web` logs.
 
 - `openneko status` gives the PID of the supervisor, `serve`, `web` and the
-  GraphJin that `serve` runs, with the restarts of each. Then it checks that
-  serve and web answer. It reports `degraded` when GraphJin does not run.
+  DeepORG that `serve` runs, with the restarts of each. Then it checks that
+  serve and web answer. It reports `degraded` when DeepORG does not run.
 - `openneko doctor` checks the host, the web app folder, the database (the
   same checks as the start), `pg_dump` and `pg_restore`, the latest backup
   and the processes.
 - `openneko backup` writes one encrypted file. It holds a `pg_dump` of the
   database, the config folder (`installation.json` stays out) and the data
-  folders: files, file index and GraphJin's folder. Logs, `run` and the agent runs stay out. The default folder is
+  folders: files, file index and DeepORG's folder. Logs, `run` and the agent runs stay out. The default folder is
   `~/.local/share/openneko/backups/<installation>/openneko-native`.
 - `openneko restore <file> --confirm RESTORE` verifies the whole file, stops
   OpenNeko, replaces those folders and the objects that the login owns in
@@ -1537,7 +1530,7 @@ serve roles; the database check prints the SQL when it does not have it.
 | Web app files | `--web-dir`, else `OPENNEKO_WEB_DIR`, else `share/openneko/web` beside the release's `bin` folder |
 | Built-in packs | `OPENNEKO_PACKS_DIR`, else `share/openneko/packs` beside the release's `bin` folder (a Docker install: `/usr/local/share/openneko/packs` in the web image) |
 | Bundled skills | `OPENNEKO_BUILTIN_SKILLS_ROOT` and `OPENNEKO_SANDBOX_SKILLS_ROOT`, else `share/openneko/skills/builtin` and `share/openneko/skills/sandbox` beside the release's `bin` folder (a Docker install: `/usr/local/share/openneko/skills` in the web image) |
-| Files, file index, GraphJin config, agent runs | `$XDG_DATA_HOME/openneko` (default `~/.local/share/openneko`) |
+| Files, file index, DeepORG config, agent runs | `$XDG_DATA_HOME/openneko` (default `~/.local/share/openneko`) |
 | Logs | `~/.local/share/openneko/logs` |
 | Supervisor state and the sockets | `~/.local/share/openneko/run` |
 | Web port | `OPENNEKO_PORT` and `OPENNEKO_WEB_BIND_ADDRESS` at the first start, then `installation.json` |
@@ -1549,7 +1542,7 @@ Windows has no file modes, so OpenNeko gives
 these two folders, the secret key, `secrets.json`, the backup key and each
 backup a protected access list: only your account and SYSTEM can open them.
 A Windows socket takes the access list of its folder. Before serve, web,
-the key door and GraphJin listen on a socket, each one checks the socket's
+the key door and DeepORG listen on a socket, each one checks the socket's
 folder, also when an `OPENNEKO_*_SOCKET` variable points outside the data
 folder. A missing folder gets the same list. A folder that exists and
 allows another account is refused with one line that names it, and
@@ -1585,7 +1578,7 @@ does not start when it finds no built-in pack, no built-in skill or a missing
 sandbox skill, and the message names the folder. Only `OPENNEKO_ENV=development`
 uses the folders of a source checkout.
 
-`openneko serve` listens on `127.0.0.1:8090`, the customer GraphJin on
+`openneko serve` listens on `127.0.0.1:8090`, the customer DeepORG on
 `127.0.0.1:8080`. Keep these ports free. The embedding service and the sandbox stay external. Set
 `NEKO_EMBEDDING_URL`, `NEKO_EMBEDDING_MODEL` and `NEKO_EMBEDDING_API_KEY`,
 and `OPENNEKO_SANDBOX_URL` and `OPENNEKO_SANDBOX_KEY`, in the shell before
@@ -1732,15 +1725,15 @@ A native install runs no Node.js. `openneko web` serves the static web app,
 answers every `/api/v1/*` and `/api/*` route (including `POST /api/v1/settings/finish`),
 serves `openneko pack` on its local admin socket (`web-admin.sock`), and runs
 sign-in (device sign-in, session and token checks), passkeys, Web Push
-notifications, pack install/doctor/OAuth/actions, channels, GraphJin group
+notifications, pack install/doctor/OAuth/actions, channels, DeepORG group
 grants, external-event subscription dispatch, the Scalekit workspace
 connection, the built-in action adapters, and River background jobs in Go.
 The Docker images hold no Node.js either.
 
 After a change to group grants or data access rules, `openneko web` writes
-the stored GraphJin config 30 seconds after the last change, and GraphJin
+the stored DeepORG config 30 seconds after the last change, and DeepORG
 loads it. When another change holds the config, it tries again 30 seconds
-later. When GraphJin cannot load the new config, `openneko web` stores the
+later. When DeepORG cannot load the new config, `openneko web` stores the
 previous config again and undoes a change that turned group grants on or off. An external-event subscription fires when the event
 name equals the filter's `name` and the event source equals its `source`. A
 filter with neither key fires on every external event of the org.
@@ -1777,7 +1770,7 @@ solution packs (`/api/v1/admin/packs/*`), webhook-compatibility settings, and th
 `/api/v1/settings/*` routes (including `POST /api/v1/settings/finish`). All UI
 pages render in the static app, and `openneko web` serves `apps/web/dist` and
 every API route directly, with no Node web server. The bundled Postgres,
-GraphJin, the file service, the agent runtime and the demo data
+DeepORG, the file service, the agent runtime and the demo data
 services stay on the private Docker network.
 
 Configure and persist the port during guided installation:
@@ -1857,26 +1850,26 @@ pnpm dev
 
 `openneko web` and `openneko serve` run on the host. Everything else runs in Docker.
 
-- `pnpm dev:up` starts the backing services with `compose.yml`, `compose.db.yml`, `compose.adventureworks.yml` and `compose.dev.yml` (`scripts/dev-up.sh`): `neko-db`, the `openneko-serve` container with the customer GraphJin and the subscriptions GraphJin, and AdventureWorks with its simulator. It installs the pinned GraphJin CLI into `.openneko/dev/bin`, builds the serve image, runs migrations from source, and writes the GraphJin JWT secret.
+- `pnpm dev:up` starts the backing services with `compose.yml`, `compose.db.yml`, `compose.adventureworks.yml` and `compose.dev.yml` (`scripts/dev-up.sh`): `neko-db`, the `openneko-serve` container with the customer DeepORG and the subscriptions DeepORG, and AdventureWorks with its simulator. It installs the pinned DeepORG CLI into `.openneko/dev/bin`, builds the serve image, runs migrations from source, and writes the DeepORG JWT secret.
 - `pnpm dev:seed` seeds demo workflows. `pnpm dev:setup` runs both steps.
 - `pnpm dev` runs `openneko serve` (`pnpm dev:agent`) and `openneko web` on port 3000 with Vite watching `apps/web/src` to rebuild `apps/web/dist` on edits (`pnpm dev:web`).
-- `pnpm --filter @neko/web build:spa` builds the web app as static files in `apps/web/dist`, with a client router. `pnpm dev:web` builds the static app first when `apps/web/src` changed since the last build, runs `openneko web` on port 3000 serving `apps/web/dist`, and runs `vite build --watch` alongside it so edits to `apps/web/src` rebuild `apps/web/dist` in place (set `OPENNEKO_WEB_WATCH=0` to skip the watcher). `pnpm dev:web` runs `openneko web` with `OPENNEKO_ENV=development`. Everywhere else, `openneko web` runs in production mode and refuses GraphJin development header auth; the public URL and the request scheme set whether its cookies are `Secure` (see [Setup](#setup)). It reads `NODE_ENV=development` only when `OPENNEKO_ENV` is not set, and only in this release. For Vite hot module replacement in the browser, run `pnpm --filter @neko/web dev` (`dev:spa`) alongside `openneko web`: Vite serves the static app on port 5173 and passes `/api` to `openneko web` on port 3000 (set `OPENNEKO_SPA_API` for another address). `openneko web` applies the sign-in and admin checks of `src/lib/access-policy.ts` to each request and sets the `Content-Security-Policy` header (`frame-src 'self'`) on the app. It reads sessions, devices and groups, and writes users and their IdP groups at sign-in, with the main database login, and reads `secrets.json` for whether sign-in is on. After an admin changes the database password, `openneko web` opens each new database connection with the password in `config.json`. Go answers `/api/v1/version`, `/api/v1/auth/*`, `/api/v1/sso/setup/*`, `/api/v1/profile`, `/api/v1/my/pack-accounts/*`, `/api/v1/observations`, `/api/v1/approvals`, `/api/v1/action-requests/*`, `/api/v1/insights/ensure`, `/api/v1/work/memories/*`, `/api/v1/work/skills/*`, `/api/v1/work/assets`, `/api/v1/work/audit/export`, `/api/v1/work/files/*`, `/api/v1/work/upload`, the Library routes (`/api/v1/library/*`), the work thread and run routes, the bot routes (`/api/v1/bots/*`), the connector routes (`/api/v1/integrations/*`), the pack OAuth routes (`/api/v1/pack-accounts/*`), the workflow, subscription, workflow run and hooks routes, the channel webhook (`/api/v1/channels/*/inbound`), `/api/v1/policies/*`, `/api/v1/onboarding/status`, `/api/v1/onboarding/submit`, `/api/v1/settings/provider/test`, `/api/v1/admin/services`, the admin group, IdP rule, directory, item grant, data access, user, password, device, sign-in, public address, channel, spend, model, workflow API limit, pack and webhook-compatibility routes (`/api/v1/admin/groups/*`, `/api/v1/admin/idp-rules/*`, `/api/v1/admin/directory`, `/api/v1/admin/items`, `/api/v1/admin/item-grants`, `/api/v1/admin/data-access/*`, `/api/v1/admin/users/*`, `/api/v1/admin/change-password`, `/api/v1/admin/devices/*`, `/api/v1/admin/signin/*`, `/api/v1/admin/public-url`, `/api/v1/admin/channels/settings`, `/api/v1/admin/channels/replies`, `/api/v1/admin/team-proposals/*`, `/api/v1/admin/spend/*`, `/api/v1/admin/models/*`, `/api/v1/admin/model-routes`, `/api/v1/admin/workflow-api-limits`, `/api/v1/admin/packs/*` and the webhook-compatibility admin routes), and the fifteen settings routes: `/api/v1/settings/channel-identities/*`, `data-sources`, `source-secrets`, `install-policy`, `skill-learn`, `graphjin-config`, `persona`, `source-check`, `file-sources`, `openapi-specs`, `agent`, `data-source`, `data-source/test`, `provider` and `finish`. When an admin saves the agent, data source or primary provider settings, `openneko web` writes the GraphJin client file, brings the GraphJin config file (`OPENNEKO_GRAPHJIN_CONFIG`) up to date, and turns on actor tokens for a data source that answers with one. Background jobs run on a River queue in the `river` schema. `openneko migrate` creates and updates the `river` schema under the migration lock, moves the pending jobs of an older install from pg-boss, and removes the old pg-boss queues. `openneko web` runs the jobs: two hourly sweeps, two sweeps each minute, the embedding jobs, the directory sync, the bot name sweep, skill learning, the three setup builds, the metric refreshes, the workflow runs, the workflow API sweep, the channel chat turns and the channel deliveries. The first hourly sweep deletes expired workflow outputs. The second queues the due metric refreshes, archives expired memories and declines memory proposals that nobody reviewed in 14 days. The sweep each minute checks the behavior thresholds (`OPENNEKO_BEHAVIOR_MAX_CP_CALLS_PER_RUN_10M`, `OPENNEKO_BEHAVIOR_MAX_ACTIONS_PER_HOUR`, `OPENNEKO_BEHAVIOR_MAX_MEMORY_WRITES_PER_HOUR`, scaled by `OPENNEKO_PROFILE`) and records the `security.behavior_threshold` event. It then runs each due condition watcher and queues its workflow as a `workflow_run_fire` job, once in each quiet period of the watcher. The second sweep each minute, which also runs when `openneko web` starts, queues one `embedding_index` job for each memory and skill that has no vector from the current embedding model; `openneko web` runs these jobs one at a time, with up to 9 attempts. At 00:00, 06:00, 12:00 and 18:00 UTC, `openneko web` syncs the Scalekit directory: its users, groups and memberships. With no directory provider the job does nothing. A failed sync waits for the next run. Every 15 minutes, and once when `openneko web` starts, the bot name sweep asks the model for a short name for up to 20 bots that still carry their chat title (task `bot_names`); each bot gets one try. After a run from a channel uses a skill, `openneko web` queues a `skill_learn` job for that skill, unless one already waits. `openneko web` runs it: when skill learning is on for the org and the skill, and five runs that ended at least two hours ago used one version of it, the model proposes one lesson (task `skill_lessons`), and a lesson that passes the checks waits for an admin at Settings, Approval rules. It goes to the skill's `LEARNED.md` overlay when an admin confirms it, and the job asks the model for no new lesson for that skill while one waits. A failed attempt tries again after 30 seconds, with up to 3 attempts. The setup builds are `business_profile_build`, `industry_insights_build` and `bootstrap_metrics_build`. The onboarding submit queues the business profile build with one attempt. The profiler agent reads the data source through read-only GraphJin tools in an empty workspace and writes a new profile version. A reply that is not a usable profile goes back to the agent with the reason, up to 3 turns. When the org has industry research on, the build then queues `industry_insights_build`; `/api/v1/insights/ensure` queues it too. Industry research is off until an admin saves an enabled research provider; while it is off, the research settings show "Disabled", and the profile page shows the insights as off and queues no job. That job asks the model for a research mission (task `research_mission`) and sends it to Perplexity once, with one more try on a 5xx, a 429 or a network fault. `bootstrap_metrics_build` asks the model for four starter cards for each onboarding seat that has no metric yet, and queues one metric refresh for each new card; no step queues this build today. Each build keeps its `processing_job` row up to date for the onboarding and profile pages. A failed attempt tries again after 30 seconds, with up to 3 attempts; a model provider that is down or refuses the key ends the build with no retry. A `metric_refresh` job updates one card and writes a new snapshot. The hourly sweep, the bootstrap build and a pack install queue it. A card with a reviewed saved query runs that query on the card's pack source, or else on the default enabled data source, with no model. Any other card runs the metric agent: the read-only GraphJin tools, a search of the saved memories, and up to 3 turns for a reply that fails the card checks. The agent reserves the per-run spend cap before it starts, records its token cost, and releases the reservation at the end; an org over its spend limit gets a failed card and a `spend.budget_blocked` alert. The refreshes have their own queue: `OPENNEKO_METRIC_REFRESH_CONCURRENCY` (default 2) sets how many run at once in each `openneko web`. A failed attempt tries again after 30 seconds, with up to 3 attempts. A `workflow_run_fire` job runs one workflow headless: a schedule firing from the scheduler, a match of a workflow subscription, a watcher that fired, or a call to the workflow API. It runs one at a time in each `openneko web`. A schedule firing runs once, however often its job comes. When the org is over its spend limit, the run does not start and the firing is cancelled. A run that fails, or that a stop of `openneko web` cuts short, tries again after 30 seconds, with up to 3 attempts. A schedule firing waits 60 seconds before its third attempt. A schedule firing whose last attempt fails ends as failed and is not queued again; when no run started, the recent runs of the workflow show the firing with the reason. The workflow API route queues its run in the same transaction as the admission. The run starts when fewer API runs are running than the workflow's concurrency cap, `OPENNEKO_WORKFLOW_API_ORG_CONCURRENCY_CAP` for the org and `OPENNEKO_WORKFLOW_API_GLOBAL_CONCURRENCY_CAP` for the install (default 3 each); otherwise it waits 5 seconds and tries again. An API run with a batch contract writes its CSV file with no model call. Any other API run stops at the first tool call, model call, token count, cost or second past the ceilings of its workflow, and fails with the code of that ceiling. A claimed API run never runs a second time: a failure ends the run as failed, and the caller reads the reason. The workflow API sweep runs each minute and when `openneko web` starts. It fails each API run whose time ran out while it ran (`worker_interrupted`), deletes the results, inputs and files of runs past their retention, and queues each admitted run that has no job. An approved action goes on River as an `action_execute` job. When a person approves it in the app (including with a verified passkey assertion once the user registers a passkey), Go writes the job in the same transaction as the approval, so an approval that fails queues nothing. `openneko web` runs the job in Go for every pack action (`graphjin_api_operation` REST mutations and Magento store changes, undo and financial handoffs) and the eight built-in adapters (`channel_admin`, `code_create_issue`, `code_draft_patch`, `data_source_admin`, `group_admin`, `send_webhook`, `source_config_admin`, and `user_admin`). An approved `send_webhook` goes to the URL that the approver saw: Go does not follow a redirect, and it refuses a URL whose name resolves to a loopback, link-local (such as the cloud metadata address 169.254.169.254), multicast or unspecified address. A private network address is allowed. A `code_draft_patch` writes its file to `~/.config/openneko/agents/orgs/<org>/artifacts/patches`. A `source_config_admin` change fails when an admin turned off GraphJin config changes in the settings. A failed attempt tries again after 30 seconds, with up to 3 attempts. `openneko web` also runs the durable cron workflow scheduler (claiming due schedules every 15 seconds) and the GraphJin workflow-output subscription listener, and queues `web_push` jobs to notify opted-in browsers when an approval waits, a chat run finishes, or a workflow needs attention. A chat run with no owner notifies the admins only. A `web_push` job sends only to an `https` push endpoint. Go does not follow a redirect, and it refuses an endpoint whose name resolves to a loopback, private, link-local, multicast or unspecified address. When some endpoints fail, a new job tries only those again, after 15 seconds, twice as long each time, with up to 4 attempts in all. A push endpoint stays with the user who subscribed it; sign-out removes the subscription of the browser. `OPENNEKO_WEB_PUSH_ALLOW_LOOPBACK=1` allows a push endpoint on this host, for the local checks only. The `openneko web` that runs the jobs receives channel messages: it polls Telegram every 3 seconds and holds a Slack Socket Mode connection. The HUD bridge posts to `/api/v1/channels/hud/inbound`. Telegram posts to `/api/v1/channels/telegram/inbound` in place of the poll only when the admin stored `TELEGRAM_WEBHOOK_SECRET`, `OPENNEKO_PUBLIC_URL` is `https` on a host that Telegram can reach (not `localhost`, a name with no dot, a `.local`, `.internal`, `.lan` or `.home.arpa` name, or a loopback, private or link-local address), and Telegram's `getWebhookInfo` reports that inbound URL for the bot. `openneko web` asks Telegram every 30 seconds and when a channel setting changes. Else `openneko web` polls Telegram, and a change of the public URL alone starts or stops the poll. The route checks the channel's signature first and answers 401 when it does not match or when the channel is unknown. OpenNeko handles each update once; an update that fails 30 times is set aside in `inbound_dedup`. When two `openneko web` processes with jobs share one database, one process polls each Telegram bot under a Postgres advisory lock, and the other takes over when the first stops. A process holds an update while it handles it and renews the hold every 100 seconds, so the other process does not handle it too; a hold that is not renewed ends after 5 minutes. A message from one update starts one chat run, also when the update is handled again. Each minute, `openneko web` handles again each update that failed, has attempts left and that no process holds. This covers a Slack update: Socket Mode needs its answer within 3 seconds, so OpenNeko acknowledges the update before it handles it. The poll lock holds one Postgres connection of its own for as long as the process polls. It needs a direct connection or a session-mode pooler: through PgBouncer in transaction mode, PgBouncer can hand the locked server connection to another client, so the lock does not work. The route answers 500 for a failed update that has attempts left, so the provider sends it again. A message from Slack or Telegram goes on River as a `work_run` job. `openneko web` runs its chat turn as it runs a question from the app, up to 3 jobs at a time, then queues the reply as a `channel_deliver` job. When a workflow writes an output, `openneko web` queues one `channel_deliver` job for each enabled delivery binding whose audience holds the workflow, and the watcher when a watcher fired the run. `openneko web` sends each delivery itself to Slack, Telegram or the HUD bridge, with the channel settings in the secrets store. A reply or a workflow output for a Slack channel or a Telegram group follows the org's answer rule at Admin, Settings, Channels: when the rule makes it private, `openneko web` sends it to the person who asked, or to the workflow's owner, and posts a note with no data in the group chat. Slack needs the `im:write` scope to open the direct message. A failed send tries again after 15 seconds, twice as long each time, with up to 9 attempts. A chat turn that started never runs a second time, and each run sends its reply once. When the `river` schema is missing, `openneko web` still starts and says that background jobs are off. `openneko web --jobs=false` (or `OPENNEKO_WEB_JOBS=false`) runs no job; another `openneko web` with jobs on must run them, or an outside scheduler calls the wake endpoint (see "Wake the jobs by HTTP").
+- `pnpm --filter @neko/web build:spa` builds the web app as static files in `apps/web/dist`, with a client router. `pnpm dev:web` builds the static app first when `apps/web/src` changed since the last build, runs `openneko web` on port 3000 serving `apps/web/dist`, and runs `vite build --watch` alongside it so edits to `apps/web/src` rebuild `apps/web/dist` in place (set `OPENNEKO_WEB_WATCH=0` to skip the watcher). `pnpm dev:web` runs `openneko web` with `OPENNEKO_ENV=development`. Everywhere else, `openneko web` runs in production mode and refuses DeepORG development header auth; the public URL and the request scheme set whether its cookies are `Secure` (see [Setup](#setup)). It reads `NODE_ENV=development` only when `OPENNEKO_ENV` is not set, and only in this release. For Vite hot module replacement in the browser, run `pnpm --filter @neko/web dev` (`dev:spa`) alongside `openneko web`: Vite serves the static app on port 5173 and passes `/api` to `openneko web` on port 3000 (set `OPENNEKO_SPA_API` for another address). `openneko web` applies the sign-in and admin checks of `src/lib/access-policy.ts` to each request and sets the `Content-Security-Policy` header (`frame-src 'self'`) on the app. It reads sessions, devices and groups, and writes users and their IdP groups at sign-in, with the main database login, and reads `secrets.json` for whether sign-in is on. After an admin changes the database password, `openneko web` opens each new database connection with the password in `config.json`. Go answers `/api/v1/version`, `/api/v1/auth/*`, `/api/v1/sso/setup/*`, `/api/v1/profile`, `/api/v1/my/pack-accounts/*`, `/api/v1/observations`, `/api/v1/approvals`, `/api/v1/action-requests/*`, `/api/v1/insights/ensure`, `/api/v1/work/memories/*`, `/api/v1/work/skills/*`, `/api/v1/work/assets`, `/api/v1/work/audit/export`, `/api/v1/work/files/*`, `/api/v1/work/upload`, the Library routes (`/api/v1/library/*`), the work thread and run routes, the bot routes (`/api/v1/bots/*`), the connector routes (`/api/v1/integrations/*`), the pack OAuth routes (`/api/v1/pack-accounts/*`), the workflow, subscription, workflow run and hooks routes, the channel webhook (`/api/v1/channels/*/inbound`), `/api/v1/policies/*`, `/api/v1/onboarding/status`, `/api/v1/onboarding/submit`, `/api/v1/settings/provider/test`, `/api/v1/admin/services`, the admin group, IdP rule, directory, item grant, data access, user, password, device, sign-in, public address, channel, spend, model, workflow API limit, pack and webhook-compatibility routes (`/api/v1/admin/groups/*`, `/api/v1/admin/idp-rules/*`, `/api/v1/admin/directory`, `/api/v1/admin/items`, `/api/v1/admin/item-grants`, `/api/v1/admin/data-access/*`, `/api/v1/admin/users/*`, `/api/v1/admin/change-password`, `/api/v1/admin/devices/*`, `/api/v1/admin/signin/*`, `/api/v1/admin/public-url`, `/api/v1/admin/channels/settings`, `/api/v1/admin/channels/replies`, `/api/v1/admin/team-proposals/*`, `/api/v1/admin/spend/*`, `/api/v1/admin/models/*`, `/api/v1/admin/model-routes`, `/api/v1/admin/workflow-api-limits`, `/api/v1/admin/packs/*` and the webhook-compatibility admin routes), and the fifteen settings routes: `/api/v1/settings/channel-identities/*`, `data-sources`, `source-secrets`, `install-policy`, `skill-learn`, `graphjin-config`, `persona`, `source-check`, `file-sources`, `openapi-specs`, `agent`, `data-source`, `data-source/test`, `provider` and `finish`. When an admin saves the agent, data source or primary provider settings, `openneko web` writes the DeepORG client file, brings the DeepORG config file (`OPENNEKO_GRAPHJIN_CONFIG`) up to date, and turns on actor tokens for a data source that answers with one. Background jobs run on a River queue in the `river` schema. `openneko migrate` creates and updates the `river` schema under the migration lock, moves the pending jobs of an older install from pg-boss, and removes the old pg-boss queues. `openneko web` runs the jobs: two hourly sweeps, two sweeps each minute, the embedding jobs, the directory sync, the bot name sweep, skill learning, the three setup builds, the metric refreshes, the workflow runs, the workflow API sweep, the channel chat turns and the channel deliveries. The first hourly sweep deletes expired workflow outputs. The second queues the due metric refreshes, archives expired memories and declines memory proposals that nobody reviewed in 14 days. The sweep each minute checks the behavior thresholds (`OPENNEKO_BEHAVIOR_MAX_CP_CALLS_PER_RUN_10M`, `OPENNEKO_BEHAVIOR_MAX_ACTIONS_PER_HOUR`, `OPENNEKO_BEHAVIOR_MAX_MEMORY_WRITES_PER_HOUR`, scaled by `OPENNEKO_PROFILE`) and records the `security.behavior_threshold` event. It then runs each due condition watcher and queues its workflow as a `workflow_run_fire` job, once in each quiet period of the watcher. The second sweep each minute, which also runs when `openneko web` starts, queues one `embedding_index` job for each memory and skill that has no vector from the current embedding model; `openneko web` runs these jobs one at a time, with up to 9 attempts. At 00:00, 06:00, 12:00 and 18:00 UTC, `openneko web` syncs the Scalekit directory: its users, groups and memberships. With no directory provider the job does nothing. A failed sync waits for the next run. Every 15 minutes, and once when `openneko web` starts, the bot name sweep asks the model for a short name for up to 20 bots that still carry their chat title (task `bot_names`); each bot gets one try. After a run from a channel uses a skill, `openneko web` queues a `skill_learn` job for that skill, unless one already waits. `openneko web` runs it: when skill learning is on for the org and the skill, and five runs that ended at least two hours ago used one version of it, the model proposes one lesson (task `skill_lessons`), and a lesson that passes the checks waits for an admin at Settings, Approval rules. It goes to the skill's `LEARNED.md` overlay when an admin confirms it, and the job asks the model for no new lesson for that skill while one waits. A failed attempt tries again after 30 seconds, with up to 3 attempts. The setup builds are `business_profile_build`, `industry_insights_build` and `bootstrap_metrics_build`. The onboarding submit queues the business profile build with one attempt. The profiler agent reads the data source through read-only DeepORG tools in an empty workspace and writes a new profile version. A reply that is not a usable profile goes back to the agent with the reason, up to 3 turns. When the org has industry research on, the build then queues `industry_insights_build`; `/api/v1/insights/ensure` queues it too. Industry research is off until an admin saves an enabled research provider; while it is off, the research settings show "Disabled", and the profile page shows the insights as off and queues no job. That job asks the model for a research mission (task `research_mission`) and sends it to Perplexity once, with one more try on a 5xx, a 429 or a network fault. `bootstrap_metrics_build` asks the model for four starter cards for each onboarding seat that has no metric yet, and queues one metric refresh for each new card; no step queues this build today. Each build keeps its `processing_job` row up to date for the onboarding and profile pages. A failed attempt tries again after 30 seconds, with up to 3 attempts; a model provider that is down or refuses the key ends the build with no retry. A `metric_refresh` job updates one card and writes a new snapshot. The hourly sweep, the bootstrap build and a pack install queue it. A card with a reviewed saved query runs that query on the card's pack source, or else on the default enabled data source, with no model. Any other card runs the metric agent: the read-only DeepORG tools, a search of the saved memories, and up to 3 turns for a reply that fails the card checks. The agent reserves the per-run spend cap before it starts, records its token cost, and releases the reservation at the end; an org over its spend limit gets a failed card and a `spend.budget_blocked` alert. The refreshes have their own queue: `OPENNEKO_METRIC_REFRESH_CONCURRENCY` (default 2) sets how many run at once in each `openneko web`. A failed attempt tries again after 30 seconds, with up to 3 attempts. A `workflow_run_fire` job runs one workflow headless: a schedule firing from the scheduler, a match of a workflow subscription, a watcher that fired, or a call to the workflow API. It runs one at a time in each `openneko web`. A schedule firing runs once, however often its job comes. When the org is over its spend limit, the run does not start and the firing is cancelled. A run that fails, or that a stop of `openneko web` cuts short, tries again after 30 seconds, with up to 3 attempts. A schedule firing waits 60 seconds before its third attempt. A schedule firing whose last attempt fails ends as failed and is not queued again; when no run started, the recent runs of the workflow show the firing with the reason. The workflow API route queues its run in the same transaction as the admission. The run starts when fewer API runs are running than the workflow's concurrency cap, `OPENNEKO_WORKFLOW_API_ORG_CONCURRENCY_CAP` for the org and `OPENNEKO_WORKFLOW_API_GLOBAL_CONCURRENCY_CAP` for the install (default 3 each); otherwise it waits 5 seconds and tries again. An API run with a batch contract writes its CSV file with no model call. Any other API run stops at the first tool call, model call, token count, cost or second past the ceilings of its workflow, and fails with the code of that ceiling. A claimed API run never runs a second time: a failure ends the run as failed, and the caller reads the reason. The workflow API sweep runs each minute and when `openneko web` starts. It fails each API run whose time ran out while it ran (`worker_interrupted`), deletes the results, inputs and files of runs past their retention, and queues each admitted run that has no job. An approved action goes on River as an `action_execute` job. When a person approves it in the app (including with a verified passkey assertion once the user registers a passkey), Go writes the job in the same transaction as the approval, so an approval that fails queues nothing. `openneko web` runs the job in Go for every pack action (`graphjin_api_operation` REST mutations and Magento store changes, undo and financial handoffs) and the eight built-in adapters (`channel_admin`, `code_create_issue`, `code_draft_patch`, `data_source_admin`, `group_admin`, `send_webhook`, `source_config_admin`, and `user_admin`). An approved `send_webhook` goes to the URL that the approver saw: Go does not follow a redirect, and it refuses a URL whose name resolves to a loopback, link-local (such as the cloud metadata address 169.254.169.254), multicast or unspecified address. A private network address is allowed. A `code_draft_patch` writes its file to `~/.config/openneko/agents/orgs/<org>/artifacts/patches`. A `source_config_admin` change fails when an admin turned off DeepORG config changes in the settings. A failed attempt tries again after 30 seconds, with up to 3 attempts. `openneko web` also runs the durable cron workflow scheduler (claiming due schedules every 15 seconds) and the DeepORG workflow-output subscription listener, and queues `web_push` jobs to notify opted-in browsers when an approval waits, a chat run finishes, or a workflow needs attention. A chat run with no owner notifies the admins only. A `web_push` job sends only to an `https` push endpoint. Go does not follow a redirect, and it refuses an endpoint whose name resolves to a loopback, private, link-local, multicast or unspecified address. When some endpoints fail, a new job tries only those again, after 15 seconds, twice as long each time, with up to 4 attempts in all. A push endpoint stays with the user who subscribed it; sign-out removes the subscription of the browser. `OPENNEKO_WEB_PUSH_ALLOW_LOOPBACK=1` allows a push endpoint on this host, for the local checks only. The `openneko web` that runs the jobs receives channel messages: it polls Telegram every 3 seconds and holds a Slack Socket Mode connection. The HUD bridge posts to `/api/v1/channels/hud/inbound`. Telegram posts to `/api/v1/channels/telegram/inbound` in place of the poll only when the admin stored `TELEGRAM_WEBHOOK_SECRET`, `OPENNEKO_PUBLIC_URL` is `https` on a host that Telegram can reach (not `localhost`, a name with no dot, a `.local`, `.internal`, `.lan` or `.home.arpa` name, or a loopback, private or link-local address), and Telegram's `getWebhookInfo` reports that inbound URL for the bot. `openneko web` asks Telegram every 30 seconds and when a channel setting changes. Else `openneko web` polls Telegram, and a change of the public URL alone starts or stops the poll. The route checks the channel's signature first and answers 401 when it does not match or when the channel is unknown. OpenNeko handles each update once; an update that fails 30 times is set aside in `inbound_dedup`. When two `openneko web` processes with jobs share one database, one process polls each Telegram bot under a Postgres advisory lock, and the other takes over when the first stops. A process holds an update while it handles it and renews the hold every 100 seconds, so the other process does not handle it too; a hold that is not renewed ends after 5 minutes. A message from one update starts one chat run, also when the update is handled again. Each minute, `openneko web` handles again each update that failed, has attempts left and that no process holds. This covers a Slack update: Socket Mode needs its answer within 3 seconds, so OpenNeko acknowledges the update before it handles it. The poll lock holds one Postgres connection of its own for as long as the process polls. It needs a direct connection or a session-mode pooler: through PgBouncer in transaction mode, PgBouncer can hand the locked server connection to another client, so the lock does not work. The route answers 500 for a failed update that has attempts left, so the provider sends it again. A message from Slack or Telegram goes on River as a `work_run` job. `openneko web` runs its chat turn as it runs a question from the app, up to 3 jobs at a time, then queues the reply as a `channel_deliver` job. When a workflow writes an output, `openneko web` queues one `channel_deliver` job for each enabled delivery binding whose audience holds the workflow, and the watcher when a watcher fired the run. `openneko web` sends each delivery itself to Slack, Telegram or the HUD bridge, with the channel settings in the secrets store. A reply or a workflow output for a Slack channel or a Telegram group follows the org's answer rule at Admin, Settings, Channels: when the rule makes it private, `openneko web` sends it to the person who asked, or to the workflow's owner, and posts a note with no data in the group chat. Slack needs the `im:write` scope to open the direct message. A failed send tries again after 15 seconds, twice as long each time, with up to 9 attempts. A chat turn that started never runs a second time, and each run sends its reply once. When the `river` schema is missing, `openneko web` still starts and says that background jobs are off. `openneko web --jobs=false` (or `OPENNEKO_WEB_JOBS=false`) runs no job; another `openneko web` with jobs on must run them, or an outside scheduler calls the wake endpoint (see "Wake the jobs by HTTP").
 - `pnpm dev:web:stack` runs a host `openneko web` on port 3200 against a running Compose stack (`scripts/dev-web-stack.sh`).
 - `scripts/dev-env.sh` holds the host settings. Each service a host process calls has a loopback port; `pnpm dev:web` and `pnpm dev:agent` source the file.
-- The customer GraphJin runs in sources mode from `db/graphjin/dev.sources.example.yml`. Its config lives in `.openneko/dev/graphjin`, and `openneko web` manages it like the core stack.
+- The customer DeepORG runs in sources mode from `db/graphjin/dev.sources.example.yml`. Its config lives in `.openneko/dev/graphjin`, and `openneko web` manages it like the core stack.
 - OpenNeko state uses your XDG config home. Set `OPENNEKO_DEV_CONFIG_HOME=$PWD/.openneko/dev/config` to keep a worktree's stack separate, and a distinct `COMPOSE_PROJECT_NAME` with its ports when two stacks run at once.
 
 Without the `openneko-serve` container, subscription-chained workflows stay silent. `openneko web` logs `graphjin subscription socket error` for each subscription and tries again.
 
-Install the pinned GraphJin CLI on the host when you need `graphjin` on your `PATH` (`pnpm dev:up` also installs a copy into `.openneko/dev/bin`):
+Install the pinned DeepORG CLI on the host when you need `graphjin` on your `PATH` (`pnpm dev:up` also installs a copy into `.openneko/dev/bin`):
 
 ```bash
 ./scripts/install-clis.sh
 ```
 
-Installs the GraphJin CLI.
+Installs the DeepORG CLI.
 
-In the dev flow, use `http://localhost:8080` for customer-data GraphJin in the setup wizard.
+In the dev flow, use `http://localhost:8080` for customer-data DeepORG in the setup wizard.
 
 ### Working on the openneko binary
 
@@ -1904,9 +1897,9 @@ environment override.
 
 **Image pull `unauthorized`.** Confirm packages are public at https://github.com/orgs/open-neko/packages.
 
-**GraphJin connection fails.** Prod and demo modes use `http://graphjin:8080` (pre-filled), the GraphJin inside `openneko-serve`. Dev mode (`pnpm dev`) on the host uses `http://localhost:8080`. Run `openneko status` and read the `graphjin` line: it says whether GraphJin runs or restarts, with the reason.
+**DeepORG connection fails.** Prod and demo modes use `http://graphjin:8080` (pre-filled), the DeepORG inside `openneko-serve`. Dev mode (`pnpm dev`) on the host uses `http://localhost:8080`. Run `openneko status` and read the `graphjin` line: it says whether DeepORG runs or restarts, with the reason.
 
-**Workflow subscriptions don't fire.** `openneko web` logs `[subscription-manager] ready (N active)` on start, where N is the number of enabled subscriptions. A trigger on a workflow output reads OpenNeko's database every five seconds. A trigger on customer data needs the customer GraphJin: run `openneko status` and check the `graphjin` line. A `graphjin subscription socket error` line means that GraphJin is unreachable; `openneko web` tries again within a minute.
+**Workflow subscriptions don't fire.** `openneko web` logs `[subscription-manager] ready (N active)` on start, where N is the number of enabled subscriptions. A trigger on a workflow output reads OpenNeko's database every five seconds. A trigger on customer data needs the customer DeepORG: run `openneko status` and check the `graphjin` line. A `graphjin subscription socket error` line means that DeepORG is unreachable; `openneko web` tries again within a minute.
 
 **Web stops with "the database lacks N migration(s)".** `openneko web` starts
 only on a database that holds every migration of its release. Run

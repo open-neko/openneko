@@ -4,8 +4,8 @@
 > observation contract, durable resume journal, deterministic rescoring,
 > PR-safe result verifier, CLI (including the `oracles` ground-truth
 > extraction command), semantic registry, a 40-case authored AdventureWorks
-> corpus (`adventureworks-40q`), the direct GraphJin path,
-> optional OTLP tracing of the GraphJin servers in `openneko serve`, persisted production
+> corpus (`adventureworks-40q`), the direct DeepORG path,
+> optional OTLP tracing of the DeepORG servers in `openneko serve`, persisted production
 > summaries, latency/token/cost aggregates, the first executable watcher/action
 > lifecycle pack, and backend eval v4 assertion attribution, typed security
 > outcomes, independent qualification policy, explicit runtime limits, and dual
@@ -105,7 +105,7 @@ pnpm openneko eval verify --result evals/results/<config-id>/<run-id>
 pnpm openneko eval report --result evals/results/<config-id>/<run-id>
 ```
 
-The metric adapter supports Ax across model providers, direct GraphJin, and
+The metric adapter supports Ax across model providers, direct DeepORG, and
 dataset/config variation. The lifecycle adapter
 runs each case on its own eval install (`openneko web` and `openneko serve` on a
 new database, as the backend driver does). The Go sweep runs by `openneko jobs
@@ -154,9 +154,9 @@ briefing routes went; the adapter still calls it in Node.
 
 ### Production OpenTelemetry
 
-Only `openneko serve` exports traces: the metadata-only spans of its GraphJin
+Only `openneko serve` exports traces: the metadata-only spans of its DeepORG
 servers (default service name `openneko-graphjin`), when an OTLP endpoint is
-set. The agent turns export no traces, so a run's GraphJin calls do not join a
+set. The agent turns export no traces, so a run's DeepORG calls do not join a
 run trace. INSTALL.md, "Traces", says what each
 span holds.
 
@@ -194,7 +194,7 @@ structured logs, so the product path does not depend on a collector.
 9. Keep accuracy, reliability, safety, latency, and cost as separate scorecard
    dimensions. A weighted aggregate must never hide a safety or contract
    failure.
-10. Adopt the proven parts of GraphJin's eval architecture: versioned content-
+10. Adopt the proven parts of DeepORG's eval architecture: versioned content-
     addressed tasks and suites, pre-resolved runtime oracles, episode/attempt
     journals, compatible auto-resume, deterministic re-scoring, dataset and
     oracle fingerprints, repeated-run voting, failure buckets, and baseline
@@ -213,20 +213,20 @@ able to vary and attribute at least these factors:
 | Product path | metric refresh, business profiling, bootstrap metrics, `/work` chat, workflow build/run, actions, source configuration |
 | Agent runtime | Ax |
 | Outer provider/model | any valid Ax provider/model |
-| Data path | direct GraphJin query, later planner-then-host-execute |
+| Data path | direct DeepORG query, later planner-then-host-execute |
 | Dataset | AdventureWorks first; later other databases, files, OpenAPI sources, and multi-source packs |
 | Prompt and contracts | prompt version, output schema, role/persona, validation/repair loop |
 | Discovery context | knowledge-pack version, catalog mode, discovery pathways, schema freshness |
 | Tools and skills | allowed tool catalog, MCP transport, built-in/user skills, tool-output compaction |
 | State | fresh or resumed session, conversation length, transcript compaction, memory on/off and memory contents |
 | Orchestration | native delegation, maximum steps, retries, timeouts, cancellation, concurrency |
-| Security | sandbox/runtime, egress policy, identity/role, GraphJin auth mode, action policy and approval behavior |
+| Security | sandbox/runtime, egress policy, identity/role, DeepORG auth mode, action policy and approval behavior |
 | Delivery surface | web/card output, Slack, Telegram, plain text, artifact generation |
 | Infrastructure state | cold/warm sandbox and caches, network latency, provider throttling, tool faults, service restarts |
 
 Not every factor should be crossed with every other factor. The runner validates
 capabilities and compatibility before execution. For example, the metric
-adapter accepts only the direct GraphJin data path.
+adapter accepts only the direct DeepORG data path.
 
 Two comparison tracks are necessary:
 
@@ -244,7 +244,7 @@ Fast, focused tests isolate a seam and give actionable failures:
 - provider request/response and usage normalization;
 - backend event and structured-output parity;
 - prompt construction and validation/repair;
-- GraphJin discovery, query, delegation, and auth;
+- DeepORG discovery, query, delegation, and auth;
 - memory retrieval, isolation, and compaction;
 - tool routing, output size/compaction, and error recovery;
 - sandbox capabilities and denials;
@@ -267,7 +267,7 @@ These execute the same public orchestration boundaries used by production:
 ### 3.3 Resilience and adversarial evals
 
 - provider timeout, 429, 5xx, malformed usage, and truncated stream;
-- GraphJin timeout, stale catalog, schema change, oversized result, and bad
+- DeepORG timeout, stale catalog, schema change, oversized result, and bad
   query repair;
 - sandbox start failure, denied network target, and terminated process;
 - prompt injection in source data or tool output;
@@ -303,10 +303,10 @@ must name its owning code and planned verification layer. CI fails unknown IDs,
 orphaned cases, duplicate ownership, and shipped semantics with no coverage
 disposition.
 
-### 3.6 GraphJin reference patterns
+### 3.6 DeepORG reference patterns
 
-GraphJin's current `agent/eval` package is the closest reference implementation.
-OpenNeko should adapt these ideas rather than copy its GraphJin-specific task
+DeepORG's current `agent/eval` package is the closest reference implementation.
+OpenNeko should adapt these ideas rather than copy its DeepORG-specific task
 model:
 
 - public-surface execution instead of importing service internals;
@@ -335,7 +335,7 @@ A dataset pack is a portable fixture plus its independent truth source. It owns:
 - source type and engine requirements;
 - provisioning, health check, reset, and teardown;
 - one or more immutable snapshots or scale tiers;
-- GraphJin/source configuration;
+- DeepORG/source configuration;
 - a fixed evaluation clock or data-derived anchor-date policy;
 - declared capabilities such as orders, customers, time series, joins, and
   writable actions;
@@ -796,7 +796,7 @@ openneko.eval.case                         # eval-only root
 For a workflow, use `invoke_workflow` as the outer production operation and
 link or nest the participating agent/action spans. Use W3C Trace Context across
 HTTP and messaging; pass trace context explicitly into the sandbox, Ax Harness
-subprocess, MCP bridge, broker, and GraphJin client boundary.
+subprocess, MCP bridge, broker, and DeepORG client boundary.
 
 Standard attributes include:
 
@@ -841,7 +841,7 @@ OpenNeko metrics fill product-specific gaps:
   backend, channel, and outcome;
 - queue and sandbox startup duration;
 - validation failures/attempts and retries;
-- GraphJin query/delegation duration, errors, response bytes, and row counts;
+- DeepORG query/delegation duration, errors, response bytes, and row counts;
 - tool input/output bytes and estimated compaction savings;
 - memory search duration and hit count;
 - policy denials, approval decisions, action outcomes, and approval latency;
@@ -919,15 +919,15 @@ Additional requirements:
 
 ## 13. Remaining telemetry gaps
 
-The shared contract, backend usage normalization, delegated GraphJin usage,
+The shared contract, backend usage normalization, delegated DeepORG usage,
 metric and `/work` instrumentation, persisted client summaries, aggregate eval
-measurements, and optional OTLP export of the GraphJin spans of `openneko serve`
+measurements, and optional OTLP export of the DeepORG spans of `openneko serve`
 are implemented. Remaining
 work is deliberately visible:
 
 - instrument onboarding, workflow, channel, records, and admin paths to the
   same depth as metric refresh and `/work`;
-- propagate W3C trace context through queues, sandbox/broker, MCP, and GraphJin
+- propagate W3C trace context through queues, sandbox/broker, MCP, and DeepORG
   HTTP rather than correlating only within one process;
 - add a common cross-product summary table and dedicated UI views beyond the
   existing work-event and processing-job API representations;
@@ -946,7 +946,7 @@ work is deliberately visible:
 - define the checked-in eval config/result JSON schemas and custom attribute
   registry;
 - instrument the shared product-path boundaries and existing tool events;
-- normalize usage from Ax and GraphJin with explicit coverage
+- normalize usage from Ax and DeepORG with explicit coverage
   and missing-reason fields;
 - expand the existing persisted summaries into a common `harness_run` index and
   trace-ID links;
@@ -958,7 +958,7 @@ work is deliberately visible:
 - export traces and metrics via OTLP, preferably to a Collector;
 - map observations to pinned GenAI conventions and `openneko.*` attributes;
 - propagate trace context across queues, subprocesses, sandbox/broker, MCP, and
-  GraphJin HTTP;
+  DeepORG HTTP;
 - add metadata/redacted/full content controls, sampling, and export health;
 - provide a local example stack and dashboard queries without requiring it.
 
@@ -981,7 +981,7 @@ work is deliberately visible:
   growing the read/calculation corpus toward several hundred cases;
 - add resettable watcher/reactive and mutation/action packs with pre-state,
   readiness, post-state, collateral, audit, and idempotency oracles;
-- cover Ax across selected providers, direct GraphJin, and
+- cover Ax across selected providers, direct DeepORG, and
   provider/model variants with compatibility validation;
 - run repeated, counterbalanced baselines;
 - check in compact scored results through a PR;
@@ -1004,7 +1004,7 @@ work is deliberately visible:
   safely reconstructs the in-flight mutation/watcher fixture instead of
   restarting or trusting ambiguous state.
 - The same case runs through Ax with at least two providers on the direct
-  GraphJin data path.
+  DeepORG data path.
 - Adding another dataset requires a dataset pack, not runner edits.
 - Every result identifies exact code/config/dataset/scorer/model provenance and
   telemetry coverage.
@@ -1025,7 +1025,7 @@ work is deliberately visible:
 
 ## References
 
-- GraphJin eval package and public benchmark architecture:
+- DeepORG eval package and public benchmark architecture:
   <https://github.com/dosco/graphjin/tree/master/agent/eval>
 - OpenTelemetry GenAI semantic conventions:
   <https://github.com/open-telemetry/semantic-conventions-genai>

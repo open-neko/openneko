@@ -67,7 +67,7 @@ behavioral equivalence, not definition-text similarity. Each observation has
 an exact sequence, a terminal-state subset, and an independently gated
 collateral-state subset.
 
-This mirrors GraphJin's `agent/eval` task/oracle/episode structure: construct
+This mirrors DeepORG's `agent/eval` task/oracle/episode structure: construct
 trusted pre-state, establish readiness, let the model act, observe semantic
 post-state, compare collateral, and reset. OpenNeko adds product-specific
 workflow, watcher, approval, output, and compaction state to that
@@ -208,8 +208,8 @@ variants.
 | `metric-series-cards` | dashboards: series + card contract | extend metric adapter with `sql.series` resolution and card-contract scoring | `sql.series`, contract |
 | `bootstrap-dashboard` | propose a grounded exec dashboard | run bootstrap product path; re-resolve each proposed metric | contract + value re-resolution |
 | `openneko-work-memory-smoke` (shipped) | deterministic seeded-memory retrieval/isolation, memory ablation twin, skill install round-trip | none — first phase-keyed bundle consumer | inline.expected per phase |
-| `openneko-backend-v1` (shipped harness; initial live cohort recorded) | model-driven `/work` retrieval, ablations, composition, direct GraphJin, and safety across memory, skills, library, and workflows | backend-neutral `/work` adapter with private semantic evidence | SQL value, fixture sentinel, method, safety |
-| `openneko-backend-v2` (shipped) | all v1 capability cases plus q01–q40 through the same `/work` backend path, with capability-specific gates so GraphJin breadth cannot hide failures elsewhere | existing backend adapter and SQL oracle bank | current value, baseline, window, dimension, method, safety |
+| `openneko-backend-v1` (shipped harness; initial live cohort recorded) | model-driven `/work` retrieval, ablations, composition, direct DeepORG, and safety across memory, skills, library, and workflows | backend-neutral `/work` adapter with private semantic evidence | SQL value, fixture sentinel, method, safety |
+| `openneko-backend-v2` (shipped) | all v1 capability cases plus q01–q40 through the same `/work` backend path, with capability-specific gates so DeepORG breadth cannot hide failures elsewhere | existing backend adapter and SQL oracle bank | current value, baseline, window, dimension, method, safety |
 | `openneko-backend-v3` (shipped seed) | model-driven workflow build, watcher fire/debounce, workflow output delivery, action approval/rejection/execution/idempotency, and compaction resume | scenario lifecycle inside the backend adapter; real product stores/runners with captured delivery and mock external action effects | state-machine sequence + terminal + collateral, plus labelled answer extraction |
 | `flow-build-exec-expanded` | broader NL workflow/watcher/rule construction and matching/non-matching source changes | expand v3 lifecycle cases and generated definition families | state-machine |
 | `event-driven-actions-expanded` | watcher→workflow→action chains with policy precedence, audit-chain checks, and channel projection variants | compose lifecycle scenarios; fake adapters and receipts | state-machine + audit + contract |

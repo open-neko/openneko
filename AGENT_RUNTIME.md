@@ -55,13 +55,13 @@ workflows, metric refreshes, and setup builds in Go:
    With no socket, web refuses the turn. The turn
    carries a door token and door URLs in place of the keys and the provider
    URLs. Serve sends each model call of the turn through the door. The
-   agent's MCP tools (GraphJin, memory, files,
+   agent's MCP tools (DeepORG, memory, files,
    skills, cards, user input, actions) go back over the same socket to
    `openneko web`'s in-process tool bridge.
 3. For a workflow with script steps, `openneko web` runs the script steps
    before the turn against the sandbox service, pre-fetching any declared
    `<script>.queries.json` files and serving `neko_data` / `neko-query`
-   requests through the run's read-only GraphJin tools. When a step does
+   requests through the run's read-only DeepORG tools. When a step does
    not succeed, the run's error names the first such step, even when the
    turn completes.
 4. Serve reads the sandbox service from its own `OPENNEKO_SANDBOX_URL` and
@@ -90,7 +90,7 @@ harness.
 | Piece | Runs as | Holds | Network |
 |---|---|---|---|
 | `openneko web` | `neko`, 1001 (or `openneko` on a server install) | the `neko` database login, `secrets.json`, the in-process tool handlers and the key door | the stack's network, for the model APIs |
-| `openneko serve` | `neko`, 1001 (or `openneko` on a server install) | a door token for each call that runs, never a model key; the files service; the `neko_files_<database>` login and the derived token key; the customer GraphJin and its config | the stack's network, for the customer's data sources |
+| `openneko serve` | `neko`, 1001 (or `openneko` on a server install) | a door token for each call that runs, never a model key; the files service; the `neko_files_<database>` login and the derived token key; the customer DeepORG and its config | the stack's network, for the customer's data sources |
 | Sandbox service | root, to give each run its own user | **no secrets**; a command gets only `PATH`, `HOME`, `TMPDIR`, `LANG`, `NODE_PATH`, `SKILL_DIR`, `RUN_DIR`, `ARTIFACT_DIR`, `SKILLS_DIR` and `PYTHONPATH` (`recipes/sandbox/sandbox.go`) | only its own internal network, with no route out; it shares one volume with web and serve, `openneko-sandbox-socket`, which holds only its socket |
 | Egress proxy | `openneko-sandbox egress`, no capabilities, read-only root | **no secrets**; it asks the sandbox for a run's list over a root-only socket | the sandbox network and a network with a route out |
 
@@ -218,7 +218,7 @@ started with such a variable or runs in development mode.
 The native install for one user (`openneko start` with no server install)
 starts serve with a filtered copy of the shell environment. The copy holds
 no variable whose name holds `KEY`, `TOKEN`, `SECRET`, `PASS`,
-`CREDENTIAL`, `DATABASE_URL`, `DSN` or `AUTH`, except GraphJin's `GJ_*`
+`CREDENTIAL`, `DATABASE_URL`, `DSN` or `AUTH`, except DeepORG's `GJ_*`
 variables. Serve reads its own `OPENNEKO_SANDBOX_KEY` and its bucket login
 (`OPENNEKO_FILES_BUCKET_KEY_ID`, `OPENNEKO_FILES_BUCKET_SECRET`) as one
 line on its stdin at each start, and passes the bucket login to its network
@@ -337,13 +337,13 @@ call) and the read-query handler reach the customer's data through
 `openneko web` checks the run's grants first: a
 run whose user holds no data source gets an error, a saved query the user
 does not hold returns a refusal, and the read query accepts query
-operations only. Then it passes the call to GraphJin: it finds the
-org's data source, signs the run's GraphJin token with the user's group
-roles, refuses the internal GraphJin, applies the config's write guard
-and calls GraphJin's MCP or GraphQL route.
+operations only. Then it passes the call to DeepORG: it finds the
+org's data source, signs the run's DeepORG token with the user's group
+roles, refuses the internal DeepORG, applies the config's write guard
+and calls DeepORG's MCP or GraphQL route.
 
-A run sends no mutation to GraphJin itself, raw or saved. `openneko web`
-reads the GraphJin config (`OPENNEKO_GRAPHJIN_CONFIG`). When every database
+A run sends no mutation to DeepORG itself, raw or saved. `openneko web`
+reads the DeepORG config (`OPENNEKO_GRAPHJIN_CONFIG`). When every database
 source is `read_only` and the mutation's one root field is an operation of
 an API source, the call becomes a `graphjin.api_mutation` action request.
 The approval card shows the source, the operation, the method and path
@@ -354,7 +354,7 @@ for it; a saved query that changed after the approval does not run. Any
 other mutation is refused, and so is every mutation when the config does
 not prove the database sources read-only
 (`apps/openneko/internal/webfront/graphjinapimutation.go`). The tools that
-change GraphJin's schema, config or workflows stay closed to a run.
+change DeepORG's schema, config or workflows stay closed to a run.
 
 ## Two zones
 
@@ -401,7 +401,7 @@ outside its zone.
 `openneko serve` runs as two processes. The turn part listens on the agent
 socket and starts an agent runner for each turn. The network part is a
 child, `openneko serve-network`, that runs the files service, the customer
-GraphJin and the config check. It holds the
+DeepORG and the config check. It holds the
 network and the database logins of serve.
 
 The turn part reads the serve credentials at start, from the memory folder
@@ -426,9 +426,9 @@ The network part keeps only these paths:
 - read: the TLS certificate folders, `/etc/resolv.conf`, `/etc/hosts` and
   the other name files, the time zone files, `/proc`, `/sys/fs/cgroup`,
   `~/.postgresql` and the certificate files named in the database URL.
-- read and write: the files folder, the file index, the GraphJin config
+- read and write: the files folder, the file index, the DeepORG config
   folder, its own temp folder and `/dev/null`.
-- listen: the socket of its GraphJin child.
+- listen: the socket of its DeepORG child.
 
 The turn part keeps the `openneko` program, the same system files, the
 agent runs folder, its own temp folder, its own socket, the key door socket and
@@ -442,14 +442,14 @@ admin socket token, the rest of the home folder or the other part's
 folders. Neither can run a file that it wrote, or read the memory or the
 environment of a process outside its domain. At start, serve makes a
 private folder `openneko-serve-*` (mode 0700) in its `TMPDIR` (`<data>/tmp`
-on a native install). It holds the sockets of the GraphJin children and one
+on a native install). It holds the sockets of the DeepORG children and one
 temp folder for each part; each part sets `TMPDIR` to its own and gets no
 right on the rest of `TMPDIR`.
 
 ### Linux
 
 Both parts use Landlock. The confinement holds for good, for every thread
-and every child (GraphJin, DuckDB, the agent runners). It needs no root, no
+and every child (DeepORG, DuckDB, the agent runners). It needs no root, no
 admin right and no cgo. Landlock domains stack, so each agent runner adds
 its own confinement to the turn part's.
 
@@ -480,7 +480,7 @@ there. Below ABI 9 the network part can still connect to a named socket, so:
 
 - the agent socket reads the peer process of each connection and closes a
   connection from serve itself or any process under it: the network part,
-  its children (GraphJin, DuckDB) and the runners. Serve is the child
+  its children (DeepORG, DuckDB) and the runners. Serve is the child
   subreaper of its processes, so an orphan of the network part (a double
   fork) gets serve as its parent and stays in the tree. A chain of more
   than 64 parents counts as serve's. Serve also refuses a peer that exited
@@ -740,7 +740,7 @@ account (`kern.procargs2`, `kern.proc.pid`). On macOS 15.8 Seatbelt does not
 check a sysctl read by number: a profile that refuses every sysctl but a
 named list still lets the runner read them (proved on the `macos-15`
 runner). So no OpenNeko process keeps a secret in its arguments or
-environment: the supervisor, web, serve, the network part and the GraphJin
+environment: the supervisor, web, serve, the network part and the DeepORG
 child get theirs on stdin or in a start line (INSTALL.md, "Agent
 confinement (macOS)"). `TestNoOpenNekoProcessShowsAPlantedSecret` plants
 secrets in the shell of `openneko start` and the database URL in its
@@ -840,34 +840,34 @@ Gaps: the runner can read what Windows opens to every app container, such
 as the system folders and parts of the registry. Its threads are capped in
 the Go runtime only.
 
-Agent runs read customer data only through the direct GraphJin tools. No run
-hands a question to GraphJin's own agent, so GraphJin gets no provider key.
+Agent runs read customer data only through the direct DeepORG tools. No run
+hands a question to DeepORG's own agent, so DeepORG gets no provider key.
 Migration 0128 removed the setting that did that. The seed configs set
-`agent.enabled: false`, and GraphJin's loader in OpenNeko turns its agent,
+`agent.enabled: false`, and DeepORG's loader in OpenNeko turns its agent,
 memory, threads, tasks and watches off whatever the config says.
 
-### The stored GraphJin config
+### The stored DeepORG config
 
-The customer GraphJin config is one YAML document in GraphJin's store: the
-schema `_graphjin` in OpenNeko's Postgres. GraphJin seals the document with
+The customer DeepORG config is one YAML document in DeepORG's store: the
+schema `_graphjin` in OpenNeko's Postgres. DeepORG seals the document with
 a key that OpenNeko derives from the install's secret-key. The document
 holds the sources with their logins, the access rules, the table lists and
 the roles. No file holds a source login.
 
 `openneko web` is the one writer (`apps/openneko/internal/gjstore`). For each
 change it takes a Postgres advisory lock, reads the document, edits it,
-loads the result with the pinned GraphJin loader, and writes it. Then it
-waits until the running GraphJin reports the new version in its state
-file. When GraphJin cannot load the new version, `openneko web` writes the
-old document again and waits until GraphJin serves it. Each write adds a
+loads the result with the pinned DeepORG loader, and writes it. Then it
+waits until the running DeepORG reports the new version in its state
+file. When DeepORG cannot load the new version, `openneko web` writes the
+old document again and waits until DeepORG serves it. Each write adds a
 row to `graphjin_config_version` with the document (encrypted with the
 secret-key), the actor, the reason and the time. The wait limit is 10
 minutes, because a large source list can take minutes to load.
 
-GraphJin cannot change its own config. The document sets
-`mcp.allow_config_updates: false` and `system.capabilities.config.write:
-false`; the start step sets them again at each start, and the loader forces
-the first one.
+A run cannot change the config. OpenNeko refuses each mutation that a run
+sends to DeepORG itself, and DeepORG's config tool is not among a run's
+tools. DeepORG 3.28.22 removed its own two switches for config writes, so
+the start step takes them out of the document.
 
 No chat tool reads or changes the config. An admin changes it in Admin
 settings, GraphJin config:
@@ -882,8 +882,8 @@ settings, GraphJin config:
   `POST .../{id}/restore`): who changed the config, when and why, the changed
   lines with secrets hidden, and Restore.
 
-Each write answers only when GraphJin serves the new config (HTTP 200), when
-the change was not valid (400, nothing changed), or when GraphJin did not
+Each write answers only when DeepORG serves the new config (HTTP 200), when
+the change was not valid (400, nothing changed), or when DeepORG did not
 load it and the old config is back (409 with `restored: true`).
 
 An operator on the server can read and replace the whole document:
@@ -894,9 +894,9 @@ write through the same store code.
 
 An admin uploads the files of a local-file source with
 `POST /api/v1/settings/file-sources`; `openneko web` answers it. Go
-writes them to a folder per org and source under `files/` in GraphJin's
+writes them to a folder per org and source under `files/` in DeepORG's
 folder, or under `OPENNEKO_GRAPHJIN_FILES_LOCAL_DIR`. It refuses
-new files for a source that GraphJin already serves.
+new files for a source that DeepORG already serves.
 
 An admin stores an OpenAPI 3 document with `GET` and
 `POST /api/v1/settings/openapi-specs`; `openneko web` answers them. The
@@ -906,17 +906,17 @@ connects to the address it checked, and follows at most three redirects.
 It refuses a document with an external `$ref`, sets the one base URL in
 `servers`, counts the read and mutating operations, and stores the
 document as YAML with its SHA-256 checksum. A change that adds the API
-source checks that checksum before it writes the file for GraphJin.
+source checks that checksum before it writes the file for DeepORG.
 
 OpenNeko says what a config does in plain sentences
 (`apps/openneko/internal/webfront/configdescribe.go`): for each source, its kind,
-host and database, whether GraphJin blocks changes, who may read, change and
+host and database, whether DeepORG blocks changes, who may read, change and
 delete, and which tables are hidden, admin-only or open. Admin settings,
 GraphJin config shows them.
 
 The same page shows the stored config as read-only YAML
 (`graphjinStoredView` in `apps/openneko/internal/webfront/admingraphjin.go`),
-with its version and GraphJin's state from `.openneko-graphjin-state`:
+with its version and DeepORG's state from `.openneko-graphjin-state`:
 running, or restarting with the reason. The view hides the secrets and
 drops comments.
 
@@ -925,7 +925,7 @@ password under Connection secrets on the same page, with the host, port,
 database and login that it belongs to. OpenNeko refuses a source with no
 saved password, or with a saved password that is empty. The password goes
 into the stored config only. `openneko web` replaces it with `[REDACTED]` in
-every error text, so GraphJin's errors cannot carry it to a log line or a
+every error text, so DeepORG's errors cannot carry it to a log line or a
 page.
 
 The source check (`apps/openneko/internal/sourcecheck` and `apps/openneko/internal/webfront/sourcecheck.go`) tests one
@@ -941,7 +941,7 @@ Two callers use it: "Test the connection" in the Sources section
 TLS: the check reports whether the server offers TLS and whether its
 certificate verifies against the system's trusted certificates. It then signs
 in with TLS when the server offers it, without certificate checks, as pgx does
-by default for GraphJin.
+by default for DeepORG.
 
 An admin installs a pack in Admin settings, Packs
 (`apps/web/src/components/admin/PackSetup.tsx`): install, review, then
@@ -967,7 +967,7 @@ store code as the Sources section.
 4. `openneko-config-init` gives the config volume to user 1001.
 5. Demo mode only: `adventureworks-init` loads the sample data and
    `neko-adventureworks-seed` creates the demo organization.
-6. `openneko-serve-init` creates the serve roles and the GraphJin config.
+6. `openneko-serve-init` creates the serve roles and the DeepORG config.
 
 Then `docker compose up` starts the services. `openneko upgrade` and
 `openneko restore` run the same steps. The steps are in the compose profile
@@ -985,16 +985,16 @@ services and serve a copy of each file as a Compose secret. Dev, demo
 and a legacy prod install load `bundled-db.yml`, which adds `neko-db` and
 points the same services at it.
 
-## The customer GraphJin
+## The customer DeepORG
 
-The network part of serve runs the customer GraphJin from the pinned
-GraphJin module (v3.28.10) as a child process of the same executable:
+The network part of serve runs the customer DeepORG from the pinned
+DeepORG module (v3.28.24) as a child process of the same executable:
 `openneko graphjin serve --child`. The child keeps the network part's
 confinement.
-A GraphJin crash ends only the child. Serve listens on port 8080 and answers as `graphjin` on the
+A DeepORG crash ends only the child. Serve listens on port 8080 and answers as `graphjin` on the
 stack network, so stored endpoints such as `http://graphjin:8080` keep
 working. Its config is the stored document in the section "The stored
-GraphJin config". Serve hands the child the store login and the per-org JWT
+DeepORG config". Serve hands the child the store login and the per-org JWT
 secret on stdin, so no file and no environment block holds them.
 
 - `openneko-serve-init` finds or creates the organization row. Then it
@@ -1009,16 +1009,16 @@ secret on stdin, so no file and no environment block holds them.
   step adds the settings that the release needs (the write policy, the
   `system` block, the closed config writes). `openneko start` runs this step
   before it starts serve and `web`.
-- GraphJin watches the store. When the stored version changes, the child
+- DeepORG watches the store. When the stored version changes, the child
   stops with "the stored configuration changed" and serve starts a new child
   at once.
 - Serve passes each request on port 8080 to the child through a private
   socket. When the child exits, serve starts it again after 1 s, then 2 s,
   up to 30 s. It starts the child at once when the stored config changes. While the child is down, file search and agent
-  turns keep working, and port 8080 answers HTTP 503 with "GraphJin is
+  turns keep working, and port 8080 answers HTTP 503 with "DeepORG is
   restarting" and the child's last line of output.
 - Serve writes the child's state, with the version of the config that it
-  serves, to `.openneko-graphjin-state` in GraphJin's folder.
+  serves, to `.openneko-graphjin-state` in DeepORG's folder.
   `openneko graphjin status` prints it, and `openneko status` shows it as the
   `graphjin` line.
 - The child gets the config path, the socket and a short list of variables:
@@ -1038,7 +1038,7 @@ reads `workflow_output` in OpenNeko's database every five seconds for each
 such trigger, with its own database login. It starts the workflow when the
 newest matching output changes.
 
-Releases before 7.0 ran a second GraphJin on port 8089 for this, as the role
+Releases before 7.0 ran a second DeepORG on port 8089 for this, as the role
 `neko_subscriptions_<database>`. `openneko serve-init` removes that role and
 its `subscriptions.url` file at the first start of this release.
 
@@ -1058,7 +1058,7 @@ run's user. Ending a run removes its folder and its home. The protocol is in
 
 A skill script gets its data as files. When it asks for rows, it stops with
 its request; serve, or `openneko web` for a script step, runs the query through
-the run's GraphJin tools and runs the script again with the rows. The
+the run's DeepORG tools and runs the script again with the rows. The
 sandbox holds no key, token or socket for this. A script can also declare
 its queries in a `<script>.queries.json` file beside it; OpenNeko runs them
 before the script starts and passes the rows in as files. One answer can
@@ -1131,8 +1131,8 @@ Compose sets all of these. They matter only for custom deployments.
 | `OPENNEKO_SANDBOX_KEY` | web, serve, sandbox | the bearer key of the sandbox service |
 | `OPENNEKO_SANDBOX_EGRESS_PROXY` | sandbox | the egress proxy that the sandbox's relay at `127.0.0.1:3128` passes commands to (`openneko-egress:3128`); empty gives commands no proxy |
 | `OPENNEKO_SANDBOX_EGRESS_CONTROL` | sandbox | the control socket that the proxy asks (`unix:///run/openneko-egress/control.sock`) |
-| `OPENNEKO_GRAPHJIN_CONFIG` | web, serve, serve-init | a path in GraphJin's folder (`/config/graphjin/agentic.yml`). The folder holds the OpenAPI files, the saved queries, the source files and the state file; the config itself is in the store. Empty runs no GraphJin in serve |
-| `OPENNEKO_GRAPHJIN_ADDR` | serve | where the customer GraphJin listens (default `127.0.0.1:8080`; Compose sets `0.0.0.0:8080`) |
+| `OPENNEKO_GRAPHJIN_CONFIG` | web, serve, serve-init | a path in DeepORG's folder (`/config/graphjin/agentic.yml`). The folder holds the OpenAPI files, the saved queries, the source files and the state file; the config itself is in the store. Empty runs no DeepORG in serve |
+| `OPENNEKO_GRAPHJIN_ADDR` | serve | where the customer DeepORG listens (default `127.0.0.1:8080`; Compose sets `0.0.0.0:8080`) |
 | `OPENNEKO_GRAPHJIN_SEED` | serve-init | the template for the stored config of a new install; the serve image sets it |
 
 `openneko web` checks that serve answers on its socket before setup
@@ -1142,7 +1142,7 @@ reports that the agent runtime (`openneko serve`) is unavailable.
 ## Development
 
 `pnpm dev` runs `openneko serve` on the host next to `openneko web`
-(`scripts/dev-agent.sh`). That serve runs no GraphJin. The customer GraphJin
+(`scripts/dev-agent.sh`). That serve runs no DeepORG. The customer DeepORG
 runs in the `openneko-serve` container that `pnpm dev:up` starts, on
 `localhost:8080`. To try the terminal, run the sandbox recipe and set
 `OPENNEKO_SANDBOX_URL`.

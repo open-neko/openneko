@@ -435,7 +435,7 @@ socket, and it needs no network for this. The host runs each query:
 1. The script asks for rows that the run does not hold yet. `neko_data`
    writes the request to `$RUN_DIR/.neko-data/requests/` and stops the
    script with exit code 75.
-2. OpenNeko runs the query with the run's GraphJin tools, under the run's
+2. OpenNeko runs the query with the run's DeepORG tools, under the run's
    identity, tool policy, audit and trace. It keeps the query and its rows
    in the run's record, `.openneko/script-data.jsonl`, which never goes to
    the sandbox.
@@ -478,7 +478,7 @@ from `report.py.queries.json`.
   `integer`, `number` or `boolean`. The script's command line gives a value
   with `--since 2026-11-01` or `--since=2026-11-01`. A parameter with no
   value takes its `default`; with no default, the script does not start.
-- `namespace` is optional. It picks the GraphJin namespace.
+- `namespace` is optional. It picks the DeepORG namespace.
 
 When a command starts a script with this file, OpenNeko runs each query
 before the script starts. It uses the same tools, policy, audit, record and
@@ -488,7 +488,7 @@ because the run's policy refuses it, the script does not start, and the
 command's output names the query and the reason. One command may start one
 script with declared queries. A script with no such file runs as before.
 
-Outside OpenNeko, set `NEKO_DATA_GRAPHJIN_URL` to a GraphJin GraphQL URL
+Outside OpenNeko, set `NEKO_DATA_GRAPHJIN_URL` to a DeepORG GraphQL URL
 (for example `http://localhost:8080/api/v1/graphql`), and `neko_data` sends
 each query there.
 

@@ -8,7 +8,7 @@ The OpenNeko CLI and server, in one Go executable. It has three parts:
 - `openneko serve` takes the agent turns. It starts each turn in its own
   confined `openneko agent-runner` process. Its child process
   `openneko serve-network` runs the user files service, file search and SQL,
-  and the customer and subscriptions GraphJins.
+  and the customer and subscriptions DeepORGs.
 - The operator CLI runs native installs (Linux, macOS and Windows) and the
   Docker Compose stack, migrations, backups and solution pack commands.
 
@@ -87,7 +87,7 @@ matching `compose.override.yml` automatically when present.
 
 `graphjin import` accepts a YAML fragment containing `sources`, `tables`,
 and/or `relationships`. Use `-` to read it from standard input. It requires a
-running production installation, checks the result with the GraphJin loader,
+running production installation, checks the result with the DeepORG loader,
 and writes it to the stored config in OpenNeko's database. `graphjin get`
 and `graphjin put` read and replace the whole stored config.
 
@@ -129,7 +129,7 @@ database, and stores the URL only after the stack starts on it.
 `openneko backup` writes one encrypted file containing a `pg_dump` of OpenNeko's database
 (the bundled neko-db, or the database that the URL names, dumped from a web
 container) and archives of the volumes `openneko-config`, `openneko-graphjin-cli` (the
-folder of the customer GraphJin; its config is in the database), `openneko-files` (each user's files) and, in the
+folder of the customer DeepORG; its config is in the database), `openneko-files` (each user's files) and, in the
 demo, `graphjin-config`. With `OPENNEKO_FILES_BUCKET` set, the user files are
 in a bucket and not in the backup. The stack must be running. Files
 go to `${XDG_DATA_HOME:-$HOME/.local/share}/openneko/backups/<installation>/<project>/`

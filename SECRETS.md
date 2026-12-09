@@ -33,9 +33,9 @@ file when the supplied key is the same key.
 
 ## Data source logins
 
-The logins of the customer's data sources are in the GraphJin config. The
+The logins of the customer's data sources are in the DeepORG config. The
 config is one document in the schema `_graphjin` of OpenNeko's database.
-GraphJin seals it with a key that OpenNeko derives from the secret-key, and
+DeepORG seals it with a key that OpenNeko derives from the secret-key, and
 reads it with a database role of its own, `neko_graphjin_store_<database>`.
 No config file holds a source login, and no environment block does.
 

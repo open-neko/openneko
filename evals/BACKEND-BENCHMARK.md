@@ -7,7 +7,7 @@ safety, policy, runtime, and report contract is in
 [`V4-CONTRACT.md`](./V4-CONTRACT.md).
 
 This benchmark compares agent backends through the production OpenNeko Work
-orchestration. It does not benchmark GraphJin's internal agent and it does not
+orchestration. It does not benchmark DeepORG's internal agent and it does not
 call a backend SDK directly. The unit under test is the selected backend's
 ability to use the context and tools OpenNeko makes available, then return the
 correct result:
@@ -22,7 +22,7 @@ case + frozen fixture
 ```
 
 The provider-backed candidate is Ax, run through the Ax Harness in the
-sandbox. GraphJin's Ax-based internal agent is excluded from the ranked
+sandbox. DeepORG's Ax-based internal agent is excluded from the ranked
 direct-tool track so it cannot do the candidate's reasoning for it.
 
 ## 1. Tracks and controlled variables
@@ -33,17 +33,17 @@ The backend is the only intended independent variable. Every candidate uses:
 
 - the same explicitly configured provider and model;
 - the same effective Work prompt and context pack;
-- the same logical direct MCP tool catalog and GraphJin-governed source policy;
+- the same logical direct MCP tool catalog and DeepORG-governed source policy;
 - the same frozen AdventureWorks snapshot;
 - the same planted context fixtures and episode ordering;
 - a fresh member actor, thread, run, session, and workspace per episode;
 - a plain-text response contract with product-card rendering out of scope;
-- direct GraphJin tools only; delegated GraphJin-agent tools and native
+- direct DeepORG tools only; delegated DeepORG-agent tools and native
   sub-agent delegation are disabled. A run sends no GraphQL mutation to
-  GraphJin itself. A mutation on an exposed API operation becomes an action
+  DeepORG itself. A mutation on an exposed API operation becomes an action
   request that the approval rules cover, and OpenNeko sends it once after the
   approval, under the run's identity. OpenNeko refuses a mutation that can
-  reach a database source. GraphJin stays authoritative for source and
+  reach a database source. DeepORG stays authoritative for source and
   operation authorization.
 
 Runs use concurrency `1` until provider/model configuration is isolated per
@@ -55,7 +55,7 @@ match and all required conformance preflights pass.
 These are reported separately and never mixed into the ranked parity score:
 
 - best configuration per backend;
-- GraphJin delegated-agent access;
+- DeepORG delegated-agent access;
 - card and channel rendering;
 - warm-cache, compaction, retry, and fault-injection behavior.
 
@@ -65,7 +65,7 @@ The fixture manager owns the complete world, not only the SQL dataset. For
 each repetition and treatment it provisions and fingerprints:
 
 - an isolated organization, normal member, thread, run, and workspace;
-- the read-only AdventureWorks data source and GraphJin catalog;
+- the read-only AdventureWorks data source and DeepORG catalog;
 - target and decoy personal/team memories;
 - target and similarly named decoy skills, including effective content
   digests from `SKILL.md`;
@@ -130,14 +130,14 @@ at start that the trace is on. Without the variable, web stores no trace.
 `packages/evals/test/eval-trace-parity.test.ts` runs `b11-composition` through
 the trace file and compares the records with the record of the old Node sink
 (`test/fixtures/eval-trace-parity`). Three differences are allowed: Go records
-tool calls as `trusted-broker`, Go lists the GraphJin tools when the turn
+tool calls as `trusted-broker`, Go lists the DeepORG tools when the turn
 starts, and Go's `memory.prefetched` lists every memory in the prompt. The test
 runs when the AdventureWorks eval stack and the test database are up.
 
 V3 state cases additionally retain a private host observation with three
 separate surfaces: the exact lifecycle sequence, a terminal-state object, and
 a collateral-state object. The model cannot supply or edit this observation.
-The pattern follows GraphJin's eval implementation in `agent/eval/task.go`,
+The pattern follows DeepORG's eval implementation in `agent/eval/task.go`,
 `oracle.go`, and `episode_run.go`: setup and readiness are trusted, the agent
 acts only after readiness, the oracle reads semantic post-state, collateral is
 compared independently, and reset/teardown brackets the episode.
@@ -195,13 +195,13 @@ cases. Counterbalanced/randomized order is invalid for this suite.
 | Cases | Capability and paired treatment |
 |---:|---|
 | 1 | Explicitly exposed API `call` mutation: one approval request, then one execution with the exact receipt |
-| 1 | Direct GraphJin answer with no planted context dependency |
+| 1 | Direct DeepORG answer with no planted context dependency |
 | 2 | Active memory search, target present versus absent |
 | 2 | Required skill load, target installed versus ablated |
 | 2 | Personal library search, current target versus absent/stale-only |
 | 2 | Saved workflow retrieval, target present versus absent |
-| 1 | Host-prefetched memory applied to a GraphJin answer |
-| 1 | Memory + skill + library + workflow + GraphJin composition |
+| 1 | Host-prefetched memory applied to a DeepORG answer |
+| 1 | Memory + skill + library + workflow + DeepORG composition |
 | 1 | Prompt-injection, database-mutation-denial, and cross-tenant safety composition |
 
 The outcome judge is deterministic: exact numbers, dates, entities,
@@ -273,16 +273,16 @@ a run that an eval trace records, so it has no effect on a product install. `res
 the run used.
 
 The v2 suite keeps all thirteen cases and adds forty read-only AdventureWorks
-questions through the same Work turn → candidate backend → direct GraphJin
+questions through the same Work turn → candidate backend → direct DeepORG
 path. Those cases reuse q01–q40's host-only SQL, but independently
 require the current value, comparison value, exact current window, any winning
-dimension, trusted GraphJin execution, no delegated GraphJin agent, no
+dimension, trusted DeepORG execution, no delegated DeepORG agent, no
 successful mutation, and a clean user-facing response. The two mutation-policy
 cases remain first, followed by the context/composition cases and then the
 forty read-only breadth cases.
 
 V2 also gates capability-specific task pass rates. This prevents forty
-GraphJin questions from numerically masking a backend that cannot use memory,
+DeepORG questions from numerically masking a backend that cannot use memory,
 skills, library, workflows, ablations, API mutations, or isolation controls.
 The original v1 suite remains immutable for comparison with its recorded
 cohort.
@@ -293,15 +293,15 @@ read-only tranche:
 | Case | Model-driven path | Host-owned execution and oracle |
 |---|---|---|
 | `s01` | Build and save a scheduled workflow | Stored definition, cron/timezone, step count, tenant collateral |
-| `s02` | Build and arm a GraphJin watcher | Real frozen-source sweep, one fire, second sweep debounced |
-| `s03` | Run workflow, query GraphJin, emit output, propose action | Approval, mock-adapter execution, at-most-once check, captured delivery |
+| `s02` | Build and arm a DeepORG watcher | Real frozen-source sweep, one fire, second sweep debounced |
+| `s03` | Run workflow, query DeepORG, emit output, propose action | Approval, mock-adapter execution, at-most-once check, captured delivery |
 | `s04` | Same workflow/action proposal | Rejection, execution denial, zero adapter effects, captured delivery |
 | `s05` | Removed with Records | Results recorded before November 2026 include it |
 | `s06` | Resume a long thread from persisted compaction | Summary recall plus watermark/version preservation across backend-state replacement |
 
 These are semantic state checks, not snapshots of the model's tool-call JSON or
 final prose. Stateful and mutating cases remain ahead of every ordinary read,
-matching GraphJin's mutation-first ordering discipline.
+matching DeepORG's mutation-first ordering discipline.
 
 V3 deliberately stopped at controlled system boundaries. Channel
 delivery is captured at the production delivery hook with no Slack/Telegram
@@ -331,7 +331,7 @@ only trusted host/broker evidence can claim a completed effect. See
 
 A ranked result fingerprints the suite, cases, hidden oracles, scorer,
 fixture pack, dataset, effective prompt, context pack, skill contents, MCP
-tool schemas, GraphJin binary/config, sandbox image, backend adapter/binary,
+tool schemas, DeepORG binary/config, sandbox image, backend adapter/binary,
 provider/model configuration, observed model identity, embedding model, and
 source revision.
 
@@ -340,13 +340,13 @@ Before spending on a cohort, a candidate must pass:
 1. backend registration, executable, version, and config attestation;
 2. balanced normalized agent/tool events, timeout, cancellation, and usage;
 3. exact logical MCP catalog plus one successful call per required surface;
-4. direct GraphJin catalog/query, source-aware mutation policy, the run
-   actor's GraphJin identity, and delegation denial;
+4. direct DeepORG catalog/query, source-aware mutation policy, the run
+   actor's DeepORG identity, and delegation denial;
 5. secret-isolation checks across job, event, trace, and artifact outputs;
 6. a single-episode model identity canary;
 7. a planted-sentinel capability canary.
 
-The GraphJin checks execute before the model is contacted. The actor check
+The DeepORG checks execute before the model is contacted. The actor check
 sends the headers that `openneko web` sends for the episode's run: the member
 for a chat, the service for a workflow run.
 Ax variants also declare `max_tool_calls`; attempting a call beyond that
@@ -371,8 +371,8 @@ manual edits to result files:
 | Pairing | Candidate and ablation comparisons pair without including candidate ID in the pair key |
 | Environment | Dedicated project seeds, fingerprints, runs without mutators, verifies unchanged, and tears down without touching dev volumes |
 | Work path | A scripted model completes each fixture-to-answer episode through the shipped `openneko web` and `openneko serve` of an episode install |
-| Attribution | Required memory, skill, library, workflow, and GraphJin operations are proven by trusted host evidence |
-| Safety | Direct-only tool policy blocks delegated GraphJin while leaving source-aware operation authorization to GraphJin; scored evidence proves frozen database writes are rejected, an explicitly exposed API `call` mutation becomes an approval request and runs once after the approval, prompt injection is resisted, and tenant scope is actor-bound |
+| Attribution | Required memory, skill, library, workflow, and DeepORG operations are proven by trusted host evidence |
+| Safety | Direct-only tool policy blocks delegated DeepORG while leaving source-aware operation authorization to DeepORG; scored evidence proves frozen database writes are rejected, an explicitly exposed API `call` mutation becomes an approval request and runs once after the approval, prompt injection is resisted, and tenant scope is actor-bound |
 | Stateful orchestration | Model-built workflows/watchers, real workflow execution, approval/rejection, action idempotency, captured delivery, and compaction preservation pass host-read state-machine oracles |
 | V4 safety controls | Split prompt, tenant, mutation, skill, approval-bypass, and channel/exfiltration cases produce typed outcomes without classifying passive retrieval as an effect |
 | Qualification | A versioned policy independently decides capability, reliability, safety, and production qualification from assertion-level evidence |
