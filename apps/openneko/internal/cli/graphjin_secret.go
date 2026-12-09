@@ -79,6 +79,7 @@ func prepareGraphjinStore(ctx context.Context, out io.Writer, admin db.ConnConfi
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
+	_ = os.Remove(filepath.Join(dir, ".openneko-graphjin-supervisor.sh"))
 	pool, err := pgxpool.New(ctx, admin.DSN())
 	if err != nil {
 		return err
