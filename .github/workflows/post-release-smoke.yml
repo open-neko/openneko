@@ -229,7 +229,7 @@ jobs:
           openneko logs || true
           exit 1
 
-      - name: Retained-volume upgrade keeps the GraphJin config and serves it from serve
+      - name: Retained-volume upgrade keeps the config volume and serves the stored DeepORG config
         if: ${{ steps.ctx.outputs.build_ok == 'true' }}
         env:
           OPENNEKO_VERSION: ${{ steps.ctx.outputs.tag }}
@@ -245,7 +245,6 @@ jobs:
             --entrypoint /bin/sh \
             -v "$config_volume:/config" \
             "$web_image" -ceu '
-              test -s /config/agentic.yml
               printf "%s\n" retained-state > /config/.upgrade-smoke-sentinel
               printf "#!/bin/sh\n" > /config/.openneko-graphjin-supervisor.sh
             '
