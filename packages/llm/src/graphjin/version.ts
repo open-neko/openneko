@@ -1,4 +1,4 @@
-// Bump together with the GraphJin pins in Dockerfile, scripts/install-clis.sh,
+// Bump together with the DeepORG pins in Dockerfile, scripts/install-clis.sh,
 // packages/records/src/graphjin/config.ts, the source-checkout Compose files,
 // and .github/workflows/pr-checks.yml.
-export const GRAPHJIN_VERSION = "3.21.18";
+export const GRAPHJIN_VERSION = "3.28.24";

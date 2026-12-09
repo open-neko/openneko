@@ -56,11 +56,6 @@ services:
         condition: service_completed_successfully
     environment:
       OPENNEKO_GRAPHJIN_CONFIG: /config/graphjin/dev.yml
-      GJ_DATABASE_HOST: adventureworks-db
-      GJ_DATABASE_PORT: 5432
-      GJ_DATABASE_USER: ${CUSTOMER_PGUSER:-postgres}
-      GJ_DATABASE_PASSWORD: ${CUSTOMER_PGPASSWORD:-postgres}
-      GJ_DATABASE_DBNAME: ${ADVENTUREWORKS_DB:-adventureworks}
     volumes:
       - graphjin-config:/config/graphjin
 
@@ -165,7 +160,7 @@ services:
       NEKO_PG_PASSWORD: secret
       NEKO_PG_DATABASE: neko
       ADVENTUREWORKS_GRAPHJIN_ROOT: ${ADVENTUREWORKS_GRAPHJIN_ROOT:-http://graphjin:8080}
-      # Source checkout intentionally uses the legacy anonymous GraphJin
+      # Source checkout intentionally uses the legacy anonymous DeepORG
       # config above; keep the persisted mode aligned with that server.
       ADVENTUREWORKS_AUTH_MODE: none
       NO_PROXY: localhost,127.0.0.1,::1,neko-db,web,graphjin,adventureworks-db,host.docker.internal,host.internal

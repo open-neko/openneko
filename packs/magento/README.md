@@ -2,9 +2,9 @@
 
 The Magento pack connects OpenNeko to Magento Open Source or Adobe Commerce
 2.4.x. Analytics use a dedicated SELECT-only MariaDB/MySQL account. Governed
-writes use a Magento Integration token through GraphJin's curated REST adapter.
+writes use a Magento Integration token through DeepORG's curated REST adapter.
 
-Install the included pack in one click from Admin, Settings, Packs, then fill in its manifest-declared connection settings. Review and apply the configuration to activate the complete pack. GraphJin 3.20.77 provides isolated
+Install the included pack in one click from Admin, Settings, Packs, then fill in its manifest-declared connection settings. Review and apply the configuration to activate the complete pack. DeepORG 3.20.77 provides isolated
 executor roles for curated Magento REST operations. A missing or insufficient
 Integration token leaves the affected domains view-only without producing a
 partial installation.
@@ -37,7 +37,7 @@ required by every operator.
 - Magento 2.4.6 through 2.4.x with `/magento_version` reachable from
   `openneko web`.
 - MariaDB 10.6+ or MySQL 8.0+ reachable from `openneko serve`, which runs the
-  customer GraphJin.
+  customer DeepORG.
 - A dedicated analytics account with SELECT-only grants. Start with
   [`docs/analytics-user.sql`](docs/analytics-user.sql) and narrow its host and
   table grants for production. Existing table-specific grants must include the
@@ -183,7 +183,7 @@ openneko pack upgrade magento
 ```
 
 `doctor` rechecks database connectivity, SELECT-only grants, Magento/store
-discovery, the GraphJin catalog, and operator readiness. JSON output is
+discovery, the DeepORG catalog, and operator readiness. JSON output is
 available on all of these commands with `--output json`.
 
 To remove the pack configuration while retaining metric history, workflow run
@@ -193,8 +193,8 @@ history, and other business data:
 openneko pack uninstall magento
 ```
 
-Uninstall revokes read, write, and delete access on the pack-owned GraphJin
-sources. GraphJin retains that disabled source/table metadata so a later
+Uninstall revokes read, write, and delete access on the pack-owned DeepORG
+sources. DeepORG retains that disabled source/table metadata so a later
 install can safely reclaim it. Pack-owned queries, the OpenAPI spec, skills,
 and stored OpenNeko secret section are removed. Native metrics, workflows,
 watchers, policy, and action records are disabled instead of deleted. If a managed

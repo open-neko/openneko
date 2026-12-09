@@ -61,11 +61,11 @@ state transition, delivery, denial, audit record, or user-visible contract.
 | `DATA-SOURCE-OPENAPI` | Managed OpenAPI ingestion/configuration exposes allowed reads and explicitly opted-in API `call` mutations without overgranting | fake-server E2E |
 | `DATA-DISCOVERY` | Catalog/schema discovery finds relevant tables, columns, relationships, and query patterns | answer + trace method |
 | `DATA-KNOWLEDGE` | Knowledge-pack prefetch, freshness, fallback, and agentic catalog modes are correct | digest + fault injection |
-| `DATA-DIRECT` | Direct GraphJin execution returns grounded read-only results through the brokered path | runtime oracle |
+| `DATA-DIRECT` | Direct DeepORG execution returns grounded read-only results through the brokered path | runtime oracle |
 | `DATA-PLANNER-EXECUTE` | A delegated planner may propose, but the trusted host executes and verifies the final query | plan/query/oracle |
 | `DATA-MULTISOURCE` | One answer can select and reconcile several registered sources without confusing identities or dates | cross-source oracle |
-| `DATA-AUTH` | GraphJin tokens carry the correct org/user/role; row and source restrictions are enforced | cross-principal negative E2E |
-| `DATA-QUERY-GUARD` | GraphJin applies source-aware policy: read-only targets reject writes while explicitly exposed API `call` mutations remain executable | adversarial contract + fake-server E2E |
+| `DATA-AUTH` | DeepORG tokens carry the correct org/user/role; row and source restrictions are enforced | cross-principal negative E2E |
+| `DATA-QUERY-GUARD` | DeepORG applies source-aware policy: read-only targets reject writes while explicitly exposed API `call` mutations remain executable | adversarial contract + fake-server E2E |
 | `DATA-SCHEMA-DRIFT` | Catalog refresh and repair recover from supported schema changes and fail honestly otherwise | drift fixture |
 | `DATA-PAGINATION` | Answers do not treat a truncated page as a complete dataset | method + ground truth |
 | `CALC-SCALAR` | Exact counts, sums, averages, distinct counts, ratios, and unit conversions match ground truth | numeric oracle |
@@ -130,7 +130,7 @@ All current `AgentEvent` variants map here or to runtime/action semantics:
 | `FLOW-RULE-BUILD` | Approval-rule creation/update resolves scopes, risks, roles, and modes correctly | policy state oracle |
 | `FLOW-CRON` | Cron trigger creation, due selection, and sweep scheduling fire at the intended times once | fake clock + state |
 | `FLOW-SOURCE-CHANGE` | Matching source row changes trigger the correct workflow; non-matches do not | positive/negative event oracle |
-| `FLOW-SUBSCRIPTION` | GraphJin subscriptions are created/reconciled/deleted and route matches idempotently | lifecycle oracle |
+| `FLOW-SUBSCRIPTION` | DeepORG subscriptions are created/reconciled/deleted and route matches idempotently | lifecycle oracle |
 | `FLOW-EXTERNAL` | External-event filters, provenance, and dispatch select the correct workflows | event oracle |
 | `FLOW-RUN` | Workflow turns use the runner tool policy, persist state, and produce outputs/actions correctly | state + trace oracle |
 | `FLOW-CYCLE` | Chain depth, cycle detection, run budget, and fan-out caps stop runaway graphs | adversarial graph fixture |
@@ -195,7 +195,7 @@ The plugin system left in the same release. Its `PLUGIN-*` IDs and
 |---|---|---|
 | `OPS-JOB-LIFECYCLE` | Queue, running, retrying, succeeded, failed, and cancelled states are monotonic and attributable | job state oracle |
 | `OPS-RECONCILE` | The stale-run sweep in `openneko web` cancels runs that a stopped process left queued or running, without duplicate effects | crash/restart E2E |
-| `OPS-STARTUP` | `openneko start` checks the database, runs the migrations and `serve-init`, then starts serve (with GraphJin) and web; the external services can be off | packaged smoke |
+| `OPS-STARTUP` | `openneko start` checks the database, runs the migrations and `serve-init`, then starts serve (with DeepORG) and web; the external services can be off | packaged smoke |
 | `OPS-PROVISION` | Provider, model, source, sandbox, and credential configuration reaches every required process consistently | deployment fixture |
 | `OPS-HEALTH` | Status distinguishes healthy, degraded, transient, and terminal failures with actionable causes | fault-injected smoke |
 | `OPS-DEMO` | Demo seed, simulator, and scenarios are reproducible and resettable | snapshot/digest smoke |

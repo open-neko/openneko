@@ -22,7 +22,7 @@ function fixture() {
   return { state, args: { root, source: "org/source/service/v1", mode: "agentic", revision, build } };
 }
 
-it("shares cold preparation, serves warm snapshots without GraphJin, and replaces only changed revisions", async () => {
+it("shares cold preparation, serves warm snapshots without DeepORG, and replaces only changed revisions", async () => {
   const { args, state } = fixture();
   expect((await Promise.all([refreshKnowledgeSnapshot(args), refreshKnowledgeSnapshot(args)])).every(r => r.ok)).toBe(true);
   expect(args.build).toHaveBeenCalledTimes(1);

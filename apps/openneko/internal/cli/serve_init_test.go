@@ -19,7 +19,8 @@ import (
 	"github.com/open-neko/neko/apps/openneko/internal/config"
 	"github.com/open-neko/neko/apps/openneko/internal/db"
 	"github.com/open-neko/neko/apps/openneko/internal/files"
-	"github.com/open-neko/neko/apps/openneko/internal/gjhost"
+	"github.com/open-neko/neko/apps/openneko/internal/gjstore"
+	"github.com/open-neko/neko/apps/openneko/internal/secretenv"
 	"github.com/open-neko/neko/apps/openneko/internal/testmode"
 	"github.com/open-neko/neko/apps/openneko/internal/testpg"
 )
@@ -42,11 +43,12 @@ func TestServeInitGivesEachServeRoleOnlyItsTables(t *testing.T) {
 	if _, err := admin.Exec(ctx, "create database "+name); err != nil {
 		t.Fatal(err)
 	}
-	filesRole, subsRole := db.FilesRole(name), db.SubscriptionsRole(name)
+	filesRole, subsRole, storeRole := db.FilesRole(name), db.RetiredSubscriptionsRole(name), db.GraphjinStoreRole(name)
 	t.Cleanup(func() {
 		admin.Exec(context.Background(), "drop database "+name+" with (force)") //nolint:errcheck
 		admin.Exec(context.Background(), "drop role if exists "+filesRole)      //nolint:errcheck
 		admin.Exec(context.Background(), "drop role if exists "+subsRole)       //nolint:errcheck
+		admin.Exec(context.Background(), "drop role if exists "+storeRole)      //nolint:errcheck
 		admin.Close(context.Background())
 	})
 
@@ -61,16 +63,33 @@ func TestServeInitGivesEachServeRoleOnlyItsTables(t *testing.T) {
 	if _, err := mig.Exec(ctx, `insert into organization (id, name) values (gen_random_uuid(), 'x')`); err != nil {
 		t.Fatal(err)
 	}
+	// An install from a release before 7.0 has the subscriptions role and its login file.
+	if _, err := mig.Exec(ctx, "create role "+subsRole+" login password 'old'; grant usage on schema public to "+subsRole+"; grant select on workflow_output to "+subsRole); err != nil {
+		t.Fatal(err)
+	}
 	mig.Close(ctx)
 
 	configDir := t.TempDir()
 	out := filepath.Join(t.TempDir(), "credentials")
+	if err := os.MkdirAll(out, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(out, retiredSubsFile), []byte("postgres://old\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	for i := 0; i < 2; i++ {
 		if err := writeServeCredentials(ctx, conn, configDir, out); err != nil {
 			t.Fatalf("run %d: %v", i, err)
 		}
 	}
-	for _, f := range []string{serveTokenKeyFile, serveDatabaseFile, serveSubsFile} {
+	var retired bool
+	if err := admin.QueryRow(ctx, "select exists (select from pg_roles where rolname = $1)", subsRole).Scan(&retired); err != nil || retired {
+		t.Fatalf("the %s role is still there: %v", subsRole, err)
+	}
+	if _, err := os.Stat(filepath.Join(out, retiredSubsFile)); !os.IsNotExist(err) {
+		t.Fatalf("%s is still there: %v", retiredSubsFile, err)
+	}
+	for _, f := range []string{serveTokenKeyFile, serveDatabaseFile, serveStoreFile, serveStoreKeyFile, serveGraphJinJWT} {
 		info, err := os.Stat(filepath.Join(out, f))
 		if err != nil {
 			t.Fatal(err)
@@ -80,9 +99,33 @@ func TestServeInitGivesEachServeRoleOnlyItsTables(t *testing.T) {
 		}
 	}
 
-	key, dsn, err := serveKeyAndDatabase(out)
+	key, dsn, err := serveKeyAndDatabase(out, false)
 	if err != nil {
 		t.Fatal(err)
+	}
+	values, err := serveCredentials(ctx, conn, configDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	handed := map[string]string{}
+	for file, value := range values {
+		handed[serveHandNames[file]] = value
+	}
+	if len(handed) != 5 {
+		t.Fatalf("the hand-over holds %d values, want 5", len(handed))
+	}
+	secretenv.Hand(handed)
+	t.Cleanup(func() {
+		for name := range handed {
+			secretenv.Hand(map[string]string{name: ""})
+		}
+	})
+	if !serveCredentialsHanded() {
+		t.Fatal("serve does not see the handed credentials")
+	}
+	handedKey, handedDSN, err := serveKeyAndDatabase("", true)
+	if err != nil || !bytes.Equal(handedKey, key) || handedDSN != dsn {
+		t.Fatalf("the handed credentials differ from the files: %v", err)
 	}
 	want, err := config.SigningSecret(configDir, files.TokenLabel)
 	if err != nil {
@@ -102,7 +145,7 @@ func TestServeInitGivesEachServeRoleOnlyItsTables(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, f := range []string{serveTokenKeyFile, serveDatabaseFile, serveSubsFile} {
+	for _, f := range []string{serveTokenKeyFile, serveDatabaseFile, serveStoreFile} {
 		raw, _ := os.ReadFile(filepath.Join(out, f))
 		if bytes.Contains(raw, bytes.TrimSpace(secret)) {
 			t.Fatalf("%s holds the secret-key", f)
@@ -160,41 +203,62 @@ func TestServeInitGivesEachServeRoleOnlyItsTables(t *testing.T) {
 			t.Fatalf("%s running %q: want permission denied, got %v", filesRole, sql, err)
 		}
 	}
-	subsURL, err := os.ReadFile(filepath.Join(out, serveSubsFile))
+	sealKey, err := os.ReadFile(filepath.Join(out, serveStoreKeyFile))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := gjhost.RenderSubscriptionsConfig(strings.TrimSpace(string(subsURL))); err != nil {
-		t.Fatal(err)
+	if seal, err := hex.DecodeString(strings.TrimSpace(string(sealKey))); err != nil || len(seal) != 32 || bytes.Equal(seal, key) || bytes.Contains(sealKey, bytes.TrimSpace(secret)) {
+		t.Fatalf("%s is not a key of its own", serveStoreKeyFile)
 	}
-	subs, err := pgx.Connect(ctx, strings.TrimSpace(string(subsURL)))
+	storeURL, err := os.ReadFile(filepath.Join(out, serveStoreFile))
 	if err != nil {
-		t.Fatalf("connect as %s: %v", subsRole, err)
-	}
-	defer subs.Close(ctx)
-	if _, err := subs.Exec(ctx, `select count(*) from workflow_output`); err != nil {
 		t.Fatal(err)
+	}
+	store, err := pgx.Connect(ctx, strings.TrimSpace(string(storeURL)))
+	if err != nil {
+		t.Fatalf("connect as %s: %v", storeRole, err)
+	}
+	defer store.Close(ctx)
+	for _, sql := range []string{
+		`create table if not exists ` + db.GraphjinStoreSchema + `.artifacts (id text primary key)`,
+		`insert into ` + db.GraphjinStoreSchema + `.artifacts (id) values ('a')`,
+	} {
+		if _, err := store.Exec(ctx, sql); err != nil {
+			t.Fatalf("%s running %q: %v", storeRole, sql, err)
+		}
 	}
 	for _, sql := range []string{
 		`select count(*) from organization`,
-		`select count(*) from file_content_unit`,
+		`select count(*) from data_source_secret`,
 		`select count(*) from llm_provider_config`,
 		`select count(*) from app_user`,
-		`select count(*) from app_device`,
-		`select count(*) from user_group_membership`,
-		`delete from workflow_output`,
-		`create table subs_owned (id int)`,
+		`select count(*) from workflow_output`,
+		`select count(*) from file_content_unit`,
+		`create table store_owned (id int)`,
+		`create role store_made`,
+		`create schema store_made`,
 	} {
-		_, err := subs.Exec(ctx, sql)
+		_, err := store.Exec(ctx, sql)
 		var pgErr *pgconn.PgError
 		if !errors.As(err, &pgErr) || pgErr.Code != "42501" {
-			t.Fatalf("%s running %q: want permission denied, got %v", subsRole, sql, err)
+			t.Fatalf("%s running %q: want permission denied, got %v", storeRole, sql, err)
 		}
+	}
+	// An early 7.0 build gave the store role CREATE on the database.
+	if _, err := admin.Exec(ctx, "grant create on database "+name+" to "+storeRole); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := serveCredentials(ctx, conn, configDir); err != nil {
+		t.Fatal(err)
+	}
+	var onDatabase bool
+	if err := admin.QueryRow(ctx, "select has_database_privilege($1, $2, 'CREATE')", storeRole, name).Scan(&onDatabase); err != nil || onDatabase {
+		t.Fatalf("%s still holds CREATE on the database: %v", storeRole, err)
 	}
 }
 
 func TestRoleDatabaseURLKeepsHostAndTLS(t *testing.T) {
-	got, err := roleDatabaseURL(db.ConnConfig{
+	got, err := gjstore.RoleURL(db.ConnConfig{
 		URL: "postgres://neko:old@db.example.com:6432/meta?sslmode=verify-full&sslrootcert=%2Fetc%2Fca.pem",
 	}, db.FilesRolePrefix, "p@ss/word")
 	if err != nil {
@@ -205,7 +269,7 @@ func TestRoleDatabaseURLKeepsHostAndTLS(t *testing.T) {
 		t.Fatalf("got %s, want %s", got, want)
 	}
 
-	got, err = roleDatabaseURL(db.ConnConfig{Host: "neko-db", Port: 5432, User: "neko", Password: "x", Database: "neko"}, db.FilesRolePrefix, "pw")
+	got, err = gjstore.RoleURL(db.ConnConfig{Host: "neko-db", Port: 5432, User: "neko", Password: "x", Database: "neko"}, db.FilesRolePrefix, "pw")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -213,50 +277,7 @@ func TestRoleDatabaseURLKeepsHostAndTLS(t *testing.T) {
 		t.Fatalf("fields: got %s", got)
 	}
 
-	if _, err := roleDatabaseURL(db.ConnConfig{URL: "mysql://x@y/z"}, db.FilesRolePrefix, "pw"); err == nil {
+	if _, err := gjstore.RoleURL(db.ConnConfig{URL: "mysql://x@y/z"}, db.FilesRolePrefix, "pw"); err == nil {
 		t.Fatal("a non-postgres URL must fail")
-	}
-}
-
-func TestSeedGraphjinConfigCreatesOnceAndDropsTheShellSupervisor(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "graphjin")
-	seed := filepath.Join(t.TempDir(), "seed.yml")
-	if err := os.WriteFile(seed, []byte("secrets:\n  keystore:\n    key: \"REPLACE_WITH_BASE64_32_BYTE_KEY\"\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	file := filepath.Join(dir, "agentic.yml")
-	created, err := seedGraphjinConfig(file, seed)
-	if err != nil || !created {
-		t.Fatalf("first seed: created=%v err=%v", created, err)
-	}
-	first, err := os.ReadFile(file)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if bytes.Contains(first, []byte(graphjinKeystorePlaceholder)) {
-		t.Fatalf("the keystore placeholder is still in the config:\n%s", first)
-	}
-	if info, _ := os.Stat(file); !testmode.Is(t, info, 0o640) {
-		t.Fatalf("config mode %v", info.Mode().Perm())
-	}
-
-	stale := filepath.Join(dir, ".openneko-graphjin-supervisor.sh")
-	if err := os.WriteFile(stale, []byte("#!/bin/sh\n"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	created, err = seedGraphjinConfig(file, seed)
-	if err != nil || created {
-		t.Fatalf("second seed: created=%v err=%v", created, err)
-	}
-	again, _ := os.ReadFile(file)
-	if !bytes.Equal(first, again) {
-		t.Fatal("an existing config was replaced")
-	}
-	if _, err := os.Stat(stale); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("the shell supervisor copy is still there: %v", err)
-	}
-
-	if _, err := seedGraphjinConfig(filepath.Join(t.TempDir(), "agentic.yml"), ""); err == nil {
-		t.Fatal("a missing config with no seed must fail")
 	}
 }

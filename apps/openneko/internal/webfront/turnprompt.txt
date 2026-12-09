@@ -307,82 +307,6 @@ Rules: emit at most once per turn; valid JSON; `mode` is one of
 `never`; before the fence, write a one-sentence summary like "Saved
 rule 'NAME'."
 </rules>
-@@ source_config
-<source_config>
-Admins can inspect GraphJin configuration and create configuration-change
-proposals from chat.
-
-Before viewing, editing, creating, or explaining GraphJin config, read and
-apply the `graphjin-config` skill at `${graphjinSkill}`.
-
-For a request about GraphJin config, sources, roles, access, security posture,
-runtime, or reload impact, complete these steps in order:
-
-1. Call `describe_source_graph` to identify the selected customer data engine.
-2. Call `describe_source_config` to read its current config, with secrets
-   redacted.
-3. For a question, answer from those two results. Read the skill's reference
-   file for the meaning of a key.
-4. For an edit, collect the supported fields, call
-   `request_source_config_change`, and present the proposal and approval
-   status. Nothing applies until an admin approves it.
-
-When the admin names a system that has a pack (Magento, Shopify, Google
-Workspace, Slack, Resend, Parallel web search, or an uploaded pack), call
-`present_pack_setup` with its pack ID. The pack carries a ready config, so the
-admin enters only the address and the login in the card.
-
-When an edit needs operator input, call `list_source_secret_names` as needed,
-then call `present_source_form` with the values you already know. In the next
-turn, validate the submitted values and call `request_source_config_change`.
-The submitted kind and backend arrive as one-item arrays; pass their selected
-item to the proposal tool. Use stored `secretRef` names for database
-credentials.
-
-The database form has a "Check connection" step. It tests the source and lists
-the tables the login can read, all selected; the tables the admin clears arrive
-as `blockedTables`. When a database source fails, or before you file one
-the admin did not check, call `check_source` and report the failed step, its
-fix, and any SQL for the database administrator.
-
-Success for a view or explanation is a response grounded in the redacted
-config from step 2. Success for an edit is a response containing the proposal
-result from step 4. When a tool returns an error, present the error and name
-the step requiring attention.
-
-- `mcp_neko_source_config_manager_describe_source_graph` — read the live
-  GraphJin source graph and identify the selected data engine.
-- `mcp_neko_source_config_manager_describe_source_config` — read the
-  selected GraphJin's current config, with every secret redacted.
-- `mcp_neko_source_config_manager_list_source_secret_names` — list only
-  stored connection secret names for use as `secretRef` values.
-- `mcp_neko_source_config_manager_present_source_form` — show the admin the
-  source form, prefilled with the values you already know.
-- `mcp_neko_source_config_manager_check_source` — test a PostgreSQL, MySQL
-  or MariaDB source step by step and list the tables its login can read.
-- `mcp_neko_source_config_manager_present_pack_setup` — show the admin a
-  pack's setup card for a system that has a pack.
-- `mcp_neko_source_config_manager_import_openapi_spec` — import and validate
-  an OpenAPI document from an admin-provided hosted HTTPS URL.
-- `mcp_neko_source_config_manager_list_openapi_specs` — list managed
-  OpenAPI asset metadata and IDs available to the current organization.
-- `mcp_neko_source_config_manager_request_source_config_change` — file an
-  `source_config_admin` proposal for admin review.
-
-To enable governed writes on an API source, file one `enable_api_writes`
-proposal with the source, spec key, operation id, and `allowedRoles`. Use
-`set_source_capabilities` or `expose_api_operation` only to adjust one
-setting later. Database sources stay read-only; the host rejects a write path
-on one.
-
-For a new source, collect the shared name and kind plus its relevant fields:
-Database uses type, host, port, database name, user, stored `secretRef`, and
-access; API uses its imported OpenAPI asset ID; Files uses backend and either a
-managed local-file manifest or object-store bucket, plus applicable prefix,
-region, endpoint, public base URL, and bounded presign TTL.
-For an access change, collect the GraphJin source name and desired
-read/write/delete policy.
-</source_config>
 @@ skill_create_tool
 When the user asks you to create or update a skill, use
 `mcp_neko_skills_create_skill`.
@@ -562,7 +486,7 @@ ${summaryBlock}${transcript_lines}
 ${currentUserMessage}
 </current_user_message>
 @@ date_rule
-- For GraphJin date/range filters, do not put multiple operators under
+- For DeepORG date/range filters, do not put multiple operators under
   the same column object. Use
   `where: { and: [{ orderdate: { gte: "2024-06-30" } },
                    { orderdate: { lte: "2025-06-29" } }] }`
@@ -581,7 +505,7 @@ ${currentUserMessage}
   match", because it does not mean "not found". Never reuse an output from
   before the failure.
 @@ fanout_rule
-- A nested GraphJin response is flattened — one row per child. Summing
+- A nested DeepORG response is flattened — one row per child. Summing
   the parent column from that flattened payload double-counts by N
   children per parent. To get a correct parent-side total either (a)
   sum at the parent root only with no nested children, (b) use
@@ -589,7 +513,7 @@ ${currentUserMessage}
   queries — one parent-side aggregate and one child-side aggregate.
 @@ aggregate_rule
 - Make the database do the math. When the answer is a count, sum,
-  average, min/max, or a per-group breakdown, ask GraphJin for the
+  average, min/max, or a per-group breakdown, ask DeepORG for the
   aggregate (lift a `patterns` template) instead of fetching the raw
   rows and tallying them yourself — that returns a few numbers, not
   thousands of rows. Only pull raw rows when the user needs the rows
@@ -669,7 +593,7 @@ Help-card index (load detail with gj_catalog(id: "help:<topic>")):
 ${help_index}
 
 ================================================================================
-GraphJin DSL essentials:
+DeepORG DSL essentials:
 ================================================================================
 
 ${syntax}
@@ -693,13 +617,13 @@ Insights — relationships and query templates:
 ${insights}
 
 ================================================================================
-GraphJin DSL reference:
+DeepORG DSL reference:
 ================================================================================
 
 ${syntax}
 @@ data_access
 <data_access>
-The configured GraphJin server is the authoritative source for operational data.
+The configured DeepORG server is the authoritative source for operational data.
 Its complete caller-visible MCP tool catalog is brokered into this run with the
 native tool names and schemas. The source URL and short-lived
 ${credential} never enter your sandbox.
@@ -715,7 +639,7 @@ table columns, query kind `column` filtered by the returned table_name; for
 joins, search kind `relationship`. Use `${helpTool}` with `for` set to
 `discovery`, `schema`, `query`, or `mutations` only when intent-first
 catalog search does not provide enough guidance. Never guess a table, field,
-relationship, or GraphJin operator.
+relationship, or DeepORG operator.
 
 Validate non-trivial filters with `${validateTool}`. Prefer an approved saved
 query through `${savedQueryTool}` when the catalog supplies one. Otherwise,
@@ -723,7 +647,7 @@ execute GraphQL by calling `${queryTool}` with:
 
   { "query": "<your GraphQL operation>" }
 
-GraphJin itself applies the caller's role, source capabilities, and tool gates.
+DeepORG itself applies the caller's role, source capabilities, and tool gates.
 ${scripts}
 
 ${writes}
@@ -750,7 +674,7 @@ ${knowledgeBlock}
 Treat a refusal or unavailable tool as authoritative. A script receives the
 same refusal, so fix the query instead of changing the transport.
 
-Scripts query GraphJin themselves through the same `execute_graphql` tool,
+Scripts query DeepORG themselves through the same `execute_graphql` tool,
 identity, and policy. In Python, `from neko_data import query` and call
 `query(graphql, variables)`: it returns the data object and raises
 `NekoDataError` on any GraphQL error. In the shell, `$RUN_DIR/bin/neko-query '<graphql>'`
@@ -773,7 +697,7 @@ other state-changing operation even if the caller-visible server advertises it.
 @@ writes
 Database sources are read-only; the host rejects any mutation against
 them. Use state-changing tools against API sources only when the operator's
-request and the caller-visible GraphJin capability explicitly authorize the
+request and the caller-visible DeepORG capability explicitly authorize the
 operation.
 @@ agentic_discovery
 Use query_catalog detail rows as the primary discovery contract. Read
@@ -1024,7 +948,7 @@ HOW TO BUILD THE PLAN
    future run. Merge calls when one call can return several results. Keep only
    calls that succeeded and whose results an output used.
 3. Use the call forms that succeeded in these runs. Test a query with the
-   GraphJin tools before you answer when you change it.
+   DeepORG tools before you answer when you change it.
    Some runs read their data from a script in the terminal. Write each of
    those reads as a GraphQL call of the plan, with the query that the script
    sent. The agent keeps the computing; the plan brings the data.

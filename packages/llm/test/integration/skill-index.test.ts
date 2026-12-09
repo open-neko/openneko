@@ -1,6 +1,6 @@
 
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { and, db, eq, GRAPHJIN_CONFIG_SCOPE, llm_provider_config, pool, skill_embedding } from "@neko/db";
+import { and, db, eq, llm_provider_config, pool, skill_embedding } from "@neko/db";
 import { createTestOrg, dbReachable, deleteTestOrg, uniqueOrgId } from "@neko/db/test-helpers";
 
 // Each topic is one axis, so texts that share a topic sit close together.
@@ -22,7 +22,6 @@ import { embeddingModel } from "../../src/embedding";
 import { runEmbeddingIndexJob } from "../../src/embedding-jobs";
 import { searchSkillsForRun, syncSkillIndex } from "../../src/work/skill-index";
 import { createWorkRun, createWorkThread } from "../../src/work/store";
-import { inProcessControlPlane } from "../../src/work/control-plane";
 
 const reachable = await dbReachable();
 const describeIfDb = reachable ? describe : describe.skip;
@@ -107,42 +106,6 @@ describeIfDb("skill index", () => {
     }
     const on = await searchSkillsForRun({ orgId, runId, query: "Make me an Excel file of stock", limit: 1 });
     expect(on.map((s) => s.name)).toEqual(["xlsx"]);
-  });
-
-  it("finds the admin-only skill for an admin run with the config tools, and for no other run", async () => {
-    vi.mocked(embeddingModel).mockReturnValue(null);
-    const thread = await createWorkThread(orgId, "service");
-    const service = await createWorkRun(orgId, thread.id, "ax", { userId: null, role: "service" });
-    try {
-      await syncSkillIndex(orgId, [
-        { name: "xlsx", description: "Use this skill any time a spreadsheet file is the primary input or output" },
-        { name: "graphjin-config", description: "Use when viewing or proposing changes to GraphJin sources and roles" },
-      ]);
-      const search = (run: string) =>
-        inProcessControlPlane
-          .searchSkillsForRun({ orgId, runId: run, query: "GraphJin sources roles", limit: 3 })
-          .then((results) => results.map((s) => s.name));
-
-      await db().insert(llm_provider_config).values({
-        org_id: orgId,
-        scope: GRAPHJIN_CONFIG_SCOPE,
-        provider: "graphjin-config",
-        enabled: false,
-        config: { sourceConfigEnabled: false },
-        secrets: {},
-      });
-      expect(await search(runId)).not.toContain("graphjin-config");
-      await db()
-        .update(llm_provider_config)
-        .set({ enabled: true, config: { sourceConfigEnabled: true } })
-        .where(and(eq(llm_provider_config.org_id, orgId), eq(llm_provider_config.scope, GRAPHJIN_CONFIG_SCOPE)));
-      expect(await search(runId)).toContain("graphjin-config");
-      expect(await search(service.id)).not.toContain("graphjin-config");
-      expect(await searchSkillsForRun({ orgId, runId: service.id, query: "GraphJin sources roles" }))
-        .toEqual([expect.objectContaining({ name: "graphjin-config" })]);
-    } finally {
-      vi.mocked(embeddingModel).mockReturnValue("test-model");
-    }
   });
 
   it("finds nothing for an unknown run", async () => {

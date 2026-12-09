@@ -141,7 +141,7 @@ export function DataAccessSection({
         <div>
           <h2 className="settings-card-title">Data access</h2>
           <p className="settings-card-copy">
-            Choose the tables, columns and rows this group reads through GraphJin. A rule applies only when the group holds the data source. A user in several groups reads what any of their groups allows, never more than one group allows on a row.
+            Choose the tables, columns and rows this group reads through DeepORG. A rule applies only when the group holds the data source. A user in several groups reads what any of their groups allows, never more than one group allows on a row.
           </p>
         </div>
         <div className="settings-source">
@@ -152,7 +152,7 @@ export function DataAccessSection({
       {!enabled && (
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-inner border border-border px-4 py-3 text-sm text-text2">
           <span>
-            Group data access is off, so every member keeps today&apos;s access. Turning it on restarts GraphJin once. Everyone first gets read access to every existing table and column.
+            Group data access is off, so every member keeps today&apos;s access. Turning it on restarts DeepORG once. Everyone first gets read access to every existing table and column.
           </span>
           <Button
             size="sm"
@@ -200,7 +200,7 @@ export function DataAccessSection({
       {sources === null ? (
         <Button onClick={() => void openEditor()}>Add table access</Button>
       ) : sources.length === 0 ? (
-        <p className="text-sm text-text3">GraphJin reports no data sources.</p>
+        <p className="text-sm text-text3">DeepORG reports no data sources.</p>
       ) : (
         <div className="flex flex-col gap-4 rounded-inner border border-border px-4 py-4">
           <div className="grid grid-cols-2 gap-3 max-[640px]:grid-cols-1">

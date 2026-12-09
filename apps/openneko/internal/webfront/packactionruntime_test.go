@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
-	"github.com/open-neko/neko/apps/openneko/internal/packs"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -12,6 +11,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/open-neko/neko/apps/openneko/internal/packs"
 
 	"github.com/open-neko/neko/apps/openneko/internal/config"
 )
@@ -56,7 +57,7 @@ func TestPackActionPreflightAndDeclarativeRuntime(t *testing.T) {
 		sourceID, graphqlURL, gjSrv.URL+"/api/v1/mcp")
 
 	seed(t, db, `insert into pack_action_definition (org_id, kind, description, definition, definition_hash, readiness, readiness_reason, enabled)
-		values ('org', 'magento.add_internal_order_comment', 'Add comment', '{"kind":"magento.add_internal_order_comment"}', 'h-blocked', 'blocked', 'GraphJin REST mutations require a newer release', false)`)
+		values ('org', 'magento.add_internal_order_comment', 'Add comment', '{"kind":"magento.add_internal_order_comment"}', 'h-blocked', 'blocked', 'DeepORG REST mutations require a newer release', false)`)
 
 	inBlocked, _ := jsParse([]byte(`{
 		"orgId":"org",
@@ -69,11 +70,11 @@ func TestPackActionPreflightAndDeclarativeRuntime(t *testing.T) {
 		"actorBackend":"ax"
 	}`))
 	if _, err := a.createActionRequestInGo(ctx, inBlocked.(*jsObj)); err == nil ||
-		err.Error() != "pack action magento.add_internal_order_comment is blocked: GraphJin REST mutations require a newer release" {
+		err.Error() != "pack action magento.add_internal_order_comment is blocked: DeepORG REST mutations require a newer release" {
 		t.Fatalf("blocked action preflight: got %v", err)
 	}
 	if got := rowText(t, db, `select status || '|' || coalesce(failure_reason, '') from action_request where org_id = 'org' and kind = 'magento.add_internal_order_comment'`); got !=
-		"failed|action preflight failed: pack action magento.add_internal_order_comment is blocked: GraphJin REST mutations require a newer release" {
+		"failed|action preflight failed: pack action magento.add_internal_order_comment is blocked: DeepORG REST mutations require a newer release" {
 		t.Fatalf("blocked action_request row: %s", got)
 	}
 	if got := rowText(t, db, `select string_agg(event, ',' order by seq) from audit_chain where org_id = 'org' and entity_kind = 'action_request'`); got != "created:pending_approval,preflight_failed" {
@@ -213,7 +214,7 @@ func TestPackActionPreflightAndDeclarativeRuntime(t *testing.T) {
 
 	mu.Lock()
 	if len(gjCalls) != 1 {
-		t.Fatalf("expected 1 GraphJin call, got %d", len(gjCalls))
+		t.Fatalf("expected 1 DeepORG call, got %d", len(gjCalls))
 	}
 	callVars, _ := gjCalls[0]["variables"].(map[string]any)
 	callIn, _ := callVars["call"].(map[string]any)
@@ -234,7 +235,7 @@ func TestPackActionPreflightAndDeclarativeRuntime(t *testing.T) {
 	}
 	mu.Unlock()
 
-	// Reconnect changes revision -> approved request must fail closed without calling GraphJin.
+	// Reconnect changes revision -> approved request must fail closed without calling DeepORG.
 	created2, err := a.createActionRequestInGo(ctx, inConnected.(*jsObj))
 	if err != nil {
 		t.Fatalf("create second request: %v", err)
@@ -254,11 +255,11 @@ func TestPackActionPreflightAndDeclarativeRuntime(t *testing.T) {
 	}
 	mu.Lock()
 	if len(gjCalls) != 0 {
-		t.Fatalf("expected 0 GraphJin calls on changed revision, got %d", len(gjCalls))
+		t.Fatalf("expected 0 DeepORG calls on changed revision, got %d", len(gjCalls))
 	}
 	mu.Unlock()
 
-	// Rejects an undeclared operation without calling GraphJin.
+	// Rejects an undeclared operation without calling DeepORG.
 	inBadOp, _ := jsParse([]byte(`{
 		"orgId":"org",
 		"scope":"external",
@@ -284,11 +285,11 @@ func TestPackActionPreflightAndDeclarativeRuntime(t *testing.T) {
 	}
 	mu.Lock()
 	if len(gjCalls) != 0 {
-		t.Fatalf("expected 0 GraphJin calls on bad operation, got %d", len(gjCalls))
+		t.Fatalf("expected 0 DeepORG calls on bad operation, got %d", len(gjCalls))
 	}
 	mu.Unlock()
 
-	// Refuses a locked body field whose pack input is missing without calling GraphJin.
+	// Refuses a locked body field whose pack input is missing without calling DeepORG.
 	delete(installCfg, "from_address")
 	cfgNoFrom, _ := json.Marshal(installCfg)
 	seed(t, db, `update pack_install set config = $1::jsonb where id = $2::uuid`, string(cfgNoFrom), installID)
@@ -306,7 +307,7 @@ func TestPackActionPreflightAndDeclarativeRuntime(t *testing.T) {
 	}
 	mu.Lock()
 	if len(gjCalls) != 0 {
-		t.Fatalf("expected 0 GraphJin calls on missing locked input, got %d", len(gjCalls))
+		t.Fatalf("expected 0 DeepORG calls on missing locked input, got %d", len(gjCalls))
 	}
 	mu.Unlock()
 }

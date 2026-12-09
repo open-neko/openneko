@@ -107,7 +107,7 @@ SQL
 }
 
 provision_reader() {
-  echo "[eval-freeze] provisioning database-enforced read-only GraphJin role"
+  echo "[eval-freeze] provisioning database-enforced read-only DeepORG role"
 
   PGDATABASE=postgres psql -X --no-psqlrc --set ON_ERROR_STOP=1 --quiet \
     --set reader_user="$reader_user" --set reader_password="$reader_password" <<'SQL'

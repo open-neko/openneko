@@ -211,17 +211,9 @@ func TestSocketsInAnOpenFolderShutOutAnotherAccount(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	cleanServeEnv(t)
-	gjConfig := filepath.Join(t.TempDir(), "graphjin.yml")
-	if err := os.WriteFile(gjConfig, []byte("app_name: x\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
 	listeners := map[string]func(string) error{
 		"serve": func(path string) error {
 			_, err := serveAgentTurns(ctx, io.Discard, path, 1, turnHostStart{sandbox: sandbox.Config{}}, confine.State{}, confine.State{})
-			return err
-		},
-		"config check": func(path string) error {
-			_, err := serveConfigCheck(ctx, io.Discard, path, gjConfig)
 			return err
 		},
 		"key door": func(path string) error {

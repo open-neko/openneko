@@ -27,7 +27,7 @@ export function ConfigDescription({ descriptions }: { descriptions: ConfigDescri
             What the config allows
           </h2>
           <p className="settings-card-copy">
-            Each source GraphJin serves, what it exposes and who may read or change it.
+            Each source DeepORG serves, what it exposes and who may read or change it.
           </p>
         </div>
       </div>
@@ -46,7 +46,7 @@ export function ConfigDescription({ descriptions }: { descriptions: ConfigDescri
                 </p>
               ) : null}
               {summary && summary.sources.length === 0 && !error ? (
-                <p className="m-0 text-ui-body-sm text-text2">GraphJin has no source set up yet.</p>
+                <p className="m-0 text-ui-body-sm text-text2">DeepORG has no source set up yet.</p>
               ) : null}
               {summary?.sources.map((item) => (
                 <div

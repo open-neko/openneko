@@ -36,12 +36,27 @@ func TestOperatorHandlerServesPackRoutes(t *testing.T) {
 	if w := do("POST", "/admin/packs/magento/explode", "application/json", "{}"); w.Code != http.StatusNotFound {
 		t.Fatalf("unknown action: %d", w.Code)
 	}
-	if w := do("POST", "/admin/sources/check", "application/json", `{"type":"snowflake","host":"h","dbname":"d","user":"u"}`); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"supported":false`) {
+	if w := do("POST", "/admin/sources/check", "application/json", `{"type":"sqlite","host":"h","dbname":"d","user":"u"}`); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"supported":false`) {
 		t.Fatalf("source check on socket: %d %s", w.Code, w.Body.String())
 	}
-	t.Setenv("OPENNEKO_GRAPHJIN_CONFIG", "")
-	if w := do("POST", "/admin/graphjin/import", "application/json", `{"update_sources":[]}`); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "OPENNEKO_GRAPHJIN_CONFIG is not set") {
-		t.Fatalf("graphjin import without config file: %d %s", w.Code, w.Body.String())
+	if w := do("POST", "/admin/graphjin/import", "application/json", `{"update_sources":[]}`); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "has no DeepORG store") {
+		t.Fatalf("graphjin import without a store: %d %s", w.Code, w.Body.String())
+	}
+	if w := do("GET", "/admin/graphjin/document", "", ""); w.Code != http.StatusServiceUnavailable {
+		t.Fatalf("document without a store: %d %s", w.Code, w.Body.String())
+	}
+	store := storeDocument(t, f.API, "sources: []\n")
+	if w := do("GET", "/admin/graphjin/document", "", ""); w.Code != http.StatusOK || decode(t, w)["document"] != "sources: []\n" {
+		t.Fatalf("document: %d %s", w.Code, w.Body.String())
+	}
+	if w := do("PUT", "/admin/graphjin/document", "application/json", `{"document":"sources: []\nblocklist:\n  - secret\n","reason":"hide a table"}`); w.Code != http.StatusOK || decode(t, w)["changed"] != true {
+		t.Fatalf("put: %d %s", w.Code, w.Body.String())
+	}
+	if history, err := store.History(t.Context(), 5); err != nil || history[0].Actor != "operator" || history[0].Reason != "hide a table" {
+		t.Fatalf("history after put: %+v %v", history, err)
+	}
+	if w := do("PUT", "/admin/graphjin/document", "application/json", `{"document":" "}`); w.Code != http.StatusBadRequest {
+		t.Fatalf("empty document: %d %s", w.Code, w.Body.String())
 	}
 	if w := do("GET", "/api/v1/admin/settings", "", ""); w.Code != http.StatusNotFound {
 		t.Fatalf("the socket serves only the operator routes: %d", w.Code)

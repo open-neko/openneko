@@ -7,7 +7,7 @@ In an OpenNeko run, the script holds no key and no socket. When it asks for
 rows that the run has not fetched yet, it stops with its request. OpenNeko
 runs the query under the run's identity and policy, and runs the script
 again with the rows. Outside OpenNeko, set NEKO_DATA_GRAPHJIN_URL to a
-GraphJin GraphQL URL and the script calls it directly.
+DeepORG GraphQL URL and the script calls it directly.
 """
 import hashlib
 import json
@@ -71,13 +71,13 @@ def _from_graphjin(url, request, timeout):
     except urllib.error.HTTPError as err:
         raw = err.read()
     except (urllib.error.URLError, OSError) as err:
-        raise NekoDataError("GraphJin did not answer: %s" % err)
+        raise NekoDataError("DeepORG did not answer: %s" % err)
     try:
         payload = json.loads(raw)
     except ValueError:
-        raise NekoDataError("GraphJin returned text that is not JSON: %r" % raw[:300])
+        raise NekoDataError("DeepORG returned text that is not JSON: %r" % raw[:300])
     if not isinstance(payload, dict):
-        raise NekoDataError("GraphJin returned no JSON object")
+        raise NekoDataError("DeepORG returned no JSON object")
     if payload.get("errors"):
         return {"error": json.dumps(payload["errors"])[:4000]}
     return {"data": payload.get("data")}

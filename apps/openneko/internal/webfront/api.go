@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/open-neko/neko/apps/openneko/internal/gjstore"
 	"github.com/open-neko/neko/apps/openneko/internal/jobs"
 	"github.com/open-neko/neko/apps/openneko/internal/llm"
 )
@@ -52,6 +53,11 @@ type API struct {
 	Jobs *jobs.Inserter
 	// MetricsRefresh lets the metric_refresh jobs run; see jobs.MetricsRefreshOn.
 	MetricsRefresh bool
+	// GJ is the store of the customer DeepORG configuration; tests set it.
+	GJ *gjstore.Store
+	// OpenGraphJinStore opens GJ at its first use.
+	OpenGraphJinStore func(ctx context.Context) (*gjstore.Store, error)
+	gjMu              sync.Mutex
 	// DBRole is the role that a password change rotates; "" means neko.
 	DBRole string
 	// Restart stops the web process after a password change when
@@ -199,7 +205,6 @@ var GoRoutes = map[string][]string{
 	"/api/v1/settings/source-secrets":                             {"GET", "PUT", "DELETE"},
 	"/api/v1/settings/install-policy":                             {"GET", "PATCH"},
 	"/api/v1/settings/skill-learn":                                {"GET", "PATCH"},
-	"/api/v1/settings/graphjin-config":                            {"GET", "PATCH"},
 	"/api/v1/settings/persona":                                    {"GET", "PUT"},
 	"/api/v1/settings/source-check":                               {"POST"},
 	"/api/v1/settings/file-sources":                               {"POST"},
@@ -217,6 +222,12 @@ var GoRoutes = map[string][]string{
 	"/api/v1/admin/services":                                      {"GET"},
 	"/api/v1/admin/overview":                                      {"GET"},
 	"/api/v1/admin/graphjin/config":                               {"GET"},
+	"/api/v1/admin/graphjin/sources":                              {"GET", "POST"},
+	"/api/v1/admin/graphjin/tables":                               {"GET"},
+	"/api/v1/admin/graphjin/operations":                           {"GET"},
+	"/api/v1/admin/graphjin/history":                              {"GET"},
+	"/api/v1/admin/graphjin/history/{id}":                         {"GET"},
+	"/api/v1/admin/graphjin/history/{id}/restore":                 {"POST"},
 	"/api/v1/policies/{policyId}":                                 {"GET", "PATCH"},
 	"/api/v1/policies/{policyId}/pack-choice":                     {"POST"},
 	"/api/v1/policies/proposals":                                  {"GET"},
@@ -369,7 +380,6 @@ func (a *API) table() map[string]map[string]http.HandlerFunc {
 			"/api/v1/settings/source-secrets":                      {"GET": a.sourceSecrets, "PUT": a.sourceSecretPut, "DELETE": a.sourceSecretDelete},
 			"/api/v1/settings/install-policy":                      {"GET": a.installPolicyGet, "PATCH": a.installPolicyPatch},
 			"/api/v1/settings/skill-learn":                         {"GET": a.skillLearnGet, "PATCH": a.skillLearnPatch},
-			"/api/v1/settings/graphjin-config":                     {"GET": a.graphjinConfigGet, "PATCH": a.graphjinConfigPatch},
 			"/api/v1/settings/persona":                             {"GET": a.personaGet, "PUT": a.personaPut},
 			"/api/v1/settings/source-check":                        {"POST": a.sourceCheck},
 			"/api/v1/settings/file-sources":                        {"POST": a.fileSourceUpload},
@@ -387,6 +397,12 @@ func (a *API) table() map[string]map[string]http.HandlerFunc {
 			"/api/v1/admin/services":                               {"GET": a.adminServices},
 			"/api/v1/admin/overview":                               {"GET": a.adminOverview},
 			"/api/v1/admin/graphjin/config":                        {"GET": a.adminGraphjinConfig},
+			"/api/v1/admin/graphjin/sources":                       {"GET": a.graphjinSources, "POST": a.graphjinSourceChange},
+			"/api/v1/admin/graphjin/tables":                        {"GET": a.graphjinSourceTables},
+			"/api/v1/admin/graphjin/operations":                    {"GET": a.graphjinSourceOperations},
+			"/api/v1/admin/graphjin/history":                       {"GET": a.graphjinHistory},
+			"/api/v1/admin/graphjin/history/{id}":                  {"GET": a.graphjinHistoryVersion},
+			"/api/v1/admin/graphjin/history/{id}/restore":          {"POST": a.graphjinHistoryRestore},
 			"/api/v1/policies/{policyId}":                          {"GET": a.actionPolicyGet, "PATCH": a.actionPolicyPatch},
 			"/api/v1/policies/{policyId}/pack-choice":              {"POST": a.packChoicePost},
 			"/api/v1/policies/proposals":                           {"GET": a.policyProposals},

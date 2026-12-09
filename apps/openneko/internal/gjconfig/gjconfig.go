@@ -1,5 +1,5 @@
 // Package gjconfig holds the edits that OpenNeko makes to the customer
-// GraphJin config file: the system block, the JWT secret and the write policy.
+// DeepORG config file: the system block, the JWT secret and the write policy.
 package gjconfig
 
 import (
@@ -8,20 +8,12 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 
 	"gopkg.in/yaml.v3"
 
 	"github.com/open-neko/neko/apps/openneko/internal/config"
 )
-
-const Placeholder = "REPLACE_WITH_PER_ORG_SECRET_B64"
-
-var jwtSecretRE = regexp.MustCompile(`(?m)(^auth:\s*\n\s+type:\s*jwt\s*\n\s+jwt:\s*\n(?:\s+#.*\n)*\s+secret:\s*")([^"]*)(")`)
-
-// HasJWTSecret reports whether the config holds an auth.jwt.secret line.
-func HasJWTSecret(raw string) bool { return jwtSecretRE.MatchString(raw) }
 
 func SigningSecretB64(configDir, orgID string) (string, error) {
 	key, err := config.SigningSecret(configDir, "graphjin:"+orgID)
@@ -54,26 +46,57 @@ func RuntimeSpecsDir() string { return runtimeDir(specsDirEnv, SpecsDir) }
 func RuntimeFilesDir() string { return runtimeDir(filesDirEnv, FilesDir) }
 
 type Result struct {
-	Content                            string
-	System, Secret, WritePolicy, Paths bool
+	Content                    string
+	System, WritePolicy, Paths bool
+	// Store is true when the retired config write switches were removed.
+	Store bool
 }
 
-func (r Result) Changed() bool { return r.System || r.Secret || r.WritePolicy || r.Paths }
+func (r Result) Changed() bool { return r.System || r.WritePolicy || r.Paths || r.Store }
 
-func Reconcile(raw, secret string) (Result, error) {
+// ReconcileDocument adds the settings that this release needs to the
+// document in the store.
+func ReconcileDocument(raw string) (Result, error) {
 	r := Result{Content: raw}
 	var err error
 	if r.Content, r.System, err = editYAML(r.Content, migrateSystemSource); err != nil {
 		return r, err
 	}
-	r.Content, r.Secret = PatchJWTSecret(r.Content, secret)
 	if r.Content, r.WritePolicy, err = editYAML(r.Content, reconcileWritePolicy); err != nil {
 		return r, err
 	}
 	if r.Content, r.Paths, err = editYAML(r.Content, migrateManagedPaths); err != nil {
 		return r, err
 	}
+	if r.Content, r.Store, err = editYAML(r.Content, dropRetiredSwitches); err != nil {
+		return r, err
+	}
 	return r, nil
+}
+
+// dropRetiredSwitches removes the two settings that turned DeepORG's own
+// configuration writes off. DeepORG 3.28.22 removed both.
+func dropRetiredSwitches(root *yaml.Node) (bool, error) {
+	changed := false
+	for _, path := range [][]string{{"mcp", "allow_config_updates"}, {"system", "capabilities", "config.write"}} {
+		m := root
+		for _, key := range path[:len(path)-1] {
+			if _, m = yamlLookup(m, key); m == nil || m.Kind != yaml.MappingNode {
+				break
+			}
+		}
+		if m == nil || m.Kind != yaml.MappingNode {
+			continue
+		}
+		for i := 0; i+1 < len(m.Content); i += 2 {
+			if m.Content[i].Value == path[len(path)-1] {
+				m.Content = append(m.Content[:i], m.Content[i+2:]...)
+				changed = true
+				break
+			}
+		}
+	}
+	return changed, nil
 }
 
 // migrateManagedPaths moves the old /config paths of the managed folders
@@ -101,59 +124,13 @@ func migrateManagedPaths(root *yaml.Node) (bool, error) {
 	return changed, nil
 }
 
-func ReconcileFile(path, secret string) (Result, error) {
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		return Result{}, err
-	}
-	r, err := Reconcile(string(raw), secret)
-	if err != nil {
-		return r, fmt.Errorf("%s: %w", path, err)
-	}
-	if !r.Changed() {
-		return r, nil
-	}
-	info, err := os.Stat(path)
-	if err != nil {
-		return r, err
-	}
-	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".tmp-*")
-	if err != nil {
-		return r, err
-	}
-	defer os.Remove(tmp.Name())
-	if _, err := tmp.WriteString(r.Content); err != nil {
-		tmp.Close()
-		return r, err
-	}
-	if err := tmp.Chmod(info.Mode().Perm()); err != nil {
-		tmp.Close()
-		return r, err
-	}
-	if err := tmp.Close(); err != nil {
-		return r, err
-	}
-	return r, os.Rename(tmp.Name(), path)
-}
-
-func PatchJWTSecret(raw, secret string) (string, bool) {
-	if content := strings.ReplaceAll(raw, Placeholder, secret); content != raw {
-		return content, true
-	}
-	m := jwtSecretRE.FindStringSubmatchIndex(raw)
-	if m == nil || raw[m[4]:m[5]] == secret {
-		return raw, false
-	}
-	return raw[:m[4]] + secret + raw[m[5]:], true
-}
-
 func editYAML(raw string, edit func(root *yaml.Node) (bool, error)) (string, bool, error) {
 	var doc yaml.Node
 	if err := yaml.Unmarshal([]byte(raw), &doc); err != nil {
-		return raw, false, fmt.Errorf("GraphJin config is not valid YAML: %w", err)
+		return raw, false, fmt.Errorf("DeepORG config is not valid YAML: %w", err)
 	}
 	if doc.Kind != yaml.DocumentNode || len(doc.Content) == 0 || doc.Content[0].Kind != yaml.MappingNode {
-		return raw, false, fmt.Errorf("GraphJin config root must be a YAML object")
+		return raw, false, fmt.Errorf("DeepORG config root must be a YAML object")
 	}
 	changed, err := edit(doc.Content[0])
 	if err != nil || !changed {
@@ -212,7 +189,7 @@ func yamlMapIn(m *yaml.Node, key, where string) (*yaml.Node, bool, error) {
 		return v, true, nil
 	}
 	if v.Kind != yaml.MappingNode {
-		return nil, false, fmt.Errorf("GraphJin config %s must be a YAML object", where)
+		return nil, false, fmt.Errorf("DeepORG config %s must be a YAML object", where)
 	}
 	return v, false, nil
 }
@@ -267,7 +244,7 @@ func reconcileWritePolicy(root *yaml.Node) (bool, error) {
 		changed = true
 	}
 	if roles.Kind != yaml.SequenceNode {
-		return false, fmt.Errorf("GraphJin config roles must be a YAML list")
+		return false, fmt.Errorf("DeepORG config roles must be a YAML list")
 	}
 	listed := map[string]bool{}
 	for _, item := range roles.Content {
@@ -296,7 +273,7 @@ var systemDefaults = []struct {
 }{
 	{"capabilities", [][2]string{
 		{"catalog.read", "true"}, {"security.read", "true"}, {"config.read", "true"},
-		{"config.write", "true"}, {"runtime.read", "true"}, {"raw_graphql.query", "true"},
+		{"runtime.read", "true"}, {"raw_graphql.query", "true"},
 		{"raw_graphql.mutate", "false"}, {"schema.reload", "false"}, {"schema.write", "false"},
 		{"dev_tools.read", "false"}, {"legacy_discovery.read", "false"},
 	}},
@@ -312,7 +289,7 @@ func migrateSystemSource(root *yaml.Node) (bool, error) {
 		return false, nil
 	}
 	if sources.Kind != yaml.SequenceNode {
-		return false, fmt.Errorf("GraphJin config sources must be a YAML list")
+		return false, fmt.Errorf("DeepORG config sources must be a YAML list")
 	}
 	kept := sources.Content[:0:0]
 	for _, s := range sources.Content {

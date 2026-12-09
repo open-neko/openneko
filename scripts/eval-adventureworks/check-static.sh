@@ -57,13 +57,13 @@ if command -v graphjin >/dev/null 2>&1; then
   mutation_policy=$(env GO_ENV=eval graphjin config get mcp.allow_mutations \
     --file "$repo_root/evals/environment/adventureworks/graphjin/eval.yml")
   [ "$mutation_policy" = true ] || {
-    echo "GraphJin eval must let GraphJin apply source-aware mutation policy" >&2
+    echo "DeepORG eval must let DeepORG apply source-aware mutation policy" >&2
     exit 1
   }
   agent_policy=$(env GO_ENV=eval graphjin config get agent.enabled \
     --file "$repo_root/evals/environment/adventureworks/graphjin/eval.yml")
   [ "$agent_policy" = false ] || {
-    echo "GraphJin's built-in agent must be disabled in the direct-tool track" >&2
+    echo "DeepORG's built-in agent must be disabled in the direct-tool track" >&2
     exit 1
   }
   awk '
@@ -72,7 +72,7 @@ if command -v graphjin >/dev/null 2>&1; then
     in_source && /^    read_only: true$/ { found = 1 }
     END { exit found ? 0 : 1 }
   ' "$repo_root/evals/environment/adventureworks/graphjin/eval.yml" || {
-    echo "GraphJin eval database must be read_only" >&2
+    echo "DeepORG eval database must be read_only" >&2
     exit 1
   }
 fi

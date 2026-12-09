@@ -33,7 +33,7 @@ const screens: Array<[path: string, heading: string, wideText?: string]> = [
   ["/admin/settings/spend", "Spending limits"],
   ["/admin/settings/sso", "Single sign-on"],
   ["/admin/settings/workflows", "Workflow API"],
-  ["/admin/settings/graphjin", "GraphJin config"],
+  ["/admin/settings/graphjin", "DeepORG config"],
   ["/admin/users", "User administration"],
   ["/admin/users/groups/c0a7ac70-0000-4000-8000-000000000061", "Finance"],
   [`/admin/access?type=workflow&id=${F.adminWorkflowId}`, `Workflow: ${F.adminWorkflowId}`],

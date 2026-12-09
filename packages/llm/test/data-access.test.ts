@@ -25,7 +25,7 @@ function fakeBackend() {
 afterEach(() => setDataBackend(undefined));
 
 describe("data access interface", () => {
-  it("uses GraphJin when no other backend is set", () => {
+  it("uses DeepORG when no other backend is set", () => {
     expect(dataBackend().name).toBe("graphjin");
     setDataBackend(fakeBackend().backend);
     expect(dataBackend().name).toBe("fake");

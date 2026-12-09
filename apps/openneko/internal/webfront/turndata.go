@@ -7,18 +7,15 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
-	"os"
 	"regexp"
 	"strings"
 	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"gopkg.in/yaml.v3"
 )
 
-// neko_graphjin relays the org's GraphJin MCP tools under the run's
+// neko_graphjin relays the org's DeepORG MCP tools under the run's
 // identity, as packages/llm/src/data-access does.
 
 const (
@@ -34,7 +31,7 @@ func parseGraphjinToolPolicy(value string) (string, error) {
 	if mode == "" || mode == graphjinDirectGoverned {
 		return mode, nil
 	}
-	return "", errors.New("unsupported GraphJin MCP tool policy: " + mode)
+	return "", errors.New("unsupported DeepORG MCP tool policy: " + mode)
 }
 
 func applyGraphjinToolPolicy(tools []any, policy string) []any {
@@ -56,7 +53,7 @@ func applyGraphjinToolPolicy(tools []any, policy string) []any {
 			if d, ok := jsNonEmptyString(tool.vals["description"]); ok {
 				parts = append(parts, d)
 			}
-			parts = append(parts, "OpenNeko exposes direct execution only; GraphJin enforces source and operation authorization.")
+			parts = append(parts, "OpenNeko exposes direct execution only; DeepORG enforces source and operation authorization.")
 			tool.set("description", strings.Join(parts, " "))
 		}
 		out = append(out, tool)
@@ -69,18 +66,18 @@ func applyGraphjinToolPolicy(tools []any, policy string) []any {
 func assertGraphjinToolCall(policy, name string, args *jsObj) error {
 	if policy == "" {
 		if containsString(graphjinRunBlockedTools, name) {
-			return errors.New("GraphJin MCP tool " + name + " is not available")
+			return errors.New("DeepORG MCP tool " + name + " is not available")
 		}
 		return nil
 	}
 	if !containsString(directGovernedTools, name) {
-		return fmt.Errorf("GraphJin MCP %s policy blocked tool %s", policy, jsStringify(name, false))
+		return fmt.Errorf("DeepORG MCP %s policy blocked tool %s", policy, jsStringify(name, false))
 	}
 	if name != "execute_graphql" {
 		return nil
 	}
 	if q, ok := jsGet(args, "query").(string); !ok || jsTrim(q) == "" {
-		return errors.New("GraphJin MCP direct-governed policy requires execute_graphql.query to be a non-empty string")
+		return errors.New("DeepORG MCP direct-governed policy requires execute_graphql.query to be a non-empty string")
 	}
 	return nil
 }
@@ -142,7 +139,7 @@ func normalizeListedTools(tools []any) ([]any, error) {
 		name, nameOK := jsGet(tool, "name").(string)
 		input, inputOK := jsGet(tool, "inputSchema").(*jsObj)
 		if !nameOK || !inputOK || input.vals["type"] != "object" {
-			return nil, fmt.Errorf("GraphJin MCP tools/list returned an invalid tool at index %d", i)
+			return nil, fmt.Errorf("DeepORG MCP tools/list returned an invalid tool at index %d", i)
 		}
 		t := jsObjOf("name", name)
 		for _, k := range []string{"title", "icons", "description"} {
@@ -194,7 +191,7 @@ func pickKeys(o *jsObj, keys ...string) *jsObj {
 func normalizeCallResult(v any) (*jsObj, error) {
 	r, ok := v.(*jsObj)
 	if !ok || r == nil {
-		return nil, errors.New("GraphJin MCP tools/call returned an invalid result")
+		return nil, errors.New("DeepORG MCP tools/call returned an invalid result")
 	}
 	out := &jsObj{}
 	if m, ok := r.vals["_meta"]; ok && m != nil {
@@ -322,7 +319,7 @@ func graphjinMCPRequest(ctx context.Context, ep graphjinEndpoint, method string,
 	}
 	text := string(bytes.ToValidUTF8(raw, []byte("�")))
 	if res.StatusCode < 200 || res.StatusCode > 299 {
-		msg := jsTrim(fmt.Sprintf("GraphJin MCP %s failed: %d %s", method, res.StatusCode, jsSlice(text, 1000)))
+		msg := jsTrim(fmt.Sprintf("DeepORG MCP %s failed: %d %s", method, res.StatusCode, jsSlice(text, 1000)))
 		if res.StatusCode == http.StatusServiceUnavailable && graphjinStartingText.MatchString(text) {
 			return nil, &graphjinStartingError{msg}
 		}
@@ -345,16 +342,16 @@ func graphjinMCPRequest(ctx context.Context, ep graphjinEndpoint, method string,
 		if d, ok := e.vals["data"]; ok {
 			detail = " " + jsSlice(jsStringify(d, false), 1000)
 		}
-		return nil, fmt.Errorf("GraphJin MCP %s error %s: %s%s", method, code, message, detail)
+		return nil, fmt.Errorf("DeepORG MCP %s error %s: %s%s", method, code, message, detail)
 	}
 	result, ok := reply.vals["result"]
 	if !ok {
-		return nil, fmt.Errorf("GraphJin MCP %s returned no result", method)
+		return nil, fmt.Errorf("DeepORG MCP %s returned no result", method)
 	}
 	return result, nil
 }
 
-var graphjinStartingText = regexp.MustCompile(`GraphJin is (re)?starting`)
+var graphjinStartingText = regexp.MustCompile(`DeepORG is (re)?starting`)
 
 var graphjinStartWait, graphjinStartRetry = 25 * time.Second, time.Second
 
@@ -364,7 +361,7 @@ type graphjinStartingError struct{ msg string }
 
 func (e *graphjinStartingError) Error() string { return e.msg }
 
-// graphjinWhenStarted sends the request again while GraphJin reports that it
+// graphjinWhenStarted sends the request again while DeepORG reports that it
 // starts, for graphjinStartWait at most.
 func graphjinWhenStarted(ctx context.Context, request func() (any, error)) (any, error) {
 	deadline := time.Now().Add(graphjinStartWait)
@@ -396,7 +393,7 @@ func parseMCPResponse(text, contentType string) (*jsObj, error) {
 	}
 	obj, ok := parsed.(*jsObj)
 	if !ok || obj == nil {
-		return nil, errors.New("GraphJin MCP returned an invalid JSON-RPC response")
+		return nil, errors.New("DeepORG MCP returned an invalid JSON-RPC response")
 	}
 	return obj, nil
 }
@@ -447,7 +444,7 @@ func listGraphjinMCPTools(ctx context.Context, ep graphjinEndpoint) ([]any, erro
 		page, _ := result.(*jsObj)
 		listed, ok := jsGet(page, "tools").([]any)
 		if !ok {
-			return nil, errors.New("GraphJin MCP tools/list returned no tools")
+			return nil, errors.New("DeepORG MCP tools/list returned no tools")
 		}
 		for i, tool := range listed {
 			if obj, ok := tool.(*jsObj); ok {
@@ -470,7 +467,7 @@ func listGraphjinMCPTools(ctx context.Context, ep graphjinEndpoint) ([]any, erro
 		}
 		cursor = next
 	}
-	return nil, errors.New("GraphJin MCP tools/list exceeded 100 pages")
+	return nil, errors.New("DeepORG MCP tools/list exceeded 100 pages")
 }
 
 func callGraphjinMCPTool(ctx context.Context, ep graphjinEndpoint, name string, args *jsObj) (any, error) {
@@ -538,62 +535,23 @@ func (a *API) savedQueryRefusal(ctx context.Context, in graphjinToolCall) (*jsOb
 
 var graphqlMutationWord = regexp.MustCompile(`(?i)\bmutation\b`)
 
-const runMutationRefusal = "A run sends no mutation to GraphJin itself. A mutation on an API source becomes an approval request; a database source takes no mutation."
+const runMutationRefusal = "A run sends no mutation to DeepORG itself. A mutation on an API source becomes an approval request; a database source takes no mutation."
 
-// graphjinRunBlockedTools change GraphJin's schema, config or saved
+// graphjinRunBlockedTools change DeepORG's schema, config or saved
 // workflows, or dial a host the caller names.
 var graphjinRunBlockedTools = []string{graphjinAgentTool, "update_current_config", "apply_schema_changes", "apply_database_setup",
 	"save_workflow", "test_database_connection", "discover_databases"}
 
 // assertGraphjinMutationAllowed refuses every GraphQL mutation that would go
-// to GraphJin straight from a run.
+// to DeepORG straight from a run.
 func assertGraphjinMutationAllowed(query string) error {
 	if graphqlMutationWord.MatchString(query) {
-		return errors.New("GraphJin mutation blocked: " + runMutationRefusal)
+		return errors.New("DeepORG mutation blocked: " + runMutationRefusal)
 	}
 	return nil
 }
 
 var leadingMutation = regexp.MustCompile(`^(?:\s|#[^\n]*\n)*mutation\b`)
-
-func yamlField(m *yaml.Node, key string) *yaml.Node {
-	for i := 0; i+1 < len(m.Content); i += 2 {
-		if m.Content[i].Value == key {
-			return m.Content[i+1]
-		}
-	}
-	return nil
-}
-
-func isInternalGraphjinURL(candidate string) bool {
-	internal := os.Getenv("OPENNEKO_GRAPHJIN_URL")
-	if internal == "" {
-		internal = "http://127.0.0.1:8089"
-	}
-	c, ok := jsURLHost(candidate)
-	if !ok {
-		return true
-	}
-	i, ok := jsURLHost(internal)
-	return !ok || c == i
-}
-
-// jsURLHost is new URL(s).host: the port drops when it is the scheme's own.
-func jsURLHost(s string) (string, bool) {
-	u, err := url.Parse(s)
-	if err != nil || u.Scheme == "" || u.Host == "" {
-		return "", false
-	}
-	host := strings.ToLower(u.Hostname())
-	if strings.Contains(host, ":") {
-		host = "[" + host + "]"
-	}
-	port := u.Port()
-	if port == "" || (u.Scheme == "http" && port == "80") || (u.Scheme == "https" && port == "443") {
-		return host, true
-	}
-	return host + ":" + port, true
-}
 
 type graphjinPrincipal struct {
 	userID, role string
@@ -615,7 +573,7 @@ func (a *API) graphjinCallerPrincipal(ctx context.Context, orgID string, runID *
 	case "service":
 		return graphjinPrincipal{role: "service"}, nil
 	}
-	return graphjinPrincipal{}, errors.New("GraphJin read actor has an invalid role")
+	return graphjinPrincipal{}, errors.New("DeepORG read actor has an invalid role")
 }
 
 // graphjinGroupClaims is graphjinGroupClaims() in packages/db/src/data-access.ts.
@@ -682,13 +640,10 @@ func (a *API) graphjinMCPAccess(ctx context.Context, orgID string, runID *string
 		return graphjinEndpoint{}, err
 	}
 	if deref(mcpURL) == "" {
-		return graphjinEndpoint{}, errors.New("no enabled GraphJin MCP endpoint configured")
+		return graphjinEndpoint{}, errors.New("no enabled DeepORG MCP endpoint configured")
 	}
 	if kind != "graphjin" {
-		return graphjinEndpoint{}, errors.New("the default enabled data source is not a GraphJin server")
-	}
-	if isInternalGraphjinURL(graphqlURL) || isInternalGraphjinURL(*mcpURL) {
-		return graphjinEndpoint{}, errors.New("refusing to expose the OpenNeko internal GraphJin MCP")
+		return graphjinEndpoint{}, errors.New("the default enabled data source is not a DeepORG server")
 	}
 	headers := map[string]string{}
 	switch authMode {
@@ -700,7 +655,7 @@ func (a *API) graphjinMCPAccess(ctx context.Context, orgID string, runID *string
 		headers["authorization"] = "Bearer " + token
 	case "development":
 		if !Development() {
-			return graphjinEndpoint{}, errors.New("GraphJin development header auth is forbidden in production")
+			return graphjinEndpoint{}, errors.New("DeepORG development header auth is forbidden in production")
 		}
 		p, err := a.graphjinCallerPrincipal(ctx, orgID, runID)
 		if err != nil {
@@ -735,7 +690,7 @@ func (r *runTools) callGraphjinTool(ctx context.Context, in graphjinToolCall) (a
 		return nil, err
 	}
 	if containsString(graphjinRunBlockedTools, in.Name) {
-		return nil, errors.New("GraphJin MCP tool " + in.Name + " is not available to a run")
+		return nil, errors.New("DeepORG MCP tool " + in.Name + " is not available to a run")
 	}
 	if in.Name == "execute_graphql" {
 		if err := assertGraphjinMutationAllowed(jsStringOrEmpty(jsGet(in.Arguments, "query"))); err != nil {
@@ -749,7 +704,7 @@ func (r *runTools) callGraphjinTool(ctx context.Context, in graphjinToolCall) (a
 	if in.Name == "execute_saved_query" {
 		namespace, _ := jsGet(in.Arguments, "namespace").(string)
 		if operation, text, ok := savedQueryText(ctx, ep, jsStringOrEmpty(jsGet(in.Arguments, "name")), namespace); !ok || savedQueryIsMutation(operation, text) {
-			return nil, errors.New("GraphJin saved mutation blocked: " + runMutationRefusal)
+			return nil, errors.New("DeepORG saved mutation blocked: " + runMutationRefusal)
 		}
 	}
 	return callGraphjinMCPTool(ctx, ep, in.Name, in.Arguments)

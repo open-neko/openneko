@@ -55,7 +55,7 @@ func TestFileSourceUpload(t *testing.T) {
 	const path = "/api/v1/settings/file-sources"
 	root := t.TempDir()
 	configFile := filepath.Join(root, "agentic.yml")
-	os.WriteFile(configFile, []byte("sources:\n  - name: live\n    type: postgres\n"), 0o644)
+	storeDocument(t, f.API, "sources:\n  - name: live\n    type: postgres\n")
 	sum := sha256.Sum256([]byte("org"))
 	dirName := "org_" + hex.EncodeToString(sum[:])[:12] + "_documents"
 	dir := filepath.Join(root, "files", dirName)
@@ -76,16 +76,12 @@ func TestFileSourceUpload(t *testing.T) {
 
 	t.Setenv("OPENNEKO_GRAPHJIN_CONFIG", "")
 	code, body := post(admin, doc, csv("a.csv", "x"))
-	expect("no config", code, body, 503, `{"error":"managed GraphJin file storage is unavailable"}`)
+	expect("no config", code, body, 503, `{"error":"managed DeepORG file storage is unavailable"}`)
 	t.Setenv("OPENNEKO_GRAPHJIN_CONFIG", configFile)
 	t.Setenv("OPENNEKO_GRAPHJIN_FILES_LOCAL_DIR", "")
 
 	code, body = post(sessionCookie("member"), doc, csv("a.csv", "x"))
 	expect("member", code, body, 403, `{"error":"admin only"}`)
-	call(f, "PATCH", "/api/v1/settings/graphjin-config", `{"sourceConfigEnabled":false}`, admin)
-	code, body = post(admin, doc, csv("a.csv", "x"))
-	expect("disabled", code, body, 404, `{"error":"not found"}`)
-	call(f, "PATCH", "/api/v1/settings/graphjin-config", `{"sourceConfigEnabled":true}`, admin)
 
 	big := withCookie(map[string]string{"Content-Type": "multipart/form-data; boundary=x", "Content-Length": strconv.Itoa(26<<20 + 1)}, admin)
 	if w := call(f, "POST", path, "", big); w.Code != 413 || strings.TrimSpace(w.Body.String()) != `{"error":"file upload is too large"}` {
@@ -197,14 +193,36 @@ func TestFileSourceUpload(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	os.WriteFile(configFile, []byte("sources: x\n"), 0o644)
+	storeDocument(t, f.API, "sources: x\n")
 	code, body = post(admin, upPart{"sourceName", "", "other"}, csv("a.csv", "x"))
-	expect("sources not a list", code, body, 400, `{"error":"GraphJin config sources must be a YAML list"}`)
-	os.WriteFile(configFile, []byte("a: [\n"), 0o644)
-	code, body = post(admin, upPart{"sourceName", "", "other"}, csv("a.csv", "x"))
-	expect("bad yaml", code, body, 400, `{"error":"GraphJin config is unavailable for source validation"}`)
-	os.WriteFile(configFile, []byte("sources:\n  - name: 5\n  - name: other2\n"), 0o644)
+	expect("sources not a list", code, body, 400, `{"error":"DeepORG config sources must be a YAML list"}`)
+	storeDocument(t, f.API, "sources:\n  - name: 5\n  - name: other2\n")
 	if code, body = post(admin, upPart{"sourceName", "", "other"}, csv("a.csv", "x")); code != 201 {
 		t.Fatalf("other: %d %s", code, body)
+	}
+}
+
+func TestARemovedFileSourceFreesItsName(t *testing.T) {
+	src := managedSource{base: t.TempDir(), orgID: "org-1", name: "price_sheets"}
+	if err := src.stage([]managedUpload{{name: "a.csv", content: []byte("sku,price\nA1,10\n")}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := src.markApproved(); err != nil {
+		t.Fatal(err)
+	}
+	if err := src.assertMutable(); err == nil {
+		t.Fatal("an active source took new content")
+	}
+	if err := src.clear(); err != nil {
+		t.Fatal(err)
+	}
+	if err := src.assertMutable(); err != nil {
+		t.Fatal(err)
+	}
+	if files, err := src.list(); err != nil || len(files) != 0 {
+		t.Fatalf("%v %v", files, err)
+	}
+	if err := (managedSource{base: src.base, orgID: "org-1", name: "not a managed name"}).clear(); err != nil {
+		t.Fatal(err)
 	}
 }

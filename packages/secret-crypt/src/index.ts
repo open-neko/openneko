@@ -19,8 +19,9 @@ import { join } from "node:path";
  * Prod: pre-populate `~/.config/openneko/secret-key` via init container /
  * secrets-manager mount before the app starts.
  *
- * No env override — same policy as the rest of app config. XDG_CONFIG_HOME
- * is respected for non-default config locations.
+ * With no key file, OPENNEKO_SECRET_KEY or OPENNEKO_SECRET_KEY_FILE supplies
+ * the key, and no file is made. XDG_CONFIG_HOME is respected for non-default
+ * config locations.
  *
  * Test fixtures redirect writes via process.env.HOME (or XDG_CONFIG_HOME),
  * matching the pattern used by `local-config.ts` and `host-provision.ts`.
@@ -79,6 +80,18 @@ function generateAndPersist(): string {
   return stored;
 }
 
+// A key from outside the config folder: OPENNEKO_SECRET_KEY, else the file
+// that OPENNEKO_SECRET_KEY_FILE names. A key file in the config folder wins.
+function suppliedSecret(): string | null {
+  const value = process.env.OPENNEKO_SECRET_KEY?.trim();
+  if (value) return value;
+  const file = process.env.OPENNEKO_SECRET_KEY_FILE?.trim();
+  if (!file) return null;
+  const stored = readFileSync(file, "utf8").trim();
+  if (!stored) throw new Error(`OPENNEKO_SECRET_KEY_FILE (${file}) is empty`);
+  return stored;
+}
+
 function readSecret(): string {
   const path = appSecretKeyPath();
   let raw: string | null = null;
@@ -104,7 +117,7 @@ function readSecret(): string {
       `secret-key at ${path} exists but is empty; remove the file to let OpenNeko generate a new key`,
     );
   }
-  return generateAndPersist();
+  return suppliedSecret() ?? generateAndPersist();
 }
 
 function getKey(): Buffer {
@@ -135,7 +148,7 @@ export function maybeEncryptSecret(value: string): string {
  * Derive a stable per-label signing secret from the deployment key
  * (HMAC-SHA256 of the label) — no extra key storage, rotates with the
  * secret-key file. GJ4 uses `graphjin:<orgId>` labels for per-org
- * GraphJin JWT signing secrets.
+ * DeepORG JWT signing secrets.
  */
 export function deriveSigningSecret(label: string): Buffer {
   return createHmac("sha256", getKey()).update(label).digest();

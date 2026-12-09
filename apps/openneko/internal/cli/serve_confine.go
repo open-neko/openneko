@@ -17,8 +17,8 @@ import (
 )
 
 type serveFolders struct {
-	dsn, files, index, agentRuns, subsDir, subsURLFile, gjConfig, duckdb string
-	agentSocket, checkSocket, sandboxURL, gjSocket, subsSocket           string
+	dsn, files, index, agentRuns, gjConfig, duckdb string
+	agentSocket, sandboxURL, gjSocket              string
 }
 
 // serveSystemReads holds /proc because DuckDB reads its own /proc/self; Landlock
@@ -53,20 +53,18 @@ func programSpec(duckdb string) confine.Spec {
 	return spec
 }
 
-// serveSpec is the network part of serve: the files service, the customer
-// and subscriptions GraphJin and the config check. It keeps no agent run,
+// serveSpec is the network part of serve: the files service and the
+// customer DeepORG. It keeps no agent run,
 // no key door and no credentials folder.
 func serveSpec(f serveFolders) confine.Spec {
 	spec := programSpec(f.duckdb)
 	spec.Read = append(spec.Read, postgresCertPaths(f.dsn)...)
-	spec.ReadWrite = []string{os.DevNull, os.TempDir(), f.files, f.index, f.subsDir}
+	spec.ReadWrite = []string{os.DevNull, os.TempDir(), f.files, f.index}
 	if f.gjConfig != "" {
 		spec.ReadWrite = append(spec.ReadWrite, filepath.Dir(f.gjConfig))
 	}
-	for _, s := range []string{f.checkSocket, f.gjSocket, f.subsSocket} {
-		if s != "" {
-			spec.Listen = append(spec.Listen, s)
-		}
+	if f.gjSocket != "" {
+		spec.Listen = append(spec.Listen, f.gjSocket)
 	}
 	return spec
 }
@@ -112,32 +110,7 @@ func confineTurnHost(out io.Writer, f serveFolders) (confine.State, turnHostStar
 // Production refuses to start only when a system that can confine refuses
 // the rules.
 func confineServe(out io.Writer, f serveFolders) (confine.State, error) {
-	dirs := []string{os.TempDir(), f.files, f.index, f.subsDir}
-	if f.checkSocket != "" {
-		dirs = append(dirs, filepath.Dir(f.checkSocket))
-	}
-	return confinePart(out, "the network part of openneko serve", serveSpec(f), dirs)
-}
-
-// networkSocketFolder refuses a config check socket in a folder that holds,
-// or lies above, another socket of serve, web or the sandbox: the network
-// part of serve may create and remove files in its socket's folder.
-func networkSocketFolder(check string, kept ...string) error {
-	if check == "" {
-		return nil
-	}
-	dir := filepath.Clean(filepath.Dir(check))
-	for _, k := range kept {
-		if k == "" {
-			continue
-		}
-		rel, err := filepath.Rel(dir, filepath.Clean(filepath.Dir(k)))
-		if err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-			return fmt.Errorf("the config check socket %s is in a folder that holds %s; give it a folder of its own in OPENNEKO_CONFIG_CHECK_SOCKET, for example %s",
-				check, k, filepath.Join(dir, "check", "check.sock"))
-		}
-	}
-	return nil
+	return confinePart(out, "the network part of openneko serve", serveSpec(f), []string{os.TempDir(), f.files, f.index})
 }
 
 // confinePart confines a part of serve for good. Serve refuses to start when

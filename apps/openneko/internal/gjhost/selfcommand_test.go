@@ -11,9 +11,9 @@ func TestSelfCommandStartsInTheConfigFolder(t *testing.T) {
 	dir := t.TempDir()
 	cmd := SelfCommand(filepath.Join(dir, "agentic.yml"))("unused.sock")
 	if cmd.Dir != dir {
-		t.Fatalf("the GraphJin child starts in %q, want %q", cmd.Dir, dir)
+		t.Fatalf("the DeepORG child starts in %q, want %q", cmd.Dir, dir)
 	}
 	if !slices.Contains(cmd.Env, "PWD="+dir) {
-		t.Fatalf("the GraphJin child environment has no PWD=%s", dir)
+		t.Fatalf("the DeepORG child environment has no PWD=%s", dir)
 	}
 }

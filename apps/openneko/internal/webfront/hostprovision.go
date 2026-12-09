@@ -15,11 +15,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-
-	"github.com/open-neko/neko/apps/openneko/internal/gjconfig"
 )
-
-const legacyDemoGraphjinConfig = "/graphjin-config/agentic.yml"
 
 var (
 	inStackGraphjin     = regexp.MustCompile(`^https?://(graphjin|neko-graphjin)[:/]`)
@@ -101,24 +97,8 @@ func atomicWrite(path string, data []byte, mode os.FileMode) error {
 }
 
 func (a *API) provisionSourcesMode(ctx context.Context, orgID string) error {
-	cfgPath := strings.TrimSpace(os.Getenv("OPENNEKO_GRAPHJIN_CONFIG"))
-	wroteConfig, demo := false, false
-	if cfgPath != "" {
-		secret, err := gjconfig.SigningSecretB64(a.SecretsDir, orgID)
-		var r gjconfig.Result
-		if err == nil {
-			r, err = gjconfig.ReconcileFile(cfgPath, secret)
-		}
-		if err != nil {
-			log.Printf("[host-provision] GraphJin agentic config reconciliation failed: %v", err)
-		} else {
-			demo = (os.Getenv("OPENNEKO_STACK_MODE") == "demo" || cfgPath == legacyDemoGraphjinConfig) && gjconfig.HasJWTSecret(r.Content)
-			if r.Changed() {
-				wroteConfig = true
-				log.Printf("[host-provision] reconciled GraphJin agentic config in %s", cfgPath)
-			}
-		}
-	}
+	// The start step writes the stored configuration with the JWT secret.
+	demo := os.Getenv("OPENNEKO_STACK_MODE") == "demo" && graphjinFolder() != ""
 
 	where := "org_id = $1"
 	if demo {
@@ -143,9 +123,9 @@ func (a *API) provisionSourcesMode(ctx context.Context, orgID string) error {
 		authMode = "jwt"
 		log.Printf("[host-provision] reconciled packaged demo data source auth_mode=jwt")
 	}
-	// A gj_catalog answer does not prove GraphJin verified the token, so an
+	// A gj_catalog answer does not prove DeepORG verified the token, so an
 	// explicit development source keeps its mode.
-	if authMode == "development" || (authMode == "jwt" && !wroteConfig) {
+	if authMode == "development" || authMode == "jwt" {
 		return nil
 	}
 
@@ -154,9 +134,7 @@ func (a *API) provisionSourcesMode(ctx context.Context, orgID string) error {
 		return err
 	}
 	attempts := 1
-	if wroteConfig {
-		attempts = 6
-	} else if inStackGraphjin.MatchString(graphqlURL) {
+	if inStackGraphjin.MatchString(graphqlURL) {
 		attempts = 4
 	}
 	for attempt := 1; attempt <= attempts; attempt++ {

@@ -11,9 +11,9 @@ Shopify Admin REST API version 2026-01.
 
 ## Read orders
 
-Use GraphJin reads. Write arguments as literals.
+Use DeepORG reads. Write arguments as literals.
 
-| GraphJin query | Use it to |
+| DeepORG query | Use it to |
 |---|---|
 | `shopify_list_orders(status: "open", financial_status: "paid", created_at_min: "2026-10-01T00:00:00Z") { orders { id name email financial_status fulfillment_status total_price currency created_at tags note } }` | List recent orders; filter by `status`, `financial_status`, `fulfillment_status`, `created_at_min`/`created_at_max`, `updated_at_min`, or `name` |
 | `shopify_get_order(order_id: 1234567890) { order { id name note tags customer { email first_name last_name } line_items { title sku quantity price } refunds fulfillments shipping_address } }` | Read one order in full |

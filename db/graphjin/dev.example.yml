@@ -18,7 +18,7 @@ cors_allowed_origins:
 default_limit: 20
 enable_tracing: true
 
-# Subscription polling — GraphJin re-runs each subscription's query on this
+# Subscription polling — DeepORG re-runs each subscription's query on this
 # cadence and pushes new matches over the WebSocket. Latency for source_change
 # triggers is bounded by this interval. 5s is a safe default for an operational
 # DB; tune down on quiet schemas, up on busy ones.
@@ -26,7 +26,6 @@ subs_poll_duration: 5s
 
 mcp:
   disable: false
-  allow_config_updates: false
   allow_mutations: true
   allow_raw_queries: true
   workflow_timeout: 300
@@ -43,15 +42,27 @@ blocklist:
   - encrypted
   - token
 
-# GraphJin reads connection details from GJ_DATABASE_* env vars when set
-# (see compose.adventureworks.yml). The block below is only used as a fallback
-# / shape reference; copy this file to dev.yml and edit if you need to point at
-# a database other than the one in the compose stack.
-databases:
-  adventureworks:
+sources:
+  - name: adventureworks
+    kind: database
+    default: true
     type: postgres
     host: adventureworks-db
     port: 5432
     dbname: adventureworks
     user: postgres
     password: postgres
+    access:
+      read: public
+      write: blocked
+      delete: blocked
+
+system:
+  capabilities:
+    raw_graphql.mutate: true
+
+roles:
+  - name: member
+    comment: OpenNeko organization member (JWT role minted by the worker)
+  - name: service
+    comment: OpenNeko worker service identity (JWT role minted by the worker)

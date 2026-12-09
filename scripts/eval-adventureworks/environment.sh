@@ -15,11 +15,11 @@ usage() {
 Usage: scripts/eval-adventureworks/environment.sh COMMAND
 
 Commands:
-  up             Build, seed/restore, verify the pre-run fingerprint, and start GraphJin
+  up             Build, seed/restore, verify the pre-run fingerprint, and start DeepORG
   verify-pre     Fail unless the current dataset matches the frozen baseline
   verify-post    Fail unless the current dataset matches the frozen baseline
   fingerprint    Print the current logical dataset fingerprint
-  restore        Restore the frozen snapshot, restart GraphJin, and verify it
+  restore        Restore the frozen snapshot, restart DeepORG, and verify it
   down           Verify the post-run fingerprint, then stop the eval project (keep volumes)
   reset --yes    Stop the eval project and delete only its three dedicated volumes
   config         Render the Compose config without starting containers

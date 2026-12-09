@@ -137,14 +137,6 @@ export {
   type InstallPolicy,
 } from "./install-policy";
 export {
-  DEFAULT_GRAPHJIN_CONFIG_SETTINGS,
-  GRAPHJIN_CONFIG_SCOPE,
-  getGraphjinConfigSettingsForOrg,
-  graphjinConfigSettingsFromConfig,
-  graphjinConfigSettingsFromRow,
-  type GraphjinConfigSettings,
-} from "./graphjin-config";
-export {
   and,
   asc,
   desc,

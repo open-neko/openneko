@@ -43,7 +43,7 @@ type gatherPlan struct{ Calls []gatherCall }
 
 var gatherCallID = regexp.MustCompile(`^[a-z][a-z0-9_]{0,39}$`)
 
-// gatherReadTools are the tools of this server, besides GraphJin and the
+// gatherReadTools are the tools of this server, besides DeepORG and the
 // web fetch, that only read.
 var gatherReadTools = []string{"memory_search", "files_search", "files_read_text", "files_query_tables"}
 
@@ -527,7 +527,7 @@ func runGatherPlan(ctx context.Context, plan gatherPlan, run gatherRun) gatherOu
 }
 
 // gatherCallerFor runs a plan's calls through the run's own tool server, so
-// each call has the run's identity, policy, audit and trace. A GraphJin call
+// each call has the run's identity, policy, audit and trace. A DeepORG call
 // that would write is refused.
 func gatherCallerFor(b turnBinding, be toolBackend, tools *toolServer) gatherCaller {
 	caller := graphjinCaller{OrgID: b.OrgID}

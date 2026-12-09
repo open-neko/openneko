@@ -29,7 +29,6 @@ func TestPackUserConnectionHeaders(t *testing.T) {
 	f, db := memoryFront(t)
 	a := f.API
 	ctx := context.Background()
-	t.Setenv("OPENNEKO_GRAPHJIN_URL", "http://127.0.0.1:8089")
 	t.Setenv("OPENNEKO_GRAPHJIN_CONFIG", "")
 	t.Setenv("NODE_ENV", "")
 
@@ -218,11 +217,11 @@ func TestPackUserConnectionHeaders(t *testing.T) {
 	}
 	for i, h := range gj.headers {
 		if h.Get(header) != "at-old" {
-			t.Fatalf("GraphJin request %d had no account token: %v", i, h)
+			t.Fatalf("DeepORG request %d had no account token: %v", i, h)
 		}
 	}
 	if gj.count() < 2 {
-		t.Fatalf("GraphJin requests: %d", gj.count())
+		t.Fatalf("DeepORG requests: %d", gj.count())
 	}
 
 	seed(t, db, `insert into pack_install (org_id, pack_id, version, status, manifest_hash, config) values ('org', 'legacy', '1', 'installed', 'h', $1)`,

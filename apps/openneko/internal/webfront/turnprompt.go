@@ -119,7 +119,6 @@ type workPromptInput struct {
 	SupportsMemoryTool        bool             `json:"supportsMemoryTool"`
 	SupportsWorkflowTool      bool             `json:"supportsWorkflowTool"`
 	SupportsPolicyTool        bool             `json:"supportsPolicyTool"`
-	SupportsSourceConfigTool  bool             `json:"supportsSourceConfigTool"`
 	SupportsClarificationTool bool             `json:"supportsClarificationTool"`
 	SupportsNativeDelegation  bool             `json:"supportsNativeDelegation"`
 	InlineTranscript          bool             `json:"inlineTranscript"`
@@ -148,10 +147,6 @@ func buildWorkPrompt(in workPromptInput) string {
 	if in.SupportsNativeDelegation && in.Backend == "ax" {
 		delegation = section("ax_delegation")
 	}
-	sourceConfig := ""
-	if in.SupportsSourceConfigTool {
-		sourceConfig = section("source_config", "graphjinSkill", ws.SkillsRoot+"/graphjin-config/SKILL.md")
-	}
 	closing := ""
 	if in.IncludeUxMetadata {
 		closing = section("closing", "value", valueEstimateSection(),
@@ -172,7 +167,6 @@ func buildWorkPrompt(in workPromptInput) string {
 		pick(in.SupportsWorkflowTool, section("workflows_tool", "trigger", section("trigger_discovery")),
 			section("workflows_fence", "trigger", section("trigger_discovery"))),
 		pick(in.SupportsPolicyTool, section("rules_tool"), section("rules_fence")),
-		sourceConfig,
 		delegation,
 		dataAccessSection(in.Knowledge, false, in.ScriptData),
 		section("conduct", "date_rule", section("date_rule"), "step_failure_rule", section("step_failure_rule")),

@@ -245,3 +245,23 @@ func sendJSValue(w http.ResponseWriter, status int, body any) {
 	w.WriteHeader(status)
 	_, _ = w.Write([]byte(jsStringify(body, false)))
 }
+
+// jsValueOf turns a Go value into the JS value JSON.parse would give.
+func jsValueOf(v any) any {
+	raw, err := json.Marshal(v)
+	if err != nil {
+		return nil
+	}
+	out, _ := jsParse(raw)
+	return out
+}
+
+func firstOf(v any) any {
+	if list, ok := v.([]any); ok {
+		if len(list) == 0 {
+			return nil
+		}
+		return list[0]
+	}
+	return v
+}

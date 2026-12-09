@@ -212,7 +212,7 @@ func (a *API) runChatTurn(ctx context.Context, o chatTurnOptions) (chatTurnResul
 	}
 	res, err := runCore(ctx, agentCoreInput{Backend: backend, Prompt: strings.ReplaceAll(tc.Prompt, tc.Workspace.OrgRoot, stage.Workspace.OrgRoot),
 		UserMessage: o.Message, OrgID: o.OrgID, ThreadID: o.ThreadID, RunID: o.RunID, Workspace: stage.Workspace,
-		BackendState: tc.BackendState, PackActions: held, SourceConfigEnabled: tc.SourceConfig, GraphjinToolPolicy: o.GraphjinToolPolicy,
+		BackendState: tc.BackendState, PackActions: held, GraphjinToolPolicy: o.GraphjinToolPolicy,
 		NativeDelegationOff: o.NativeDelegationOff, CoreCards: !tc.RichCards, CardsOff: !tc.WantsCards, Shell: tc.Terminal,
 		Keys: keys, Socket: a.serveSocket(), Emit: st.wrapped})
 	bg := context.WithoutCancel(ctx)

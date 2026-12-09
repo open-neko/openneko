@@ -73,7 +73,7 @@ func TestDatabaseCheckPrintsTheSQLForEachMissingRight(t *testing.T) {
 		}
 	}
 	if strings.Count(out.String(), "CREATEROLE;") != 2 {
-		t.Fatalf("want the CREATEROLE line for neko_files and neko_subscriptions:\n%s", &out)
+		t.Fatalf("want the CREATEROLE line for neko_files and neko_graphjin_store:\n%s", &out)
 	}
 
 	out.Reset()

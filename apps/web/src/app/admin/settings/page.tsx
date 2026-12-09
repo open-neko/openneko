@@ -26,19 +26,14 @@ export default function SettingsPage() {
             title="Workspace settings"
             paths={[
               "/api/v1/admin/signin/status",
-              "/api/v1/settings/graphjin-config",
               "/api/v1/admin/spend",
               "/api/v1/settings/install-policy",
             ]}
           >
-            {([signin, graphjin, spend, install]) => (
+            {([signin, spend, install]) => (
               <SettingsIndex
                 overview={overview as AdminOverview}
                 authGate={signin as SigninStatus}
-                sourceConfigEnabled={
-                  (graphjin as { settings: { sourceConfigEnabled: boolean } }).settings
-                    .sourceConfigEnabled
-                }
                 spend={spend as SpendStatus}
                 allowGitUrlInstalls={
                   (install as { policy: { allowGitUrlInstalls: boolean } }).policy
@@ -79,13 +74,11 @@ export default function SettingsPage() {
 function SettingsIndex({
   overview,
   authGate,
-  sourceConfigEnabled,
   spend,
   allowGitUrlInstalls,
 }: {
   overview: AdminOverview;
   authGate: SigninStatus;
-  sourceConfigEnabled: boolean;
   spend: SpendStatus;
   allowGitUrlInstalls: boolean;
 }) {
@@ -136,17 +129,9 @@ function SettingsIndex({
         {
           href: "/admin/settings/graphjin",
           title: "Data access rules",
-          copy: "How OpenNeko signs in to each source, and what each role can read.",
-          status: sourceConfigEnabled
-            ? enabledSources === 0
-              ? "Ask-based config on · No source"
-              : `Ask-based config on · ${jwtSources} of ${enabledSources} signed`
-            : "Ask-based config off",
-          statusTone: !sourceConfigEnabled
-            ? "neutral"
-            : enabledSources > 0 && jwtSources === enabledSources
-              ? "success"
-              : "watch",
+          copy: "The sources that OpenNeko reads, who reads each table, and the history of the config.",
+          status: enabledSources === 0 ? "No source" : `${jwtSources} of ${enabledSources} signed`,
+          statusTone: enabledSources > 0 && jwtSources === enabledSources ? "success" : "watch",
         },
       ],
     },

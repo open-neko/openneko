@@ -15,6 +15,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/dosco/graphjin/serv/v3"
+
+	"github.com/open-neko/neko/apps/openneko/internal/testpg"
 	"github.com/open-neko/neko/apps/openneko/internal/testsock"
 )
 
@@ -45,21 +48,49 @@ func freeAddr(t *testing.T) string {
 	return ln.Addr().String()
 }
 
-func seedConfig(t *testing.T, dir string) string {
+const testJWTSecret = "c2VjcmV0LXNlY3JldC1zZWNyZXQtc2VjcmV0LXNlY3JldA=="
+
+func shippedSeed(t *testing.T, name string) string {
 	t.Helper()
-	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "db", "graphjin", "customer.sources.example.yml"))
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "db", "graphjin", name))
 	if err != nil {
 		t.Fatal(err)
 	}
-	conf := strings.NewReplacer(
-		"REPLACE_WITH_BASE64_32_BYTE_KEY", "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=",
-		"REPLACE_WITH_PER_ORG_SECRET_B64", "c2VjcmV0LXNlY3JldC1zZWNyZXQtc2VjcmV0LXNlY3JldA==",
-	).Replace(string(raw))
-	file := filepath.Join(dir, "agentic.yml")
-	if err := os.WriteFile(file, []byte(conf), 0o600); err != nil {
+	return string(raw)
+}
+
+// seedConfig puts the shipped seed in a new store, gives the store login to
+// this process and its children, and returns a path in dir.
+func seedConfig(t *testing.T, dir string) string {
+	t.Helper()
+	doc, err := StoredDocument([]byte(shippedSeed(t, "customer.sources.example.yml")))
+	if err != nil {
 		t.Fatal(err)
 	}
-	return file
+	store := Store{URL: testpg.Database(t), SealKey: strings.Repeat("ab", 32), JWTSecret: testJWTSecret}
+	t.Setenv(StoreURLEnv, store.URL)
+	t.Setenv(StoreKeyEnv, store.SealKey)
+	t.Setenv(JWTSecretEnv, store.JWTSecret)
+	writeDoc(t, string(doc))
+	return filepath.Join(dir, "agentic.yml")
+}
+
+func writeDoc(t *testing.T, doc string) {
+	t.Helper()
+	store := StoreFromEnv()
+	if err := serv.WriteStoredConfig(context.Background(), store.URL, store.SealKey, doc); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func readDoc(t *testing.T) string {
+	t.Helper()
+	store := StoreFromEnv()
+	doc, err := serv.ReadStoredConfig(context.Background(), store.URL, store.SealKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return doc
 }
 
 func answers(addr string) bool {
@@ -91,7 +122,7 @@ func TestMain(m *testing.M) {
 			_, _ = io.Copy(io.Discard, os.Stdin)
 			cancel()
 		}()
-		if err := Serve(ctx, file, os.Getenv("GJHOST_TEST_CHILD_ADDR"), os.Stderr); err != nil {
+		if err := Serve(ctx, file, os.Getenv("GJHOST_TEST_CHILD_ADDR"), StoreFromEnv(), os.Stderr); err != nil {
 			os.Stderr.WriteString(err.Error() + "\n")
 			os.Exit(1)
 		}
@@ -103,7 +134,8 @@ func TestMain(m *testing.M) {
 func testCommand(file string) func(string) *exec.Cmd {
 	return func(socket string) *exec.Cmd {
 		cmd := exec.Command(os.Args[0])
-		cmd.Env = append(ChildEnv(os.Environ()), "GJHOST_TEST_CHILD_CONFIG="+file, "GJHOST_TEST_CHILD_ADDR=unix:"+socket)
+		cmd.Env = append(ChildEnv(os.Environ()), "GJHOST_TEST_CHILD_CONFIG="+file, "GJHOST_TEST_CHILD_ADDR=unix:"+socket,
+			StoreURLEnv+"="+os.Getenv(StoreURLEnv), StoreKeyEnv+"="+os.Getenv(StoreKeyEnv), JWTSecretEnv+"="+os.Getenv(JWTSecretEnv))
 		return cmd
 	}
 }
@@ -187,17 +219,12 @@ func TestSupervisorOutlivesAGraphJinCrashAndRecovers(t *testing.T) {
 	t.Setenv("GO_ENV", "agentic")
 	dir := t.TempDir()
 	file := seedConfig(t, dir)
-	good, err := os.ReadFile(file)
-	if err != nil {
-		t.Fatal(err)
+	good := readDoc(t)
+	bad := strings.Replace(good, "default_limit: 20", "default_limit: not-a-number", 1)
+	if bad == good {
+		t.Fatal("the seed has no default_limit")
 	}
-	bad := strings.Replace(string(good), "\nauth:\n  type: jwt\n", "\nauth:\n  type: no-such-auth\n", 1)
-	if bad == string(good) {
-		t.Fatal("seed config has no top-level auth block")
-	}
-	if err := os.WriteFile(file, []byte(bad), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	writeDoc(t, bad)
 	addr, log, cancel := runSupervisor(t, file)
 
 	waitFor(t, "two failed starts", func() bool {
@@ -205,12 +232,12 @@ func TestSupervisorOutlivesAGraphJinCrashAndRecovers(t *testing.T) {
 		return st.State == StateRestarting && st.Restarts >= 2
 	})
 	st := state(t, file)
-	if !strings.Contains(st.Reason, "unknown auth type") || strings.Contains(st.Reason, "\x1b") {
-		t.Fatalf("the state must carry GraphJin's last output; got %+v\nlog:\n%s", st, log)
+	if st.Reason == "" || strings.Contains(st.Reason, ChangedReason) || strings.Contains(st.Reason, "\x1b") {
+		t.Fatalf("the state must carry DeepORG's last output; got %+v\nlog:\n%s", st, log)
 	}
 	res, err := http.Post("http://"+addr+"/api/v1/graphql", "application/json", strings.NewReader(`{"query":"{ __typename }"}`))
 	if err != nil {
-		t.Fatalf("the GraphJin address must stay open while the engine is down: %v", err)
+		t.Fatalf("the DeepORG address must stay open while the engine is down: %v", err)
 	}
 	var body struct {
 		Errors []struct{ Message string } `json:"errors"`
@@ -218,14 +245,11 @@ func TestSupervisorOutlivesAGraphJinCrashAndRecovers(t *testing.T) {
 	_ = json.NewDecoder(res.Body).Decode(&body)
 	res.Body.Close()
 	if res.StatusCode != http.StatusServiceUnavailable || len(body.Errors) != 1 ||
-		!strings.HasPrefix(body.Errors[0].Message, "GraphJin is restarting: ") ||
-		!strings.Contains(body.Errors[0].Message, "unknown auth type") {
+		!strings.HasPrefix(body.Errors[0].Message, "DeepORG is restarting: ") {
 		t.Fatalf("status %d, body %+v", res.StatusCode, body)
 	}
 
-	if err := os.WriteFile(file, good, 0o600); err != nil {
-		t.Fatal(err)
-	}
+	writeDoc(t, good)
 	waitFor(t, "graphjin to answer after the config is fixed", func() bool { return answers(addr) })
 	waitFor(t, "state running", func() bool { return state(t, file).State == StateRunning })
 	if err := cancel(); err != nil {

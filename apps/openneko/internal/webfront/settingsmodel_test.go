@@ -17,7 +17,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/open-neko/neko/apps/openneko/internal/config"
-	"github.com/open-neko/neko/apps/openneko/internal/testmode"
 )
 
 func modelSettingsFront(t *testing.T) (*Front, *pgxpool.Pool) {
@@ -27,6 +26,8 @@ func modelSettingsFront(t *testing.T) (*Front, *pgxpool.Pool) {
 		t.Fatal(err)
 	}
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("AppData", t.TempDir())
 	t.Setenv("OPENNEKO_GRAPHJIN_CONFIG", "")
 	t.Setenv("OPENNEKO_STACK_MODE", "")
 	old := provisionRetryDelay
@@ -167,7 +168,8 @@ func TestDataSourceSettings(t *testing.T) {
 	if w.Code != 200 || strings.TrimSpace(w.Body.String()) != `{"source":"org","kind":"graphjin","graphqlUrl":"http://gj.example:8080/api/v1/graphql","mcpUrl":"","label":"Sales"}` {
 		t.Fatalf("save: %d %s", w.Code, w.Body.String())
 	}
-	raw, err := os.ReadFile(filepath.Join(os.Getenv("XDG_CONFIG_HOME"), "graphjin", "client.json"))
+	configDir, _ := os.UserConfigDir()
+	raw, err := os.ReadFile(filepath.Join(configDir, "graphjin", "client.json"))
 	if err != nil || string(raw) != "{\n  \"expires_at\": \"0001-01-01T00:00:00Z\",\n  \"server\": \"http://gj.example:8080\",\n  \"token\": \"\"\n}" {
 		t.Errorf("client.json: %q %v", raw, err)
 	}
@@ -417,12 +419,8 @@ func TestProvisionHostConfig(t *testing.T) {
 	gj := newCatalogServer(t, key, true)
 	setSource(gj.URL+"/api/v1/graphql", "none", "Sales")
 	saveAgent()
-	raw, _ := os.ReadFile(cfgPath)
-	if strings.Contains(string(raw), "REPLACE_WITH") || !strings.Contains(string(raw), base64.StdEncoding.EncodeToString(key)) || !strings.Contains(string(raw), "allow_mutations: true") {
-		t.Errorf("the config was not reconciled:\n%s", raw)
-	}
-	if info, _ := os.Stat(cfgPath); !testmode.Is(t, info, 0o640) {
-		t.Errorf("the config mode changed: %v", info.Mode())
+	if raw, _ := os.ReadFile(cfgPath); string(raw) != sourcesConfig {
+		t.Errorf("a save changed the file beside the store:\n%s", raw)
 	}
 	if authMode() != "jwt" || gj.count() != 1 {
 		t.Errorf("a source that answers gj_catalog with the service token turns jwt on: %s after %d probes", authMode(), gj.count())
@@ -438,9 +436,6 @@ func TestProvisionHostConfig(t *testing.T) {
 	}
 
 	setSource(gj.URL+"/api/v1/graphql", "development", "Sales")
-	if err := os.WriteFile(cfgPath, []byte(sourcesConfig), 0o640); err != nil {
-		t.Fatal(err)
-	}
 	saveAgent()
 	if authMode() != "development" || gj.count() != 1 {
 		t.Errorf("a development source keeps its mode: %s, %d probes", authMode(), gj.count())
@@ -448,16 +443,13 @@ func TestProvisionHostConfig(t *testing.T) {
 
 	silent := newCatalogServer(t, key, false)
 	setSource(silent.URL+"/graphql", "none", "Sales")
-	if err := os.WriteFile(cfgPath, []byte(sourcesConfig), 0o640); err != nil {
-		t.Fatal(err)
+	saveAgent()
+	if authMode() != "none" || silent.count() != 1 {
+		t.Errorf("an external source that refuses the token gets one probe: %s, %d", authMode(), silent.count())
 	}
 	saveAgent()
-	if authMode() != "none" || silent.count() != 6 {
-		t.Errorf("a rewritten config gives six probes: %s, %d", authMode(), silent.count())
-	}
-	saveAgent()
-	if silent.count() != 7 {
-		t.Errorf("an external source with an unchanged config gets one probe: %d", silent.count())
+	if silent.count() != 2 {
+		t.Errorf("each save probes an external source once: %d", silent.count())
 	}
 
 	t.Setenv("OPENNEKO_STACK_MODE", "demo")

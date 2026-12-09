@@ -578,6 +578,8 @@ export class EvalEpisode {
     const env = { ...process.env, ...this.env(), ...options.env };
     delete env.OPENNEKO_EVAL_TRACE_FILE;
 
+    if (env.OPENNEKO_GRAPHJIN_CONFIG) this.storeGraphjinConfig(env.OPENNEKO_GRAPHJIN_CONFIG, env);
+
     const serveEnv = serveEnvironment(env);
     this.serve = this.spawn("serve.log", [
       "serve",
@@ -587,7 +589,6 @@ export class EvalEpisode {
       "--agent-socket", this.socketPath,
       "--graphjin-config", options.graphjinConfig ?? "",
       "--graphjin-addr", `127.0.0.1:${await freePort()}`,
-      "--subscriptions-addr", "",
     ], serveEnv);
     await waitFor(async () => existsSync(this.socketPath) && (await tcpOpen("127.0.0.1", servePort)), "openneko serve", () => this.logs());
 
@@ -604,6 +605,20 @@ export class EvalEpisode {
         return false;
       }
     }, "openneko web", () => this.logs());
+  }
+
+  // openneko web reads the DeepORG configuration from the store. The start
+  // step puts the file there; its own path is in the episode folder, because
+  // the start step removes a config file that it finds at that path.
+  private storeGraphjinConfig(seed: string, env: NodeJS.ProcessEnv): void {
+    const result = spawnSync(
+      this.host.binary,
+      ["serve-init", "--graphjin-config", join(this.root, "graphjin", "agentic.yml"), "--graphjin-seed", seed],
+      { cwd: this.root, env, encoding: "utf8", timeout: 120_000 },
+    );
+    if (result.status !== 0) {
+      throw new Error(`openneko serve-init could not store the DeepORG configuration: ${result.stderr || result.stdout}`);
+    }
   }
 
   private spawn(log: string, args: string[], env: NodeJS.ProcessEnv): ChildProcess {
@@ -754,6 +769,10 @@ export class EvalInstallHost {
 
   async dropDatabase(name: string): Promise<void> {
     await this.pool().query(`drop database if exists ${quoteIdent(name)} with (force)`);
+    // The start step makes two roles for each database that holds a DeepORG store.
+    for (const role of [`neko_files_${name}`, `neko_graphjin_store_${name}`]) {
+      await this.pool().query(`drop role if exists ${quoteIdent(role)}`).catch(() => {});
+    }
   }
 
   private async slot(): Promise<void> {

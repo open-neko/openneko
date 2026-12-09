@@ -11,7 +11,6 @@ mkdir -p "$(dirname "$OPENNEKO_SERVE_SOCKET")" "$OPENNEKO_AGENT_RUNS_DIR" "$OPEN
 "$OPENNEKO_DEV_STATE/bin/openneko" serve-init --dir "$OPENNEKO_DEV_STATE/serve-credentials" --graphjin-config ""
 exec "$OPENNEKO_DEV_STATE/bin/openneko" serve \
   --graphjin-config "" \
-  --subscriptions-addr "" \
   --credentials "$OPENNEKO_DEV_STATE/serve-credentials" \
   --addr "127.0.0.1:${OPENNEKO_SERVE_PORT:-8090}" \
   --files-dir "$OPENNEKO_DEV_STATE/files" \

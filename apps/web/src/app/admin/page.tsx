@@ -123,7 +123,7 @@ function AdminIndex({ overview, authGate }: { overview: AdminOverview; authGate:
           detail={authGate.provider?.providerLabel ?? "userless admin"}
         />
         <StatCard
-          label="GraphJin"
+          label="DeepORG"
           value={
             enabledSources > 0
               ? `${jwtSources}/${enabledSources}`

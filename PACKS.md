@@ -37,10 +37,10 @@ directory must still exist in the archive.
 For a skills-only pack, declare `artifacts: { skills: [skills/my-skill] }`. Omit
 `artifacts.graphjin` and `compatibility.graphjin`; `compatibility.applications`
 and `compatibility.databases` can be empty arrays. Use empty health-check arrays
-and an empty readiness map. This pack needs no data connection or GraphJin
-configuration. GraphJin artifacts require GraphJin compatibility declarations.
+and an empty readiness map. This pack needs no data connection or DeepORG
+configuration. DeepORG artifacts require DeepORG compatibility declarations.
 
-To remove all GraphJin artifacts from an installed pack, uninstall it first.
+To remove all DeepORG artifacts from an installed pack, uninstall it first.
 This stops access through its owned sources before a new version is installed.
 
 ```text
@@ -78,7 +78,7 @@ Copy a working `pack.yaml` and edit these sections:
 | --- | --- |
 | `apiVersion`, `kind` | `openneko.app/v1` and `SolutionPack` |
 | `metadata` | Stable lowercase-slug `id`, display `name`, semantic `version`, lowercase-slug `publisher` and `category` |
-| `compatibility` | GraphJin versions, supported application editions/versions, and database engines/versions. `compatibility.openneko` is optional; OpenNeko does not check it |
+| `compatibility` | DeepORG versions, supported application editions/versions, and database engines/versions. `compatibility.openneko` is optional; OpenNeko does not check it |
 | `inputs` | Named settings with a type: `string`, `url`, `integer`, `enum`, `timezone`, or `boolean`; defaults and required values as appropriate |
 | `secrets` | Secret keys, purpose, and whether required; never credential values |
 | `oauth` | Connection scope, provider label, setup/help copy, OAuth endpoints, input and secret references, account identity fields, and consent scopes |
@@ -106,7 +106,7 @@ collisions with other packs or operator-created artifacts.
 | Artifact | Authoring guidance |
 | --- | --- |
 | Sources | Declare API connectors or references to administrator-owned database sources in `sources.yaml`. |
-| Relationships | Declare GraphJin relationships in the manifest's relationship file; use the example's empty declaration when none are needed. |
+| Relationships | Declare DeepORG relationships in the manifest's relationship file; use the example's empty declaration when none are needed. |
 | OpenAPI specs | Describe the provider's actual paths, HTTP methods, parameters, bodies, and responses. Use local references. |
 | Saved queries | Give queries stable filenames. Metric execution refers to the query name without its extension. |
 | Metrics | Define presentation, cadence, source, saved query, result extraction, and freshness. See the [example metric](apps/openneko/internal/packs/testdata/service-health/metrics/health.yaml). |
@@ -208,7 +208,7 @@ operations are never exposed as mutations. See the
 [Google Workspace actions](packs/google-workspace/actions) for complete examples.
 
 Database source references require an existing read-only source binding and an
-organization GraphJin data source. Run `openneko pack review --help` for the
+organization DeepORG data source. Run `openneko pack review --help` for the
 `--source-id`, `--bind` and `--secret-ref` options.
 
 ## Installation and configuration experience
@@ -227,34 +227,26 @@ and applying that configuration activates the pack through the shared lifecycle.
 In particular, an administrator cannot configure a personal OAuth client for an
 uninstalled pack. Custom packs retain the upload, review, and install flow.
 
-An admin can also start a pack from chat. When the admin names a system that
-has a pack, the assistant shows the pack's setup card. It is the same
-component and the same review and install as the settings page, so a pack
-needs no extra file for it. A pack whose `graphjin/sources.yaml` holds a
-ready config must be named in the `graphjin-config` skill and the
-`present_pack_setup` tool; a test checks this for the built-in packs.
+### Install into any DeepORG
 
-### Install into any GraphJin
+OpenNeko installs a pack into the DeepORG of the selected data connection,
+including a DeepORG that the customer runs outside OpenNeko. For the DeepORG
+that ships with OpenNeko, it writes the pack's sources, OpenAPI documents,
+saved queries, and credentials to the stored config. For an outside DeepORG,
+it sends them through that DeepORG's `gj_config` API, and DeepORG writes
+them to its own config folder. An outside DeepORG needs:
 
-OpenNeko installs a pack into the GraphJin of the selected data connection,
-including a GraphJin that the customer runs outside OpenNeko. It sends the pack's
-sources, OpenAPI documents, saved queries, and credentials through that GraphJin's
-`gj_config` API, and GraphJin writes them to its own config folder. That
-GraphJin needs:
-
-- `production: false`, so it keeps changes made through its API. A production
-  GraphJin keeps them only when OpenNeko manages its config folder, as with the
-  GraphJin that ships with OpenNeko.
+- `production: false`, so it keeps changes made through its API.
 - `config.read` and `config.write` capabilities, with `gj_config` open to
   OpenNeko.
-- `secrets.keystore.key` set, for a pack that brings a credential. GraphJin seals
+- `secrets.keystore.key` set, for a pack that brings a credential. DeepORG seals
   the credential with it.
-- GraphJin 3.21.0 or later, which accepts inline OpenAPI documents and
+- DeepORG 3.21.0 or later, which accepts inline OpenAPI documents and
   `update_saved_queries`.
 
-When that GraphJin has no auth, every caller is anonymous. OpenNeko then makes
-pack API sources readable by anyone who can reach GraphJin, and keeps them
-read-only: GraphJin does not grant writes to an anonymous caller.
+When that DeepORG has no auth, every caller is anonymous. OpenNeko then makes
+pack API sources readable by anyone who can reach DeepORG, and keeps them
+read-only: DeepORG does not grant writes to an anonymous caller.
 
 For an optional operations link, declare, for example:
 
@@ -321,9 +313,9 @@ Choose the connection scope explicitly:
 | `deployment` | An administrator connects a shared deployment account through pack settings. This is the default when `scope` is omitted, preserving older manifests. |
 
 SSO signs a user into OpenNeko; it does not connect their external provider
-account. Personal connections require GraphJin **3.20.77 or later**, a JWT-enabled
-organization GraphJin data source, and an authenticated OpenNeko user. Declare
-`>=3.20.77 <4.0.0` for the applicable GraphJin compatibility modes.
+account. Personal connections require DeepORG **3.20.77 or later**, a JWT-enabled
+organization DeepORG data source, and an authenticated OpenNeko user. Declare
+`>=3.20.77 <4.0.0` for the applicable DeepORG compatibility modes.
 
 The following is a manifest fragment for a personal connection. Replace the
 example endpoints and scopes with the provider's actual contract:
@@ -391,7 +383,7 @@ auth:
 ```
 
 OpenNeko recognizes the matching user-scoped OAuth declaration and generates
-GraphJin's request-credential binding. Do not author internal header names or
+DeepORG's request-credential binding. Do not author internal header names or
 embed a user's token in generated source configuration. OpenNeko supplies the
 acting user's access token for each authorized request and refreshes it as needed.
 
@@ -440,10 +432,10 @@ The relevant suites are the Go tests in `apps/openneko/internal/packs` and the
 `Pack` tests in `apps/openneko/internal/webfront`. The Node fixtures in their
 `testdata` folders are fixed records of the former Node pack code. `openneko web`
 lists, inspects, plans and stores uploaded packs with the Go loader in `apps/openneko/internal/packs`. The plan reads each installed
-artifact from its target: the database row, the skill folder, the GraphJin config
-file, or the live GraphJin. `openneko web` also reviews a pack: it resolves the
-inputs and secrets, checks the source bindings against the GraphJin config and the
-live GraphJin, runs the declarative checks and the native target check, and signs
+artifact from its target: the database row, the skill folder, the DeepORG config
+file, or the live DeepORG. `openneko web` also reviews a pack: it resolves the
+inputs and secrets, checks the source bindings against the DeepORG config and the
+live DeepORG, runs the declarative checks and the native target check, and signs
 the review hash that install checks. Run `go test ./internal/packs` in `apps/openneko`:
 it checks that the Go loader gives the same manifest, bundle, plan and target state
 hashes as the Node fixtures, as well as the Magento V2 attribute classification, cap
@@ -452,42 +444,42 @@ checks the review against the Node fixture. `openneko web` also runs the pack do
 For a custom pack, it runs each metric, watcher and saved query once against the
 pack's data source. For Magento, it checks the analytics account (SELECT-only grants,
 the table prefix, the store codes, the database version), the store version, the
-GraphJin catalog, the smoke queries and the change-domain probes. `go test -run
+DeepORG catalog, the smoke queries and the change-domain probes. `go test -run
 TestPackDoctorNodeFixture ./internal/webfront` checks it against the Node fixture.
 Set `OPENNEKO_TEST_MAGENTO_MYSQL` to a root DSN of a MySQL 8 or MariaDB 10.6+ server
 to run the live preflight test. `openneko web` also uninstalls a pack. It revokes the
-pack's GraphJin sources and keeps them, removes its saved queries, files and skill
+pack's DeepORG sources and keeps them, removes its saved queries, files and skill
 folders, deletes its secrets, switches off its metrics, watchers, workflows, policies
 and actions, and retires each receipt. A drift conflict stops the uninstall and marks
 the changed artifacts as modified. A failure puts the files and secrets back.
 `openneko web` also installs, configures and upgrades a declarative pack. It checks the
-review hash, writes the secrets, the GraphJin sources, specs and saved queries, the skill
+review hash, writes the secrets, the DeepORG sources, specs and saved queries, the skill
 folders, and the workflows, metrics, watchers, policies and actions, then runs the query
 preflight and records a receipt for each artifact. An upgrade retires the artifacts that
-the new version drops. A failure puts the skills, GraphJin config, files and secrets
+the new version drops. A failure puts the skills, DeepORG config, files and secrets
 back. `go test -run TestDeclarativeGraphjinUpdateMatchesNode ./internal/webfront` checks
-the GraphJin update against a Node fixture. The install of a built-in pack before its
+the DeepORG update against a Node fixture. The install of a built-in pack before its
 configuration also runs in Go. For the configured Magento pack, `openneko web` runs the
 Magento preflight first and saves the discovered database type, table prefix, currency
 and timezone. It then writes the read-only analytics source and the operator source to
-the GraphJin config file, runs the smoke queries, sets the store controls and the
+the DeepORG config file, runs the smoke queries, sets the store controls and the
 attribute classifications, and gives each Magento metric and watcher the store IDs.
 Operator artifacts stay blocked until the change-domain probe for their domain passes.
-The Magento pack needs the GraphJin whose config folder OpenNeko manages; a GraphJin
+The Magento pack needs the DeepORG whose config folder OpenNeko manages; a DeepORG
 reached only through its API is refused. `go test -run TestMagentoGraphjinUpdateMatchesNode
 ./internal/webfront` checks the update and the classifications against a Node fixture.
 `openneko web` also runs the OAuth routes
 (client setup, connect and callback, status and disconnect) and the Magento
 store-management settings and activity route. On a deployment-scope connection,
-`openneko web` applies the new token to the installed pack's GraphJin sources and
+`openneko web` applies the new token to the installed pack's DeepORG sources and
 sets the readiness of the actions that use them. Each minute it refreshes a
 deployment-scope token that ends within five minutes, then applies it again. On a
 user-scope connection, `openneko web` attaches the signed-in operator's OAuth
-header to each GraphJin request (`apps/openneko/internal/webfront/turnpackheaders.go`)
+header to each DeepORG request (`apps/openneko/internal/webfront/turnpackheaders.go`)
 and refreshes a personal token that ends within five minutes under a per-row lock.
 `openneko web` also runs pack actions. For a Magento change, it reads the current
 values, classifies and caps the change, and stores the preview. After approval, it
-writes each row through GraphJin and reads Magento again to confirm the result. A row
+writes each row through DeepORG and reads Magento again to confirm the result. A row
 whose write may have reached Magento is marked for reconciliation and never retried.
 An undo checks for drift first. A financial handoff only records the draft for a person
 to finish in Magento admin. `go test -run TestMagentoRuntimeParityFixture ./internal/webfront`
@@ -520,6 +512,6 @@ currently no in-app pack editor or automatic export of these edits as a release.
 ## Declarative boundary
 
 Packs do not install executables, container images, CLIs or dependencies. Package
-skills, workflows and other supported declarative artifacts. Use GraphJin API
+skills, workflows and other supported declarative artifacts. Use DeepORG API
 sources for REST access. Browser OAuth and token refresh must use supported
 platform authentication; a bearer source declaration alone does not supply them.

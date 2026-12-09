@@ -12,7 +12,7 @@
 | [parallel-search](parallel-search/README.md) | Web search through Parallel |
 
 Resend, Slack, Shopify, and Parallel replace the plugins of the same names.
-They call each vendor's REST API through GraphJin, so no third-party code runs
+They call each vendor's REST API through DeepORG, so no third-party code runs
 inside OpenNeko.
 
 ## Installation and configuration

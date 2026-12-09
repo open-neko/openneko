@@ -5,11 +5,16 @@ import (
 	"crypto/rand"
 	"fmt"
 	"io"
+	"os"
+	"path/filepath"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/open-neko/neko/apps/openneko/internal/db"
 	"github.com/open-neko/neko/apps/openneko/internal/gjconfig"
+	"github.com/open-neko/neko/apps/openneko/internal/gjhost"
+	"github.com/open-neko/neko/apps/openneko/internal/gjstore"
 )
 
 // Same lock key as getOrgId() in @neko/db and the AdventureWorks seed.
@@ -55,7 +60,11 @@ func newUUID() (string, error) {
 	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:]), nil
 }
 
-func prepareGraphjinAuth(ctx context.Context, out io.Writer, admin db.ConnConfig, configDir, gjConfig string) error {
+// prepareGraphjinStore makes sure that DeepORG's store holds the customer
+// configuration. A config file from an earlier release moves into the
+// store; a new install gets the seed. A later start adds the settings that
+// a new release needs.
+func prepareGraphjinStore(ctx context.Context, out io.Writer, admin db.ConnConfig, configDir, gjConfig, seed string) error {
 	orgID, created, err := bootstrapOrg(ctx, admin)
 	if err != nil {
 		return fmt.Errorf("find or create the organization: %w", err)
@@ -66,25 +75,79 @@ func prepareGraphjinAuth(ctx context.Context, out io.Writer, admin db.ConnConfig
 	if gjConfig == "" {
 		return nil
 	}
-	secret, err := gjconfig.SigningSecretB64(configDir, orgID)
+	dir := filepath.Dir(gjConfig)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	pool, err := pgxpool.New(ctx, admin.DSN())
 	if err != nil {
 		return err
 	}
-	r, err := gjconfig.ReconcileFile(gjConfig, secret)
+	defer pool.Close()
+	store, err := gjstore.Open(ctx, pool, admin, configDir, dir, orgID)
 	if err != nil {
 		return err
 	}
-	if r.System {
-		fmt.Fprintf(out, "moved the old GraphJin system source to the system block in %s\n", gjConfig)
+	// Serve is not up at this step; it loads the document when it starts.
+	store.Reloaded = nil
+	_, version, err := store.Read(ctx)
+	if err != nil {
+		return err
 	}
-	if r.Secret {
-		fmt.Fprintf(out, "wrote the GraphJin JWT secret for organization %s to %s\n", orgID, gjConfig)
+	if version != gjhost.NoStoredConfig {
+		// DeepORG deletes the config file when it serves the store. A file
+		// that is here again came back with a return to an earlier release.
+		if text, err := os.ReadFile(gjConfig); err == nil {
+			imported, err := gjstore.Import(text, dir)
+			if err != nil {
+				return fmt.Errorf("%s: %w", gjConfig, err)
+			}
+			applied, err := store.Apply(ctx, gjstore.Change{Actor: "migration", Reason: "import of " + filepath.Base(gjConfig) + ", which an earlier release wrote",
+				Edit: func([]byte) ([]byte, error) { return imported.Document, nil }})
+			if err != nil {
+				return fmt.Errorf("%s: %w", gjConfig, err)
+			}
+			if applied.Changed {
+				fmt.Fprintf(out, "%s differs from the stored DeepORG configuration, so it is the new version; the history holds the version before it (%d secrets and %d key files moved in)\n",
+					gjConfig, imported.Secrets, imported.KeyFiles)
+			}
+		} else if !os.IsNotExist(err) {
+			return err
+		}
+		var r gjconfig.Result
+		applied, err := store.Apply(ctx, gjstore.Change{Actor: "start", Reason: "settings that this release needs", Edit: func(doc []byte) ([]byte, error) {
+			var err error
+			r, err = gjconfig.ReconcileDocument(string(doc))
+			return []byte(r.Content), err
+		}})
+		if err != nil {
+			return err
+		}
+		if applied.Changed {
+			fmt.Fprintf(out, "updated the stored DeepORG configuration: system block %t, write policy %t, managed folders %t\n", r.System, r.WritePolicy, r.Paths)
+		}
+		return nil
 	}
-	if r.Paths {
-		fmt.Fprintf(out, "moved the managed specs and files folders in %s to paths beside the config\n", gjConfig)
+	from, reason := gjConfig, "import of "+filepath.Base(gjConfig)
+	text, err := os.ReadFile(gjConfig)
+	if os.IsNotExist(err) {
+		if seed == "" {
+			return fmt.Errorf("the DeepORG store holds no configuration and no --graphjin-seed is set")
+		}
+		from, reason = seed, "first configuration"
+		text, err = os.ReadFile(seed)
 	}
-	if r.WritePolicy {
-		fmt.Fprintf(out, "turned on GraphJin mutations and listed the worker roles in %s\n", gjConfig)
+	if err != nil {
+		return err
 	}
+	imported, err := gjstore.Import(text, dir)
+	if err != nil {
+		return fmt.Errorf("%s: %w", from, err)
+	}
+	if _, err := store.Apply(ctx, gjstore.Change{Actor: "migration", Reason: reason,
+		Edit: func([]byte) ([]byte, error) { return imported.Document, nil }}); err != nil {
+		return fmt.Errorf("%s: %w", from, err)
+	}
+	fmt.Fprintf(out, "customer DeepORG configuration written to the store from %s (%d secrets and %d key files moved in)\n", from, imported.Secrets, imported.KeyFiles)
 	return nil
 }

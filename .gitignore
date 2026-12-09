@@ -24,7 +24,7 @@ out/
 .env.local
 .env.*.local
 
-# GraphJin's working dir — everything except templates + committed
+# DeepORG's working dir — everything except templates + committed
 # operating-loop config is runtime
 db/graphjin/*
 !db/graphjin/dev.example.yml

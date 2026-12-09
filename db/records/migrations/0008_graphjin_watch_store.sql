@@ -1,7 +1,7 @@
--- GraphJin 3.18.42 creates these tables when its durable artifact/watch
+-- DeepORG 3.18.42 creates these tables when its durable artifact/watch
 -- control plane first starts. Create the pinned schema during the governed
 -- records migration instead, so the exhaustive policy projection sees and
--- blocks the raw store relations before GraphJin can serve any request.
+-- blocks the raw store relations before DeepORG can serve any request.
 
 create schema if not exists _graphjin;
 

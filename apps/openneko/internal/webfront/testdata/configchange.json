@@ -97,10 +97,13 @@
         "audit"
        ],
        "blocked_tables_remove": [
-        "orders"
+        "orders",
+        "audit"
        ],
        "admin_tables_remove": [
-        "orders"
+        "orders",
+        "payroll",
+        "hr.salary"
        ]
       }
      }
@@ -504,7 +507,7 @@
     "kind": "database",
     "secretRef": "missing"
    },
-   "error": "no stored source secret named \"missing\"; add it in GraphJin Config first",
+   "error": "no stored source secret named \"missing\"; add it in DeepORG Config first",
    "errorName": "Error"
   },
   {
@@ -512,10 +515,10 @@
    "payload": {
     "action": "register_source",
     "name": "erp",
-    "type": "oracle",
+    "type": "sqlite",
     "secretRef": "erp-password"
    },
-   "error": "register_source database type must be postgres, mysql, mariadb (received \"oracle\")",
+   "error": "register_source database type must be postgres, mysql, mariadb, mssql, oracle, snowflake, redshift, databricks, clickhouse, mongodb, cassandra (received \"sqlite\")",
    "errorName": "Error"
   },
   {
@@ -2335,11 +2338,11 @@
    "problems": [
     {
      "field": "read",
-     "message": "GraphJin does not accept this read access: unknown mode \"x\".",
+     "message": "DeepORG does not accept this read access: unknown mode \"x\".",
      "detail": "sources[\"erp\"].access.read: unknown mode \"x\""
     }
    ],
-   "text": "GraphJin does not accept this read access: unknown mode \"x\"."
+   "text": "DeepORG does not accept this read access: unknown mode \"x\"."
   },
   {
    "name": "names",
@@ -2371,7 +2374,7 @@
     },
     {
      "field": "type",
-     "message": "GraphJin does not support this database type.",
+     "message": "DeepORG does not support this database type.",
      "detail": "unsupported database type \"oracle\""
     },
     {
@@ -2381,11 +2384,11 @@
     },
     {
      "field": null,
-     "message": "GraphJin did not accept this change.",
+     "message": "DeepORG did not accept this change.",
      "detail": "other"
     }
    ],
-   "text": "Give the source a name. A source with this name already exists. Choose another name. GraphJin does not support this database type. This is a system database. Choose the database that holds the business data. GraphJin did not accept this change."
+   "text": "Give the source a name. A source with this name already exists. Choose another name. DeepORG does not support this database type. This is a system database. Choose the database that holds the business data. DeepORG did not accept this change."
   },
   {
    "name": "names other action",
@@ -2423,7 +2426,7 @@
  "merges": [
   {
    "name": "new database source",
-   "raw": "# GraphJin config\napp_name: test\nsources:\n  - name: erp\n    kind: database\n    type: postgres\n    host: db\n    password: ${ERP_PASSWORD}\n    read_only: true\n    access:\n      read: account\n      blocked_tables: [payroll, audit]\n      admin_tables:\n        - salaries\nroles:\n  - name: user\n    match: id IS NOT NULL\n",
+   "raw": "# DeepORG config\napp_name: test\nsources:\n  - name: erp\n    kind: database\n    type: postgres\n    host: db\n    password: ${ERP_PASSWORD}\n    read_only: true\n    access:\n      read: account\n      blocked_tables: [payroll, audit]\n      admin_tables:\n        - salaries\nroles:\n  - name: user\n    match: id IS NOT NULL\n",
    "update": {
     "update_sources": [
      {
@@ -2446,11 +2449,11 @@
      }
     ]
    },
-   "value": "# GraphJin config\napp_name: test\nsources:\n  - name: erp\n    kind: database\n    type: postgres\n    host: db\n    password: ${ERP_PASSWORD}\n    read_only: true\n    access:\n      read: account\n      blocked_tables: [ payroll, audit ]\n      admin_tables:\n        - salaries\n  - name: crm\n    kind: database\n    read_only: true\n    type: mysql\n    host: h\n    port: 3306\n    user: u\n    password: gjsecret://sources/crm/password\n    access:\n      read: authenticated\n      write: blocked\n      delete: blocked\n      blocked_tables:\n        - x\nroles:\n  - name: user\n    match: id IS NOT NULL\n"
+   "value": "# DeepORG config\napp_name: test\nsources:\n  - name: erp\n    kind: database\n    type: postgres\n    host: db\n    password: ${ERP_PASSWORD}\n    read_only: true\n    access:\n      read: account\n      blocked_tables: [ payroll, audit ]\n      admin_tables:\n        - salaries\n  - name: crm\n    kind: database\n    read_only: true\n    type: mysql\n    host: h\n    port: 3306\n    user: u\n    password: pw-planted\n    access:\n      read: authenticated\n      write: blocked\n      delete: blocked\n      blocked_tables:\n        - x\nroles:\n  - name: user\n    match: id IS NOT NULL\n"
   },
   {
    "name": "existing source merge",
-   "raw": "# GraphJin config\napp_name: test\nsources:\n  - name: erp\n    kind: database\n    type: postgres\n    host: db\n    password: ${ERP_PASSWORD}\n    read_only: true\n    access:\n      read: account\n      blocked_tables: [payroll, audit]\n      admin_tables:\n        - salaries\nroles:\n  - name: user\n    match: id IS NOT NULL\n",
+   "raw": "# DeepORG config\napp_name: test\nsources:\n  - name: erp\n    kind: database\n    type: postgres\n    host: db\n    password: ${ERP_PASSWORD}\n    read_only: true\n    access:\n      read: account\n      blocked_tables: [payroll, audit]\n      admin_tables:\n        - salaries\nroles:\n  - name: user\n    match: id IS NOT NULL\n",
    "update": {
     "update_sources": [
      {
@@ -2468,11 +2471,11 @@
      }
     ]
    },
-   "value": "# GraphJin config\napp_name: test\nsources:\n  - name: erp\n    kind: database\n    type: postgres\n    host: db\n    password: ${ERP_PASSWORD}\n    read_only: true\n    access:\n      read: admin\n      blocked_tables: [ payroll, audit ]\n      admin_tables:\n        - salaries\n    capabilities:\n      api.write: true\n    headers:\n      Authorization: gjsecret://sources/erp/headers/Authorization\n      X-Plain: y\nroles:\n  - name: user\n    match: id IS NOT NULL\n"
+   "value": "# DeepORG config\napp_name: test\nsources:\n  - name: erp\n    kind: database\n    type: postgres\n    host: db\n    password: ${ERP_PASSWORD}\n    read_only: true\n    access:\n      read: admin\n      blocked_tables: [ payroll, audit ]\n      admin_tables:\n        - salaries\n    capabilities:\n      api.write: true\n    headers:\n      Authorization: Bearer x\n      X-Plain: y\nroles:\n  - name: user\n    match: id IS NOT NULL\n"
   },
   {
    "name": "table patch",
-   "raw": "# GraphJin config\napp_name: test\nsources:\n  - name: erp\n    kind: database\n    type: postgres\n    host: db\n    password: ${ERP_PASSWORD}\n    read_only: true\n    access:\n      read: account\n      blocked_tables: [payroll, audit]\n      admin_tables:\n        - salaries\nroles:\n  - name: user\n    match: id IS NOT NULL\n",
+   "raw": "# DeepORG config\napp_name: test\nsources:\n  - name: erp\n    kind: database\n    type: postgres\n    host: db\n    password: ${ERP_PASSWORD}\n    read_only: true\n    access:\n      read: account\n      blocked_tables: [payroll, audit]\n      admin_tables:\n        - salaries\nroles:\n  - name: user\n    match: id IS NOT NULL\n",
    "update": {
     "source_patches": [
      {
@@ -2495,11 +2498,11 @@
      }
     ]
    },
-   "value": "# GraphJin config\napp_name: test\nsources:\n  - name: erp\n    kind: database\n    type: postgres\n    host: db\n    password: ${ERP_PASSWORD}\n    read_only: true\n    access:\n      read: account\n      blocked_tables:\n        - Salaries\n        - orders\n      admin_tables:\n        - payroll\nroles:\n  - name: user\n    match: id IS NOT NULL\n"
+   "value": "# DeepORG config\napp_name: test\nsources:\n  - name: erp\n    kind: database\n    type: postgres\n    host: db\n    password: ${ERP_PASSWORD}\n    read_only: true\n    access:\n      read: account\n      blocked_tables:\n        - Salaries\n        - orders\n      admin_tables:\n        - payroll\nroles:\n  - name: user\n    match: id IS NOT NULL\n"
   },
   {
    "name": "open tables",
-   "raw": "# GraphJin config\napp_name: test\nsources:\n  - name: erp\n    kind: database\n    type: postgres\n    host: db\n    password: ${ERP_PASSWORD}\n    read_only: true\n    access:\n      read: account\n      blocked_tables: [payroll, audit]\n      admin_tables:\n        - salaries\nroles:\n  - name: user\n    match: id IS NOT NULL\n",
+   "raw": "# DeepORG config\napp_name: test\nsources:\n  - name: erp\n    kind: database\n    type: postgres\n    host: db\n    password: ${ERP_PASSWORD}\n    read_only: true\n    access:\n      read: account\n      blocked_tables: [payroll, audit]\n      admin_tables:\n        - salaries\nroles:\n  - name: user\n    match: id IS NOT NULL\n",
    "update": {
     "source_patches": [
      {
@@ -2516,11 +2519,11 @@
      }
     ]
    },
-   "value": "# GraphJin config\napp_name: test\nsources:\n  - name: erp\n    kind: database\n    type: postgres\n    host: db\n    password: ${ERP_PASSWORD}\n    read_only: true\n    access:\n      read: account\n      blocked_tables:\n        - audit\n      admin_tables:\n        - salaries\n      write: blocked\nroles:\n  - name: user\n    match: id IS NOT NULL\n"
+   "value": "# DeepORG config\napp_name: test\nsources:\n  - name: erp\n    kind: database\n    type: postgres\n    host: db\n    password: ${ERP_PASSWORD}\n    read_only: true\n    access:\n      read: account\n      blocked_tables:\n        - audit\n      admin_tables:\n        - salaries\n      write: blocked\nroles:\n  - name: user\n    match: id IS NOT NULL\n"
   },
   {
    "name": "add and remove one table",
-   "raw": "# GraphJin config\napp_name: test\nsources:\n  - name: erp\n    kind: database\n    type: postgres\n    host: db\n    password: ${ERP_PASSWORD}\n    read_only: true\n    access:\n      read: account\n      blocked_tables: [payroll, audit]\n      admin_tables:\n        - salaries\nroles:\n  - name: user\n    match: id IS NOT NULL\n",
+   "raw": "# DeepORG config\napp_name: test\nsources:\n  - name: erp\n    kind: database\n    type: postgres\n    host: db\n    password: ${ERP_PASSWORD}\n    read_only: true\n    access:\n      read: account\n      blocked_tables: [payroll, audit]\n      admin_tables:\n        - salaries\nroles:\n  - name: user\n    match: id IS NOT NULL\n",
    "update": {
     "source_patches": [
      {
@@ -2537,11 +2540,11 @@
      }
     ]
    },
-   "value": "# GraphJin config\napp_name: test\nsources:\n  - name: erp\n    kind: database\n    type: postgres\n    host: db\n    password: ${ERP_PASSWORD}\n    read_only: true\n    access:\n      read: account\n      blocked_tables:\n        - audit\n        - orders\n      admin_tables:\n        - salaries\nroles:\n  - name: user\n    match: id IS NOT NULL\n"
+   "value": "# DeepORG config\napp_name: test\nsources:\n  - name: erp\n    kind: database\n    type: postgres\n    host: db\n    password: ${ERP_PASSWORD}\n    read_only: true\n    access:\n      read: account\n      blocked_tables:\n        - audit\n        - orders\n      admin_tables:\n        - salaries\nroles:\n  - name: user\n    match: id IS NOT NULL\n"
   },
   {
    "name": "patch absent source",
-   "raw": "# GraphJin config\napp_name: test\nsources:\n  - name: erp\n    kind: database\n    type: postgres\n    host: db\n    password: ${ERP_PASSWORD}\n    read_only: true\n    access:\n      read: account\n      blocked_tables: [payroll, audit]\n      admin_tables:\n        - salaries\nroles:\n  - name: user\n    match: id IS NOT NULL\n",
+   "raw": "# DeepORG config\napp_name: test\nsources:\n  - name: erp\n    kind: database\n    type: postgres\n    host: db\n    password: ${ERP_PASSWORD}\n    read_only: true\n    access:\n      read: account\n      blocked_tables: [payroll, audit]\n      admin_tables:\n        - salaries\nroles:\n  - name: user\n    match: id IS NOT NULL\n",
    "update": {
     "source_patches": [
      {
@@ -2552,11 +2555,11 @@
      }
     ]
    },
-   "error": "GraphJin source crm is absent from the durable config"
+   "error": "DeepORG source crm is absent from the durable config"
   },
   {
    "name": "roles",
-   "raw": "# GraphJin config\napp_name: test\nsources:\n  - name: erp\n    kind: database\n    type: postgres\n    host: db\n    password: ${ERP_PASSWORD}\n    read_only: true\n    access:\n      read: account\n      blocked_tables: [payroll, audit]\n      admin_tables:\n        - salaries\nroles:\n  - name: user\n    match: id IS NOT NULL\n",
+   "raw": "# DeepORG config\napp_name: test\nsources:\n  - name: erp\n    kind: database\n    type: postgres\n    host: db\n    password: ${ERP_PASSWORD}\n    read_only: true\n    access:\n      read: account\n      blocked_tables: [payroll, audit]\n      admin_tables:\n        - salaries\nroles:\n  - name: user\n    match: id IS NOT NULL\n",
    "update": {
     "roles": [
      {
@@ -2570,17 +2573,17 @@
      }
     ]
    },
-   "value": "# GraphJin config\napp_name: test\nsources:\n  - name: erp\n    kind: database\n    type: postgres\n    host: db\n    password: ${ERP_PASSWORD}\n    read_only: true\n    access:\n      read: account\n      blocked_tables: [ payroll, audit ]\n      admin_tables:\n        - salaries\nroles:\n  - name: USER\n    match: x\n  - name: analyst\n    match: y\n    comment: z\n"
+   "value": "# DeepORG config\napp_name: test\nsources:\n  - name: erp\n    kind: database\n    type: postgres\n    host: db\n    password: ${ERP_PASSWORD}\n    read_only: true\n    access:\n      read: account\n      blocked_tables: [ payroll, audit ]\n      admin_tables:\n        - salaries\nroles:\n  - name: USER\n    match: x\n  - name: analyst\n    match: y\n    comment: z\n"
   },
   {
    "name": "remove",
-   "raw": "# GraphJin config\napp_name: test\nsources:\n  - name: erp\n    kind: database\n    type: postgres\n    host: db\n    password: ${ERP_PASSWORD}\n    read_only: true\n    access:\n      read: account\n      blocked_tables: [payroll, audit]\n      admin_tables:\n        - salaries\nroles:\n  - name: user\n    match: id IS NOT NULL\n",
+   "raw": "# DeepORG config\napp_name: test\nsources:\n  - name: erp\n    kind: database\n    type: postgres\n    host: db\n    password: ${ERP_PASSWORD}\n    read_only: true\n    access:\n      read: account\n      blocked_tables: [payroll, audit]\n      admin_tables:\n        - salaries\nroles:\n  - name: user\n    match: id IS NOT NULL\n",
    "update": {
     "remove_sources": [
      "ERP"
     ]
    },
-   "value": "# GraphJin config\napp_name: test\nsources: []\nroles:\n  - name: user\n    match: id IS NOT NULL\n"
+   "value": "# DeepORG config\napp_name: test\nsources: []\nroles:\n  - name: user\n    match: id IS NOT NULL\n"
   },
   {
    "name": "no sources yet",
@@ -2631,29 +2634,29 @@
      }
     ]
    },
-   "value": "sources:\n  - name: a/b\n    kind: file\n    list:\n      - name: n\n        token: gjsecret://sources/a_b/list/n/token\n      - password: gjsecret://sources/a_b/list/1/password\n"
+   "value": "sources:\n  - name: a/b\n    kind: file\n    list:\n      - name: n\n        token: t\n      - password: p\n"
   },
   {
    "name": "bad yaml",
    "raw": "a: [\n",
    "update": {},
-   "error": "GraphJin config is not valid YAML: Flow sequence in block collection must be sufficiently indented and end with a ] at line 2, column 1:\n\na: [\n\n^\n"
+   "error": "DeepORG config is not valid YAML: Flow sequence in block collection must be sufficiently indented and end with a ] at line 2, column 1:\n\na: [\n\n^\n"
   },
   {
    "name": "root list",
    "raw": "- a\n",
    "update": {},
-   "error": "GraphJin config root must be a YAML object"
+   "error": "DeepORG config root must be a YAML object"
   },
   {
    "name": "sources map",
    "raw": "sources: {}\n",
    "update": {},
-   "error": "GraphJin config sources must be a YAML list"
+   "error": "DeepORG config sources must be a YAML list"
   },
   {
    "name": "no name",
-   "raw": "# GraphJin config\napp_name: test\nsources:\n  - name: erp\n    kind: database\n    type: postgres\n    host: db\n    password: ${ERP_PASSWORD}\n    read_only: true\n    access:\n      read: account\n      blocked_tables: [payroll, audit]\n      admin_tables:\n        - salaries\nroles:\n  - name: user\n    match: id IS NOT NULL\n",
+   "raw": "# DeepORG config\napp_name: test\nsources:\n  - name: erp\n    kind: database\n    type: postgres\n    host: db\n    password: ${ERP_PASSWORD}\n    read_only: true\n    access:\n      read: account\n      blocked_tables: [payroll, audit]\n      admin_tables:\n        - salaries\nroles:\n  - name: user\n    match: id IS NOT NULL\n",
    "update": {
     "update_sources": [
      {
@@ -2661,17 +2664,17 @@
      }
     ]
    },
-   "error": "GraphJin source persistence needs a source name"
+   "error": "DeepORG source persistence needs a source name"
   },
   {
    "name": "invalid source",
-   "raw": "# GraphJin config\napp_name: test\nsources:\n  - name: erp\n    kind: database\n    type: postgres\n    host: db\n    password: ${ERP_PASSWORD}\n    read_only: true\n    access:\n      read: account\n      blocked_tables: [payroll, audit]\n      admin_tables:\n        - salaries\nroles:\n  - name: user\n    match: id IS NOT NULL\n",
+   "raw": "# DeepORG config\napp_name: test\nsources:\n  - name: erp\n    kind: database\n    type: postgres\n    host: db\n    password: ${ERP_PASSWORD}\n    read_only: true\n    access:\n      read: account\n      blocked_tables: [payroll, audit]\n      admin_tables:\n        - salaries\nroles:\n  - name: user\n    match: id IS NOT NULL\n",
    "update": {
     "update_sources": [
      "x"
     ]
    },
-   "error": "GraphJin update_sources contains an invalid source"
+   "error": "DeepORG update_sources contains an invalid source"
   }
  ],
  "describes": [
@@ -2716,7 +2719,7 @@
        "kind": "database",
        "sentences": [
         "A MySQL source: database c, on h, port 3306, with the login u.",
-        "OpenNeko only reads it. GraphJin blocks every change to this database.",
+        "OpenNeko only reads it. DeepORG blocks every change to this database.",
         "Who may read: everyone who is signed in.",
         "Who may change or delete: nobody.",
         "Hidden from everyone (1): x.",
@@ -2784,7 +2787,7 @@
        "kind": "database",
        "sentences": [
         "A PostgreSQL source: on db.",
-        "OpenNeko only reads it. GraphJin blocks every change to this database.",
+        "OpenNeko only reads it. DeepORG blocks every change to this database.",
         "Who may read: everyone who is signed in, only rows where account_id is their organization.",
         "Who may change or delete: nobody.",
         "Hidden from everyone (1): payroll.",
@@ -2801,7 +2804,7 @@
        "kind": "database",
        "sentences": [
         "A PostgreSQL source: on db.",
-        "OpenNeko only reads it. GraphJin blocks every change to this database.",
+        "OpenNeko only reads it. DeepORG blocks every change to this database.",
         "Who may read: everyone who is signed in, only rows where account_id is their organization.",
         "Who may change or delete: nobody.",
         "Hidden from everyone (1): orders.",
@@ -2885,7 +2888,7 @@
        "kind": "api",
        "sentences": [
         "An API source, described by the OpenAPI documents orders.",
-        "OpenNeko only reads it. GraphJin blocks every write call.",
+        "OpenNeko only reads it. DeepORG blocks every write call.",
         "Who may read: everyone who is signed in.",
         "Who may change or delete: nobody."
        ]
@@ -3302,7 +3305,7 @@
    "orgId": "o",
    "sourceName": "docs",
    "runtimeBase": "../files",
-   "error": "managed GraphJin file runtime directory must be absolute or inside the config folder"
+   "error": "managed DeepORG file runtime directory must be absolute or inside the config folder"
   },
   {
    "orgId": "o",

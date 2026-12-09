@@ -11,7 +11,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"os"
 	"regexp"
 	"slices"
 	"strings"
@@ -160,7 +159,7 @@ func (a *API) listItemOptions(ctx context.Context, orgID, typ string) ([]itemOpt
 		}
 		return out, nil
 	case "api_operation":
-		for _, id := range listGraphjinAPIOperations(os.Getenv("OPENNEKO_GRAPHJIN_CONFIG")) {
+		for _, id := range a.graphjinAPIOperations(ctx) {
 			parts := strings.Split(id, ":")
 			out = append(out, option(id, strings.Join(parts[1:], " · "), parts[0]))
 		}
@@ -225,7 +224,7 @@ type graphjinClaims struct {
 }
 
 // mintGraphjinToken is mintGraphjinToken() in
-// packages/llm/src/graphjin/token.ts. GraphJin keys the HMAC with the base64
+// packages/llm/src/graphjin/token.ts. DeepORG keys the HMAC with the base64
 // text of the derived secret, not with its bytes.
 func (a *API) mintGraphjinToken(c graphjinClaims, ttl time.Duration) (string, error) {
 	secret, err := config.SigningSecret(a.SecretsDir, "graphjin:"+c.orgID)
@@ -269,7 +268,7 @@ func catalogWhere(kind string, databaseName *string) string {
 }
 
 // graphjinCatalog is graphjinCatalog() in apps/web/src/lib/groups-admin.ts:
-// GraphJin that does not answer gives the rows read so far.
+// DeepORG that does not answer gives the rows read so far.
 func (a *API) graphjinCatalog(ctx context.Context, orgID, kind string, databaseName *string) ([]catalogRow, error) {
 	var graphqlURL *string
 	err := a.DB.QueryRow(ctx, `select graphql_url from data_source where org_id = $1 and enabled = true

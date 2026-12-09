@@ -326,7 +326,7 @@ func ParseManifest(input any) (*Manifest, error) {
 func (m *Manifest) crossCheck() error {
 	var problems []string
 	if m.Artifacts.GraphJin != nil && m.Compatibility.GraphJin == nil {
-		problems = append(problems, "compatibility.graphjin: GraphJin artifacts require GraphJin compatibility")
+		problems = append(problems, "compatibility.graphjin: DeepORG artifacts require DeepORG compatibility")
 	}
 	inputs, secrets := map[string]bool{}, map[string]bool{}
 	for i, in := range m.Inputs {

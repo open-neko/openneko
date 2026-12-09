@@ -20,12 +20,25 @@ export const adminCases: Case[] = [
   },
   { op: "GET /admin/overview", name: "is for administrators only", as: "member", status: 403 },
   {
-    op: "GET /admin/graphjin/config", name: "reports the config descriptions and the file view", status: 200,
+    op: "GET /admin/graphjin/config", name: "reports the config descriptions and the stored config", status: 200,
     check: (r) => {
       expect(Array.isArray(body(r).descriptions)).toBe(true);
     },
   },
   { op: "GET /admin/graphjin/config", name: "is for administrators only", as: "member", status: 403 },
+  { op: "GET /admin/graphjin/sources", name: "is for administrators only", as: "member", status: 403 },
+  {
+    op: "POST /admin/graphjin/sources", name: "is for administrators only", as: "member", status: 403,
+    request: { body: { action: "remove_source", name: "none" } },
+  },
+  { op: "GET /admin/graphjin/tables", name: "is for administrators only", as: "member", status: 403, request: { query: { source: "none" } } },
+  { op: "GET /admin/graphjin/operations", name: "is for administrators only", as: "member", status: 403, request: { query: { source: "none" } } },
+  { op: "GET /admin/graphjin/history", name: "is for administrators only", as: "member", status: 403 },
+  { op: "GET /admin/graphjin/history/{id}", name: "is for administrators only", as: "member", status: 403, request: { params: { id: "1" } } },
+  {
+    op: "POST /admin/graphjin/history/{id}/restore", name: "is for administrators only", as: "member", status: 403,
+    request: { params: { id: "1" }, body: {} },
+  },
   { op: "GET /admin/change-password", name: "reports the password state", status: 200 },
   {
     op: "POST /admin/change-password", name: "refuses an install that connects by URL", status: 409,

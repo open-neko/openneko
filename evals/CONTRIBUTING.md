@@ -73,7 +73,7 @@ or reuses these versioned files:
    `min_token_usage_coverage: 1`; do not require dollar cost because local and
    self-hosted models may not have a meaningful USD price.
 4. `evals/configs/<config>.yaml` selects the suite, dataset snapshot, backend,
-   provider/model, direct or delegated GraphJin path, repetitions, budgets,
+   provider/model, direct or delegated DeepORG path, repetitions, budgets,
    pricing catalog, and result policy. A catalog entry enables an estimate; an
    unknown or local model remains valid with cost marked unavailable.
 

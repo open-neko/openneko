@@ -98,12 +98,6 @@ func toolStepLabel(name string, input any) string {
 		label = "Looking through the data catalog"
 	case "graphjin_validate_where_clause":
 		label = "Checking a query filter"
-	case "source_config_manager_describe_source_graph":
-		label = "Checking the connected data sources"
-	case "source_config_manager_describe_source_config":
-		label = "Reading the data source settings"
-	case "source_config_manager_check_source":
-		label = "Testing a data source connection"
 	case "files_search":
 		label = with("Searching your files", forQuery(input))
 	case "files_read_text":
@@ -174,7 +168,7 @@ func genericStepLabel(family string) string {
 		return "Preparing the " + plainWords(strings.TrimPrefix(family, "pack_actions_")) + " action"
 	}
 	verb := family
-	for _, server := range []string{"user_manager_", "channel_manager_", "data_source_manager_", "source_config_manager_", "workflow_builder_", "rule_builder_", "graphjin_"} {
+	for _, server := range []string{"user_manager_", "channel_manager_", "data_source_manager_", "workflow_builder_", "rule_builder_", "graphjin_"} {
 		verb = strings.TrimPrefix(verb, server)
 	}
 	switch {

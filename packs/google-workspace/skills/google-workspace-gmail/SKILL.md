@@ -6,7 +6,7 @@ license: Apache-2.0
 
 # Use Gmail
 
-Use GraphJin reads to find messages, threads, drafts, labels, history, and
+Use DeepORG reads to find messages, threads, drafts, labels, history, and
 attachments. Use `userId: me` for the connected account. Search first. Fetch a
 full message only after its ID matches the request.
 

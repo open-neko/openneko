@@ -1,7 +1,7 @@
 # Parallel web search pack
 
 This pack searches the open web through Parallel's Search REST API, as a
-GraphJin API source pinned to `api.parallel.ai`. It replaces the
+DeepORG API source pinned to `api.parallel.ai`. It replaces the
 `@open-neko/plugin-parallel-search` plugin, which called Parallel's Search MCP
 server from plugin code. No plugin code runs inside OpenNeko.
 
@@ -9,7 +9,7 @@ server from plugin code. No plugin code runs inside OpenNeko.
 
 1. Create an API key at Parallel.
 2. Open Admin, Settings, Packs and install Parallel web search. Paste the key.
-   GraphJin seals it in its keystore and sends it as `x-api-key`.
+   OpenNeko seals it in the stored DeepORG config, and DeepORG sends it as `x-api-key`.
 3. Choose **ask** or **auto** for `parallel_search.approval`. Each search sends
    its search text to Parallel. With ask (the default), a person approves each
    search; with auto, searches run without approval.
@@ -29,11 +29,11 @@ The search objective holds at most 500 characters, and `search_queries` holds at
 | `web_fetch` | Not available. See below. |
 
 Parallel's Search API takes POST, so search is a reviewed action rather than a
-GraphJin read, and the pack has no saved query.
+DeepORG read, and the pack has no saved query.
 
 The plugin's `web_fetch` called Parallel's Extract API. That API needs a
 `parallel-beta` request header with a fixed value, and a pack cannot set a
-fixed header: GraphJin source specs have no static headers, and a pack action
+fixed header: DeepORG source specs have no static headers, and a pack action
 sends only path, query, body, and its idempotency header. The skill reads a
 known page with a domain-restricted search instead.
 

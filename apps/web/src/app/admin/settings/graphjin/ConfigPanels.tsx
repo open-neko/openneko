@@ -16,7 +16,7 @@ function Notice({ text, tone = "text-text2" }: { text: string; tone?: string }) 
   );
 }
 
-export default function ConfigPanels() {
+export default function ConfigPanels({ refreshKey = 0 }: { refreshKey?: number }) {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   useEffect(() => {
     let cancelled = false;
@@ -26,10 +26,10 @@ export default function ConfigPanels() {
     return () => {
       cancelled = true;
     };
-  }, []);
-  if (loaded === null) return <Notice text="Reading the GraphJin config…" />;
+  }, [refreshKey]);
+  if (loaded === null) return <Notice text="Reading the DeepORG config…" />;
   if (!loaded.ok) {
-    return <Notice tone="text-danger" text={`OpenNeko could not read the GraphJin config: ${loaded.error}`} />;
+    return <Notice tone="text-danger" text={`OpenNeko could not read the DeepORG config: ${loaded.error}`} />;
   }
   return (
     <>

@@ -397,13 +397,13 @@ export function createAdventureWorksMetricDriver(
         signal: AbortSignal.timeout(5_000),
       }).catch((cause) => {
         throw new EvalEnvironmentError(
-          `GraphJin preflight failed: ${cause instanceof Error ? cause.message : cause}`,
+          `DeepORG preflight failed: ${cause instanceof Error ? cause.message : cause}`,
           "graphjin_unreachable",
         );
       });
       if (!response.ok) {
         throw new EvalEnvironmentError(
-          `GraphJin preflight returned HTTP ${response.status}`,
+          `DeepORG preflight returned HTTP ${response.status}`,
           "graphjin_unhealthy",
         );
       }

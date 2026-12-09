@@ -57,7 +57,7 @@ Actions, Runs, Library, Memory, Skills, Integrations, Admin, Settings,
 Sign-in, and Onboarding. `apps/web/AGENTS.md` is the authority on this
 scope.
 
-OpenNeko reads a customer database through GraphJin. It routes governed writes to
+OpenNeko reads a customer database through DeepORG. It routes governed writes to
 OpenAPI sources, never to the customer database.
 
 A solution pack integrates one application. The Magento pack installs with one
@@ -79,7 +79,7 @@ Capabilities:
 - The operator approves actions through commits, not free-form model writes.
 - Packs, workflows, rules and policies, runs and replay, library, memory,
   skills, and integrations complete the operator loop.
-- Admin covers users, rules, and settings for agent, data, GraphJin,
+- Admin covers users, rules, and settings for agent, data, DeepORG,
   packs, research, rules, security, SSO, and sign-in.
 
 Constraints:

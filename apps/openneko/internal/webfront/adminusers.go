@@ -463,25 +463,16 @@ var commonPasswords = map[string]bool{"secret": true, "password": true, "postgre
 
 // databaseURLConfigured is configuredDatabaseUrl() in packages/db.
 func (a *API) databaseURLConfigured() (bool, error) {
-	if file := strings.TrimSpace(os.Getenv("OPENNEKO_DATABASE_URL_FILE")); file != "" {
-		raw, err := os.ReadFile(file)
-		if err != nil {
-			return false, err
-		}
-		if strings.TrimSpace(string(raw)) == "" {
-			return false, fmt.Errorf("OPENNEKO_DATABASE_URL_FILE (%s) is empty", file)
-		}
-		return true, nil
-	}
 	local, _ := config.ReadLocal(a.SecretsDir)
-	return strings.TrimSpace(local.DatabaseURL) != "", nil
+	url, err := config.DatabaseURL(a.SecretsDir, local)
+	return url != "", err
 }
 
 func (a *API) passwordChanged(w http.ResponseWriter, r *http.Request) {
 	if _, ok := a.accessAdmin(w, r); !ok {
 		return
 	}
-	changed := strings.TrimSpace(os.Getenv("OPENNEKO_DATABASE_URL_FILE")) != ""
+	changed, _ := config.DatabaseURLSupplied(a.SecretsDir)
 	if !changed {
 		local, _ := config.ReadLocal(a.SecretsDir)
 		changed = local.DatabaseURL != "" || local.Pg != nil && local.Pg.Password != "" && local.Pg.Password != "secret"

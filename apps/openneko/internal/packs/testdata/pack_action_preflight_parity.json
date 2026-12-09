@@ -9,8 +9,8 @@
     {
       "name": "blocked_with_reason",
       "kind": "magento.add_internal_order_comment",
-      "definition": { "enabled": true, "readiness": "blocked", "reason": "GraphJin REST mutations require a newer release" },
-      "expectedError": "pack action magento.add_internal_order_comment is blocked: GraphJin REST mutations require a newer release"
+      "definition": { "enabled": true, "readiness": "blocked", "reason": "DeepORG REST mutations require a newer release" },
+      "expectedError": "pack action magento.add_internal_order_comment is blocked: DeepORG REST mutations require a newer release"
     },
     {
       "name": "trimmed_reason",

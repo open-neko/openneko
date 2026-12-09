@@ -27,7 +27,7 @@ export function managedFileSourceRuntimeRoot(input: {
 }): string {
   const runtimeBase = (input.runtimeBase ?? "/config/files").replace(/\/+$/, "");
   if (!runtimeBase.startsWith("/")) {
-    throw new Error("managed GraphJin file runtime directory must be absolute");
+    throw new Error("managed DeepORG file runtime directory must be absolute");
   }
   return `${runtimeBase}/${managedFileSourceDirectoryName(input.orgId, input.sourceName)}`;
 }

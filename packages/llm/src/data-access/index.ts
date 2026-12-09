@@ -43,14 +43,14 @@ export function setDataBackend(next: DataBackend | undefined): void {
 
 export function assertReadOnlyGraphql(query: string): void {
   const text = query.trim();
-  if (!text) throw new Error("GraphJin read query is empty");
+  if (!text) throw new Error("DeepORG read query is empty");
   // Rejecting the words even in a string or comment is a false positive at
   // worst; accepting either operation makes the read path a write path.
   if (/\b(?:mutation|subscription)\b/i.test(text)) {
-    throw new Error("GraphJin agent broker allows query operations only");
+    throw new Error("DeepORG agent broker allows query operations only");
   }
   if (!text.startsWith("{") && !/^query\b/i.test(text)) {
-    throw new Error("GraphJin agent broker requires an explicit query operation");
+    throw new Error("DeepORG agent broker requires an explicit query operation");
   }
 }
 

@@ -18,7 +18,7 @@ import (
 	"github.com/open-neko/neko/apps/openneko/internal/testsock"
 )
 
-// startingGraphjin answers as the supervisor does while GraphJin starts: 503
+// startingGraphjin answers as the supervisor does while DeepORG starts: 503
 // for the first down requests, or for all of them when down is negative.
 type startingGraphjin struct {
 	mu           sync.Mutex
@@ -44,7 +44,7 @@ func (g *startingGraphjin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("content-type", "application/json")
 	if down {
 		w.WriteHeader(http.StatusServiceUnavailable)
-		_, _ = w.Write([]byte(`{"errors":[{"message":"GraphJin is starting"}]}`))
+		_, _ = w.Write([]byte(`{"errors":[{"message":"DeepORG is starting"}]}`))
 		return
 	}
 	result := `{"content":[{"type":"text","text":"ok"}]}`
@@ -115,7 +115,7 @@ func TestGraphjinRequestsWaitWhileItStarts(t *testing.T) {
 		_, err := listGraphjinMCPTools(ctx, ep)
 		var starting *graphjinStartingError
 		if lists, _ := gj.seen(); !errors.As(err, &starting) || lists < 2 || time.Since(began) > 3*time.Second ||
-			!strings.HasPrefix(err.Error(), "GraphJin MCP tools/list failed: 503 ") {
+			!strings.HasPrefix(err.Error(), "DeepORG MCP tools/list failed: 503 ") {
 			t.Fatalf("err %v, lists %d, took %s", err, lists, time.Since(began))
 		}
 	})

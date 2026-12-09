@@ -71,7 +71,7 @@ function memoryKey(memory: Memory): string {
 }
 
 // Allowed: tool calls are "trusted-broker" in Go and were "trusted-host" in the
-// old driver; Go lists the GraphJin tools at the turn start; Go's
+// old driver; Go lists the DeepORG tools at the turn start; Go's
 // memory.prefetched holds every prompt memory, the old driver only the target.
 function traceParityDifferences(node: Evidence, go: Evidence): string[] {
   const differences: string[] = [];

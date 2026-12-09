@@ -1,6 +1,6 @@
 schema_version: openneko.eval/v1
 id: adventureworks-harness-factorial
-description: Two providers through Ax on the direct GraphJin path.
+description: Two providers through Ax on the direct DeepORG path.
 adapter: adventureworks.metric
 semantics:
   ref: ../semantics.yaml

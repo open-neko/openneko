@@ -20,7 +20,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"golang.org/x/text/unicode/norm"
 	"gopkg.in/yaml.v3"
 )
@@ -146,6 +145,37 @@ func safeManagedFileName(value string) (string, error) {
 		return "", errors.New("managed file names must be 1-128 safe filename characters and may not contain a path")
 	}
 	return name, nil
+}
+
+// clear deletes the uploaded files and the approval mark of a removed
+// source, so the name is free for a new source.
+func (s managedSource) clear() error {
+	name, err := s.dirName()
+	if err != nil {
+		return nil
+	}
+	release, err := s.lock()
+	if err != nil {
+		return err
+	}
+	defer release()
+	return s.clearLocked(name)
+}
+
+func (s managedSource) clearLocked(name string) error {
+	if info, err := os.Lstat(filepath.Join(s.base, name)); err == nil && info.IsDir() {
+		if err := os.RemoveAll(filepath.Join(s.base, name)); err != nil {
+			return err
+		}
+	}
+	marker, err := s.controlPath("approved")
+	if err != nil {
+		return err
+	}
+	if err := os.Remove(marker); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return nil
 }
 
 func (s managedSource) ensureDir() (string, error) {
@@ -277,14 +307,10 @@ func (s managedSource) stage(uploads []managedUpload) error {
 
 // graphjinConfigHasSource is graphjinConfigHasSource() in
 // packages/llm/src/graphjin/persist-source-config.ts.
-func graphjinConfigHasSource(configFile, name string) (bool, error) {
-	raw, err := os.ReadFile(configFile)
-	if err != nil {
-		return false, err
-	}
+func graphjinConfigHasSource(raw []byte, name string) (bool, error) {
 	var doc yaml.Node
 	if yaml.Unmarshal(raw, &doc) != nil || len(doc.Content) != 1 || doc.Content[0].Kind != yaml.MappingNode {
-		return false, errors.New("GraphJin config is unavailable for source validation")
+		return false, errors.New("DeepORG config is unavailable for source validation")
 	}
 	root := doc.Content[0]
 	for i := 0; i+1 < len(root.Content); i += 2 {
@@ -293,7 +319,7 @@ func graphjinConfigHasSource(configFile, name string) (bool, error) {
 		}
 		sources := root.Content[i+1]
 		if sources.Kind != yaml.SequenceNode {
-			return false, errors.New("GraphJin config sources must be a YAML list")
+			return false, errors.New("DeepORG config sources must be a YAML list")
 		}
 		for _, item := range sources.Content {
 			if item.Kind != yaml.MappingNode {
@@ -308,17 +334,6 @@ func graphjinConfigHasSource(configFile, name string) (bool, error) {
 		return false, nil
 	}
 	return false, nil
-}
-
-func (a *API) sourceConfigEnabled(ctx context.Context, orgID string) (bool, error) {
-	var enabled bool
-	var raw []byte
-	err := a.DB.QueryRow(ctx, `select enabled, config from llm_provider_config
-		where org_id = $1 and scope = 'graphjin-config' limit 1`, orgID).Scan(&enabled, &raw)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return true, nil
-	}
-	return graphjinConfigSettingsFrom(true, enabled, raw).SourceConfigEnabled, err
 }
 
 // readUploadForm is `request.formData()`: it takes multipart and URL-encoded
@@ -350,16 +365,9 @@ func (a *API) fileSourceUpload(w http.ResponseWriter, r *http.Request) {
 		sendError(w, http.StatusNotFound, "not found")
 		return
 	}
-	if on, err := a.sourceConfigEnabled(r.Context(), act.OrgID); err != nil {
-		a.fail(w, r, err)
-		return
-	} else if !on {
-		sendError(w, http.StatusNotFound, "not found")
-		return
-	}
 	configFile := strings.TrimSpace(os.Getenv("OPENNEKO_GRAPHJIN_CONFIG"))
 	if configFile == "" {
-		sendError(w, http.StatusServiceUnavailable, "managed GraphJin file storage is unavailable")
+		sendError(w, http.StatusServiceUnavailable, "managed DeepORG file storage is unavailable")
 		return
 	}
 	const bodyLimit = maxManagedFileUploadSize + 1<<20
@@ -405,7 +413,7 @@ func (a *API) fileSourceUpload(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	files, err := a.stageFileSource(newManagedSource(configFile, act.OrgID, sourceName), configFile, headers)
+	files, err := a.stageFileSource(r.Context(), newManagedSource(configFile, act.OrgID, sourceName), headers)
 	if err != nil {
 		sendError(w, http.StatusBadRequest, err.Error())
 		return
@@ -434,7 +442,7 @@ func partFilename(h *multipart.FileHeader) string {
 	return h.Filename
 }
 
-func (a *API) stageFileSource(src managedSource, configFile string, headers []*multipart.FileHeader) ([]managedFile, error) {
+func (a *API) stageFileSource(ctx context.Context, src managedSource, headers []*multipart.FileHeader) ([]managedFile, error) {
 	release, err := src.lock()
 	if err != nil {
 		return nil, err
@@ -443,7 +451,11 @@ func (a *API) stageFileSource(src managedSource, configFile string, headers []*m
 	if err := src.assertMutable(); err != nil {
 		return nil, err
 	}
-	active, err := graphjinConfigHasSource(configFile, src.name)
+	config, err := a.graphjinDocument(ctx)
+	if err != nil {
+		return nil, err
+	}
+	active, err := graphjinConfigHasSource(config, src.name)
 	if err != nil {
 		return nil, err
 	}

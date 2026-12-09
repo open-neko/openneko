@@ -1,12 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Field, Input } from "@/components/ui/field";
+import { Field, Input, Textarea } from "@/components/ui/field";
 
-type SourceSecretSummary = {
+export type SourceSecretSummary = {
   name: string;
   description: string | null;
   host?: string | null;
@@ -19,10 +19,15 @@ type SourceSecretSummary = {
 
 export default function SourceSecretsPanel({
   initialSecrets,
+  onSecrets,
 }: {
   initialSecrets: SourceSecretSummary[];
+  onSecrets?: (secrets: SourceSecretSummary[]) => void;
 }) {
   const [secrets, setSecrets] = useState(initialSecrets);
+  useEffect(() => {
+    onSecrets?.(secrets);
+  }, [secrets, onSecrets]);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [value, setValue] = useState("");
@@ -31,6 +36,7 @@ export default function SourceSecretsPanel({
   const [dbname, setDbname] = useState("");
   const [login, setLogin] = useState("");
   const [allowUnverified, setAllowUnverified] = useState(false);
+  const [isKey, setIsKey] = useState(false);
   const [saving, setSaving] = useState(false);
 
   async function refresh() {
@@ -105,7 +111,8 @@ export default function SourceSecretsPanel({
         <div>
           <h2 className="settings-card-title">Connection secrets</h2>
           <p className="settings-card-copy">
-            Named credentials for GraphJin source registration requests. OpenNeko sends a password only to the host and port saved with it, with the database and login saved with it.
+            Named passwords, access tokens and private keys for database and API sources. OpenNeko sends a secret only to the host and port saved with it,
+            with the database and login saved with it. For an API, enter the database api, and as the login the user name, the name of the key, or token.
           </p>
         </div>
       </div>
@@ -129,16 +136,29 @@ export default function SourceSecretsPanel({
             placeholder="Warehouse read user"
           />
         </Field>
-        <Field label="Value" htmlFor="source-secret-value">
-          <Input
-            id="source-secret-value"
-            type="password"
-            value={value}
-            onChange={(e) => setValue(e.target.value)}
-            placeholder="Stored encrypted"
-            autoComplete="off"
-            spellCheck={false}
-          />
+        <Field label={isKey ? "Private key" : "Value"} htmlFor="source-secret-value" className={isKey ? "md:col-span-3" : undefined}>
+          {isKey ? (
+            <Textarea
+              id="source-secret-value"
+              value={value}
+              onChange={(e) => setValue(e.target.value)}
+              placeholder="-----BEGIN PRIVATE KEY-----"
+              rows={6}
+              className="font-mono"
+              autoComplete="off"
+              spellCheck={false}
+            />
+          ) : (
+            <Input
+              id="source-secret-value"
+              type="password"
+              value={value}
+              onChange={(e) => setValue(e.target.value)}
+              placeholder="Stored encrypted"
+              autoComplete="off"
+              spellCheck={false}
+            />
+          )}
         </Field>
         <Field label="Host" htmlFor="source-secret-host">
           <Input
@@ -180,6 +200,16 @@ export default function SourceSecretsPanel({
             autoComplete="off"
           />
         </Field>
+        <div className="flex items-end">
+          <Checkbox
+            label="The value is a private key file"
+            checked={isKey}
+            onCheckedChange={(checked) => {
+              setIsKey(checked === true);
+              setValue("");
+            }}
+          />
+        </div>
         <div className="flex items-end">
           <Checkbox
             label="Allow a server certificate that does not verify"

@@ -1,41 +1,26 @@
-import { rename, writeFile } from "node:fs/promises";
-import { basename, dirname, join } from "node:path";
-import { isMap, isSeq, parseDocument, YAMLSeq } from "yaml";
-
-/**
- * Pure helpers for the GraphJin sources-mode (agentic) config file.
- *
- * `openneko serve-init` applies the same three edits in Go before GraphJin
- * starts; the worker's boot pass uses these. host-provision.ts re-exports
- * them.
- */
-
-export const SOURCES_SECRET_PLACEHOLDER = "REPLACE_WITH_PER_ORG_SECRET_B64";
-export const SOURCES_JWT_SECRET_RE =
-  /(^auth:\s*\n\s+type:\s*jwt\s*\n\s+jwt:\s*\n(?:\s+#.*\n)*\s+secret:\s*")([^"]*)(")/m;
-export const LEGACY_PACKAGED_DEMO_GRAPHJIN_CONFIG = "/graphjin-config/agentic.yml";
+import { isMap, isSeq, parseDocument } from "yaml";
 
 const NON_DATABASE_SOURCE_KINDS = new Set(["api", "file", "graphjin"]);
 const GRAPHQL_MUTATION_RE = /\bmutation\b/i;
 
 /**
- * Sources-mode GraphJin blocks mutations against a `read_only: true` database
+ * Sources-mode DeepORG blocks mutations against a `read_only: true` database
  * in core and pins that flag at startup, so a later config patch cannot lift
  * it. Every source of an unknown kind counts as a database.
  */
 export function assertDatabaseSourcesReadOnly(raw: string): void {
   const document = parseDocument(raw);
   if (document.errors.length > 0 || !isMap(document.contents)) {
-    throw new Error("GraphJin config is not valid YAML");
+    throw new Error("DeepORG config is not valid YAML");
   }
   const sources = document.get("sources", true);
   if (sources == null) return;
   if (!isSeq(sources)) {
-    throw new Error("GraphJin config sources must be a YAML list");
+    throw new Error("DeepORG config sources must be a YAML list");
   }
   for (const item of sources.items) {
     if (!isMap(item)) {
-      throw new Error("GraphJin config source entries must be YAML objects");
+      throw new Error("DeepORG config source entries must be YAML objects");
     }
     const kind = item.get("kind");
     if (typeof kind === "string" && NON_DATABASE_SOURCE_KINDS.has(kind)) {
@@ -43,13 +28,13 @@ export function assertDatabaseSourcesReadOnly(raw: string): void {
     }
     if (item.get("read_only") !== true) {
       const name = String(item.get("name") ?? "<unnamed>");
-      throw new Error(`GraphJin database source "${name}" is not read_only`);
+      throw new Error(`DeepORG database source "${name}" is not read_only`);
     }
   }
 }
 
 /**
- * The trusted host forwards a GraphQL mutation to GraphJin only when the
+ * The trusted host forwards a GraphQL mutation to DeepORG only when the
  * org's config proves every database source is read-only. API sources can
  * then accept governed writes while the customer database never can. A
  * missing or unreadable config fails closed.
@@ -62,7 +47,7 @@ export async function assertGraphjinMutationAllowed(
   const cfgPath = configPath?.trim();
   if (!cfgPath) {
     throw new Error(
-      "GraphJin mutation blocked: OPENNEKO_GRAPHJIN_CONFIG is not set, so the host cannot confirm database sources are read-only",
+      "DeepORG mutation blocked: OPENNEKO_GRAPHJIN_CONFIG is not set, so the host cannot confirm database sources are read-only",
     );
   }
   let raw: string;
@@ -71,213 +56,14 @@ export async function assertGraphjinMutationAllowed(
     raw = await readFile(cfgPath, "utf8");
   } catch (e) {
     throw new Error(
-      `GraphJin mutation blocked: cannot read ${cfgPath}: ${e instanceof Error ? e.message : String(e)}`,
+      `DeepORG mutation blocked: cannot read ${cfgPath}: ${e instanceof Error ? e.message : String(e)}`,
     );
   }
   try {
     assertDatabaseSourcesReadOnly(raw);
   } catch (e) {
     throw new Error(
-      `GraphJin mutation blocked: ${e instanceof Error ? e.message : String(e)}`,
+      `DeepORG mutation blocked: ${e instanceof Error ? e.message : String(e)}`,
     );
   }
-}
-
-/** JWT roles the worker mints. GraphJin generates access blocks only for listed roles. */
-export const OPENNEKO_JWT_ROLES = [
-  {
-    name: "member",
-    comment: "OpenNeko organization member (JWT role minted by the worker)",
-  },
-  {
-    name: "service",
-    comment: "OpenNeko worker service identity (JWT role minted by the worker)",
-  },
-] as const;
-
-/**
- * Bring an existing sources-mode config up to the shipped write policy:
- * mutations pass the MCP layer, and the worker's JWT roles exist so every
- * source's access.write block applies to them. Database sources stay
- * read-only through their own `read_only` flag and the host guard. Legacy
- * configs without a `sources` list are left alone.
- */
-export function reconcileGraphjinWritePolicy(
-  raw: string,
-): { content: string; changed: boolean } {
-  const document = parseDocument(raw);
-  if (document.errors.length > 0) {
-    throw new Error(`GraphJin config is not valid YAML: ${document.errors[0].message}`);
-  }
-  if (!isMap(document.contents)) {
-    throw new Error("GraphJin config root must be a YAML object");
-  }
-  if (!document.has("sources")) return { content: raw, changed: false };
-
-  let changed = false;
-  const ensure = (path: string[], value: unknown) => {
-    if (document.getIn(path) === value) return;
-    document.setIn(path, value);
-    changed = true;
-  };
-  ensure(["mcp", "allow_mutations"], true);
-  ensure(["system", "capabilities", "raw_graphql.mutate"], true);
-
-  let roles = document.get("roles", true);
-  if (roles == null) {
-    roles = new YAMLSeq();
-    document.set("roles", roles);
-    changed = true;
-  }
-  if (!isSeq(roles)) throw new Error("GraphJin config roles must be a YAML list");
-  const listed = new Set(
-    roles.items.flatMap((item) =>
-      isMap(item) ? [String(item.get("name") ?? "").trim().toLowerCase()] : [],
-    ),
-  );
-  for (const role of OPENNEKO_JWT_ROLES) {
-    if (listed.has(role.name)) continue;
-    roles.add(document.createNode({ name: role.name, comment: role.comment }));
-    changed = true;
-  }
-  return { content: changed ? document.toString() : raw, changed };
-}
-
-const AGENTIC_SYSTEM_CAPABILITIES = {
-  "catalog.read": true,
-  "security.read": true,
-  "config.read": true,
-  "config.write": true,
-  "runtime.read": true,
-  "raw_graphql.query": true,
-  "raw_graphql.mutate": false,
-  "schema.reload": false,
-  "schema.write": false,
-  "dev_tools.read": false,
-  "legacy_discovery.read": false,
-};
-
-const AGENTIC_SYSTEM_ROOT_ACCESS = {
-  gj_catalog: "authenticated",
-  gj_config: "admin",
-  gj_security: "admin",
-  gj_runtime: "admin",
-};
-
-/**
- * GraphJin 3.20 moved its catalog/config/security/runtime roots out of the
- * synthetic `sources[].kind: graphjin` provider and into top-level `system`.
- * Config volumes survive image upgrades, so a corrected seed alone cannot
- * repair an existing install. Migrate that one removed provider in place,
- * retaining every real customer source and any already-explicit system value.
- */
-export function migrateGraphjinSystemSource(
-  raw: string,
-): { content: string; changed: boolean } {
-  const document = parseDocument(raw);
-  if (document.errors.length > 0) {
-    throw new Error(`GraphJin config is not valid YAML: ${document.errors[0].message}`);
-  }
-  if (!isMap(document.contents)) {
-    throw new Error("GraphJin config root must be a YAML object");
-  }
-
-  const sources = document.get("sources", true);
-  if (sources == null) return { content: raw, changed: false };
-  if (!isSeq(sources)) {
-    throw new Error("GraphJin config sources must be a YAML list");
-  }
-
-  const legacySources = sources.items.filter(
-    (source) =>
-      isMap(source) &&
-      String(source.get("kind") ?? "").trim().toLowerCase() === "graphjin",
-  );
-  if (legacySources.length === 0) return { content: raw, changed: false };
-
-  sources.items = sources.items.filter((source) => !legacySources.includes(source));
-
-  let system = document.get("system", true);
-  if (system == null) {
-    document.set(
-      "system",
-      document.createNode({
-        capabilities: AGENTIC_SYSTEM_CAPABILITIES,
-        root_access: AGENTIC_SYSTEM_ROOT_ACCESS,
-      }),
-    );
-    system = document.get("system", true);
-  }
-  if (!isMap(system)) {
-    throw new Error("GraphJin config system must be a YAML object");
-  }
-
-  for (const [sectionName, defaults] of [
-    ["capabilities", AGENTIC_SYSTEM_CAPABILITIES],
-    ["root_access", AGENTIC_SYSTEM_ROOT_ACCESS],
-  ] as const) {
-    let section = system.get(sectionName, true);
-    if (section == null) {
-      system.set(sectionName, document.createNode(defaults));
-      section = system.get(sectionName, true);
-    }
-    if (!isMap(section)) {
-      throw new Error(`GraphJin config system.${sectionName} must be a YAML object`);
-    }
-    for (const [key, value] of Object.entries(defaults)) {
-      if (section.get(key, true) == null) section.set(key, value);
-    }
-  }
-
-  return { content: document.toString(), changed: true };
-}
-
-export function patchGraphjinSourcesJwtSecret(
-  raw: string,
-  secret: string,
-): { content: string; changed: boolean } {
-  let content = raw.replaceAll(SOURCES_SECRET_PLACEHOLDER, secret);
-  if (content !== raw) return { content, changed: true };
-
-  const match = SOURCES_JWT_SECRET_RE.exec(raw);
-  if (!match || match[2] === secret) return { content: raw, changed: false };
-
-  content = raw.replace(SOURCES_JWT_SECRET_RE, `$1${secret}$3`);
-  return { content, changed: content !== raw };
-}
-
-/**
- * Existing v2.25 demo installs do not carry OPENNEKO_STACK_MODE because their
- * compose file is embedded in the older host CLI. The dedicated demo mount is
- * therefore retained as a backward-compatible discriminator. Production uses
- * /config/graphjin/agentic.yml and must keep its capability-probe behavior.
- */
-export function shouldReconcileDemoSourceAuthMode(
-  configPath: string | undefined,
-  configContent: string,
-  stackMode?: string,
-): boolean {
-  const isDemo =
-    stackMode === "demo" || configPath === LEGACY_PACKAGED_DEMO_GRAPHJIN_CONFIG;
-  return isDemo && SOURCES_JWT_SECRET_RE.test(configContent);
-}
-
-/**
- * Write-then-rename within the target directory. GraphJin watches these
- * files (reload_on_config_change) and other processes read them on their
- * own schedule; an in-place truncate-and-write exposes a partial file to
- * both. rename(2) within one volume is atomic, so readers see either the
- * old content or the new — never a truncated intermediate.
- */
-export async function atomicWriteFile(
-  path: string,
-  content: string,
-  opts?: { mode?: number },
-): Promise<void> {
-  const tmp = join(
-    dirname(path),
-    `.${basename(path)}.tmp-${process.pid}-${Date.now().toString(36)}`,
-  );
-  await writeFile(tmp, content, { encoding: "utf8", mode: opts?.mode ?? 0o664 });
-  await rename(tmp, path);
 }

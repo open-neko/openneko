@@ -39,7 +39,7 @@ func (a *API) installedPackInstall(ctx context.Context, orgID, packID string) (*
 }
 
 // syncPackOAuth is PackService.syncOAuthConnection(): it applies a
-// deployment-scope token to the installed pack's GraphJin sources, or blocks
+// deployment-scope token to the installed pack's DeepORG sources, or blocks
 // those sources, and sets the readiness of the actions that use them.
 func (a *API) syncPackOAuth(ctx context.Context, orgID, packID, connectionKey string, enabled bool) error {
 	row, err := a.installedPackInstall(ctx, orgID, packID)
@@ -154,7 +154,8 @@ func (a *API) syncPackOAuth(ctx context.Context, orgID, packID, connectionKey st
 			}
 		}
 		in.update = jsObjOrEmpty(jsValueOf(update))
-		_, err = a.applyPackGraphjinConfig(ctx, graphjinGraphQLEndpoint(source.GraphqlURL), orgID, graphjin.ConfigFile, in, true)
+		in.reason = "pack sign-in refreshed"
+		_, err = a.applyPackGraphjinConfig(ctx, in)
 	}
 	if err != nil {
 		return err

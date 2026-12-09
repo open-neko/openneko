@@ -1,7 +1,7 @@
 # Slack solution pack
 
 This pack posts Slack messages and reactions and looks up users and channels
-through the Slack Web API, as a GraphJin API source pinned to `slack.com`. It
+through the Slack Web API, as a DeepORG API source pinned to `slack.com`. It
 replaces the action half of the `@open-neko/plugin-slack` plugin: no plugin
 code runs inside OpenNeko. Inbound Slack messages and threads belong to the
 Slack channel in OpenNeko core, not to this pack.
@@ -13,7 +13,7 @@ Slack channel in OpenNeko core, not to this pack.
    `channels:read`, and `groups:read`. Add `im:write` to message users who
    have not opened the app.
 2. Open Admin, Settings, Packs and install Slack. Paste the bot token
-   (`xoxb-…`). GraphJin seals it in its keystore.
+   (`xoxb-…`). OpenNeko seals it in the stored DeepORG config.
 3. Review and apply the configuration.
 4. Enable a write policy. Both install disabled:
    - **Slack governed messages** asks an administrator to approve each post

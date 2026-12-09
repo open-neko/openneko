@@ -20,6 +20,7 @@ import (
 	"github.com/go-sql-driver/mysql"
 	"gopkg.in/yaml.v3"
 
+	"github.com/open-neko/neko/apps/openneko/internal/gjstore/gjstoretest"
 	"github.com/open-neko/neko/apps/openneko/internal/packs"
 )
 
@@ -127,11 +128,8 @@ func TestMagentoPackApplyRoute(t *testing.T) {
 	}
 	dir := t.TempDir()
 	configFile := filepath.Join(dir, "prod.yml")
-	if err := os.WriteFile(configFile, []byte("sources: []\ntables: []\n"), 0o640); err != nil {
-		t.Fatal(err)
-	}
 	t.Setenv("OPENNEKO_GRAPHJIN_CONFIG", configFile)
-	fakeSupervisor(t, dir)
+	gjStore := storeDocument(t, f.API, "sources: []\ntables: []\n")
 	gj := &magentoGraphjin{}
 	srv := gj.server(t)
 	seed(t, f.API.DB, `insert into data_source (org_id, kind, name, graphql_url, enabled, is_default, auth_mode)
@@ -199,7 +197,7 @@ func TestMagentoPackApplyRoute(t *testing.T) {
 	if got := scalar(`select count(*)::text from pack_artifact where readiness = 'ready' and readiness_reason is null`); got == "0" {
 		t.Error("no plain artifact")
 	}
-	raw, _ := os.ReadFile(configFile)
+	raw := []byte(gjstoretest.Document(t, gjStore))
 	var written struct {
 		Sources []map[string]any
 		Tables  []map[string]any
@@ -272,7 +270,7 @@ func TestMagentoPackApplyRefusesAPIMode(t *testing.T) {
 		"secrets":        map[string]any{"database.analytics_username": store.username, "database.analytics_password": store.password},
 	})
 	w := call(f, "POST", "/api/v1/admin/packs/magento/install", string(body), admin)
-	if w.Code != 400 || !strings.Contains(w.Body.String(), "needs the GraphJin whose config folder OpenNeko manages") {
+	if w.Code != 400 || !strings.Contains(w.Body.String(), "needs the DeepORG whose config folder OpenNeko manages") {
 		t.Fatalf("install: %d %s", w.Code, w.Body.String())
 	}
 	var status, compensation string
@@ -281,7 +279,7 @@ func TestMagentoPackApplyRefusesAPIMode(t *testing.T) {
 		t.Errorf("operation %s %s %v", status, compensation, err)
 	}
 	if len(gj.take()) != 0 {
-		t.Error("GraphJin was changed")
+		t.Error("DeepORG was changed")
 	}
 }
 

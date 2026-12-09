@@ -12,14 +12,14 @@ export const KNOWLEDGE_SECTIONS = [
 
 export const KNOWLEDGE_INDEX_FILE = "INDEX.md";
 
-const INDEX_BODY = `# GraphJin knowledge pack
+const INDEX_BODY = `# DeepORG knowledge pack
 
-This directory holds JSON files prefetched from the running GraphJin
+This directory holds JSON files prefetched from the running DeepORG
 server's HTTP discovery endpoints (\`/api/v1/discovery/{section}\`),
 plus this index. The four JSONs are regenerated on every worker boot
 and on demand. Broad discovery dumps are already on disk in the JSONs
 below. Use the runtime's native GraphQL query tool for database reads;
-never use a shell command, direct GraphJin connection, or dev tool.
+never use a shell command, direct DeepORG connection, or dev tool.
 
 ## Files
 
@@ -28,7 +28,7 @@ never use a shell command, direct GraphJin connection, or dev tool.
   tables exist before constructing a query.
 
 - **\`namespaces.json\`** — the namespaces / databases configured in
-  GraphJin (when there are multiple). For most analytics tasks the
+  DeepORG (when there are multiple). For most analytics tasks the
   default namespace is fine; consult this only when a query has to
   target a non-default database.
 
@@ -37,7 +37,7 @@ never use a shell command, direct GraphJin connection, or dev tool.
   data-quality flags. Read this **first** when planning a
   multi-table query. Use the relationship paths already present here.
 
-- **\`syntax.json\`** — the GraphJin DSL reference (operators,
+- **\`syntax.json\`** — the DeepORG DSL reference (operators,
   aggregations, pagination, ordering, expression aggregates,
   directives, common mistakes). Read this when authoring a non-trivial
   query — especially aggregations (\`count_*\`, \`sum(expr: ...)\`,
@@ -69,7 +69,7 @@ export type PrefetchKnowledgeResult = {
 /**
  * How schema knowledge reaches the agent.
  *  - "legacy": broad discovery dumps prefetched from `/api/v1/discovery/*`
- *    and inlined wholesale into the prompt (anonymous GraphJin).
+ *    and inlined wholesale into the prompt (anonymous DeepORG).
  *  - "agentic": a SLIM bootstrap prefetched from the role-aware
  *    `gj_catalog` root (table/database summaries + the help-card index +
  *    DSL essentials); everything deeper the agent pulls on demand with
@@ -222,7 +222,7 @@ export function graphqlUrlFromMcpUrl(mcpUrl: string): string {
   return mcpUrl.replace(/\/mcp\/?$/, "/graphql");
 }
 
-const AGENTIC_INDEX_BODY = `# GraphJin knowledge pack (agentic mode)
+const AGENTIC_INDEX_BODY = `# DeepORG knowledge pack (agentic mode)
 
 This directory holds a SLIM bootstrap prefetched from the role-aware
 \`gj_catalog\` root: table, database, and API operation summaries, the help-card index,
@@ -245,7 +245,7 @@ card (details_json, examples_json, edges_json, safety_json). Start from
 
 For join planning, use relationship catalog rows plus table-card
 \`details_json\`, \`examples_json\`, and \`edges_json\`. Source-mode
-deployments may disable GraphJin dev tools, so do not call \`find_path\`,
+deployments may disable DeepORG dev tools, so do not call \`find_path\`,
 \`explore_relationships\`, \`get_table_sample\`, \`list_tables\`,
 \`describe_table\`, or \`health\`.
 
@@ -642,9 +642,9 @@ export async function prefetchKnowledgeForOrg(
           signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
         });
         const body = await response.json();
-        if (!response.ok || body.errors?.length) throw new Error("GraphJin catalog revision unavailable");
+        if (!response.ok || body.errors?.length) throw new Error("DeepORG catalog revision unavailable");
         const row = Array.isArray(body.data?.gj_config) ? body.data.gj_config[0] : body.data?.gj_config;
-        if (typeof row?.catalog_revision !== "string") throw new Error("GraphJin returned no catalog revision");
+        if (typeof row?.catalog_revision !== "string") throw new Error("DeepORG returned no catalog revision");
         return row.catalog_revision;
       },
       build: directory => prefetchAgenticKnowledgePack({

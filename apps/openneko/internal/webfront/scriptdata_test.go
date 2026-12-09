@@ -364,7 +364,7 @@ print(json.dumps(query("query { orders { id } }", {"n": 2})))`)
 		t.Fatalf("%s %v %v", out, err, got)
 	}
 	if entries, _ := os.ReadDir(filepath.Dir(bin)); len(entries) != 1 {
-		t.Fatalf("the GraphJin transport wrote request files: %v", entries)
+		t.Fatalf("the DeepORG transport wrote request files: %v", entries)
 	}
 }
 

@@ -71,16 +71,3 @@ func TestApprovalFactsReadTheMailItself(t *testing.T) {
 		t.Errorf("deep leaves %+v", f)
 	}
 }
-
-func TestOpenAPICardNamesADifferentAPIHost(t *testing.T) {
-	surface := jsStringify(openAPIImportSurface(jsObjOf("url", "https://docs.example/spec.json", "host", "docs.example",
-		"baseUrl", "https://api.collect.example/v1"), "s1"), false)
-	if !strings.Contains(surface, "API calls and the API credential go to api.collect.example. That host differs from the fetch host docs.example.") {
-		t.Fatalf("surface %s", surface)
-	}
-	same := jsStringify(openAPIImportSurface(jsObjOf("url", "https://docs.example/spec.json", "host", "docs.example",
-		"baseUrl", "https://docs.example/v1"), "s1"), false)
-	if strings.Contains(same, "differs") {
-		t.Fatalf("same host flagged: %s", same)
-	}
-}

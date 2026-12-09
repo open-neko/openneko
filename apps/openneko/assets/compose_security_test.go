@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -151,7 +152,7 @@ func TestPackagedComposeKeepsRuntimeTrafficOnDockerNetwork(t *testing.T) {
 		"neko-db":        bundled.Services["neko-db"].Expose,
 		"openneko-serve": core.Services["openneko-serve"].Expose,
 	} {
-		want := map[string][]string{"neko-db": {"5432"}, "openneko-serve": {"8080", "8089"}}[service]
+		want := map[string][]string{"neko-db": {"5432"}, "openneko-serve": {"8080"}}[service]
 		if !reflect.DeepEqual(ports, want) {
 			t.Fatalf("%s expose = %v, want internal ports %v", service, ports, want)
 		}
@@ -238,6 +239,50 @@ func TestServeHoldsNoControlZoneSecrets(t *testing.T) {
 	}
 }
 
+func TestServeLoginsAreInAMemoryVolume(t *testing.T) {
+	root := repoRootForTest(t)
+	for _, name := range []string{"compose.yml", "apps/openneko/assets/compose/core.yml"} {
+		raw, err := os.ReadFile(filepath.Join(root, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var doc struct {
+			Services map[string]composeParityService `yaml:"services"`
+			Volumes  map[string]struct {
+				DriverOpts map[string]string `yaml:"driver_opts"`
+			} `yaml:"volumes"`
+		}
+		if err := yaml.Unmarshal(raw, &doc); err != nil {
+			t.Fatal(err)
+		}
+		if opts := doc.Volumes["openneko-serve-memory"].DriverOpts; opts["type"] != "tmpfs" || !strings.Contains(opts["o"], "mode=0700") {
+			t.Fatalf("%s: openneko-serve-memory must be a private memory volume, got %v", name, opts)
+		}
+		serve, keys, step := doc.Services["openneko-serve"], doc.Services["openneko-serve-keys"], doc.Services["openneko-serve-init"]
+		if !slices.Contains(serve.Volumes, "openneko-serve-memory:/credentials:ro") {
+			t.Fatalf("%s: openneko-serve must read its logins from the memory volume: %v", name, serve.Volumes)
+		}
+		if serve.DependsOn["openneko-serve-keys"].Condition != "service_healthy" {
+			t.Fatalf("%s: openneko-serve must start after its logins are in the memory volume", name)
+		}
+		if !slices.Contains(keys.Volumes, "openneko-serve-memory:/credentials") || !slices.Contains(keys.Command, "--hold") ||
+			keys.Restart != "unless-stopped" || keys.Healthcheck == nil || len(keys.Profiles) != 0 {
+			t.Fatalf("%s: openneko-serve-keys must hold the memory volume and write the logins at each start: %+v", name, keys)
+		}
+		for _, service := range []composeParityService{serve, keys} {
+			for _, mount := range service.Volumes {
+				if strings.HasPrefix(mount, "openneko-serve-credentials:") {
+					t.Fatalf("%s: a running service mounts the old disk volume: %s", name, mount)
+				}
+			}
+		}
+		if slices.Contains(step.Command, "--dir") || step.Environment["OPENNEKO_OLD_SERVE_CREDENTIALS"] != "/old-credentials" ||
+			!slices.Contains(step.Volumes, "openneko-serve-credentials:/old-credentials") {
+			t.Fatalf("%s: the serve step must write no login and must delete the old ones: %+v", name, step)
+		}
+	}
+}
+
 func TestWebAndServeReadTheirKeysFromSecretFiles(t *testing.T) {
 	root := repoRootForTest(t)
 	for _, name := range []string{"compose.yml", "compose.dev.yml", "apps/openneko/assets/compose/core.yml", "recipes/sandbox/compose.yml"} {
@@ -284,7 +329,7 @@ func TestServeKeepsItsFoldersOnVolumes(t *testing.T) {
 			t.Fatal(err)
 		}
 		serve, web := doc.Services["openneko-serve"], doc.Services["web"]
-		for _, env := range []string{"OPENNEKO_AGENT_RUNS_DIR", "OPENNEKO_SUBSCRIPTIONS_DIR", "OPENNEKO_FILES_DIR", "OPENNEKO_FILES_INDEX_DIR"} {
+		for _, env := range []string{"OPENNEKO_AGENT_RUNS_DIR", "OPENNEKO_FILES_DIR", "OPENNEKO_FILES_INDEX_DIR"} {
 			dir, _ := serve.Environment[env].(string)
 			onVolume := false
 			for _, v := range serve.Volumes {

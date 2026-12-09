@@ -4,7 +4,7 @@ import { graphjinQuery } from "../graphjin/client";
 import { mintGraphjinToken } from "../graphjin/token";
 
 /**
- * OL4 — watchers, polling v1. A watcher runs a GraphJin query on its
+ * OL4 — watchers, polling v1. A watcher runs a DeepORG query on its
  * cadence, pulls one value out of the result, evaluates the condition,
  * and fires its linked workflow (WORKFLOW_RUN_FIRE) when it holds.
  * Debounce stops a persistent condition from re-firing every sweep;
@@ -294,7 +294,7 @@ export async function sweepWatchers(
     let error: string | null = null;
     try {
       const src = await packArtifactSource(orgId, "watcher", row.id) ?? fallbackSource;
-      if (!src?.graphqlUrl) throw new Error("watcher has no enabled GraphJin source");
+      if (!src?.graphqlUrl) throw new Error("watcher has no enabled DeepORG source");
       const result = await query({
         baseUrl: graphjinEndpoint(src.graphqlUrl),
         query: row.query,

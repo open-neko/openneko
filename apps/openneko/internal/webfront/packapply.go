@@ -466,7 +466,7 @@ func (p *packApplyRun) run(ctx context.Context) (*jsObj, error) {
 		graphqlURL = jsStr(selection.vals["graphqlUrl"])
 	}
 	if usesGraphjin && graphqlURL == "" {
-		return nil, errors.New("Choose a GraphJin data connection before installing this pack")
+		return nil, errors.New("Choose a DeepORG data connection before installing this pack")
 	}
 	var graphjin *packGraphjinTarget
 	if usesGraphjin {
@@ -475,7 +475,7 @@ func (p *packApplyRun) run(ctx context.Context) (*jsObj, error) {
 		}
 	}
 	if graphjin != nil && graphjin.Mode == "api" && magento {
-		return nil, errors.New("The Magento pack needs the GraphJin whose config folder OpenNeko manages. Connect OpenNeko to that GraphJin, then install the pack again.")
+		return nil, errors.New("The Magento pack needs the DeepORG whose config folder OpenNeko manages. Connect OpenNeko to that DeepORG, then install the pack again.")
 	}
 	configFile := ""
 	if graphjin != nil && graphjin.Mode == "files" {
@@ -519,7 +519,7 @@ func (p *packApplyRun) run(ctx context.Context) (*jsObj, error) {
 			retiredQueries = append(retiredQueries, strings.TrimPrefix(target, "graphjin:saved_query:"))
 		case strings.HasPrefix(target, "graphjin:"):
 		case row.Kind == "spec" || row.Kind == "saved_query":
-			err = stage(filepath.Dir(configFile), target, "GraphJin pack file")
+			err = stage(filepath.Dir(configFile), target, "DeepORG pack file")
 		case row.Kind == "skill" && workspaceSkills != "":
 			err = stage(workspaceSkills, target, "pack skill")
 		}
@@ -587,8 +587,8 @@ func (p *packApplyRun) run(ctx context.Context) (*jsObj, error) {
 		if err != nil {
 			return nil, err
 		}
-		applied, err := a.applyPackGraphjinConfig(ctx, graphjinGraphQLEndpoint(graphqlURL), orgID, configFile,
-			packGraphjinUpdate{update: jsObjOrEmpty(jsValueOf(update)), ownedSources: ownedSources}, true)
+		applied, err := a.applyPackGraphjinConfig(ctx,
+			packGraphjinUpdate{update: jsObjOrEmpty(jsValueOf(update)), ownedSources: ownedSources, reason: "pack " + bundle.Manifest.Metadata.ID + " applied"})
 		if err != nil {
 			return nil, err
 		}
@@ -628,7 +628,8 @@ func (p *packApplyRun) run(ctx context.Context) (*jsObj, error) {
 			applied, err = a.applyPackGraphjinConfigLive(ctx, graphjin.Endpoint, orgID, in)
 		} else {
 			in.update = jsObjOrEmpty(jsValueOf(update))
-			applied, err = a.applyPackGraphjinConfig(ctx, graphjinGraphQLEndpoint(graphqlURL), orgID, configFile, in, true)
+			in.reason = "pack " + bundle.Manifest.Metadata.ID + " applied"
+			applied, err = a.applyPackGraphjinConfig(ctx, in)
 		}
 		if err != nil {
 			return nil, err

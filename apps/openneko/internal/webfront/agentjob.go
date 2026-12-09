@@ -14,7 +14,7 @@ import (
 
 // An agent job is one non-interactive Ax turn for a background job, such as
 // the business profile or the bootstrap metrics. It gets an empty workspace
-// and, at most, read-only GraphJin tools and the memory search.
+// and, at most, read-only DeepORG tools and the memory search.
 
 type upstreamProviderError struct{ msg string }
 

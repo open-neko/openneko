@@ -104,7 +104,9 @@ func TestInspectInstalledMatchesNode(t *testing.T) {
 			folded = append(folded, path)
 		}
 	}
-	target := &GraphjinTarget{Mode: "files", ConfigFile: filepath.Join(root, "graphjin.yml")}
+	target := &GraphjinTarget{Mode: "files", ConfigFile: filepath.Join(root, "graphjin.yml"), Config: func(context.Context) ([]byte, error) {
+		return os.ReadFile(filepath.Join(root, "graphjin.yml"))
+	}}
 	for _, c := range f.State {
 		metadata := c.Metadata
 		if m, ok := metadata["materializedTarget"].(string); ok && slices.ContainsFunc(folded, func(p string) bool { return strings.HasPrefix(p, m+"/") }) {

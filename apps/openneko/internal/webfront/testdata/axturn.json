@@ -2397,7 +2397,6 @@
    "name": "web admin",
    "wantsCards": true,
    "cardSchema": "rich",
-   "sourceConfigEnabled": true,
    "packActions": [
     {
      "kind": "send_slack",
@@ -2424,7 +2423,6 @@
     "neko_user_manager",
     "neko_channel_manager",
     "neko_data_source_manager",
-    "neko_source_config_manager",
     "neko_audit",
     "neko_pack_actions"
    ],
@@ -2445,7 +2443,6 @@
    "name": "telegram member",
    "wantsCards": false,
    "cardSchema": "core",
-   "sourceConfigEnabled": false,
    "packActions": [
     {
      "kind": "drop_table",

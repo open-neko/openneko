@@ -14,7 +14,7 @@ function html(problems: Record<string, string>) {
       catalogId: WORK_CATALOG_ID,
       dataModel: { form: { name: "shop", user: "", type: ["mysql"], secretRef: "" }, problems },
       components: [
-        { id: "root", component: "Column", children: ["problemsNote", "user", "type", "password"] },
+        { id: "root", component: "Column", children: ["problemsNote", "user", "type"] },
         { id: "problemsNote", component: "Conditional", when: { path: "/problems/general" }, children: ["problemsCallout"] },
         { id: "problemsCallout", component: "Callout", title: "Fix these answers", text: { path: "/problems/general" } },
         { id: "user", component: "TextField", label: "Read-only login", value: { path: "/form/user" }, error: { path: "/problems/user" } },
@@ -26,14 +26,6 @@ function html(problems: Record<string, string>) {
           value: { path: "/form/type" },
           variant: "mutuallyExclusive",
           error: { path: "/problems/type" },
-        },
-        {
-          id: "password",
-          component: "SourceSecretInput",
-          label: "Password",
-          sourceName: { path: "/form/name" },
-          value: { path: "/form/secretRef" },
-          error: { path: "/problems/secretRef" },
         },
       ],
     },
@@ -47,17 +39,15 @@ describe("field errors on the source form", () => {
   it("shows each problem beside its answer", () => {
     const out = html({
       user: "The login name is empty.",
-      type: "GraphJin does not support this database type.",
-      secretRef: "Save the password for this login first.",
-      general: "GraphJin did not accept this change.",
+      type: "DeepORG does not support this database type.",
+      general: "DeepORG did not accept this change.",
     });
     expect(out).toContain('aria-invalid="true"');
     expect(out).toContain('aria-describedby="source-form-user-error"');
     expect(out).toMatch(/id="source-form-user-error"[^>]*role="alert"[^>]*>The login name is empty\./);
-    expect(out).toContain("GraphJin does not support this database type.");
-    expect(out).toContain("Save the password for this login first.");
+    expect(out).toContain("DeepORG does not support this database type.");
     expect(out).toContain("Fix these answers");
-    expect(out).toContain("GraphJin did not accept this change.");
+    expect(out).toContain("DeepORG did not accept this change.");
   });
 
   it("shows nothing when the answers have no problems", () => {

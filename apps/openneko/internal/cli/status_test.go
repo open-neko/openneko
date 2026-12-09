@@ -110,8 +110,4 @@ func TestGraphjinStatusLine(t *testing.T) {
 	if !ok || line != "  ✅ graphjin — running since 2026-11-10T09:00:00Z" {
 		t.Fatalf("line = %q, ok = %v", line, ok)
 	}
-	line, ok = graphjinStatusLine("subscriptions", describeGraphjinState(gjhost.State{State: gjhost.StateRunning, Since: since}), true)
-	if !ok || line != "  ✅ subscriptions — running since 2026-11-10T09:00:00Z" {
-		t.Fatalf("line = %q, ok = %v", line, ok)
-	}
 }

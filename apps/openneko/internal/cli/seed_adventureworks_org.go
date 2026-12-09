@@ -114,7 +114,7 @@ func adventureWorksTrialWorkflows() []adventureWorksTrialWorkflow {
 		{
 			Name:         "Daily Revenue Health Check",
 			Description:  "Snapshot of yesterday's revenue vs trailing 7-day average. Lands on the Briefing each morning.",
-			Goal:         "Once per day, query AdventureWorks sales data via the connected GraphJin source. Compute (a) yesterday's total revenue across all territories from sales.salesorderheader.subtotal, and (b) the average daily revenue over the prior 7 days. Emit one workflow_output with kind=finding, mood=good if yesterday is within 10% of the avg, mood=watch if yesterday is 10–25% below, mood=act if >25% below. The output title should name yesterday's revenue and the delta; the body should be 1–2 sentences explaining the comparison.",
+			Goal:         "Once per day, query AdventureWorks sales data via the connected DeepORG source. Compute (a) yesterday's total revenue across all territories from sales.salesorderheader.subtotal, and (b) the average daily revenue over the prior 7 days. Emit one workflow_output with kind=finding, mood=good if yesterday is within 10% of the avg, mood=watch if yesterday is 10–25% below, mood=act if >25% below. The output title should name yesterday's revenue and the delta; the body should be 1–2 sentences explaining the comparison.",
 			Cron:         strPtr("0 9 * * *"),
 			CronTimezone: "UTC",
 			OutputContract: newWorkflowBatchContract([]adventureWorksBatchColumn{
@@ -128,7 +128,7 @@ func adventureWorksTrialWorkflows() []adventureWorksTrialWorkflow {
 		{
 			Name:         "Revenue Drop Alert",
 			Description:  "Hourly territory-level revenue drop check. Surfaces sharp declines.",
-			Goal:         "Once per hour, query AdventureWorks via GraphJin: for each territoryid in sales.salesorderheader, compute the current trailing-hour revenue and compare it to the same hour-of-week averaged over the prior 4 weeks. Emit a workflow_output with kind=finding, mood=act when any territory's current-hour revenue is below 50% of its baseline, scope=territory:<id>. Skip silently if no territory crosses the threshold. When mood=act, also emit a neko_action_request proposing a send_webhook notification to slack:#revenue-alerts with a one-line summary.",
+			Goal:         "Once per hour, query AdventureWorks via DeepORG: for each territoryid in sales.salesorderheader, compute the current trailing-hour revenue and compare it to the same hour-of-week averaged over the prior 4 weeks. Emit a workflow_output with kind=finding, mood=act when any territory's current-hour revenue is below 50% of its baseline, scope=territory:<id>. Skip silently if no territory crosses the threshold. When mood=act, also emit a neko_action_request proposing a send_webhook notification to slack:#revenue-alerts with a one-line summary.",
 			Cron:         strPtr("0 * * * *"),
 			CronTimezone: "UTC",
 			OutputContract: newWorkflowBatchContract([]adventureWorksBatchColumn{
@@ -142,7 +142,7 @@ func adventureWorksTrialWorkflows() []adventureWorksTrialWorkflow {
 		{
 			Name:         "Slow-Ship Operations",
 			Description:  "Daily check for orders stuck in pending status past SLA.",
-			Goal:         "Once per day, query AdventureWorks via GraphJin to find rows in sales.salesorderheader where status=1 (pending) and orderdate is more than 5 days ago. Emit one workflow_output with kind=finding, mood=watch when the count is between 1 and 10, mood=act when >10. Title: the count of slow-shipping orders. Body: a short list of the oldest 3 orderids with their orderdate.",
+			Goal:         "Once per day, query AdventureWorks via DeepORG to find rows in sales.salesorderheader where status=1 (pending) and orderdate is more than 5 days ago. Emit one workflow_output with kind=finding, mood=watch when the count is between 1 and 10, mood=act when >10. Title: the count of slow-shipping orders. Body: a short list of the oldest 3 orderids with their orderdate.",
 			Cron:         strPtr("30 8 * * *"),
 			CronTimezone: "UTC",
 			OutputContract: newWorkflowBatchContract([]adventureWorksBatchColumn{
@@ -155,7 +155,7 @@ func adventureWorksTrialWorkflows() []adventureWorksTrialWorkflow {
 		{
 			Name:         "Stock Reorder Watch",
 			Description:  "Reacts to inventory rows that drop below the product's reorder point. Subscription-triggered (no cron); fires per low-stock row.",
-			Goal:         "Triggered by a source_change subscription on production.productinventory when a row's quantity falls below the related product's reorderpoint. The trigger_payload includes table, primary_key={productid,locationid}, and snapshot. Query AdventureWorks via GraphJin to fetch the product name, current quantity, reorderpoint, and listprice. Emit one workflow_output with kind=recommendation, mood=act, scope='inventory', topic='reorder_point' summarizing the gap and recommending a reorder quantity. Do NOT mutate productinventory or productorders here — the responder reads only.",
+			Goal:         "Triggered by a source_change subscription on production.productinventory when a row's quantity falls below the related product's reorderpoint. The trigger_payload includes table, primary_key={productid,locationid}, and snapshot. Query AdventureWorks via DeepORG to fetch the product name, current quantity, reorderpoint, and listprice. Emit one workflow_output with kind=recommendation, mood=act, scope='inventory', topic='reorder_point' summarizing the gap and recommending a reorder quantity. Do NOT mutate productinventory or productorders here — the responder reads only.",
 			Cron:         nil,
 			CronTimezone: "UTC",
 			OutputContract: newWorkflowBatchContract([]adventureWorksBatchColumn{
@@ -256,7 +256,7 @@ func seedAdventureWorksDataSource(ctx context.Context, conn *pgx.Conn, cfg adven
 			orgID, graphqlURL, subscriptionURL, mcpURL, cfg.AuthMode); err != nil {
 			return err
 		}
-		cfg.logf("inserted GraphJin data source (auth_mode=%s)", cfg.AuthMode)
+		cfg.logf("inserted DeepORG data source (auth_mode=%s)", cfg.AuthMode)
 	case cfg.UpdateDataSource:
 		if _, err := conn.Exec(ctx, `
 			update data_source
@@ -271,7 +271,7 @@ func seedAdventureWorksDataSource(ctx context.Context, conn *pgx.Conn, cfg adven
 			sourceID, graphqlURL, subscriptionURL, mcpURL, cfg.AuthMode); err != nil {
 			return err
 		}
-		cfg.logf("updated GraphJin data source to %s (auth_mode=%s)", cfg.GraphJinRoot, cfg.AuthMode)
+		cfg.logf("updated DeepORG data source to %s (auth_mode=%s)", cfg.GraphJinRoot, cfg.AuthMode)
 	case cfg.ReconcileAuthMode && label == "AdventureWorks":
 		if _, err := conn.Exec(ctx, `
 			update data_source
@@ -281,7 +281,7 @@ func seedAdventureWorksDataSource(ctx context.Context, conn *pgx.Conn, cfg adven
 			sourceID, cfg.AuthMode); err != nil {
 			return err
 		}
-		cfg.logf("reconciled GraphJin data source auth_mode=%s", cfg.AuthMode)
+		cfg.logf("reconciled DeepORG data source auth_mode=%s", cfg.AuthMode)
 	default:
 		cfg.logf("data source already exists; leaving it unchanged")
 	}

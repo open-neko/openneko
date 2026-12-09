@@ -8,7 +8,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("GraphJin stateless MCP client", () => {
+describe("DeepORG stateless MCP client", () => {
   it("lists every page and preserves native tool schemas", async () => {
     const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
       const request = JSON.parse(String(init?.body)) as {
@@ -103,7 +103,7 @@ describe("GraphJin stateless MCP client", () => {
       "MCP-Protocol-Version": "2026-07-28",
       "Mcp-Method": "tools/list",
     });
-    // GraphJin's current MCP contract is stateless: no initialize request.
+    // DeepORG's current MCP contract is stateless: no initialize request.
     expect(
       fetchMock.mock.calls.some(([, init]) =>
         String(init?.body).includes('"method":"initialize"'),

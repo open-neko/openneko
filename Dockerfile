@@ -62,19 +62,20 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       git openssh-client postgresql-client-16 \
     && rm -rf /var/lib/apt/lists/*
 
-# Pinned GraphJin binary for the backend eval. The customer GraphJin runs inside openneko serve, linked from
-# serv/v3 v3.21.18 (upstream commit 6f14910d5e64, the replace lines in
+# Pinned DeepORG binary for the backend eval. The release names it deeporg. The customer DeepORG runs inside openneko serve, linked from
+# serv/v3 v3.28.24 (upstream commit 3f105de9f4a8, the replace lines in
 # apps/openneko/go.mod); bump both together.
 FROM debian:bookworm-slim AS graphjin-bin
-ARG GRAPHJIN_VERSION=3.21.18
+ARG GRAPHJIN_VERSION=3.28.24
 ARG TARGETARCH
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl \
     && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' ca-certificates)" ge 20250419~deb12u2 \
     && case "${TARGETARCH}" in amd64|arm64) ;; *) exit 1 ;; esac \
     && curl -fsSL --retry 10 --retry-delay 5 --retry-all-errors \
       -o /tmp/graphjin.tgz \
-      "https://github.com/dosco/graphjin/releases/download/v${GRAPHJIN_VERSION}/graphjin_${GRAPHJIN_VERSION}_linux_${TARGETARCH}.tar.gz" \
-    && tar -xzf /tmp/graphjin.tgz -C /usr/local/bin graphjin \
+      "https://github.com/dosco/graphjin/releases/download/v${GRAPHJIN_VERSION}/deeporg_${GRAPHJIN_VERSION}_linux_${TARGETARCH}.tar.gz" \
+    && tar -xzf /tmp/graphjin.tgz -C /usr/local/bin deeporg \
+    && mv /usr/local/bin/deeporg /usr/local/bin/graphjin \
     && rm /tmp/graphjin.tgz \
     && rm -rf /var/lib/apt/lists/* \
     && graphjin version
@@ -110,7 +111,6 @@ WORKDIR /src
 COPY apps/openneko/go.mod apps/openneko/go.sum apps/openneko/
 COPY apps/ax-harness/go.mod apps/ax-harness/go.sum apps/ax-harness/
 COPY apps/openneko/third_party/clipboard/go.mod apps/openneko/third_party/clipboard/
-RUN cd apps/openneko && go mod download
 COPY apps/ax-harness apps/ax-harness
 COPY apps/openneko apps/openneko
 COPY db/migrations db/migrations
@@ -118,7 +118,9 @@ COPY db/migrations db/migrations
 # runs this check separately; build-time guard prevents drift sneaking in
 # via an image-only rebuild.
 RUN cd apps/openneko && ./scripts/sync-migrations.sh --check
-RUN cd apps/openneko && \
+RUN --mount=type=cache,id=gomod,target=/go/pkg/mod \
+    --mount=type=cache,id=gobuild,target=/root/.cache/go-build \
+    cd apps/openneko && \
     CGO_ENABLED=0 GOOS=linux \
     go build -trimpath -ldflags "-s -w -X github.com/open-neko/neko/apps/openneko/internal/version.Version=container -X github.com/open-neko/neko/apps/openneko/internal/version.Commit=container -X github.com/open-neko/neko/apps/openneko/internal/version.CommitTimestamp=container" \
       -o /out/openneko ./cmd/openneko
@@ -150,7 +152,7 @@ RUN apk add --no-cache --upgrade libstdc++ ca-certificates-bundle
 COPY --from=node-alpine-distribution /usr/local/bin/node /usr/local/bin/node
 COPY --from=node-alpine-distribution /usr/local/share/doc/node /usr/local/share/doc/node
 
-# Stateless upstream used only by the backend eval to prove that GraphJin
+# Stateless upstream used only by the backend eval to prove that DeepORG
 # forwards an explicitly exposed API `call` mutation. It keeps no mutable
 # state, so repeated/cancelled episodes are deterministic and require no reset.
 FROM node-alpine-runtime AS eval-api-fixture
@@ -217,8 +219,8 @@ CMD ["--help"]
 
 # ─── 5d. neko-serve runtime ────────────────────────────────────────────
 # `openneko serve`: each user's private files, their keyword index in neko-db,
-# SQL over sheet tables, agent turns, the customer GraphJin and the
-# subscriptions GraphJin. DuckDB needs
+# SQL over sheet tables, agent turns, the customer DeepORG and the
+# subscriptions DeepORG. DuckDB needs
 # libstdc++, so the base is the distroless cc image. The folders are created
 # here so a fresh named volume is owned by the non-root user.
 FROM debian:bookworm-slim AS serve-data
@@ -243,7 +245,7 @@ ENTRYPOINT ["/openneko"]
 CMD ["serve"]
 
 # ─── 6. graphjin-runtime ───────────────────────────────────────────────
-# The GraphJin binary alone, for the backend eval stack.
+# The DeepORG binary alone, for the backend eval stack.
 FROM alpine:3.22 AS graphjin-runtime
 RUN apk add --no-cache --upgrade ca-certificates ca-certificates-bundle curl tini
 COPY --from=graphjin-bin /usr/local/bin/graphjin /usr/local/bin/graphjin

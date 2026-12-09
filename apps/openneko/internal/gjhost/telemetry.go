@@ -34,7 +34,7 @@ func truthy(v string) bool {
 	return false
 }
 
-// startTelemetry sets the global tracer that GraphJin uses to export over
+// startTelemetry sets the global tracer that DeepORG uses to export over
 // OTLP/HTTP. The exporter reads the standard OTEL_EXPORTER_OTLP_* variables.
 // serv.InitTelemetry in the pinned release fails on this SDK's resource
 // schema, so serve builds the provider itself.
@@ -64,7 +64,7 @@ func startTelemetry(ctx context.Context) (func(context.Context), error) {
 	return func(ctx context.Context) { _ = tp.Shutdown(ctx) }, nil
 }
 
-// withTraceContext gives every route the caller's trace. GraphJin extracts it
+// withTraceContext gives every route the caller's trace. DeepORG extracts it
 // only on its GraphQL, REST and agent routes; MCP tool calls need it too.
 func withTraceContext(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

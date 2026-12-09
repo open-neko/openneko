@@ -8,7 +8,7 @@ import {
 } from "../src/graphjin/config-change";
 import { PASSWORD_REQUIRED_MESSAGE, PasswordRequiredError } from "../src/graphjin/source-types";
 
-describe("GraphJin config change compiler", () => {
+describe("DeepORG config change compiler", () => {
   it("builds additive source-access patches", async () => {
     const result = await buildGraphjinConfigUpdate({
       action: "set_source_access",
@@ -506,7 +506,7 @@ describe("database tables and types", () => {
     ).rejects.toThrow(/invalid table name/);
   });
 
-  it("set_source_tables sends GraphJin's add and remove lists", async () => {
+  it("set_source_tables sends DeepORG's add and remove lists", async () => {
     const { update } = await buildGraphjinConfigUpdate({
       action: "set_source_tables",
       source: "shop",

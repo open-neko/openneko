@@ -316,6 +316,15 @@ components:
           type: boolean
         dispatched:
           type: integer
+    GraphjinConfigWriteError:
+      type: object
+      required: [error]
+      additionalProperties: false
+      properties:
+        error: {type: string}
+        restored:
+          type: boolean
+          description: True when DeepORG did not load the change and the old configuration is back
     Error:
       type: object
       required:
@@ -4001,14 +4010,14 @@ paths:
       operationId: getAdminGraphjinConfig
       tags:
       - admin
-      summary: What the GraphJin config allows, and the config file with secrets hidden
+      summary: What the DeepORG config allows, and the stored config with secrets hidden
       x-access: admin
       security:
       - session: []
       - deviceToken: []
       responses:
         '200':
-          description: The config descriptions and the file view
+          description: The config descriptions and the stored config
           content:
             application/json:
               schema:
@@ -4036,10 +4045,10 @@ paths:
                           type: [object, 'null']
                   file:
                     type: object
-                    required: [path, yaml, error, state]
+                    required: [version, yaml, error, state]
                     additionalProperties: false
                     properties:
-                      path:
+                      version:
                         type: [string, 'null']
                       yaml:
                         type: [string, 'null']
@@ -4066,6 +4075,379 @@ paths:
                 $ref: '#/components/schemas/Error'
         '403':
           description: The caller is not an administrator
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /admin/graphjin/history:
+    get:
+      operationId: listAdminGraphjinHistory
+      tags:
+      - admin
+      summary: The versions of the stored DeepORG config, newest first
+      x-access: admin
+      security:
+      - session: []
+      - deviceToken: []
+      responses:
+        '200':
+          description: The versions
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [versions]
+                additionalProperties: false
+                properties:
+                  versions:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, actor, actorName, reason, createdAt]
+                      additionalProperties: false
+                      properties:
+                        id: {type: string}
+                        actor: {type: string}
+                        actorName: {type: string}
+                        reason: {type: string}
+                        createdAt: {type: string, format: date-time}
+        '401':
+          description: The session or device token is not valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The caller is not an administrator
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /admin/graphjin/history/{id}:
+    get:
+      operationId: getAdminGraphjinHistoryVersion
+      tags:
+      - admin
+      summary: One version and the version before it, with secrets hidden
+      x-access: admin
+      security:
+      - session: []
+      - deviceToken: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string}
+      responses:
+        '200':
+          description: The two documents
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [before, after, secretsChanged]
+                additionalProperties: false
+                properties:
+                  before: {type: string}
+                  after: {type: string}
+                  secretsChanged:
+                    type: boolean
+                    description: True when only a secret changed, so the two documents show no difference
+        '401':
+          description: The session or device token is not valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The caller is not an administrator
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No version has this number
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /admin/graphjin/history/{id}/restore:
+    post:
+      operationId: restoreAdminGraphjinHistoryVersion
+      tags:
+      - admin
+      summary: Store a past version again and wait until DeepORG serves it
+      x-access: admin
+      security:
+      - session: []
+      - deviceToken: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string}
+      responses:
+        '200':
+          description: DeepORG serves the restored configuration
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, version, changed]
+                additionalProperties: false
+                properties:
+                  ok: {type: boolean}
+                  version: {type: string}
+                  changed: {type: boolean}
+        '400':
+          description: The change is not valid; nothing changed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GraphjinConfigWriteError'
+        '409':
+          description: DeepORG did not load the change; the old configuration is back
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GraphjinConfigWriteError'
+        '401':
+          description: The session or device token is not valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The caller is not an administrator
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /admin/graphjin/sources:
+    get:
+      operationId: listAdminGraphjinSources
+      tags:
+      - admin
+      summary: The sources in the stored DeepORG config, without their passwords
+      x-access: admin
+      security:
+      - session: []
+      - deviceToken: []
+      responses:
+        '200':
+          description: The sources
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sources]
+                additionalProperties: false
+                properties:
+                  sources:
+                    type: array
+                    items:
+                      type: object
+                      required: [name, kind, readOnly, isDefault]
+                      additionalProperties: false
+                      properties:
+                        name: {type: string}
+                        kind: {type: string}
+                        type: {type: string}
+                        host: {type: string}
+                        port: {}
+                        dbname: {type: string}
+                        user: {type: string}
+                        readOnly: {type: boolean}
+                        isDefault: {type: boolean}
+                        read: {type: string}
+                        write: {type: string}
+                        pack: {type: string}
+        '401':
+          description: The session or device token is not valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The caller is not an administrator
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    post:
+      operationId: changeAdminGraphjinSources
+      tags:
+      - admin
+      summary: Make one change to the stored DeepORG config and wait until DeepORG serves it
+      x-access: admin
+      security:
+      - session: []
+      - deviceToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              additionalProperties: true
+              properties:
+                action:
+                  type: string
+                  description: register_source, remove_source, set_source_tables or another config action
+                replace:
+                  type: boolean
+                  description: With register_source, replace the source that has this name
+      responses:
+        '200':
+          description: DeepORG serves the new configuration
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, result]
+                additionalProperties: false
+                properties:
+                  ok: {type: boolean}
+                  result:
+                    type: object
+                    additionalProperties: true
+        '400':
+          description: The change is not valid; nothing changed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GraphjinConfigWriteError'
+        '409':
+          description: DeepORG did not load the change; the old configuration is back
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GraphjinConfigWriteError'
+        '401':
+          description: The session or device token is not valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The caller is not an administrator
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /admin/graphjin/tables:
+    get:
+      operationId: listAdminGraphjinSourceTables
+      tags:
+      - admin
+      summary: Who reads each table of one source
+      x-access: admin
+      security:
+      - session: []
+      - deviceToken: []
+      parameters:
+      - name: source
+        in: query
+        required: true
+        schema: {type: string}
+      responses:
+        '200':
+          description: The tables
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [source, tables]
+                additionalProperties: false
+                properties:
+                  source: {type: string}
+                  tables:
+                    type: array
+                    items:
+                      type: object
+                      required: [table, access]
+                      additionalProperties: false
+                      properties:
+                        schema: {type: string}
+                        table: {type: string}
+                        access:
+                          type: string
+                          enum: [everyone, admins, nobody]
+        '401':
+          description: The session or device token is not valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The caller is not an administrator
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No source has this name
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /admin/graphjin/operations:
+    get:
+      operationId: listAdminGraphjinSourceOperations
+      tags:
+      - admin
+      summary: The operations of one API source and who may call each write
+      x-access: admin
+      security:
+      - session: []
+      - deviceToken: []
+      parameters:
+      - name: source
+        in: query
+        required: true
+        schema: {type: string}
+      responses:
+        '200':
+          description: The operations
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [source, operations]
+                additionalProperties: false
+                properties:
+                  source: {type: string}
+                  operations:
+                    type: array
+                    items:
+                      type: object
+                      required: [spec, operation, method, path, write, access]
+                      additionalProperties: false
+                      properties:
+                        spec: {type: string}
+                        operation: {type: string}
+                        method: {type: string}
+                        path: {type: string}
+                        summary: {type: string}
+                        write: {type: boolean}
+                        access:
+                          type: string
+                          enum: [everyone, admins, blocked]
+        '401':
+          description: The session or device token is not valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The caller is not an administrator
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No API source has this name
           content:
             application/json:
               schema:
@@ -9283,106 +9665,7 @@ paths:
                   error:
                     type: string
         '503':
-          description: Managed GraphJin file storage is unavailable
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  error:
-                    type: string
-  /settings/graphjin-config:
-    get:
-      operationId: getSettingsGraphjinConfig
-      tags:
-      - settings
-      summary: Read the GraphJin config settings
-      x-access: admin
-      security:
-      - session: []
-      - deviceToken: []
-      responses:
-        '200':
-          description: GraphJin config settings
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                - settings
-                - source
-                additionalProperties: false
-                properties:
-                  settings:
-                    type: object
-                  source:
-                    type: string
-        '401':
-          description: The session or device token is not valid
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '403':
-          description: The caller is not an admin, or SSO is live and no session is present
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  error:
-                    type: string
-    patch:
-      operationId: patchSettingsGraphjinConfig
-      tags:
-      - settings
-      summary: Update the GraphJin config settings
-      x-access: admin
-      security:
-      - session: []
-      - deviceToken: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                sourceConfigEnabled:
-                  type: boolean
-      responses:
-        '200':
-          description: Saved settings
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                - settings
-                - source
-                additionalProperties: false
-                properties:
-                  settings:
-                    type: object
-                  source:
-                    type: string
-        '400':
-          description: Invalid settings
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  error:
-                    type: string
-        '401':
-          description: The session or device token is not valid
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '403':
-          description: The caller is not an admin, or SSO is live and no session is present
+          description: Managed DeepORG file storage is unavailable
           content:
             application/json:
               schema:
@@ -13747,13 +14030,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
         '422':
-          description: No data source exists or GraphJin returned errors
+          description: No data source exists or DeepORG returned errors
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
         '502':
-          description: The GraphJin query failed
+          description: The DeepORG query failed
           content:
             application/json:
               schema:

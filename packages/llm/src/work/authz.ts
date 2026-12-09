@@ -5,7 +5,7 @@ import type { RunActor } from "./store";
  * member; service = machine principal): admin has the org, member has
  * the personal layer + non-admin reads, service reads only. Enforced
  * server-side at the data/route layer — never UI-only. Everything
- * touching org data via GraphJin is GraphJin RBAC's job (GJ4); this
+ * touching org data via DeepORG is DeepORG RBAC's job (GJ4); this
  * seam governs OpenNeko-native artifacts and decisions.
  */
 export class ForbiddenError extends Error {

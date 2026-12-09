@@ -1,6 +1,6 @@
 # Demo overlay: AdventureWorks trial bundle. Spins up a second Postgres for
 # the AdventureWorks dataset and the one-shot CSV loader, points the
-# customer GraphJin in openneko serve at the AdventureWorks config that
+# customer DeepORG in openneko serve at the AdventureWorks config that
 # serve-init seeds from the serve image, and runs the neko-side seed step
 # that wires demo workflows into the operator's neko-db. Image-pinned
 # variants of the services in compose.adventureworks.yml.
@@ -38,11 +38,11 @@ services:
       - adventureworks-cache:/cache
     restart: "no"
 
-  # The demo keeps its GraphJin config on the dedicated graphjin-config
+  # The demo keeps its DeepORG config on the dedicated graphjin-config
   # volume, seeded from the AdventureWorks sources template. Compose replaces
   # the core mount for the same container path. The seed step runs before
   # serve-init, so the demo's 'adventureworks' org is the first org row and
-  # the GraphJin secret matches it.
+  # the DeepORG secret matches it.
   openneko-serve-init:
     depends_on:
       neko-adventureworks-seed:
@@ -52,8 +52,8 @@ services:
     volumes:
       - graphjin-config:/config/graphjin
 
-  # The customer GraphJin in serve reads the AdventureWorks config. This is
-  # what the setup wizard's "GraphJin URL" defaults to (http://graphjin:8080).
+  # The customer DeepORG in serve reads the AdventureWorks config. This is
+  # what the setup wizard's "DeepORG URL" defaults to (http://graphjin:8080).
   openneko-serve:
     depends_on:
       adventureworks-init:

@@ -15,7 +15,7 @@ func newSecretsCmd() *cobra.Command {
 		Use:   "secrets",
 		Short: "Manage deployment secrets (channel, sign-in and pack credentials) stored at ~/.config/openneko/secrets.json",
 	}
-	cmd.AddCommand(newSecretsListCmd(), newSecretsSetCmd(), newSecretsUnsetCmd())
+	cmd.AddCommand(newSecretsListCmd(), newSecretsSetCmd(), newSecretsUnsetCmd(), newSecretsSourceCmd())
 	return cmd
 }
 

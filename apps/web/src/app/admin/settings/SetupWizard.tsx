@@ -469,7 +469,7 @@ export default function SetupWizard({ initial }: { initial: Initial }) {
           description="Graphjin server endpoint OpenNeko should connect to."
         >
           <Field
-            label="GraphJin URL *"
+            label="DeepORG URL *"
             htmlFor="setup-graphjin-url"
             hint="Just the base URL. OpenNeko handles the GraphQL and MCP endpoints automatically."
           >
@@ -774,7 +774,7 @@ function deriveEndpoints(rootUrl: string): {
 }
 
 // Accept whatever the user pastes — bare root, trailing slash, or a full
-// GraphJin endpoint URL — and reduce it to a clean root so deriveEndpoints
+// DeepORG endpoint URL — and reduce it to a clean root so deriveEndpoints
 // can append the canonical suffixes without doubling them.
 function deriveRoot(input: string): string {
   let s = input.trim().replace(/\/+$/, "");

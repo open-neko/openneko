@@ -12,7 +12,7 @@ auth:
   development: true
 
 # This fixture uses the legacy single-database spelling so its password can be
-# supplied through GraphJin's documented GJ_DATABASE_PASSWORD override. The
+# supplied through DeepORG's documented GJ_DATABASE_PASSWORD override. The
 # installed pack itself uses the named, read-only magento_analytics source.
 database:
   type: mariadb

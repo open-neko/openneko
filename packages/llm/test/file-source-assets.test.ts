@@ -28,7 +28,7 @@ async function fixture() {
   return { root, configFile };
 }
 
-describe("managed GraphJin file sources", () => {
+describe("managed DeepORG file sources", () => {
   it("derives an org-scoped runtime root without exposing the org id", () => {
     const directory = managedFileSourceDirectoryName("private/customer", "documents");
     expect(directory).toMatch(/^org_[a-f0-9]{12}_documents$/);

@@ -424,7 +424,7 @@
               "openWorldHint": true,
               "readOnlyHint": false
             },
-            "description": "Execute a GraphJin GraphQL query or mutation against the database. Use query_catalog and query_catalog(id: ...) to learn the DSL syntax first.",
+            "description": "Execute a DeepORG GraphQL query or mutation against the database. Use query_catalog and query_catalog(id: ...) to learn the DSL syntax first.",
             "inputSchema": {
               "properties": {
                 "namespace": {
@@ -432,7 +432,7 @@
                   "type": "string"
                 },
                 "query": {
-                  "description": "The GraphQL query or mutation to execute. Use GraphJin DSL syntax.",
+                  "description": "The GraphQL query or mutation to execute. Use DeepORG DSL syntax.",
                   "type": "string"
                 },
                 "variables": {
@@ -508,7 +508,7 @@
               "openWorldHint": false,
               "readOnlyHint": true
             },
-            "description": "Get current GraphJin configuration. Returns external sources, system/workflow feature overrides, databases, relationships, tables, roles, blocklist, functions, resolvers, and MCP settings. Use this to understand the current configuration before making changes.",
+            "description": "Get current DeepORG configuration. Returns external sources, system/workflow feature overrides, databases, relationships, tables, roles, blocklist, functions, resolvers, and MCP settings. Use this to understand the current configuration before making changes.",
             "inputSchema": {
               "properties": {
                 "section": {
@@ -538,7 +538,7 @@
               "openWorldHint": false,
               "readOnlyHint": true
             },
-            "description": "Read-only bootstrap helper for GraphJin MCP. For goal-driven work, first call query_catalog(search: \"<user instruction>\"); use graphql_help(for: \"discovery\") when the user intent is unclear or catalog search is not useful. Valid for values: discovery, mcp_tools, catalog, schema, tables, columns, relationships, query, filters, mutations, saved_queries, fragments, workflows, workflow_runtime, config, security, runtime, artifacts, tasks, watches, refusals, code, errors. Replaces legacy MCP discovery prompts/tools such as get_query_syntax, get_mutation_syntax, get_catalog_card, get_config_docs, get_js_runtime_api, fix_query_error, saved-query discovery, fragment discovery, table/schema discovery, and relationship exploration by querying gj_catalog help rows. Returns bootstrap steps, topic_routes, replaces_tools, catalog rows, examples, safety notes, next guidance, and the exact internal gj_catalog GraphQL query.",
+            "description": "Read-only bootstrap helper for DeepORG MCP. For goal-driven work, first call query_catalog(search: \"<user instruction>\"); use graphql_help(for: \"discovery\") when the user intent is unclear or catalog search is not useful. Valid for values: discovery, mcp_tools, catalog, schema, tables, columns, relationships, query, filters, mutations, saved_queries, fragments, workflows, workflow_runtime, config, security, runtime, artifacts, tasks, watches, refusals, code, errors. Replaces legacy MCP discovery prompts/tools such as get_query_syntax, get_mutation_syntax, get_catalog_card, get_config_docs, get_js_runtime_api, fix_query_error, saved-query discovery, fragment discovery, table/schema discovery, and relationship exploration by querying gj_catalog help rows. Returns bootstrap steps, topic_routes, replaces_tools, catalog rows, examples, safety notes, next guidance, and the exact internal gj_catalog GraphQL query.",
             "inputSchema": {
               "properties": {
                 "for": {
@@ -973,7 +973,7 @@
               "openWorldHint": false,
               "readOnlyHint": true
             },
-            "description": "Search GraphJin's AI-first catalog for schema, relationships, workflows, saved queries, fragments, language features, directives, operators, config_recipe, config, security, and capabilities. For goal-driven work, start with query_catalog(search: \"<user instruction>\"); use graphql_help(for: \"discovery\") only when the user intent is unclear or search returns no useful rows. Use query_catalog(id: \"...\") for one full-detail row with details_json, evidence_json, examples_json, safety_json, and edges_json. Examples: query_catalog(search: \"add role from jwt\"), query_catalog(id: \"help:query\"), query_catalog(id: \"help:schema\"), query_catalog(where: { kind: { eq: \"table\" } }), query_catalog(where: { kind: { eq: \"saved_query\" } }). Use validate_where_clause for filters, execute_saved_query for approved saved queries, and execute_graphql only when raw execution is enabled.",
+            "description": "Search DeepORG's AI-first catalog for schema, relationships, workflows, saved queries, fragments, language features, directives, operators, config_recipe, config, security, and capabilities. For goal-driven work, start with query_catalog(search: \"<user instruction>\"); use graphql_help(for: \"discovery\") only when the user intent is unclear or search returns no useful rows. Use query_catalog(id: \"...\") for one full-detail row with details_json, evidence_json, examples_json, safety_json, and edges_json. Examples: query_catalog(search: \"add role from jwt\"), query_catalog(id: \"help:query\"), query_catalog(id: \"help:schema\"), query_catalog(where: { kind: { eq: \"table\" } }), query_catalog(where: { kind: { eq: \"saved_query\" } }). Use validate_where_clause for filters, execute_saved_query for approved saved queries, and execute_graphql only when raw execution is enabled.",
             "inputSchema": {
               "properties": {
                 "column": {
@@ -1031,7 +1031,7 @@
                   "type": "string"
                 },
                 "where": {
-                  "description": "Optional GraphJin-style filter object. Supported operators: eq, neq, in, nin, like, ilike, regex, iregex, contains, is_null, and, or, not. Fields include kind, title, database_name, table_name, created_at, and updated_at; created_on/updated_on are accepted aliases. Example: {kind: {in: ['table', 'relationship']}}.",
+                  "description": "Optional DeepORG-style filter object. Supported operators: eq, neq, in, nin, like, ilike, regex, iregex, contains, is_null, and, or, not. Fields include kind, title, database_name, table_name, created_at, and updated_at; created_on/updated_on are accepted aliases. Example: {kind: {in: ['table', 'relationship']}}.",
                   "type": "object"
                 }
               },

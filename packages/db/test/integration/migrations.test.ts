@@ -226,7 +226,7 @@ describeIfDb("schema migrations", () => {
     });
   });
 
-  it("0110 extends the scope check for the GraphJin agent opt-in", async () => {
+  it("0110 extends the scope check for the DeepORG agent opt-in", async () => {
     await withTempDb(async (client) => {
       await applyFile(client, M_0001);
       await applyFile(client, M_0002);
@@ -243,7 +243,7 @@ describeIfDb("schema migrations", () => {
     });
   });
 
-  it("0128 drops the GraphJin agent opt-in and its scope", async () => {
+  it("0128 drops the DeepORG agent opt-in and its scope", async () => {
     await withTempDb(async (client) => {
       await applyFile(client, M_0001);
       await applyFile(client, M_0002);
@@ -268,7 +268,7 @@ describeIfDb("schema migrations", () => {
     });
   });
 
-  it("0048 extends the scope check for GraphJin config settings", async () => {
+  it("0048 extends the scope check for DeepORG config settings", async () => {
     await withTempDb(async (client) => {
       await applyFile(client, M_0001);
       await applyFile(client, M_0002);

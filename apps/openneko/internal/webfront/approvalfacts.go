@@ -36,7 +36,7 @@ var actionLabels = map[string]string{
 	"group_admin":            "Change a group",
 	"channel_admin":          "Change a channel setting",
 	"data_source_admin":      "Change a data source",
-	"source_config_admin":    "Change the GraphJin config",
+	"source_config_admin":    "Change the DeepORG config",
 	"code_create_issue":      "File an issue",
 	"code_draft_patch":       "Draft a code patch",
 	graphjinAPIMutationKind:  "Change data through an API",

@@ -570,7 +570,7 @@ export const data_source_secret = pgTable(
 
 // Managed OpenAPI documents imported by an admin. The original document is
 // normalized and kept org-scoped in metadata storage; only the approval worker
-// materializes it into the customer GraphJin config volume.
+// materializes it into the customer DeepORG config volume.
 export const openapi_spec_asset = pgTable(
   "openapi_spec_asset",
   {
@@ -719,7 +719,7 @@ export const audit_chain = pgTable(
   }),
 );
 
-// OL4 — watchers: condition monitors over GraphJin queries that fire
+// OL4 — watchers: condition monitors over DeepORG queries that fire
 // their linked workflow when the condition holds (polling v1).
 export const watcher = pgTable(
   "watcher",
@@ -2727,7 +2727,7 @@ export const magento_financial_handoff = pgTable(
 
 // Solution packs are organization-scoped, versioned bundles. The provenance
 // rows make install/upgrade/uninstall drift-aware without claiming a database
-// transaction can also cover GraphJin config files.
+// transaction can also cover DeepORG config files.
 export const pack_install = pgTable(
   "pack_install",
   {

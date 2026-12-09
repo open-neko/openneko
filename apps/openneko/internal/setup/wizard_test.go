@@ -92,7 +92,7 @@ func TestHeadlessConfigure(t *testing.T) {
 	}); !ok {
 		t.Error("missing password change with the supplied password")
 	}
-	// Data source saved with demo's internal GraphJin root, canonical suffix.
+	// Data source saved with demo's internal DeepORG root, canonical suffix.
 	if _, ok := findWhere(recs, "PUT", "/api/v1/settings/data-source", func(b map[string]any) bool {
 		return b["graphqlUrl"] == "http://graphjin:8080/api/v1/graphql"
 	}); !ok {

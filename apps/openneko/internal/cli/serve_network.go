@@ -32,30 +32,25 @@ const serveNetworkCmd = "serve-network"
 // networkStart is what the network part of serve gets on its stdin at start.
 // It reads no credentials file, so its confinement can hide them all.
 type networkStart struct {
-	TokenKey            []byte `json:"token_key"`
-	DatabaseURL         string `json:"database_url"`
-	Addr                string `json:"addr"`
-	FilesDir            string `json:"files_dir"`
-	IndexDir            string `json:"index_dir"`
-	DuckDB              string `json:"duckdb"`
-	CheckSocket         string `json:"check_socket,omitempty"`
-	GraphJinConfig      string `json:"graphjin_config,omitempty"`
-	GraphJinAddr        string `json:"graphjin_addr,omitempty"`
-	GraphJinSocket      string `json:"graphjin_socket,omitempty"`
-	SubscriptionsAddr   string `json:"subscriptions_addr,omitempty"`
-	SubscriptionsDir    string `json:"subscriptions_dir,omitempty"`
-	SubscriptionsURL    string `json:"subscriptions_url,omitempty"`
-	SubscriptionsSocket string `json:"subscriptions_socket,omitempty"`
+	TokenKey       []byte `json:"token_key"`
+	DatabaseURL    string `json:"database_url"`
+	Addr           string `json:"addr"`
+	FilesDir       string `json:"files_dir"`
+	IndexDir       string `json:"index_dir"`
+	DuckDB         string `json:"duckdb"`
+	GraphJinConfig string `json:"graphjin_config,omitempty"`
+	GraphJinAddr   string `json:"graphjin_addr,omitempty"`
+	GraphJinSocket string `json:"graphjin_socket,omitempty"`
 	// TempDir is the part's own temp folder; it takes no other.
 	TempDir   string           `json:"temp_dir,omitempty"`
 	FileStore filestore.Config `json:"file_store"`
-	// GraphJinSecrets go to the customer GraphJin child on its stdin.
+	// GraphJinSecrets go to the customer DeepORG child on its stdin.
 	GraphJinSecrets map[string]string `json:"graphjin_secrets,omitempty"`
 }
 
 func (in networkStart) folders() serveFolders {
-	return serveFolders{dsn: in.DatabaseURL, files: in.FilesDir, index: in.IndexDir, subsDir: in.SubscriptionsDir, gjConfig: in.GraphJinConfig,
-		duckdb: in.DuckDB, checkSocket: in.CheckSocket, gjSocket: in.GraphJinSocket, subsSocket: in.SubscriptionsSocket}
+	return serveFolders{dsn: in.DatabaseURL, files: in.FilesDir, index: in.IndexDir, gjConfig: in.GraphJinConfig,
+		duckdb: in.DuckDB, gjSocket: in.GraphJinSocket}
 }
 
 type networkReady struct {
@@ -83,7 +78,7 @@ func (p *networkPart) stop() {
 }
 
 // networkEnv drops every secret-named variable. The part gets the bucket
-// login and the GraphJin secrets in its start line.
+// login and the DeepORG secrets in its start line.
 func networkEnv(environ []string) []string {
 	drop := map[string]bool{"OPENNEKO_SANDBOX_KEY_FILE": true, "OPENNEKO_FILES_BUCKET_KEY_ID_FILE": true, "OPENNEKO_FILES_BUCKET_SECRET_FILE": true,
 		serveCredentialsEnv: true, native.SupervisorFDEnv: true, secretenv.StdinEnv: true}
@@ -247,26 +242,12 @@ func runNetworkPart(ctx context.Context, stdout, stderr io.Writer, in networkSta
 	if err != nil {
 		return err
 	}
-	var checkDone <-chan error
-	if in.CheckSocket != "" && in.GraphJinConfig != "" {
-		if checkDone, err = serveConfigCheck(ctx, stdout, in.CheckSocket, in.GraphJinConfig); err != nil {
-			_ = ln.Close()
-			return err
-		}
-	}
 	gjDone := make(chan error, 1)
 	if in.GraphJinConfig != "" {
 		gj := &gjhost.Supervisor{ConfigFile: in.GraphJinConfig, Addr: in.GraphJinAddr, Log: stderr, Command: gjhost.SelfCommand(in.GraphJinConfig), Socket: in.GraphJinSocket, Secrets: in.GraphJinSecrets}
 		go func() { gjDone <- gj.Run(ctx) }()
 	} else {
 		gjDone <- nil
-	}
-	subsDone := make(chan error, 1)
-	if in.SubscriptionsAddr != "" && in.SubscriptionsURL != "" {
-		subs := &gjhost.Subscriptions{URL: in.SubscriptionsURL, Dir: in.SubscriptionsDir, Addr: in.SubscriptionsAddr, Log: stderr, Socket: in.SubscriptionsSocket}
-		go func() { subsDone <- subs.Run(ctx) }()
-	} else {
-		subsDone <- nil
 	}
 	srv := &http.Server{Handler: svc.Handler(), ReadHeaderTimeout: 10 * time.Second}
 	ready(confinement)
@@ -276,8 +257,6 @@ func runNetworkPart(ctx context.Context, stdout, stderr io.Writer, in networkSta
 	var runErr error
 	select {
 	case runErr = <-errc:
-	case err := <-checkDone:
-		runErr = fmt.Errorf("config check socket: %w", err)
 	case <-ctx.Done():
 	}
 	shut, cancel := context.WithTimeout(context.Background(), time.Second)
@@ -286,7 +265,7 @@ func runNetworkPart(ctx context.Context, stdout, stderr io.Writer, in networkSta
 		runErr = err
 	}
 	wait := time.After(7 * time.Second)
-	for _, done := range []chan error{gjDone, subsDone} {
+	for _, done := range []chan error{gjDone} {
 		select {
 		case <-done:
 		case <-wait:

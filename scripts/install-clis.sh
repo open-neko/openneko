@@ -9,7 +9,7 @@
 #   ./scripts/install-clis.sh
 set -euo pipefail
 
-GRAPHJIN_VERSION="${GRAPHJIN_VERSION:-3.21.18}"
+GRAPHJIN_VERSION="${GRAPHJIN_VERSION:-3.28.24}"
 
 SKIP_GRAPHJIN=false
 for arg in "$@"; do
@@ -47,8 +47,9 @@ if ! $SKIP_GRAPHJIN && ! have graphjin; then
     [ "$os" = macos ] && suffix="darwin_${gj_arch}"
     tmp=$(mktemp -d)
     curl -fsSL -o "$tmp/gj.tgz" \
-      "https://github.com/dosco/graphjin/releases/download/v${GRAPHJIN_VERSION}/graphjin_${GRAPHJIN_VERSION}_${suffix}.tar.gz"
-    sudo tar -xzf "$tmp/gj.tgz" -C /usr/local/bin graphjin
+      "https://github.com/dosco/graphjin/releases/download/v${GRAPHJIN_VERSION}/deeporg_${GRAPHJIN_VERSION}_${suffix}.tar.gz"
+    sudo tar -xzf "$tmp/gj.tgz" -C /usr/local/bin deeporg
+    sudo mv /usr/local/bin/deeporg /usr/local/bin/graphjin
     rm -rf "$tmp"
   fi
   graphjin version

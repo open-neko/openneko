@@ -316,10 +316,14 @@ func newNativePrepareCmd() *cobra.Command {
 				return err
 			}
 			layout := s.Layout()
+			if err := os.RemoveAll(layout.OldCredentials()); err != nil {
+				return err
+			}
 			if err := os.WriteFile(layout.Seed(), assets.GraphJinSeed, 0o640); err != nil {
 				return err
 			}
-			return runNativeSteps(cmd, layout, native.Options{Exe: s.Exe, Env: os.Environ()}, true)
+			_, err = runNativeSteps(cmd, layout, native.Options{Exe: s.Exe, Env: os.Environ()}, true)
+			return err
 		},
 	}
 	cmd.Flags().StringVar(&serverFile, "server", "/etc/openneko/"+native.ServerFile, "The server.json of the install")

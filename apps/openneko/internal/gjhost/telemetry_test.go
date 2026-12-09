@@ -92,7 +92,7 @@ func TestServeExportsGraphJinSpansInTheCallersTraceWithoutErrorText(t *testing.T
 	addr := freeAddr(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { done <- Serve(ctx, file, addr, io.Discard) }()
+	go func() { done <- Serve(ctx, file, addr, StoreFromEnv(), io.Discard) }()
 	waitFor(t, "graphjin", func() bool {
 		select {
 		case err := <-done:

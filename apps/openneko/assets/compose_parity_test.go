@@ -105,7 +105,7 @@ func TestCustomerGraphJinRunsInServe(t *testing.T) {
 		doc := read(path)
 		for _, gone := range []string{"graphjin", "graphjin-config-init", "graphjin-secret-init", "worker"} {
 			if _, ok := doc.Services[gone]; ok {
-				t.Errorf("%s still defines the %s service; the customer GraphJin runs in openneko-serve", path, gone)
+				t.Errorf("%s still defines the %s service; the customer DeepORG runs in openneko-serve", path, gone)
 			}
 		}
 		for name, service := range doc.Services {
@@ -121,10 +121,10 @@ func TestCustomerGraphJinRunsInServe(t *testing.T) {
 		doc := read(path)
 		serve := doc.Services["openneko-serve"]
 		if got := serve.Environment["OPENNEKO_GRAPHJIN_CONFIG"]; got != "/config/graphjin/agentic.yml" {
-			t.Errorf("%s serve GraphJin config = %#v", path, got)
+			t.Errorf("%s serve DeepORG config = %#v", path, got)
 		}
 		if got := serve.Environment["OPENNEKO_GRAPHJIN_ADDR"]; got != "0.0.0.0:8080" {
-			t.Errorf("%s serve GraphJin address = %#v", path, got)
+			t.Errorf("%s serve DeepORG address = %#v", path, got)
 		}
 		if got := composeNetworkAliases(serve, "default"); !reflect.DeepEqual(got, []string{"graphjin"}) {
 			t.Errorf("%s serve must answer as graphjin for existing configs, aliases = %v", path, got)
@@ -166,11 +166,11 @@ func TestCustomerGraphJinRunsInServe(t *testing.T) {
 		}
 	}
 	if strings.Contains(string(dockerfile), "graphjin-supervisor.sh") {
-		t.Error("the Dockerfile still ships the shell GraphJin supervisor")
+		t.Error("the Dockerfile still ships the shell DeepORG supervisor")
 	}
 }
 
-func TestSubscriptionsGraphJinRunsInServe(t *testing.T) {
+func TestNoSubscriptionsGraphJin(t *testing.T) {
 	root := repoRootForTest(t)
 	read := func(path string) composeParityDocument {
 		var raw []byte
@@ -188,7 +188,7 @@ func TestSubscriptionsGraphJinRunsInServe(t *testing.T) {
 	for _, path := range []string{"compose.yml", "compose.adventureworks.yml", "compose.dev.yml", "compose/core.yml", "compose/demo.yml"} {
 		doc := read(path)
 		if _, ok := doc.Services["neko-graphjin"]; ok {
-			t.Errorf("%s still defines neko-graphjin; serve runs the subscriptions GraphJin", path)
+			t.Errorf("%s still defines neko-graphjin", path)
 		}
 		for name, service := range doc.Services {
 			if _, ok := service.DependsOn["neko-graphjin"]; ok {
@@ -198,12 +198,11 @@ func TestSubscriptionsGraphJinRunsInServe(t *testing.T) {
 	}
 	for _, path := range []string{"compose.yml", "compose/core.yml"} {
 		doc := read(path)
-		if got := doc.Services["openneko-serve"].Environment["OPENNEKO_SUBSCRIPTIONS_ADDR"]; got != "0.0.0.0:8089" {
-			t.Errorf("%s serve subscriptions address = %#v", path, got)
-		}
-		for _, name := range []string{"web"} {
-			if got := doc.Services[name].Environment["OPENNEKO_GRAPHJIN_URL"]; got != "http://openneko-serve:8089" {
-				t.Errorf("%s: %s subscribes at %#v, want http://openneko-serve:8089", path, name, got)
+		for name, service := range doc.Services {
+			for _, key := range []string{"OPENNEKO_SUBSCRIPTIONS_ADDR", "OPENNEKO_SUBSCRIPTIONS_DIR", "OPENNEKO_GRAPHJIN_URL"} {
+				if _, ok := service.Environment[key]; ok {
+					t.Errorf("%s: %s still sets %s; web reads workflow outputs from the database", path, name, key)
+				}
 			}
 		}
 	}

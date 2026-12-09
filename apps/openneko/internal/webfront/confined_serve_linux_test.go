@@ -48,12 +48,15 @@ func freeTCP(t *testing.T) string {
 }
 
 // confinedServe starts openneko serve in a one-account layout, in production
-// mode, with a GraphJin child and the sandbox at sandboxURL.
+// mode, with a DeepORG child and the sandbox at sandboxURL.
 func confinedServe(t *testing.T, l native.Layout, home, dsn string, box sandbox.Config) runningServe {
 	t.Helper()
 	bin := releaseBinary(t)
 	rs := runningServe{socket: native.ServeEnv(l)["OPENNEKO_SERVE_SOCKET"], gjAddr: freeTCP(t), tokenKey: bytes.Repeat([]byte{7}, 32)}
 	creds := l.Credentials()
+	if err := os.MkdirAll(creds, 0o700); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(filepath.Join(creds, "token.key"), []byte(hex.EncodeToString(rs.tokenKey)+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -81,7 +84,7 @@ func confinedServe(t *testing.T, l native.Layout, home, dsn string, box sandbox.
 		env = append(env, "OPENNEKO_DUCKDB="+duck)
 	}
 	logs := &lockedBuffer{}
-	cmd := exec.Command(bin, "serve", "--subscriptions-addr=")
+	cmd := exec.Command(bin, "serve")
 	cmd.Env = env
 	cmd.Stdout, cmd.Stderr = logs, logs
 	if err := cmd.Start(); err != nil {
@@ -145,8 +148,8 @@ func filesCall(t *testing.T, rs runningServe, method, path string, body []byte) 
 
 // TestConfinedServeDoesItsWork runs a confined serve, as production does in a
 // one-account layout, through a turn with a tool call, a terminal command in
-// the sandbox, a host call, an embedding call, a GraphJin query and the file
-// tools. The GraphJin config has no table, so a GraphQL answer of any kind
+// the sandbox, a host call, an embedding call, a DeepORG query and the file
+// tools. The DeepORG config has no table, so a GraphQL answer of any kind
 // shows that the child runs.
 func TestConfinedServeDoesItsWork(t *testing.T) {
 	st := confine.RunnerAvailable()
@@ -166,7 +169,7 @@ func TestConfinedServeDoesItsWork(t *testing.T) {
 	dsn += sep + "search_path=" + url.QueryEscape(pool.Config().ConnConfig.RuntimeParams["search_path"])
 
 	base := t.TempDir()
-	l := native.Layout{Root: filepath.Join(base, "data")}
+	l := native.Layout{Root: filepath.Join(base, "data"), CredentialsDir: filepath.Join(base, "credentials")}
 	if err := l.Prepare(); err != nil {
 		t.Fatal(err)
 	}
@@ -290,7 +293,7 @@ func TestConfinedServeDoesItsWork(t *testing.T) {
 			break
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("the GraphJin child of the confined serve did not answer: %d %s", code, body)
+			t.Fatalf("the DeepORG child of the confined serve did not answer: %d %s", code, body)
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
@@ -392,7 +395,7 @@ func TestServeStopsWithItsNetworkPart(t *testing.T) {
 	dsn += sep + "search_path=" + url.QueryEscape(pool.Config().ConnConfig.RuntimeParams["search_path"])
 	start := func() runningServe {
 		base := t.TempDir()
-		l := native.Layout{Root: filepath.Join(base, "data")}
+		l := native.Layout{Root: filepath.Join(base, "data"), CredentialsDir: filepath.Join(base, "credentials")}
 		if err := l.Prepare(); err != nil {
 			t.Fatal(err)
 		}

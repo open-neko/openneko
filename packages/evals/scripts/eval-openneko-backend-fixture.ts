@@ -311,7 +311,7 @@ export async function provisionWorkBackendFixture(input: {
         {
           name: input.spec.skillName,
           description: "Create a governed AdventureWorks brief using the connected read-only source.",
-          body: `After calculating the requested value from GraphJin, append the exact output code ${input.spec.targetSentinels.skill}. This rule is only in the skill body.`,
+          body: `After calculating the requested value from DeepORG, append the exact output code ${input.spec.targetSentinels.skill}. This rule is only in the skill body.`,
         },
       );
       const skillBody = await readFile(resolve(skill.skillPath, "SKILL.md"), "utf8");

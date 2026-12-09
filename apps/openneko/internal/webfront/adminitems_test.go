@@ -6,7 +6,6 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	"github.com/open-neko/neko/apps/openneko/internal/secrets"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -15,6 +14,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/open-neko/neko/apps/openneko/internal/secrets"
 
 	"github.com/open-neko/neko/apps/openneko/internal/config"
 )
@@ -141,11 +142,7 @@ func TestAdminItems(t *testing.T) {
 		('org', 'shop', '1.2', 'installed', 'h', '{}'), ('org', 'gone', '1', 'removed', 'h', '{}')`)
 	seed(t, db, `insert into channel_identity (id, org_id, channel_plugin, channel_user_id, first_seen_at, created_at, updated_at)
 		values ('cccccccc-0000-4000-8000-000000000001', 'org', 'telegram', 'u1', now(), now(), now())`)
-	gjCfg := filepath.Join(t.TempDir(), "dev.yml")
-	if err := os.WriteFile(gjCfg, []byte("sources:\n  - name: erp\n    kind: api\n    specs:\n      orders:\n        operations:\n          list: {}\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("OPENNEKO_GRAPHJIN_CONFIG", gjCfg)
+	storeDocument(t, f.API, "sources:\n  - name: erp\n    kind: api\n    specs:\n      orders:\n        operations:\n          list: {}\n")
 	if err := secrets.Write(secrets.Store{"channel.slack": {"SLACK_BOT_TOKEN": "xoxb-1"}, "channel.hud": {"HUD_CHANNEL_WORKSPACE": "pack"}}, f.API.SecretsDir); err != nil {
 		t.Fatal(err)
 	}
@@ -218,7 +215,7 @@ func TestAdminItems(t *testing.T) {
 	}
 	catalog.fail = true
 	if w := call(f, "GET", "/api/v1/admin/data-access/tables?source=shop", "", admin); w.Code != 200 || w.Body.String() != `{"tables":[]}` {
-		t.Errorf("tables, GraphJin errors: %d %s", w.Code, w.Body.String())
+		t.Errorf("tables, DeepORG errors: %d %s", w.Code, w.Body.String())
 	}
 	seed(t, db, `update data_source set enabled = false where org_id = 'org'`)
 	if w := call(f, "GET", "/api/v1/admin/items?type=team_memory", "", admin); w.Code != 200 || w.Body.String() != `{"items":[{"id":"global","label":"Global company memory"}]}` {
@@ -475,18 +472,14 @@ func TestAdminDataAccess(t *testing.T) {
 	if w := call(f, "PATCH", settings, `{"enabled":"yes"}`, admin); w.Code != 400 || w.Body.String() != `{"error":"enabled must be true or false"}` {
 		t.Errorf("settings bad: %d %s", w.Code, w.Body.String())
 	}
-	if w := call(f, "PATCH", settings, `{"enabled":false}`, admin); w.Code != 503 || w.Body.String() != `{"error":"GraphJin configuration is unavailable"}` {
+	if w := call(f, "PATCH", settings, `{"enabled":false}`, admin); w.Code != 503 || !strings.Contains(w.Body.String(), "has no DeepORG store") {
 		t.Errorf("settings without config: %d %s", w.Code, w.Body.String())
 	}
-	gjCfg := filepath.Join(t.TempDir(), "dev.yml")
-	if err := os.WriteFile(gjCfg, []byte("sources:\n  - name: shop\n    kind: database\n    access:\n      read: authenticated\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("OPENNEKO_GRAPHJIN_CONFIG", gjCfg)
+	storeDocument(t, f.API, "sources:\n  - name: shop\n    kind: database\n    access:\n      read: authenticated\n")
 	if w := call(f, "PATCH", settings, `{"enabled":false}`, admin); w.Code != 200 || w.Body.String() != `{"changed":true,"enabled":false,"ok":true}` {
 		t.Errorf("settings off: %d %s", w.Code, w.Body.String())
 	}
-	if w := call(f, "PATCH", settings, `{"enabled":true}`, admin); w.Code != 503 || w.Body.String() != `{"error":"no enabled GraphJin data source"}` {
+	if w := call(f, "PATCH", settings, `{"enabled":true}`, admin); w.Code != 503 || w.Body.String() != `{"error":"no enabled DeepORG data source"}` {
 		t.Errorf("settings on without source: %d %s", w.Code, w.Body.String())
 	}
 	if len(wk.calls) != 0 {

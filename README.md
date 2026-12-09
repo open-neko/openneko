@@ -46,11 +46,11 @@ To host several small customers on one VM, use named installations. Each custome
 
 ## How your data gets in
 
-OpenNeko reads your data through **[GraphJin](https://graphjin.com)**, a GraphQL gateway that you point at the data you already have:
+OpenNeko reads your data through **[DeepORG](https://deeporg.io)**, a GraphQL gateway that you point at the data you already have. DeepORG had the name GraphJin before, and OpenNeko's commands, files and settings still use that name:
 
-- **Databases.** Postgres, MySQL and [other databases](https://graphjin.com) get a generated query surface.
-- **Files, external APIs and custom code.** GraphJin's script layer gives each one GraphQL fields.
-- **From chat or a pack.** An admin connects a database by answering a few questions in a card. OpenNeko checks the connection, shows what the config will do, and applies it after the admin approves. For Magento, Shopify and the other systems with a pack, the card asks only for the address and the login.
+- **Databases.** Postgres, MySQL and [other databases](https://deeporg.io) get a generated query surface.
+- **Files, external APIs and custom code.** DeepORG's script layer gives each one GraphQL fields.
+- **From Admin settings or a pack.** An admin adds a database in Admin settings: where it runs and a read-only login. OpenNeko tests each step of the connection and sets which tables each role can read. It keeps the DeepORG config sealed in its own database, so no file holds a source password. For Magento, Shopify and the other systems with a pack, the pack page asks only for the address and the login.
 
 The agent uses one query surface for all of it, so you write no connector code.
 
@@ -92,10 +92,10 @@ Integrations ship as **solution packs**. A pack holds the sources, API specs, ac
 | Mode | Layers on top of the core | What is different |
 |------|---------------------------|-------------------|
 | **prod** (default) | none | Only the core stack, with your Postgres as OpenNeko's database. You connect your own data source, and actions run for real. |
-| **demo** | OpenNeko's database in a container, the AdventureWorks sample database, a seed job, an order simulator and a scenario injector | GraphJin reads the sample data. `openneko setup --mode demo` gives you this mode. |
+| **demo** | OpenNeko's database in a container, the AdventureWorks sample database, a seed job, an order simulator and a scenario injector | DeepORG reads the sample data. `openneko setup --mode demo` gives you this mode. |
 | **dev** | OpenNeko's database in a container | For work on OpenNeko itself. Docker runs the services, and `openneko web` and `openneko serve` run on the host (`pnpm dev:setup && pnpm dev`, with the root `compose.yml`). See [CONTRIBUTING.md](CONTRIBUTING.md). |
 
-A **solution pack** is not a mode. `openneko pack install magento` adds a pack to a running stack in any mode. The pack adds sources, specs and saved queries to the GraphJin config while the stack runs.
+A **solution pack** is not a mode. `openneko pack install magento` adds a pack to a running stack in any mode. The pack adds sources, specs and saved queries to the DeepORG config while the stack runs.
 
 ## Docs
 

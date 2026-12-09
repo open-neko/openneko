@@ -26,7 +26,7 @@ afterAll(async () => {
   await rm(dir, { recursive: true, force: true });
 });
 
-describe("GraphJin actor tokens (GJ4)", () => {
+describe("DeepORG actor tokens (GJ4)", () => {
   it("mints a verifiable HS256 JWT with the K1 actor snapshot", () => {
     const t0 = 1_750_000_000_000;
     const token = mintGraphjinToken({
@@ -113,7 +113,7 @@ describe("GraphJin actor tokens (GJ4)", () => {
     expect(graphjinTokenNeedsRefresh(token, "org-1", t0 + 400_000)).toBe(true);
   });
 
-  it("exposes the base64 secret for the GraphJin config side", () => {
+  it("exposes the base64 secret for the DeepORG config side", () => {
     const b64 = graphjinSigningSecretB64("org-1");
     expect(Buffer.from(b64, "base64")).toHaveLength(32);
     expect(graphjinSigningSecretB64("org-2")).not.toBe(b64);

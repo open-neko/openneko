@@ -231,7 +231,7 @@ func packSavedQueryName(packID, file string) string {
 }
 
 // graphjinAPIArtifacts is graphjinApiArtifacts(): specs inline and saved
-// queries as update_saved_queries, for a GraphJin that keeps its own config.
+// queries as update_saved_queries, for a DeepORG that keeps its own config.
 func graphjinAPIArtifacts(bundle *packs.Bundle, inputs map[string]any) (*packAPIArtifacts, error) {
 	out := &packAPIArtifacts{specDocuments: map[string]string{}, savedQueries: []any{}, targets: map[string]string{}}
 	for _, art := range bundle.Artifacts {
@@ -303,7 +303,7 @@ func undoAll(steps []func() error) error {
 }
 
 // installGraphjinFiles writes the pack's specs and saved queries next to the
-// GraphJin config file.
+// DeepORG config file.
 func installGraphjinFiles(bundle *packs.Bundle, configFile string, inputs map[string]any, owned map[string]bool) (*packMaterialized, error) {
 	root := filepath.Dir(configFile)
 	var restorers []func() error

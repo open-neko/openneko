@@ -57,7 +57,7 @@ func TestConfigChangeMatchesNode(t *testing.T) {
 		case "empty-secret":
 			return "", nil
 		}
-		return "", errors.New(`no stored source secret named "` + name + `"; add it in GraphJin Config first`)
+		return "", errors.New(`no stored source secret named "` + name + `"; add it in DeepORG Config first`)
 	}
 
 	for _, item := range fixtureList(t, fixture, "updates", 54) {
@@ -126,7 +126,7 @@ func TestConfigChangeMatchesNode(t *testing.T) {
 	for _, item := range fixtureList(t, fixture, "gjErrors", 9) {
 		problems := mapGraphjinConfigErrors(jsGet(item, "errors"), jsGet(item, "payload").(*jsObj))
 		if !sameJS(decodeJS(t, string(mustJSON(problems))), jsGet(item, "problems")) || describeConfigProblems(problems) != jsGet(item, "text") {
-			t.Errorf("GraphJin errors %s: %s", jsGet(item, "name"), mustJSON(problems))
+			t.Errorf("DeepORG errors %s: %s", jsGet(item, "name"), mustJSON(problems))
 		}
 	}
 
@@ -134,7 +134,7 @@ func TestConfigChangeMatchesNode(t *testing.T) {
 		name := jsGet(item, "name")
 		doc, err := mergeGraphjinConfigUpdate([]byte(jsGet(item, "raw").(string)), jsGet(item, "update").(*jsObj))
 		if want, ok := jsGet(item, "error").(string); ok {
-			if err == nil || (err.Error() != want && !(name == "bad yaml" && strings.HasPrefix(err.Error(), "GraphJin config is not valid YAML: "))) {
+			if err == nil || (err.Error() != want && !(name == "bad yaml" && strings.HasPrefix(err.Error(), "DeepORG config is not valid YAML: "))) {
 				t.Errorf("merge %s: error %v, want %q", name, err, want)
 			}
 			continue

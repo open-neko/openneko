@@ -13,7 +13,7 @@ File an issue at [github.com/open-neko/openneko/issues](https://github.com/open-
 
 ## Setting up your dev environment
 
-Setup commands — workspace dependencies, migrations, `pnpm dev`, `openneko-serve` (customer and subscriptions GraphJin), the AdventureWorks dev variant, and the external CLI installer (`./scripts/install-clis.sh`) — live in [INSTALL.md → Developer Setup](INSTALL.md#developer-setup). Update / reset / troubleshooting are in the same file.
+Setup commands — workspace dependencies, migrations, `pnpm dev`, `openneko-serve` (customer and subscriptions DeepORG), the AdventureWorks dev variant, and the external CLI installer (`./scripts/install-clis.sh`) — live in [INSTALL.md → Developer Setup](INSTALL.md#developer-setup). Update / reset / troubleshooting are in the same file.
 
 ## Repository layout
 
@@ -27,12 +27,12 @@ packages/
   contract/            Contract tests for every route in api/openapi.yaml; they run against any server
   db/                  Drizzle ORM client, schema, migrations, job payloads
   evals/               Agent harness evaluation core and result verifier (`@neko/evals`)
-  llm/                 Shared model catalog fixtures, GraphJin helpers, A2UI contract, bundled skills (assets/)
+  llm/                 Shared model catalog fixtures, DeepORG helpers, A2UI contract, bundled skills (assets/)
   secret-crypt/        AES-256-GCM `enc:v1` cipher (`@neko/secret-crypt`)
   telemetry/           OpenTelemetry and startup timing helpers (`@neko/telemetry`)
 db/
   migrations/          Metadata database migrations (mirrored into apps/openneko/assets/migrations/ for embedding)
-  graphjin/            Sample GraphJin config
+  graphjin/            Sample DeepORG config
   seeds/dev/           AdventureWorks seed assets
 ```
 

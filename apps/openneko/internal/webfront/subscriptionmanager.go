@@ -1,7 +1,6 @@
 package webfront
 
 import (
-	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -9,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -66,12 +64,6 @@ func (a *API) enabledSubscriptions(ctx context.Context) ([]liveSubscription, err
 // subscriptionOperation is buildSubscriptionQuery() in packages/llm.
 func subscriptionOperation(sub liveSubscription) (string, map[string]any, bool) {
 	switch sub.SourceKind {
-	case "workflow_output":
-		var f map[string]any
-		if json.Unmarshal(sub.Filter, &f) != nil {
-			f = nil
-		}
-		return workflowOutputOperation(f, sub.OrgID)
 	case "source_change":
 		var f map[string]any
 		var raw map[string]json.RawMessage
@@ -91,55 +83,95 @@ func subscriptionOperation(sub liveSubscription) (string, map[string]any, bool) 
 	return "", nil, false
 }
 
-func workflowOutputOperation(f map[string]any, orgID string) (string, map[string]any, bool) {
-	vars := map[string]any{"org_id": orgID}
-	where := []string{"org_id: { eq: $org_id }"}
+// workflowOutputPollEvery is how often web looks for a new workflow output
+// that matches a trigger.
+var workflowOutputPollEvery = 5 * time.Second
+
+// workflowOutputQuery returns the SQL for the newest output that a trigger's
+// filter matches, as one JSON row.
+func workflowOutputQuery(f map[string]any, orgID string) (string, []any) {
+	args := []any{orgID}
+	where := []string{"org_id = $1"}
+	add := func(cond string, v any) {
+		args = append(args, v)
+		where = append(where, fmt.Sprintf(cond, len(args)))
+	}
+	texts := func(list []any) []string {
+		out := make([]string, len(list))
+		for i, v := range list {
+			out[i] = jsStringOf(v)
+		}
+		return out
+	}
 	if v := f["scope"]; truthy(v) {
-		vars["scope"] = v
-		where = append(where, "scope: { eq: $scope }")
+		add("scope = $%d", jsStringOf(v))
 	}
 	if v := f["topic"]; truthy(v) {
-		vars["topic"] = v
-		where = append(where, "topic: { eq: $topic }")
+		add("topic = $%d", jsStringOf(v))
 	}
 	switch v := f["mood"].(type) {
 	case []any:
-		where = append(where, "mood: { in: "+graphqlStrings(v)+" }")
+		add("mood = any($%d)", texts(v))
 	default:
 		if truthy(v) {
-			vars["mood"] = v
-			where = append(where, "mood: { eq: $mood }")
+			add("mood = $%d", jsStringOf(v))
 		}
 	}
 	if kinds, ok := f["kinds"].([]any); ok && len(kinds) > 0 {
-		where = append(where, "kind: { in: "+graphqlStrings(kinds)+" }")
+		add("kind = any($%d)", texts(kinds))
 	}
-	return `subscription WorkflowOutputMatch {
-  workflow_output(where: { ` + strings.Join(where, ", ") + ` }, order_by: { created_at: desc }, limit: 1) {
-    id
-    org_id
-    workflow_run_id
-    kind
-    scope
-    topic
-    mood
-    title
-    created_at
-  }
-}`, vars, true
+	return `select row_to_json(t)::text from (
+		select id, org_id, workflow_run_id, kind, scope, topic, mood, title, created_at
+		from workflow_output where ` + strings.Join(where, " and ") + `
+		order by created_at desc limit 1) t`, args
 }
 
-func graphqlStrings(list []any) string {
-	var buf bytes.Buffer
-	buf.WriteByte('[')
-	for i, v := range list {
-		if i > 0 {
-			buf.WriteString(", ")
-		}
-		jsQuote(&buf, jsStringOf(v))
+// followWorkflowOutput reads OpenNeko's own workflow_output table for a
+// trigger on another workflow's output. It handles the newest match at the
+// start and each time the newest match changes, until ctx ends.
+func (a *API) followWorkflowOutput(ctx context.Context, sub liveSubscription, acked func()) error {
+	var f map[string]any
+	if json.Unmarshal(sub.Filter, &f) != nil {
+		f = nil
 	}
-	buf.WriteByte(']')
-	return buf.String()
+	query, args := workflowOutputQuery(f, sub.OrgID)
+	pushCtx, stop := context.WithCancel(context.WithoutCancel(ctx))
+	defer stop()
+	pushes := make(chan json.RawMessage, 16)
+	go a.handlePushes(pushCtx, sub, sourceChange{}, pushes)
+	ticker := time.NewTicker(workflowOutputPollEvery)
+	defer ticker.Stop()
+	last, first := "", true
+	for {
+		var row string
+		err := a.DB.QueryRow(ctx, query, args...).Scan(&row)
+		if errors.Is(err, pgx.ErrNoRows) {
+			row, err = "", nil
+		}
+		if err != nil {
+			if ctx.Err() != nil {
+				return nil
+			}
+			return fmt.Errorf("read workflow outputs: %w", err)
+		}
+		if first {
+			acked()
+			first = false
+		}
+		if row != "" && row != last {
+			last = row
+			select {
+			case pushes <- json.RawMessage(`{"data":{"workflow_output":[` + row + `]}}`):
+			case <-ctx.Done():
+				return nil
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-ticker.C:
+		}
+	}
 }
 
 type outputMatch struct {
@@ -608,13 +640,6 @@ func graphqlEndpoint(u string) string {
 	return u + "/api/v1/graphql"
 }
 
-func subscriptionsGraphjinURL() string {
-	if u := os.Getenv("OPENNEKO_GRAPHJIN_URL"); u != "" {
-		return graphqlEndpoint(u)
-	}
-	return graphqlEndpoint("http://127.0.0.1:8089")
-}
-
 func (a *API) orgDataSource(ctx context.Context, orgID string) (id, graphqlURL string, err error) {
 	err = a.DB.QueryRow(ctx, `select id::text, graphql_url from data_source where org_id = $1
 		order by is_default desc, created_at limit 1`, orgID).Scan(&id, &graphqlURL)
@@ -632,42 +657,42 @@ type wsMessage struct {
 	Payload json.RawMessage `json:"payload,omitempty"`
 }
 
-// followSubscription holds one graphql-transport-ws subscription open and
-// handles each match until ctx ends or the server ends the stream.
+// followSubscription follows one trigger until ctx ends or its stream ends.
+// A trigger on a workflow output reads OpenNeko's database. A trigger on
+// customer data holds a graphql-transport-ws subscription open on the
+// customer DeepORG.
 func (a *API) followSubscription(ctx context.Context, sub liveSubscription, acked func()) error {
+	if sub.SourceKind == "workflow_output" {
+		return a.followWorkflowOutput(ctx, sub, acked)
+	}
 	query, vars, ok := subscriptionOperation(sub)
 	if !ok {
 		return errSubscriptionNotWired
 	}
-	endpoint := subscriptionsGraphjinURL()
-	var sc sourceChange
-	initPayload := map[string]any{}
-	if sub.SourceKind == "source_change" {
-		var f map[string]any
-		_ = json.Unmarshal(sub.Filter, &f)
-		sc, _ = parseSourceChange(f)
-		id, u, err := a.orgDataSource(ctx, sub.OrgID)
-		if err != nil {
-			return err
-		}
-		endpoint = graphqlEndpoint(u)
-		owner, err := a.workflowPrincipalByID(ctx, sub.OrgID, sub.WorkflowID)
-		if err != nil {
-			return err
-		}
-		var authMode string
-		if err := a.DB.QueryRow(ctx, `select auth_mode from data_source where id::text = $1`, id).Scan(&authMode); err != nil {
-			return err
-		}
-		if authMode == "jwt" {
-			token, err := a.graphjinPrincipalToken(ctx, sub.OrgID, owner, 5*time.Minute)
-			if err != nil {
-				return err
-			}
-			initPayload["Authorization"] = "Bearer " + token
-		}
+	var f map[string]any
+	_ = json.Unmarshal(sub.Filter, &f)
+	sc, _ := parseSourceChange(f)
+	id, u, err := a.orgDataSource(ctx, sub.OrgID)
+	if err != nil {
+		return err
 	}
-	wsURL := endpoint
+	owner, err := a.workflowPrincipalByID(ctx, sub.OrgID, sub.WorkflowID)
+	if err != nil {
+		return err
+	}
+	var authMode string
+	if err := a.DB.QueryRow(ctx, `select auth_mode from data_source where id::text = $1`, id).Scan(&authMode); err != nil {
+		return err
+	}
+	initPayload := map[string]any{}
+	if authMode == "jwt" {
+		token, err := a.graphjinPrincipalToken(ctx, sub.OrgID, owner, 5*time.Minute)
+		if err != nil {
+			return err
+		}
+		initPayload["Authorization"] = "Bearer " + token
+	}
+	wsURL := graphqlEndpoint(u)
 	if strings.HasPrefix(wsURL, "http") {
 		wsURL = "ws" + strings.TrimPrefix(wsURL, "http")
 	}
@@ -891,7 +916,7 @@ func (m *subscriptionManager) stop() {
 	}
 }
 
-// StartSubscriptionManager follows each enabled subscription on GraphJin and
+// StartSubscriptionManager follows each enabled subscription on DeepORG and
 // queues a workflow run for each match. It reads the subscription list each
 // minute until ctx ends.
 func (a *API) StartSubscriptionManager(ctx context.Context) {

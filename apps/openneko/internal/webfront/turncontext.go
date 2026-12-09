@@ -55,7 +55,6 @@ type turnContext struct {
 	BackendState  any
 	Messages      []transcriptMessage
 	Bot           *threadBot
-	SourceConfig  bool
 	Terminal      bool
 	WantsCards    bool
 	RichCards     bool
@@ -92,12 +91,6 @@ func (a *API) loadTurnContext(ctx context.Context, o turnOptions) (*turnContext,
 	act, err := a.runActor(ctx, o.RunID)
 	if err != nil {
 		return nil, err
-	}
-	sourceConfig := false
-	if act.Role == "admin" && channel == "web" {
-		if sourceConfig, err = a.sourceConfigEnabled(ctx, o.OrgID); err != nil {
-			return nil, err
-		}
 	}
 
 	var prior *threadCompaction
@@ -165,14 +158,14 @@ func (a *API) loadTurnContext(ctx context.Context, o turnOptions) (*turnContext,
 	for i, s := range available {
 		names[i] = s.Name
 	}
-	allowed := runSkillScope(heldList(heldSkills), names, sourceConfig)
+	allowed := runSkillScope(heldList(heldSkills), names, act.Role == "admin" && channel == "web")
 	var teamSkills []installedSkill
 	for _, s := range available {
 		if (allowed == nil || slices.Contains(allowed, s.Name)) && (!sandboxSkills[s.Name] || terminal) {
 			teamSkills = append(teamSkills, s)
 		}
 	}
-	skills, allowed, own := runSkillsWithOwn(teamSkills, allowed, ownRunSkills(ws.OrgRoot, act.UserID), sourceConfig, terminal)
+	skills, allowed, own := runSkillsWithOwn(teamSkills, allowed, ownRunSkills(ws.OrgRoot, act.UserID), terminal)
 
 	prompt := make([]promptMessage, len(kept))
 	for i, m := range kept {
@@ -199,7 +192,6 @@ func (a *API) loadTurnContext(ctx context.Context, o turnOptions) (*turnContext,
 			SupportsMemoryTool:        true,
 			SupportsWorkflowTool:      true,
 			SupportsPolicyTool:        true,
-			SupportsSourceConfigTool:  sourceConfig,
 			SupportsClarificationTool: true,
 			SupportsNativeDelegation:  !o.NativeDelegationOff,
 			InlineTranscript:          true,
@@ -217,7 +209,6 @@ func (a *API) loadTurnContext(ctx context.Context, o turnOptions) (*turnContext,
 		BackendState:  backendState,
 		Messages:      messages,
 		Bot:           bot,
-		SourceConfig:  sourceConfig,
 		Terminal:      terminal,
 		WantsCards:    wantsCards,
 		RichCards:     wantsCards && channel == "web",
@@ -302,22 +293,17 @@ func heldList(h heldSet) []string {
 	return out
 }
 
-// runSkillScope is runSkillScope() in packages/llm/src/work/admin-skills.ts.
+// runSkillScope gives the skills that a run may load. An admin's web run
+// gets what its groups hold; nil means every skill.
 func runSkillScope(held, installed []string, admin bool) []string {
-	if admin {
-		return held
+	if admin && held == nil {
+		return nil
 	}
 	list := held
 	if list == nil {
 		list = installed
 	}
-	out := []string{}
-	for _, name := range list {
-		if name != "graphjin-config" {
-			out = append(out, name)
-		}
-	}
-	return out
+	return append([]string{}, list...)
 }
 
 func (a *API) orgTerminal(ctx context.Context, orgID string) (bool, error) {

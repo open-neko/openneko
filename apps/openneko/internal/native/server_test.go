@@ -32,7 +32,7 @@ func TestServerDirsHoldEveryFolderOnce(t *testing.T) {
 		}
 		seen[d] = true
 	}
-	for _, want := range append([]string{s.ConfigDir, s.DataDir, l.Root, l.Logs(), filepath.Dir(l.Log("serve")), l.Run(), l.Check(), l.Door(),
+	for _, want := range append([]string{s.ConfigDir, s.DataDir, l.Root, l.Logs(), filepath.Dir(l.Log("serve")), l.Run(), l.Door(),
 		filepath.Dir(l.GraphJin()), l.Tmp(), l.AgentRuns()}, slices.Collect(maps.Values(l.DataFolders()))...) {
 		if !seen[want] {
 			t.Errorf("Dirs lacks %s", want)
@@ -66,6 +66,14 @@ func TestServerUnits(t *testing.T) {
 		}
 		if strings.Contains(unit, "openneko-agent") || strings.Contains(unit, "openneko-shared") {
 			t.Errorf("unit names an account of the two-account install:\n%s", unit)
+		}
+	}
+	if l.Credentials() != "/run/openneko/credentials" {
+		t.Errorf("serve's logins must be in memory under /run, got %s", l.Credentials())
+	}
+	for _, line := range []string{"RuntimeDirectory=openneko\n", "RuntimeDirectoryMode=0700\n", "RuntimeDirectoryPreserve=yes\n"} {
+		if !strings.Contains(web, line) {
+			t.Errorf("web unit lacks %q", line)
 		}
 	}
 	for _, leak := range []string{"/etc/openneko\"", "DATABASE_URL", "ExecStartPre", l.Root + "/"} {
@@ -135,7 +143,7 @@ func TestServerValidate(t *testing.T) {
 
 func TestOneUserLayoutIsUnchanged(t *testing.T) {
 	l := Layout{Root: "/r"}
-	for got, want := range map[string]string{l.Files(): "/r/files", l.Credentials(): "/r/credentials", l.Run(): "/r/run",
+	for got, want := range map[string]string{l.Files(): "/r/files", l.OldCredentials(): "/r/credentials", l.Run(): "/r/run",
 		l.Log("serve"): "/r/logs/serve.log", l.Log("web"): "/r/logs/web.log", l.GraphJin(): "/r/graphjin/agentic.yml"} {
 		if want = filepath.FromSlash(want); got != want {
 			t.Errorf("%s, want %s", got, want)

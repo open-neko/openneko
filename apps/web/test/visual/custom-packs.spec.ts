@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 // The worker integration suite supplies a real PackService, PostgreSQL,
-// packaged GraphJin, HTTP provider, and archive. No pack API is substituted.
+// packaged DeepORG, HTTP provider, and archive. No pack API is substituted.
 test.skip(!process.env.OPENNEKO_PACK_UI_ARCHIVE, "run through the pack connector integration suite");
 
 test("uploads, reviews, corrects a failed install, and installs through Admin Packs", async ({ page }, testInfo) => {

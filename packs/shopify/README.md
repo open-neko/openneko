@@ -1,7 +1,7 @@
 # Shopify solution pack
 
 This pack reads Shopify orders and sets an order's internal note and tags
-through the Shopify Admin REST API (version 2026-01), as a GraphJin API source.
+through the Shopify Admin REST API (version 2026-01), as a DeepORG API source.
 It replaces the `@open-neko/plugin-shopify` plugin: no plugin code runs inside
 OpenNeko.
 
@@ -12,8 +12,8 @@ OpenNeko.
    install it, and copy the Admin API access token (`shpat_…`).
 2. Open Admin, Settings, Packs and install Shopify.
 3. Set `shopify.store_url` to the store's myshopify.com address, such as
-   `https://acme.myshopify.com`, and paste the token. GraphJin seals it in its
-   keystore. The install check lists open orders with it.
+   `https://acme.myshopify.com`, and paste the token. OpenNeko seals it in the
+   stored DeepORG config. The install check lists open orders with it.
 4. Review and apply the configuration.
 5. Enable **Shopify governed order changes**. It installs disabled and asks an
    administrator to approve each change.

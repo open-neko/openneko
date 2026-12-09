@@ -5,9 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
+	"slices"
 	"strings"
 
 	"github.com/open-neko/neko/apps/openneko/internal/compose"
@@ -26,6 +29,11 @@ To try OpenNeko with a bundled database, use --mode demo or --mode dev`)
 var volumeExists = func(ctx context.Context, sup *compose.Supervisor, name string) (bool, error) {
 	return sup.VolumeExists(ctx, name)
 }
+
+// composeURL records the URL that stackFiles put into OPENNEKO_DATABASE_URL
+// for compose, and the value that the operator had there. The containers'
+// form of the URL names files that this host does not have.
+var composeURL struct{ container, operator string }
 
 type stackDatabase struct {
 	url     string
@@ -80,13 +88,14 @@ func stackFiles(ctx context.Context, sup *compose.Supervisor, mode compose.Mode,
 	if err != nil {
 		return nil, err
 	}
+	if current := os.Getenv(config.DatabaseURLEnv); composeURL.container == "" || current != composeURL.container {
+		composeURL.operator = strings.TrimSpace(current)
+	}
+	composeURL.container = containerURL
 	if err := os.Setenv("OPENNEKO_DATABASE_URL", containerURL); err != nil {
 		return nil, fmt.Errorf("pass the database URL to compose: %w", err)
 	}
-	if len(contents) == 0 {
-		return sup.MaterializeStack(mode, false, overlays...)
-	}
-	var secrets []string
+	var tls []string
 	for _, file := range databaseTLSFiles {
 		content, ok := contents[file.secret]
 		if !ok {
@@ -95,15 +104,103 @@ func stackFiles(ctx context.Context, sup *compose.Supervisor, mode compose.Mode,
 		if err := os.Setenv(file.env, content); err != nil {
 			return nil, fmt.Errorf("pass %s to compose: %w", file.param, err)
 		}
-		secrets = append(secrets, file.secret)
+		tls = append(tls, file.secret)
 	}
-	overlays = append(overlays, compose.Overlay{Name: "database-tls.yml", Data: databaseTLSOverlay(secrets)})
+	if len(tls) > 0 {
+		overlays = append(overlays, compose.Overlay{Name: "database-tls.yml", Data: databaseTLSOverlay(tls)})
+	}
+	supplied, err := config.SuppliedRootSecrets("")
+	if err != nil {
+		return nil, err
+	}
+	if key := supplied[config.SecretKeyEnv]; key != "" {
+		if err := os.Setenv(config.SecretKeyEnv, key); err != nil {
+			return nil, fmt.Errorf("pass the secret-key to compose: %w", err)
+		}
+		values := map[string]string{"database-url": containerURL, "secret-key": key}
+		for _, secret := range tls {
+			values[secret] = contents[secret]
+		}
+		files, err := memorySecretFiles(memorySecretRoot, project, values)
+		if err != nil {
+			return nil, err
+		}
+		overlays = append(overlays, compose.Overlay{Name: "memory-secrets.yml", Data: memorySecretsOverlay(files)})
+	}
 	return sup.MaterializeStack(mode, false, overlays...)
+}
+
+// memorySecretRoot is a folder that the OS keeps in memory, or "" when the
+// OS has none that Docker can mount.
+var memorySecretRoot = func() string {
+	if runtime.GOOS != "linux" {
+		return ""
+	}
+	if info, err := os.Stat("/dev/shm"); err != nil || !info.IsDir() {
+		return ""
+	}
+	return "/dev/shm"
+}()
+
+// memorySecretFiles writes each secret to a file under root and returns the
+// paths. With no root it returns nil, and compose reads the variables.
+// A container reads its file through a mount, so the file is 0444; the
+// folder is 0700, so no other account of the host reaches it.
+func memorySecretFiles(root, project string, values map[string]string) (map[string]string, error) {
+	if root == "" {
+		return nil, nil
+	}
+	dir := filepath.Join(root, "openneko-"+project)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return nil, err
+	}
+	if err := os.Chmod(dir, 0o700); err != nil {
+		return nil, err
+	}
+	files := map[string]string{}
+	for name, value := range values {
+		path := filepath.Join(dir, name)
+		tmp := path + ".tmp"
+		if err := os.WriteFile(tmp, []byte(value), 0o444); err != nil {
+			return nil, err
+		}
+		if err := os.Chmod(tmp, 0o444); err != nil {
+			return nil, err
+		}
+		if err := os.Rename(tmp, path); err != nil {
+			return nil, err
+		}
+		files[name] = path
+	}
+	return files, nil
+}
+
+// memorySecretsOverlay gives the secret-key to each service that reads the
+// config volume, and points each secret in files at its memory file.
+func memorySecretsOverlay(files map[string]string) []byte {
+	var b strings.Builder
+	b.WriteString("# Written by openneko start: the secret-key comes from outside the config volume.\nservices:\n")
+	for _, service := range databaseServices {
+		if service == "openneko-serve" {
+			continue
+		}
+		fmt.Fprintf(&b, "  %s:\n    secrets:\n      - source: secret-key\n        uid: \"1001\"\n        gid: \"1001\"\n        mode: 0400\n", service)
+		b.WriteString("    environment:\n      OPENNEKO_SECRET_KEY_FILE: /run/secrets/secret-key\n")
+	}
+	b.WriteString("secrets:\n")
+	if _, ok := files["secret-key"]; !ok {
+		fmt.Fprintf(&b, "  secret-key:\n    environment: %s\n", config.SecretKeyEnv)
+	}
+	names := slices.Sorted(maps.Keys(files))
+	for _, name := range names {
+		fmt.Fprintf(&b, "  %s: !override\n    file: %s\n", name, files[name])
+	}
+	return []byte(b.String())
 }
 
 // openneko-serve gets no URL secret, but its role URLs keep the main URL's
 // TLS parameters, so it needs the files.
-var databaseServices = []string{"database-check", "storage-reconcile", "neko-migrate", "openneko-serve-init", "openneko-serve", "web"}
+var databaseServices = []string{"database-check", "storage-reconcile", "neko-migrate", "openneko-serve-init", "openneko-serve-keys", "openneko-serve", "web"}
 
 var databaseTLSFiles = []struct{ param, secret, env string }{
 	{"sslrootcert", "database-ca", "OPENNEKO_DATABASE_CA"},

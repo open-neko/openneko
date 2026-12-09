@@ -17,6 +17,7 @@ import (
 	"github.com/open-neko/neko/apps/openneko/internal/compose"
 	"github.com/open-neko/neko/apps/openneko/internal/config"
 	"github.com/open-neko/neko/apps/openneko/internal/instance"
+	"github.com/open-neko/neko/apps/openneko/internal/testmode"
 )
 
 func isolateStackDatabase(t *testing.T, volumes ...string) *compose.Supervisor {
@@ -29,7 +30,8 @@ func isolateStackDatabase(t *testing.T, volumes ...string) *compose.Supervisor {
 	}
 	t.Setenv(instance.EnvName, "")
 	previous := volumeExists
-	t.Cleanup(func() { volumeExists = previous })
+	composeURL.container, composeURL.operator = "", ""
+	t.Cleanup(func() { volumeExists, composeURL.container, composeURL.operator = previous, "", "" })
 	volumeExists = func(_ context.Context, _ *compose.Supervisor, name string) (bool, error) {
 		for _, volume := range volumes {
 			if volume == name {
@@ -109,7 +111,6 @@ func TestProdStartReadsTheURLFile(t *testing.T) {
 
 func TestLegacyProdInstallKeepsTheBundledDatabase(t *testing.T) {
 	sup := isolateStackDatabase(t, "openneko_neko-db-data")
-	t.Setenv("OPENNEKO_DATABASE_URL", "postgres://stale@elsewhere/neko")
 	files, err := stackFiles(context.Background(), sup, compose.ModeProd, "openneko")
 	if err != nil {
 		t.Fatal(err)
@@ -141,6 +142,21 @@ func TestDevAndDemoAlwaysRunTheBundledDatabase(t *testing.T) {
 		if got := materializedNames(files); got != want {
 			t.Fatalf("%s files = %s, want %s", mode, got, want)
 		}
+	}
+}
+
+func TestProdStartReadsTheURLVariable(t *testing.T) {
+	sup := isolateStackDatabase(t, "openneko_neko-db-data")
+	t.Setenv("OPENNEKO_DATABASE_URL", "postgres://neko:pw@db.internal/neko")
+	files, err := stackFiles(context.Background(), sup, compose.ModeProd, "openneko")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := materializedNames(files); got != "core.yml,sandbox.yml" {
+		t.Fatalf("files = %s", got)
+	}
+	if url, err := databaseURL(config.Local{}); err != nil || url != "postgres://neko:pw@db.internal/neko" {
+		t.Fatalf("the host reads %q after the start, %v", url, err)
 	}
 }
 
@@ -385,5 +401,67 @@ func TestBundledDatabaseSurvivesTheComposeMerge(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+func TestSuppliedSecretKeyReachesTheContainersFromMemory(t *testing.T) {
+	sup := isolateStackDatabase(t)
+	t.Setenv("OPENNEKO_DATABASE_URL", "postgres://neko:pw@db.internal/neko")
+	t.Setenv(config.SecretKeyEnv, "operator-key")
+	root := t.TempDir()
+	previous := memorySecretRoot
+	t.Cleanup(func() { memorySecretRoot = previous })
+
+	read := func() string {
+		t.Helper()
+		files, err := stackFiles(context.Background(), sup, compose.ModeProd, "openneko-prod")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, file := range files {
+			if filepath.Base(file) == "memory-secrets.yml" {
+				raw, err := os.ReadFile(file)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return string(raw)
+			}
+		}
+		t.Fatalf("no memory-secrets.yml in %s", materializedNames(files))
+		return ""
+	}
+
+	memorySecretRoot = ""
+	overlay := read()
+	if !strings.Contains(overlay, "  secret-key:\n    environment: OPENNEKO_SECRET_KEY\n") || strings.Contains(overlay, "file:") {
+		t.Fatalf("with no memory folder compose must read the variable:\n%s", overlay)
+	}
+	if strings.Contains(overlay, "  openneko-serve:\n") {
+		t.Fatalf("serve must not get the secret-key:\n%s", overlay)
+	}
+	for _, service := range []string{"web", "openneko-serve-keys", "openneko-serve-init", "neko-migrate"} {
+		if !strings.Contains(overlay, "  "+service+":\n    secrets:\n      - source: secret-key\n") {
+			t.Fatalf("%s lacks the secret-key:\n%s", service, overlay)
+		}
+	}
+
+	memorySecretRoot = root
+	overlay = read()
+	dir := filepath.Join(root, "openneko-openneko-prod")
+	for name, want := range map[string]string{"database-url": "postgres://neko:pw@db.internal/neko", "secret-key": "operator-key"} {
+		path := filepath.Join(dir, name)
+		if raw, err := os.ReadFile(path); err != nil || string(raw) != want {
+			t.Fatalf("%s = %q, %v", name, raw, err)
+		}
+		if !strings.Contains(overlay, "  "+name+": !override\n    file: "+path+"\n") {
+			t.Fatalf("compose must read %s from the memory file:\n%s", name, overlay)
+		}
+	}
+	// The memory folder exists only on Linux.
+	if testmode.HasModes(t) {
+		testmode.Private(t, dir, 0o700)
+	}
+	if _, err := os.Stat(filepath.Join(config.Dir(""), "config.json")); !os.IsNotExist(err) {
+		t.Fatalf("a supplied URL must make no config.json: %v", err)
 	}
 }

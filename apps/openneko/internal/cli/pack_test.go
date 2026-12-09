@@ -194,7 +194,7 @@ func TestPackInstallUsesSecretRefsAndConciseOutput(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"installed magento@0.1.0", "analytics: ready", "write actions: optional — available after the required GraphJin update"} {
+	for _, want := range []string{"installed magento@0.1.0", "analytics: ready", "write actions: optional — available after the required DeepORG update"} {
 		if !strings.Contains(output, want) {
 			t.Fatalf("missing %q in %q", want, output)
 		}

@@ -324,7 +324,7 @@ func (s *toolServer) list(ctx context.Context) ([]any, error) {
 }
 
 // dataStarting lists the tools before the turn and keeps the list for the
-// harness. It reports that GraphJin still starts after the wait.
+// harness. It reports that DeepORG still starts after the wait.
 func (s *toolServer) dataStarting(ctx context.Context) bool {
 	list, err := s.list(ctx)
 	if err != nil {

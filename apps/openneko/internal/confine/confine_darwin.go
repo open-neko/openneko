@@ -112,7 +112,7 @@ const runnerBase = `(version 1)
 
 // serveBase keeps the network and the system services that name lookup and
 // TLS certificate checks reach. A child that it starts runs under the same
-// profile, so same-sandbox covers the GraphJin child and DuckDB.
+// profile, so same-sandbox covers the DeepORG child and DuckDB.
 const serveBase = `(version 1)
 (deny default)
 (allow file-read* (literal "/"))

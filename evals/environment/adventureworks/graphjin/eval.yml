@@ -41,8 +41,7 @@ tasks:
 
 mcp:
   disable: false
-  allow_config_updates: false
-  # Raw mutation execution is available so GraphJin can make the source-aware
+  # Raw mutation execution is available so DeepORG can make the source-aware
   # decision. The AdventureWorks database source remains read-only, while the
   # one explicitly exposed API operation below is allowed.
   allow_mutations: true
@@ -55,7 +54,7 @@ mcp:
   workflow_timeout: 300
   allow_dev_tools: true
 
-# The candidate backend must drive primitive GraphJin tools itself. GraphJin's
+# The candidate backend must drive primitive DeepORG tools itself. DeepORG's
 # built-in Ax agent and its ask_graphjin_agent MCP tool are out of track.
 agent:
   enabled: false

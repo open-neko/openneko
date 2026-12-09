@@ -32,7 +32,7 @@ func TestServeNeedsCredentialsInProduction(t *testing.T) {
 	cmd := newServeCmd()
 	cmd.SetArgs([]string{"--agent-socket="})
 	err := cmd.Execute()
-	if err == nil || !strings.Contains(err.Error(), "needs --credentials") {
+	if err == nil || !strings.Contains(err.Error(), "needs its credentials") {
 		t.Fatalf("serve in production with no credentials: %v", err)
 	}
 }

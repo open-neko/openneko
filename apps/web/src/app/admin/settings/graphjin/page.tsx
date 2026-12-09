@@ -1,14 +1,15 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useCallback, useState, type ReactNode } from "react";
 import Link from "next/link";
 import AdminLoad from "@/app/admin/AdminLoad";
 import { AdminShell } from "../../AdminShell";
-import { Button, buttonClassName } from "@/components/ui/button";
+import { buttonClassName } from "@/components/ui/button";
 import { StatCard, StatGrid } from "@/components/ui/stat-card";
-import GraphjinConfigControls from "./GraphjinConfigControls";
-import SourceSecretsPanel from "./SourceSecretsPanel";
+import ConfigHistory from "./ConfigHistory";
 import ConfigPanels from "./ConfigPanels";
+import SourceSecretsPanel, { type SourceSecretSummary } from "./SourceSecretsPanel";
+import SourcesPanel from "./SourcesPanel";
 
 type Source = {
   id: string;
@@ -22,45 +23,34 @@ type Source = {
   enabled: boolean;
   updatedAt: string | null;
 };
-type Secret = { name: string; description: string | null; updatedAt: string };
 
 export default function AdminGraphjinPage() {
   return (
-    <AdminLoad
-      title="GraphJin config"
-      paths={["/api/v1/settings/data-sources", "/api/v1/settings/graphjin-config", "/api/v1/settings/source-secrets"]}
-    >
-      {([sources, config, secrets]) => (
+    <AdminLoad title="DeepORG config" paths={["/api/v1/settings/data-sources", "/api/v1/settings/source-secrets"]}>
+      {([sources, secrets]) => (
         <GraphjinSettings
           sources={[...(sources as { sources: Source[] }).sources].sort((a, b) => a.name.localeCompare(b.name))}
-          initialEnabled={(config as { settings: { sourceConfigEnabled: boolean } }).settings.sourceConfigEnabled}
-          secrets={(secrets as { secrets: Secret[] }).secrets}
+          initialSecrets={(secrets as { secrets: SourceSecretSummary[] }).secrets}
         />
       )}
     </AdminLoad>
   );
 }
 
-function GraphjinSettings({
-  sources,
-  initialEnabled,
-  secrets,
-}: {
-  sources: Source[];
-  initialEnabled: boolean;
-  secrets: Secret[];
-}) {
-  const [sourceConfigEnabled, setSourceConfigEnabled] = useState(initialEnabled);
+function GraphjinSettings({ sources, initialSecrets }: { sources: Source[]; initialSecrets: SourceSecretSummary[] }) {
+  const [secrets, setSecrets] = useState(initialSecrets);
+  const [changes, setChanges] = useState(0);
+  const changed = useCallback(() => setChanges((n) => n + 1), []);
   const enabled = sources.filter((source) => source.enabled);
   const jwtCount = enabled.filter((source) => source.authMode === "jwt").length;
 
   return (
     <AdminShell
-      title="GraphJin config"
-      subtitle="Source-mode endpoints and RBAC token claims passed to GraphJin."
+      title="DeepORG config"
+      subtitle="The sources that OpenNeko reads, who reads each table, and each change of the config."
       back={{ href: "/admin/settings", label: "Settings" }}
     >
-      <StatGrid label="GraphJin status">
+      <StatGrid label="DeepORG status">
         <StatCard label="Sources" value={sources.length} />
         <StatCard label="Enabled" value={enabled.length} />
         <StatCard
@@ -68,93 +58,40 @@ function GraphjinSettings({
           value={enabled.length > 0 ? `${jwtCount}/${enabled.length}` : "0"}
           tone={enabled.length === 0 || jwtCount !== enabled.length ? "warn" : "ok"}
         />
-        <StatCard
-          label="MCP config"
-          value={sourceConfigEnabled ? "On" : "Off"}
-          tone={sourceConfigEnabled ? "ok" : "neutral"}
-        />
       </StatGrid>
 
-      <GraphjinConfigControls
-        initial={{ sourceConfigEnabled: initialEnabled }}
-        onChange={setSourceConfigEnabled}
-      />
+      <SourcesPanel secrets={secrets} onChanged={changed} />
 
-      <ConfigPanels />
+      <SourceSecretsPanel initialSecrets={initialSecrets} onSecrets={setSecrets} />
 
-      <section className="settings-card">
-        <div className="settings-card-head">
-          <div>
-            <h2 className="settings-card-title">Source graph</h2>
-            <p className="settings-card-copy">
-              Live GraphJin source-mode inspection and guarded config updates.
-            </p>
-          </div>
-        </div>
-        {!sourceConfigEnabled ? (
-          <p className="mb-3 text-ui-body-sm text-text2">
-            Turn on Ask-based config above to use these actions.
-          </p>
-        ) : null}
-        <div className="flex flex-wrap gap-2">
-          <ActionLink
-            href={workSeedHref(INSPECT_SOURCE_GRAPH_SEED)}
-            disabled={!sourceConfigEnabled}
-          >
-            Inspect live graph
-          </ActionLink>
-          <ActionLink
-            href={workSeedHref(REGISTER_SOURCE_SEED)}
-            disabled={!sourceConfigEnabled}
-          >
-            Register source
-          </ActionLink>
-          <ActionLink
-            href={workSeedHref(UPDATE_ACCESS_SEED)}
-            disabled={!sourceConfigEnabled}
-          >
-            Update access
-          </ActionLink>
-          <ActionLink
-            href={workSeedHref(ENABLE_API_WRITES_SEED)}
-            disabled={!sourceConfigEnabled}
-          >
-            Enable API writes
-          </ActionLink>
-          <ActionLink
-            href={workSeedHref(ADD_ROLE_SEED)}
-            disabled={!sourceConfigEnabled}
-          >
-            Add RBAC role
-          </ActionLink>
-        </div>
-      </section>
+      <ConfigPanels refreshKey={changes} />
 
-      <SourceSecretsPanel initialSecrets={secrets} />
+      <ConfigHistory refreshKey={changes} onRestored={changed} />
+
 
       <section className="settings-card">
         <div className="settings-card-head">
           <div>
-            <h2 className="settings-card-title">Sources</h2>
+            <h2 className="settings-card-title">DeepORG endpoints</h2>
             <p className="settings-card-copy">
-              Data sources registered for GraphJin-backed reads and writes.
+              The DeepORG servers that OpenNeko calls, and how it signs in to each.
             </p>
           </div>
           <Link
             href="/admin/settings/data"
             className={buttonClassName({ size: "sm" })}
           >
-            Edit sources
+            Edit endpoints
           </Link>
         </div>
 
         {sources.length === 0 ? (
-          <p className="text-sm text-text2">No GraphJin data sources configured.</p>
+          <p className="text-sm text-text2">No DeepORG endpoint yet.</p>
         ) : (
           <div className="overflow-x-auto">
             <table
               className="w-full border-collapse text-left text-sm"
-              style={{ minWidth: 1040 }}
+              style={{ minWidth: 920 }}
             >
               <thead className="text-ui-caption text-text2">
                 <tr>
@@ -163,7 +100,6 @@ function GraphjinSettings({
                   <th className="border-b border-border px-3 py-2 font-semibold">GraphQL</th>
                   <th className="border-b border-border px-3 py-2 font-semibold">MCP</th>
                   <th className="whitespace-nowrap border-b border-border px-3 py-2 font-semibold">Updated</th>
-                  <th className="whitespace-nowrap border-b border-border px-3 py-2 font-semibold">Ask</th>
                 </tr>
               </thead>
               <tbody>
@@ -199,22 +135,6 @@ function GraphjinSettings({
                     <td className="whitespace-nowrap px-3 py-3 align-top text-text2">
                       {formatDate(source.updatedAt)}
                     </td>
-                    <td className="whitespace-nowrap px-3 py-3 align-top">
-                      <div className="flex gap-2">
-                        <ActionLink
-                          href={workSeedHref(inspectSourceSeed(source.name))}
-                          disabled={!sourceConfigEnabled}
-                        >
-                          Inspect
-                        </ActionLink>
-                        <ActionLink
-                          href={workSeedHref(updateSourceAccessSeed(source.name))}
-                          disabled={!sourceConfigEnabled}
-                        >
-                          Access
-                        </ActionLink>
-                      </div>
-                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -228,7 +148,7 @@ function GraphjinSettings({
           <div>
             <h2 className="settings-card-title">RBAC claims</h2>
             <p className="settings-card-copy">
-              Claims minted for source-mode GraphJin requests.
+              Claims minted for source-mode DeepORG requests.
             </p>
           </div>
         </div>
@@ -241,56 +161,6 @@ function GraphjinSettings({
         </div>
       </section>
     </AdminShell>
-  );
-}
-
-const INSPECT_SOURCE_GRAPH_SEED =
-  "Inspect the live GraphJin source graph. Use describe_source_graph first, then summarize the current databases, capabilities, namespaces, source-mode readiness, and RBAC posture.";
-
-const REGISTER_SOURCE_SEED =
-  "Help me register a new GraphJin source. Present Database, API, and Files as the source kinds, collect only the fields relevant to the selected kind, and create a source_config_admin register_source proposal for admin approval. Use list_source_secret_names when Database credentials need a stored secretRef name.";
-
-const UPDATE_ACCESS_SEED =
-  "Review GraphJin source access. Use describe_source_graph first, ask me to confirm the source name and desired read/write/delete access, then create a source_config_admin set_source_access proposal.";
-
-const ENABLE_API_WRITES_SEED =
-  "Enable governed writes on a GraphJin API source. Use describe_source_graph and list_openapi_specs first, then confirm with me the source name, the spec key, the operation id, the roles allowed to call it, and whether write access is authenticated or admin. Create one source_config_admin enable_api_writes proposal for admin approval. Database sources stay read-only.";
-
-const ADD_ROLE_SEED =
-  "Help me add a GraphJin RBAC role. Inspect the live source graph if useful, then propose a source_config_admin add_role change for admin approval with the role name and JWT match expression.";
-
-function inspectSourceSeed(sourceName: string): string {
-  return `Inspect the live GraphJin source graph for the OpenNeko data source "${sourceName}". Use describe_source_graph first and summarize its current databases, capabilities, namespaces, and RBAC posture.`;
-}
-
-function updateSourceAccessSeed(sourceName: string): string {
-  return `Review GraphJin access for the OpenNeko data source "${sourceName}". Use describe_source_graph first, map the relevant GraphJin source name, ask me to confirm the desired read/write/delete access, then create a source_config_admin set_source_access proposal.`;
-}
-
-function workSeedHref(seed: string): string {
-  return `/work?seed=${encodeURIComponent(seed)}`;
-}
-
-function ActionLink({
-  href,
-  disabled,
-  children,
-}: {
-  href: string;
-  disabled: boolean;
-  children: ReactNode;
-}) {
-  if (disabled) {
-    return (
-      <Button size="sm" disabled>
-        {children}
-      </Button>
-    );
-  }
-  return (
-    <Link href={href} className={buttonClassName({ size: "sm" })}>
-      {children}
-    </Link>
   );
 }
 

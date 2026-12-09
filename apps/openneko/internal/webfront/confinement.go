@@ -53,7 +53,7 @@ func (a *API) confinementService() externalService {
 				}
 				return detail, "", nil
 			}
-			detail := fmt.Sprintf("The network part of openneko serve (files, GraphJin) runs under %s: it cannot read the config folder or other files of this account.", st.network)
+			detail := fmt.Sprintf("The network part of openneko serve (files, DeepORG) runs under %s: it cannot read the config folder or other files of this account.", st.network)
 			if len(st.network.Gaps) > 0 {
 				detail += " This system cannot refuse: " + strings.Join(st.network.Gaps, "; ") + "."
 			}

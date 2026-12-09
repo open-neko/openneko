@@ -23,8 +23,8 @@ import (
 	"github.com/open-neko/openneko/apps/ax-harness/ownacl"
 )
 
-// Supervisor serves the GraphJin address and runs the engine as a child
-// process behind it, so a GraphJin crash does not end openneko serve.
+// Supervisor serves the DeepORG address and runs the engine as a child
+// process behind it, so a DeepORG crash does not end openneko serve.
 type Supervisor struct {
 	ConfigFile string
 	Addr       string
@@ -32,7 +32,7 @@ type Supervisor struct {
 	Poll       time.Duration
 	MinBackoff time.Duration
 	MaxBackoff time.Duration
-	// Command builds the child that serves GraphJin on the unix socket.
+	// Command builds the child that serves DeepORG on the unix socket.
 	Command func(socket string) *exec.Cmd
 	// Socket is the child's unix socket; empty puts it in a new temp folder.
 	Socket string
@@ -47,6 +47,8 @@ type State struct {
 	Since    time.Time `json:"since"`
 	Restarts int       `json:"restarts"`
 	PID      int       `json:"pid,omitempty"`
+	// ConfigVersion is the stored configuration that the running engine serves.
+	ConfigVersion string `json:"config_version,omitempty"`
 }
 
 const (
@@ -78,7 +80,7 @@ var childEnvNames = map[string]bool{
 	"USERPROFILE": true, "APPDATA": true, "LOCALAPPDATA": true,
 }
 
-// ChildEnv keeps only what GraphJin and its trace exporter read. Serve's credentials, socket and
+// ChildEnv keeps only what DeepORG and its trace exporter read. Serve's credentials, socket and
 // sandbox key stay in the parent.
 func ChildEnv(env []string) []string {
 	var out []string
@@ -96,7 +98,7 @@ func ChildEnv(env []string) []string {
 }
 
 // ChildSecrets picks from env the secret variables that the customer
-// GraphJin and its trace exporter read.
+// DeepORG and its trace exporter read.
 func ChildSecrets(env []string) map[string]string {
 	out := map[string]string{}
 	for _, kv := range env {
@@ -128,9 +130,17 @@ type child struct {
 var ansi = regexp.MustCompile(`\x1b\[[0-9;]*[A-Za-z]`)
 
 type tail struct {
-	mu    sync.Mutex
-	lines []string
-	at    time.Time
+	mu      sync.Mutex
+	lines   []string
+	at      time.Time
+	version string
+	cause   string
+}
+
+func (t *tail) configVersion() string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.version
 }
 
 func (t *tail) add(line string) {
@@ -138,6 +148,12 @@ func (t *tail) add(line string) {
 	defer t.mu.Unlock()
 	if line = strings.TrimSpace(ansi.ReplaceAllString(line, "")); line == "" {
 		return
+	}
+	if v, ok := strings.CutPrefix(line, VersionLine); ok {
+		t.version = v
+	}
+	if _, cause, ok := strings.Cut(line, LoadFailedLine); ok {
+		t.cause = cause
 	}
 	if len(t.lines) == 20 {
 		t.lines = t.lines[1:]
@@ -155,6 +171,9 @@ func (t *tail) last(exited time.Time) string {
 		return ""
 	}
 	line := t.lines[len(t.lines)-1]
+	if t.cause != "" && strings.Contains(line, ErrNoQueryEngine.Error()) {
+		line += ": " + t.cause
+	}
 	if len(line) > 500 {
 		line = line[:500]
 	}
@@ -179,16 +198,16 @@ type supervisorState struct {
 }
 
 func (s *supervisorState) set(state, reason string, restart bool) {
-	s.setPID(state, reason, restart, 0)
+	s.setPID(state, reason, restart, 0, "")
 }
 
-func (s *supervisorState) setPID(state, reason string, restart bool, pid int) {
+func (s *supervisorState) setPID(state, reason string, restart bool, pid int, version string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.state.State == state && s.state.Reason == reason && s.state.PID == pid && !restart {
+	if s.state.State == state && s.state.Reason == reason && s.state.PID == pid && s.state.ConfigVersion == version && !restart {
 		return
 	}
-	s.state.State, s.state.Reason, s.state.Since, s.state.PID = state, reason, time.Now().UTC(), pid
+	s.state.State, s.state.Reason, s.state.Since, s.state.PID, s.state.ConfigVersion = state, reason, time.Now().UTC(), pid, version
 	if restart {
 		s.state.Restarts++
 	}
@@ -292,19 +311,27 @@ func (s *Supervisor) Run(ctx context.Context) error {
 			return nil
 		case <-exited:
 			reason := cur.reason()
-			s.logf("graphjin stopped: %s; next start in %s", reason, backoff)
 			st.set(StateRestarting, reason, true)
-			next = time.Now().Add(backoff)
-			backoff = min(2*backoff, maxB)
+			if strings.Contains(reason, ChangedReason) {
+				s.logf("graphjin restarts with the new stored configuration")
+				next = time.Now()
+			} else {
+				s.logf("graphjin stopped: %s; next start in %s", reason, backoff)
+				next = time.Now().Add(backoff)
+				backoff = min(2*backoff, maxB)
+			}
 			stamp = configStamp(s.ConfigFile)
 			cur = nil
 			ack()
 		case <-ready:
-			st.setPID(StateRunning, "", false, cur.cmd.Process.Pid)
+			st.setPID(StateRunning, "", false, cur.cmd.Process.Pid, cur.tail.configVersion())
 			s.logf("graphjin is running")
 			backoff = minB
 			ack()
 		case <-tick.C:
+			if cur != nil && st.get().State == StateRunning {
+				st.setPID(StateRunning, "", false, cur.cmd.Process.Pid, cur.tail.configVersion())
+			}
 		}
 		if token := readToken(filepath.Join(dir, RestartFile)); token != "" && token != last {
 			if cur != nil {
@@ -351,7 +378,7 @@ func (s *Supervisor) startChild(sock string) (*child, error) {
 	if _, err := stdin.Write(secretenv.Line(s.Secrets)); err != nil {
 		_ = cmd.Process.Kill()
 		_ = cmd.Wait()
-		return nil, fmt.Errorf("hand the GraphJin child its secrets: %w", err)
+		return nil, fmt.Errorf("hand the DeepORG child its secrets: %w", err)
 	}
 	c := &child{cmd: cmd, stdin: stdin, started: time.Now(), done: make(chan struct{}), ready: make(chan struct{}), tail: &tail{}}
 	go func() {
@@ -413,9 +440,9 @@ func (s *Supervisor) proxy(sock string, st *supervisorState) http.Handler {
 		FlushInterval: -1,
 		ErrorHandler: func(w http.ResponseWriter, _ *http.Request, err error) {
 			cur := st.get()
-			msg := "GraphJin is restarting"
+			msg := "DeepORG is restarting"
 			if cur.State == StateStarting {
-				msg = "GraphJin is starting"
+				msg = "DeepORG is starting"
 			}
 			if reason := cur.Reason; reason != "" {
 				msg += ": " + reason

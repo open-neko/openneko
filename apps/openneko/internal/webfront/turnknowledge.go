@@ -198,7 +198,7 @@ func refreshKnowledgeOnce(root, source, mode string, cached *knowledgeSnapshot,
 			return knowledgeFailed(err)
 		}
 		if rev == "" {
-			return knowledgeFailed(errors.New("GraphJin returned no catalog revision"))
+			return knowledgeFailed(errors.New("DeepORG returned no catalog revision"))
 		}
 		if sameSource && cached.Revision == rev {
 			return snapshotResult(cached)
@@ -230,7 +230,7 @@ func refreshKnowledgeOnce(root, source, mode string, cached *knowledgeSnapshot,
 		}
 		return snapshotResult(&snap)
 	}
-	return knowledgeFailed(errors.New("GraphJin catalog changed during knowledge refresh; retrying on the next sweep"))
+	return knowledgeFailed(errors.New("DeepORG catalog changed during knowledge refresh; retrying on the next sweep"))
 }
 
 // prefetchKnowledge is prefetchKnowledgeForOrg() in
@@ -315,7 +315,7 @@ func (a *API) catalogRevision(ctx context.Context, orgID, endpoint string) (stri
 		return "", err
 	}
 	if status < 200 || status > 299 || len(body.Errors) > 0 {
-		return "", errors.New("GraphJin catalog revision unavailable")
+		return "", errors.New("DeepORG catalog revision unavailable")
 	}
 	var row struct {
 		Revision any `json:"catalog_revision"`
@@ -330,7 +330,7 @@ func (a *API) catalogRevision(ctx context.Context, orgID, endpoint string) (stri
 	}
 	rev, ok := row.Revision.(string)
 	if !ok {
-		return "", errors.New("GraphJin returned no catalog revision")
+		return "", errors.New("DeepORG returned no catalog revision")
 	}
 	return rev, nil
 }

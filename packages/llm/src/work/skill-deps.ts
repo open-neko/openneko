@@ -56,7 +56,7 @@ export const KNOWN_SKILL_DEPS: Record<string, SkillDeps> = {
     apt: [],
     brew: ["node"],
   },
-  "graphjin-config": {
+  "connect-data": {
     python: [],
     pip: [],
     binaries: [],

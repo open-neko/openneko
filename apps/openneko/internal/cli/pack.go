@@ -664,7 +664,7 @@ func packReadinessReason(reason string) string {
 	case "acl_missing":
 		return "the Magento API token needs more permissions"
 	case "graphjin_version_unsupported":
-		return "available after the required GraphJin update"
+		return "available after the required DeepORG update"
 	default:
 		return strings.ReplaceAll(reason, "_", " ")
 	}
@@ -679,6 +679,10 @@ func requestWebAdminAPI(ctx context.Context, service, method, path string, body 
 	return requestAPI(ctx, service, "http://web"+path, webAdminClient(socket), func(err error) error { return webAdminUnreachable(socket, err) }, method, body, destination)
 }
 
+// apiWait is longer than the ten minutes that web waits for DeepORG to
+// serve a changed configuration.
+const apiWait = 11 * time.Minute
+
 func requestAPI(ctx context.Context, service, endpoint string, client *http.Client, unreachable func(error) error, method string, body any, destination any) ([]byte, error) {
 	var reader io.Reader
 	if body != nil {
@@ -692,7 +696,7 @@ func requestAPI(ctx context.Context, service, endpoint string, client *http.Clie
 			reader = bytes.NewReader(encoded)
 		}
 	}
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	ctx, cancel := context.WithTimeout(ctx, apiWait)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, method, endpoint, reader)
 	if err != nil {
@@ -705,6 +709,9 @@ func requestAPI(ctx context.Context, service, endpoint string, client *http.Clie
 		}
 	}
 	res, err := client.Do(req)
+	if errors.Is(err, context.DeadlineExceeded) {
+		return nil, fmt.Errorf("%s gave no answer in %s; the change can still be in progress, so check `openneko status` before a second try", service, apiWait)
+	}
 	if err != nil {
 		return nil, unreachable(err)
 	}

@@ -92,7 +92,7 @@ func startRole(t *testing.T, role string, env []string, stdin []byte) {
 }
 
 // TestSecretStandIn runs one OpenNeko process of the hand-over chain:
-// start, the supervisor, web, serve, the network part and the GraphJin
+// start, the supervisor, web, serve, the network part and the DeepORG
 // child. Each keeps what it got and reports the secrets it can use.
 func TestSecretStandIn(t *testing.T) {
 	role := os.Getenv(secretRoleEnv)

@@ -9,12 +9,13 @@ import (
 	"io"
 	"log"
 	"net/http"
-	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/open-neko/neko/apps/openneko/internal/gjstore"
 	"gopkg.in/yaml.v3"
 )
 
@@ -102,9 +103,7 @@ type catalogTableColumns struct {
 }
 
 type groupGrantsDeps struct {
-	ConfigFile string
-	Restart    func(ctx context.Context, configFile string) error
-	Catalog    func(ctx context.Context, sources []string) (map[string][]catalogTableColumns, error)
+	Catalog func(ctx context.Context, sources []string) (map[string][]catalogTableColumns, error)
 }
 
 func toPlainFilterValue(v any) any {
@@ -242,10 +241,10 @@ func parseGroupGrantsYAML(raw string) (*yaml.Node, error) {
 	var doc yaml.Node
 	dec := yaml.NewDecoder(strings.NewReader(raw))
 	if err := dec.Decode(&doc); err != nil {
-		return nil, fmt.Errorf("GraphJin config is not valid YAML: %w", err)
+		return nil, fmt.Errorf("DeepORG config is not valid YAML: %w", err)
 	}
 	if len(doc.Content) == 0 || doc.Content[0].Kind != yaml.MappingNode {
-		return nil, errors.New("GraphJin config root must be a YAML object")
+		return nil, errors.New("DeepORG config root must be a YAML object")
 	}
 	return &doc, nil
 }
@@ -258,7 +257,7 @@ func yamlMapEnsureMap(parent *yaml.Node, key string) (*yaml.Node, error) {
 		return created, nil
 	}
 	if node.Kind != yaml.MappingNode {
-		return nil, fmt.Errorf("GraphJin config %s must be a YAML object", key)
+		return nil, fmt.Errorf("DeepORG config %s must be a YAML object", key)
 	}
 	return node, nil
 }
@@ -271,7 +270,7 @@ func yamlMapEnsureSeq(parent *yaml.Node, key string) (*yaml.Node, error) {
 		return created, nil
 	}
 	if node.Kind != yaml.SequenceNode {
-		return nil, fmt.Errorf("GraphJin config %s must be a YAML list", key)
+		return nil, fmt.Errorf("DeepORG config %s must be a YAML list", key)
 	}
 	return node, nil
 }
@@ -543,16 +542,12 @@ func listConfigAPIOperations(raw string) []string {
 	return out
 }
 
-func listGraphjinAPIOperations(configFile string) []string {
-	configFile = strings.TrimSpace(configFile)
-	if configFile == "" {
+func (a *API) graphjinAPIOperations(ctx context.Context) []string {
+	doc, err := a.graphjinDocument(ctx)
+	if err != nil || doc == nil {
 		return []string{}
 	}
-	raw, err := os.ReadFile(configFile)
-	if err != nil {
-		return []string{}
-	}
-	return listConfigAPIOperations(string(raw))
+	return listConfigAPIOperations(string(doc))
 }
 
 // readDatabaseSourceReadModes is readDatabaseSourceReadModes() in packages/llm/src/graphjin/group-grants.ts.
@@ -683,8 +678,18 @@ func (a *API) fetchGraphjinColumnCatalog(ctx context.Context, orgID, endpoint st
 	}
 	const pageSize = 500
 	client := &http.Client{Timeout: 60 * time.Second}
+	// The catalog of a large customer holds the columns of thousands of
+	// tables, so the query names the sources that the caller wants.
+	if len(sources) == 0 {
+		return map[string][]catalogTableColumns{}, nil
+	}
+	names := make([]string, len(sources))
+	for i, s := range sources {
+		names[i] = strconv.Quote(s)
+	}
+	where := `{ and: [{ kind: { eq: "column" } }, { database_name: { in: [` + strings.Join(names, ", ") + `] } }] }`
 	for offset := 0; offset < 200_000; offset += pageSize {
-		query := fmt.Sprintf(`query GroupGrantsCatalog { gj_catalog(where: { kind: { eq: "column" } }, limit: %d, offset: %d, order_by: { id: asc }) { database_name schema_name table_name column_name } }`, pageSize, offset)
+		query := fmt.Sprintf(`query GroupGrantsCatalog { gj_catalog(where: %s, limit: %d, offset: %d, order_by: { id: asc }) { database_name schema_name table_name column_name } }`, where, pageSize, offset)
 		payload, _ := json.Marshal(map[string]string{"query": query})
 		req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(payload))
 		if err != nil {
@@ -699,7 +704,7 @@ func (a *API) fetchGraphjinColumnCatalog(ctx context.Context, orgID, endpoint st
 		raw, _ := io.ReadAll(res.Body)
 		_ = res.Body.Close()
 		if res.StatusCode < 200 || res.StatusCode >= 300 {
-			return nil, fmt.Errorf("GraphJin HTTP %d: %s", res.StatusCode, strings.TrimSpace(string(raw)))
+			return nil, fmt.Errorf("DeepORG HTTP %d: %s", res.StatusCode, strings.TrimSpace(string(raw)))
 		}
 		var parsed struct {
 			Data struct {
@@ -722,7 +727,7 @@ func (a *API) fetchGraphjinColumnCatalog(ctx context.Context, orgID, endpoint st
 			for i, e := range parsed.Errors {
 				msgs[i] = e.Message
 			}
-			return nil, fmt.Errorf("GraphJin catalog read failed: %s", strings.Join(msgs, "; "))
+			return nil, fmt.Errorf("DeepORG catalog read failed: %s", strings.Join(msgs, "; "))
 		}
 		page := parsed.Data.Catalog
 		for _, row := range page {
@@ -766,21 +771,13 @@ func (a *API) fetchGraphjinColumnCatalog(ctx context.Context, orgID, endpoint st
 
 func (a *API) defaultGroupGrantsDeps(orgID string) groupGrantsDeps {
 	return groupGrantsDeps{
-		ConfigFile: strings.TrimSpace(os.Getenv("OPENNEKO_GRAPHJIN_CONFIG")),
-		Restart: func(ctx context.Context, configFile string) error {
-			endpoint, err := a.defaultGraphjinEndpoint(ctx, orgID)
-			if err != nil || endpoint == "" {
-				return err
-			}
-			return requestGraphjinRestart(ctx, configFile, endpoint)
-		},
 		Catalog: func(ctx context.Context, sources []string) (map[string][]catalogTableColumns, error) {
 			endpoint, err := a.defaultGraphjinEndpoint(ctx, orgID)
 			if err != nil {
 				return nil, err
 			}
 			if endpoint == "" {
-				return nil, errors.New("no enabled GraphJin data source")
+				return nil, errors.New("no enabled DeepORG data source")
 			}
 			return a.fetchGraphjinColumnCatalog(ctx, orgID, endpoint, sources)
 		},
@@ -1001,9 +998,6 @@ func (a *API) resolveGroupGrantsDeps(orgID string, deps *groupGrantsDeps) groupG
 
 func (a *API) enableGroupGrants(ctx context.Context, orgID string, actorUserID *string, deps *groupGrantsDeps) (groupGrantsEnableResult, error) {
 	d := a.resolveGroupGrantsDeps(orgID, deps)
-	if strings.TrimSpace(d.ConfigFile) == "" {
-		return groupGrantsEnableResult{}, errors.New("GraphJin configuration is unavailable")
-	}
 	enabled, err := a.groupGrantsEnabled(ctx, orgID)
 	if err != nil {
 		return groupGrantsEnableResult{}, err
@@ -1015,7 +1009,7 @@ func (a *API) enableGroupGrants(ctx context.Context, orgID string, actorUserID *
 		}
 		return groupGrantsEnableResult{groupGrantsApplyResult: applied, SeededRules: 0}, nil
 	}
-	raw, err := os.ReadFile(d.ConfigFile)
+	raw, err := a.graphjinDocument(ctx)
 	if err != nil {
 		return groupGrantsEnableResult{}, err
 	}
@@ -1050,10 +1044,6 @@ func (a *API) enableGroupGrants(ctx context.Context, orgID string, actorUserID *
 }
 
 func (a *API) disableGroupGrants(ctx context.Context, orgID string, actorUserID *string, deps *groupGrantsDeps) (groupGrantsDisableResult, error) {
-	d := a.resolveGroupGrantsDeps(orgID, deps)
-	if strings.TrimSpace(d.ConfigFile) == "" {
-		return groupGrantsDisableResult{}, errors.New("GraphJin configuration is unavailable")
-	}
 	wasEnabled, err := a.groupGrantsEnabled(ctx, orgID)
 	if err != nil {
 		return groupGrantsDisableResult{}, err
@@ -1069,49 +1059,21 @@ func (a *API) disableGroupGrants(ctx context.Context, orgID string, actorUserID 
 		}
 		return groupGrantsDisableResult{}, err
 	}
-	release, err := acquireGraphjinConfigLock(d.ConfigFile)
-	if err != nil {
-		return fail(err)
-	}
-	changed := false
-	var previous []byte
-	var mode os.FileMode
-	err = func() error {
-		defer release()
-		raw, err := os.ReadFile(d.ConfigFile)
-		if err != nil {
-			return err
-		}
-		previous = raw
+	applied, err := a.changeGraphjin(ctx, gjstore.Change{Actor: actorName(actorUserID), Reason: "data access by group turned off", Edit: func(doc []byte) ([]byte, error) {
 		modes, err := a.getPreviousReadModes(ctx, orgID)
 		if err != nil {
-			return err
+			return nil, err
 		}
-		restored, err := removeGroupGrantsFromConfig(string(raw), modes)
-		if err != nil {
-			return err
+		restored, err := removeGroupGrantsFromConfig(string(doc), modes)
+		if err != nil || !restored.Changed {
+			return doc, err
 		}
-		if restored.Changed {
-			info, err := os.Stat(d.ConfigFile)
-			if err != nil {
-				return err
-			}
-			mode = info.Mode().Perm()
-			if err := writeFileAtomic(d.ConfigFile, []byte(restored.Content), mode, ".group-grants"); err != nil {
-				return err
-			}
-			changed = true
-		}
-		return nil
-	}()
+		return []byte(restored.Content), nil
+	}})
 	if err != nil {
 		return fail(err)
 	}
-	if changed {
-		if err := restartGraphjinOrRestore(ctx, d, previous, mode); err != nil {
-			return fail(err)
-		}
-	}
+	changed := applied.Changed
 	return groupGrantsDisableResult{Changed: changed}, nil
 }
 
@@ -1123,36 +1085,20 @@ func (a *API) applyGroupGrants(ctx context.Context, orgID string, deps *groupGra
 	if !enabled {
 		return groupGrantsApplyResult{Enabled: false, Changed: false, Roles: []string{}}, nil
 	}
-	d := a.resolveGroupGrantsDeps(orgID, deps)
-	if strings.TrimSpace(d.ConfigFile) == "" {
-		return groupGrantsApplyResult{}, errors.New("GraphJin configuration is unavailable")
-	}
-	release, err := acquireGraphjinConfigLock(d.ConfigFile)
-	if err != nil {
-		return groupGrantsApplyResult{}, err
-	}
 	var result groupGrantsApplyResult
-	var previous []byte
-	var mode os.FileMode
-	err = func() error {
-		defer release()
-		rawBytes, err := os.ReadFile(d.ConfigFile)
-		if err != nil {
-			return err
-		}
-		previous = rawBytes
-		raw := string(rawBytes)
+	applied, err := a.changeGraphjin(ctx, gjstore.Change{Actor: "openneko", Reason: "data access rules and groups", Edit: func(doc []byte) ([]byte, error) {
+		raw := string(doc)
 		groups, rules, apiHolders, err := a.loadGroupGrantInputs(ctx, orgID, listConfigAPIOperations(raw))
 		if err != nil {
-			return err
+			return nil, err
 		}
 		model, err := buildGroupGrantsModel(groups, rules, apiHolders)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		stored, err := a.getPreviousReadModes(ctx, orgID)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		unseen := map[string]string{}
 		for source, mode := range readDatabaseSourceReadModes(raw) {
@@ -1162,7 +1108,7 @@ func (a *API) applyGroupGrants(ctx context.Context, orgID string, deps *groupGra
 		}
 		if len(unseen) > 0 {
 			if err := a.recordPreviousReadModes(ctx, orgID, unseen); err != nil {
-				return err
+				return nil, err
 			}
 		}
 		mergedModes := map[string]string{}
@@ -1174,62 +1120,30 @@ func (a *API) applyGroupGrants(ctx context.Context, orgID string, deps *groupGra
 		}
 		patched, err := applyGroupGrantsToConfig(raw, model, mergedModes)
 		if err != nil {
-			return err
-		}
-		if patched.Changed {
-			info, err := os.Stat(d.ConfigFile)
-			if err != nil {
-				return err
-			}
-			mode = info.Mode().Perm()
-			if err := writeFileAtomic(d.ConfigFile, []byte(patched.Content), mode, ".group-grants"); err != nil {
-				return err
-			}
+			return nil, err
 		}
 		roles := make([]string, len(model.Roles))
 		for i, r := range model.Roles {
 			roles[i] = r.Role
 		}
-		result = groupGrantsApplyResult{
-			Enabled: true,
-			Changed: patched.Changed,
-			Roles:   roles,
+		result = groupGrantsApplyResult{Enabled: true, Roles: roles}
+		if !patched.Changed {
+			return doc, nil
 		}
-		return nil
-	}()
+		return []byte(patched.Content), nil
+	}})
 	if err != nil {
 		return groupGrantsApplyResult{}, err
 	}
-	if result.Changed {
-		if err := restartGraphjinOrRestore(ctx, d, previous, mode); err != nil {
-			return groupGrantsApplyResult{}, err
-		}
-	}
+	result.Changed = applied.Changed
 	return result, nil
 }
 
-func restartGraphjinOrRestore(ctx context.Context, d groupGrantsDeps, previous []byte, mode os.FileMode) error {
-	if d.Restart == nil {
-		return nil
+func actorName(userID *string) string {
+	if userID == nil || *userID == "" {
+		return "openneko"
 	}
-	err := d.Restart(ctx, d.ConfigFile)
-	if err == nil {
-		return nil
-	}
-	ctx = context.WithoutCancel(ctx)
-	release, lockErr := acquireGraphjinConfigLock(d.ConfigFile)
-	if lockErr != nil {
-		return fmt.Errorf("%w; the previous GraphJin config was not restored: %v", err, lockErr)
-	}
-	restoreErr := writeFileAtomic(d.ConfigFile, previous, mode, ".group-grants-rollback")
-	release()
-	if restoreErr == nil {
-		restoreErr = d.Restart(ctx, d.ConfigFile)
-	}
-	if restoreErr != nil {
-		return fmt.Errorf("%w; the previous GraphJin config was not restored: %v", err, restoreErr)
-	}
-	return err
+	return *userID
 }
 
 func (a *API) scheduleGroupGrantsApply(ctx context.Context, orgIDs ...string) {
@@ -1271,9 +1185,7 @@ func (a *API) scheduleGroupGrantsApply(ctx context.Context, orgIDs ...string) {
 		a.groupGrantsMu.Lock()
 		delete(a.groupGrantsTimers, orgID)
 		a.groupGrantsMu.Unlock()
-		if err := run(orgID); errors.Is(err, errGraphjinConfigBusy) {
-			a.scheduleGroupGrantsApply(context.Background(), orgID)
-		} else if err != nil {
+		if err := run(orgID); err != nil {
 			log.Printf("[group-grants] apply failed for %s: %v", orgID, err)
 		}
 	})

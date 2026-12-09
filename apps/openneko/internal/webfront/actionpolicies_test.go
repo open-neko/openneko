@@ -10,8 +10,6 @@ const rulePolicyID = "b0000000-0000-4000-8000-000000000001"
 func TestSettingsST2AdminOnly(t *testing.T) {
 	f, _ := settingsFront(t)
 	for _, c := range []struct{ method, path, body string }{
-		{"GET", "/api/v1/settings/graphjin-config", ""},
-		{"PATCH", "/api/v1/settings/graphjin-config", `{"sourceConfigEnabled":false}`},
 		{"GET", "/api/v1/policies", ""},
 		{"GET", "/api/v1/policies/" + rulePolicyID, ""},
 		{"PATCH", "/api/v1/policies/" + rulePolicyID, `{"approverGroupId":null}`},
@@ -21,39 +19,6 @@ func TestSettingsST2AdminOnly(t *testing.T) {
 				t.Errorf("%s %s as %v: %d %q", c.method, c.path, who, w.Code, w.Body.String())
 			}
 		}
-	}
-}
-
-func TestGraphjinConfigSettings(t *testing.T) {
-	f, db := settingsFront(t)
-	admin := sessionCookie("admin")
-	path := "/api/v1/settings/graphjin-config"
-	if w := call(f, "GET", path, "", admin); w.Body.String() != `{"settings":{"sourceConfigEnabled":true},"source":"default"}` {
-		t.Errorf("default: %d %s", w.Code, w.Body)
-	}
-	if w := call(f, "PATCH", path, `null`, admin); w.Code != 400 {
-		t.Errorf("null: %d %s", w.Code, w.Body)
-	}
-	if w := call(f, "PATCH", path, `{`, admin); w.Code != 400 {
-		t.Errorf("bad JSON: %d %s", w.Code, w.Body)
-	}
-	if w := call(f, "PATCH", path, `{"sourceConfigEnabled":false}`, admin); w.Body.String() != `{"settings":{"sourceConfigEnabled":false},"source":"org"}` {
-		t.Errorf("off: %d %s", w.Code, w.Body)
-	}
-	row := `select enabled || ',' || config::text || ',' || provider || ',' || secrets::text from llm_provider_config where org_id = 'org' and scope = 'graphjin-config'`
-	if got := queryText(t, db, row); got != `false,{"sourceConfigEnabled": false},graphjin-config,{}` {
-		t.Errorf("row: %s", got)
-	}
-	if w := call(f, "PATCH", path, `{"other":1}`, admin); w.Body.String() != `{"settings":{"sourceConfigEnabled":false},"source":"org"}` {
-		t.Errorf("unchanged: %d %s", w.Code, w.Body)
-	}
-	call(f, "PATCH", path, `{"sourceConfigEnabled":true}`, admin)
-	if got := queryText(t, db, `select count(*) || ',' || bool_and(enabled) from llm_provider_config where org_id = 'org' and scope = 'graphjin-config'`); got != "1,true" {
-		t.Errorf("rows: %s", got)
-	}
-	seed(t, db, `update llm_provider_config set enabled = true, config = 'null' where org_id = 'org' and scope = 'graphjin-config'`)
-	if w := call(f, "GET", path, "", admin); w.Body.String() != `{"settings":{"sourceConfigEnabled":true},"source":"org"}` {
-		t.Errorf("null config: %s", w.Body)
 	}
 }
 

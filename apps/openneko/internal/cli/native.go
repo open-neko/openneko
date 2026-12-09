@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -104,7 +105,28 @@ func nativeOptions(settings installation.Settings) (native.Options, error) {
 	}
 	addr := fmt.Sprintf("%s:%d", settings.WebBindAddress, settings.WebPort)
 	public := envOr("OPENNEKO_PUBLIC_URL", fmt.Sprintf("http://localhost:%d", settings.WebPort))
-	return native.Options{Exe: exe, WebDir: settings.WebDir, WebAddr: addr, PublicURL: public, Env: os.Environ()}, nil
+	supplied, err := config.SuppliedRootSecrets("")
+	if err != nil {
+		return native.Options{}, err
+	}
+	return native.Options{Exe: exe, WebDir: settings.WebDir, WebAddr: addr, PublicURL: public, Env: withRootSecrets(os.Environ(), supplied)}, nil
+}
+
+// withRootSecrets puts the root secrets into env by value and removes the
+// file and command variables that named them.
+func withRootSecrets(env []string, supplied map[string]string) []string {
+	out := make([]string, 0, len(env)+len(supplied))
+	for _, kv := range env {
+		name, _, _ := strings.Cut(kv, "=")
+		base := strings.TrimSuffix(strings.TrimSuffix(name, "_FILE"), "_COMMAND")
+		if _, ok := supplied[base]; !ok {
+			out = append(out, kv)
+		}
+	}
+	for name, value := range supplied {
+		out = append(out, name+"="+value)
+	}
+	return out
 }
 
 func startNative(cmd *cobra.Command, webDir, dbURL string, detach, skipMigrate bool) error {
@@ -157,8 +179,12 @@ func startNative(cmd *cobra.Command, webDir, dbURL string, detach, skipMigrate b
 		}
 		removeAsideExecutables(opts.Exe)
 	}
-	if err := runNativeSteps(cmd, layout, opts, !skipMigrate); err != nil {
+	handed, err := runNativeSteps(cmd, layout, opts, !skipMigrate)
+	if err != nil {
 		return err
+	}
+	for name, value := range handed {
+		opts.Env = append(opts.Env, name+"="+value)
 	}
 	if err := installation.Save(config.Dir(""), settings); err != nil {
 		return err
@@ -211,16 +237,28 @@ func startNative(cmd *cobra.Command, webDir, dbURL string, detach, skipMigrate b
 	return nil
 }
 
-func runNativeSteps(cmd *cobra.Command, layout native.Layout, opts native.Options, migrate bool) error {
+// runNativeSteps runs the start steps. It returns the secrets that a step
+// printed for serve, and shows them to no one.
+func runNativeSteps(cmd *cobra.Command, layout native.Layout, opts native.Options, migrate bool) (map[string]string, error) {
+	handed := map[string]string{}
 	for _, step := range native.Steps(layout, opts, migrate) {
 		fmt.Fprintf(cmd.OutOrStdout(), "→ %s\n", step.Name)
 		c := exec.CommandContext(cmd.Context(), step.Args[0], step.Args[1:]...)
 		c.Env, c.Stdout, c.Stderr = step.Env, cmd.OutOrStdout(), cmd.ErrOrStderr()
+		var line bytes.Buffer
+		if step.Hands {
+			c.Stdout = &line
+		}
 		if err := c.Run(); err != nil {
-			return fmt.Errorf("%s: %w", step.Name, err)
+			return nil, fmt.Errorf("%s: %w", step.Name, err)
+		}
+		if step.Hands {
+			if err := json.Unmarshal(line.Bytes(), &handed); err != nil {
+				return nil, fmt.Errorf("%s: read its credentials for serve: %w", step.Name, err)
+			}
 		}
 	}
-	return nil
+	return handed, nil
 }
 
 // supervisorEnv splits the environment of `openneko start` into the

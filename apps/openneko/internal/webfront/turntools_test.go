@@ -70,27 +70,6 @@ func (f *fakeTools) listDataSources(_ context.Context, in orgIn) (any, error) {
 func (f *fakeTools) listAuditTrail(_ context.Context, in auditTrailIn) (any, error) {
 	return f.record("listAuditTrail", in)
 }
-func (f *fakeTools) describeSourceGraph(_ context.Context, in sourceConfigIn) (any, error) {
-	return f.record("describeSourceGraph", in)
-}
-func (f *fakeTools) listSourceSecretNames(_ context.Context, in sourceConfigIn) (any, error) {
-	return f.record("listSourceSecretNames", in)
-}
-func (f *fakeTools) describeSourceConfig(_ context.Context, in sourceConfigDescribeIn) (any, error) {
-	return f.record("describeSourceConfig", in)
-}
-func (f *fakeTools) checkSource(_ context.Context, in sourceCheckIn) (any, error) {
-	return f.record("checkSource", in)
-}
-func (f *fakeTools) importOpenAPISpec(_ context.Context, in openAPIImportIn) (any, error) {
-	return f.record("importOpenApiSpec", in)
-}
-func (f *fakeTools) listOpenAPISpecs(_ context.Context, in openAPIListIn) (any, error) {
-	return f.record("listOpenApiSpecs", in)
-}
-func (f *fakeTools) previewSourceConfigChange(_ context.Context, in sourceConfigPreviewIn) (any, error) {
-	return f.record("previewSourceConfigChange", in)
-}
 func (f *fakeTools) evaluatePolicy(_ context.Context, in policyIn) (any, error) {
 	return f.record("evaluateActionPolicy", in)
 }
@@ -287,7 +266,7 @@ func TestTurnToolsMatchNode(t *testing.T) {
 	if err := json.Unmarshal(raw, &fixture); err != nil {
 		t.Fatal(err)
 	}
-	if len(fixture.Lists) != 12 || len(fixture.Calls) < 241 {
+	if len(fixture.Lists) != 11 || len(fixture.Calls) < 202 {
 		t.Fatalf("fixture holds %d lists and %d calls", len(fixture.Lists), len(fixture.Calls))
 	}
 	gjTools := func(own json.RawMessage) any {
@@ -723,11 +702,10 @@ func TestTurnToolsDatabase(t *testing.T) {
 
 	seed(t, db, `insert into skill_embedding (org_id, skill_name, document) values
 		('org', 'refund-report', 'refund-report'||chr(10)||'Refund report by month'),
-		('org', 'graphjin-config', 'graphjin-config'||chr(10)||'Refund source config'),
 		('org', 'xlsx', 'xlsx'||chr(10)||'Refund spreadsheet'),
 		('org', 'churn', 'churn'||chr(10)||'Customer churn')`)
 	got, _ = callTool(t, as, "guides_find", map[string]any{"query": "refund report", "limit": 5})
-	if !strings.Contains(got, `\"name\":\"refund-report\"`) || !strings.Contains(got, `graphjin-config`) || strings.Contains(got, "xlsx") || strings.Contains(got, "churn") {
+	if !strings.Contains(got, `\"name\":\"refund-report\"`) || strings.Contains(got, "xlsx") || strings.Contains(got, "churn") {
 		t.Fatalf("admin guides: %s", got)
 	}
 	seed(t, db, `delete from item_grant where org_id = 'org' and item_type = 'skill'`)
@@ -738,7 +716,7 @@ func TestTurnToolsDatabase(t *testing.T) {
 	seed(t, db, `insert into item_grant (org_id, group_id, item_type, item_id)
 		select 'org', id, 'skill', '*' from user_group where org_id = 'org' and slug = 'everyone'`)
 	got, _ = callTool(t, s, "guides_find", map[string]any{"query": "refund report"})
-	if !strings.Contains(got, "refund-report") || strings.Contains(got, "graphjin-config") {
+	if !strings.Contains(got, "refund-report") {
 		t.Fatalf("member guides: %s", got)
 	}
 

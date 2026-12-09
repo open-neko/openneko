@@ -8,13 +8,13 @@ import (
 )
 
 // DatasourceQueryCheck runs one execute_graphql call at mcpURL as the org's
-// GraphJin service role and requires a row back. The release pipelines run
-// it to prove the signed path from web to GraphJin to the data source.
+// DeepORG service role and requires a row back. The release pipelines run
+// it to prove the signed path from web to DeepORG to the data source.
 func DatasourceQueryCheck(ctx context.Context, secretsDir, mcpURL, orgID, query string) error {
 	a := &API{SecretsDir: secretsDir}
 	token, err := a.graphjinToken(orgID, "service", time.Minute)
 	if err != nil {
-		return fmt.Errorf("mint the GraphJin token: %w", err)
+		return fmt.Errorf("mint the DeepORG token: %w", err)
 	}
 	ep := graphjinEndpoint{url: mcpURL, headers: func(context.Context) (map[string]string, error) {
 		return map[string]string{"authorization": "Bearer " + token}, nil

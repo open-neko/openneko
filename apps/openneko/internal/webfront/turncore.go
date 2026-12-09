@@ -18,7 +18,6 @@ type agentCoreInput struct {
 	Workspace              agentWorkspace
 	BackendState           any
 	PackActions            []packActionDescriptor
-	SourceConfigEnabled    bool
 	GraphjinToolPolicy     string
 	NativeDelegationOff    bool
 	CoreCards              bool
@@ -77,9 +76,6 @@ func agentCoreServers(in agentCoreInput, packTools int) []string {
 	}
 	servers = append(servers, "neko_workflow_builder", "neko_rule_builder", "neko_user_manager",
 		"neko_channel_manager", "neko_data_source_manager")
-	if in.SourceConfigEnabled {
-		servers = append(servers, "neko_source_config_manager")
-	}
 	servers = append(servers, "neko_audit")
 	if packTools > 0 {
 		servers = append(servers, "neko_pack_actions")

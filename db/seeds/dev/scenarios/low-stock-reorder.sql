@@ -1,7 +1,7 @@
 -- low-stock-reorder.sql
 -- Drops the on-hand quantity for one popular product below its reorder
 -- point. The "Stock Reorder Watch" workflow has a source_change
--- subscription on productinventory; GraphJin re-polls every 5s
+-- subscription on productinventory; DeepORG re-polls every 5s
 -- (subs_poll_duration in db/graphjin/dev.example.yml) so the workflow
 -- should fire within seconds of this script committing.
 --

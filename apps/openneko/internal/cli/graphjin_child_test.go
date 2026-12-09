@@ -12,7 +12,7 @@ import (
 
 // TestGraphjinEngineChildStartsWhereTheConfigFolderIsClosed: the network
 // part of serve runs confined and cannot read the config folder. The engine
-// child it starts must not read installation.json, or the customer GraphJin
+// child it starts must not read installation.json, or the customer DeepORG
 // stops at each start. A host command still reads the file and reports it.
 func TestGraphjinEngineChildStartsWhereTheConfigFolderIsClosed(t *testing.T) {
 	root := t.TempDir()
@@ -53,6 +53,6 @@ func TestGraphjinEngineChildStartsWhereTheConfigFolderIsClosed(t *testing.T) {
 	t.Cleanup(func() { os.Stdin = old; stdin.Close() })
 	err = run("graphjin", "serve", "--child", "--config", filepath.Join(root, "none.yml"), "--addr", "unix:"+filepath.Join(root, "gj.sock"))
 	if unreadable(err) {
-		t.Fatalf("the GraphJin engine child read %s and stopped: %v", installation.Filename, err)
+		t.Fatalf("the DeepORG engine child read %s and stopped: %v", installation.Filename, err)
 	}
 }

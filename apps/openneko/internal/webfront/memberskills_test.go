@@ -223,7 +223,7 @@ func TestRunSkillCapture(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, scope, own := runSkillsWithOwn(nil, allowed, ownRunSkills(roots.Org, act.UserID), false, false)
+		_, scope, own := runSkillsWithOwn(nil, allowed, ownRunSkills(roots.Org, act.UserID), false)
 		st, err := stageTurn(host, stageOptions{Allowed: scope, Own: own, Actor: act})
 		if err != nil {
 			t.Fatal(err)

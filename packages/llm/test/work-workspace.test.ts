@@ -174,7 +174,7 @@ describe("work workspace", () => {
     process.env.HOME = home;
     const workspace = await ensureOrgWorkspace("org-test");
     const seeded = await readdir(workspace.skillsRoot);
-    expect(seeded).toContain("graphjin-config");
+    expect(seeded).toContain("connect-data");
     for (const name of ["docx", "pdf", "pptx", "skill-creator", "xlsx"]) expect(seeded).not.toContain(name);
 
     await mkdir(join(workspace.skillsRoot, "pdf"), { recursive: true });

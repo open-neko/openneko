@@ -39,7 +39,7 @@ const GB = 1024 ** 3;
 
 describe("eval install helpers", () => {
   it("reads a joined text row from the end of the parts the reader already has", () => {
-    const parts = ["Résumé of the run ", "```neko_value\n{ \"basis\": \"via GraphJin", ", emitted €\" }\n```"];
+    const parts = ["Résumé of the run ", "```neko_value\n{ \"basis\": \"via DeepORG", ", emitted €\" }\n```"];
     const text = parts.join("");
     const ends = parts.map((_, i) => Buffer.byteLength(parts.slice(0, i + 1).join(""), "utf8"));
     const joined = {
@@ -394,7 +394,7 @@ describe.skipIf(!reachable)("eval install episode", () => {
   );
 
   it(
-    "lets the episode's web use the GraphJin development header auth of the eval sources",
+    "lets the episode's web use the DeepORG development header auth of the eval sources",
     async () => {
       host ??= await EvalInstallHost.prepare({ login, lockWaitMs: 600_000 });
       model ??= await ScriptedModelServer.start();
@@ -438,7 +438,7 @@ describe.skipIf(!reachable)("eval install episode", () => {
         await episode.followRun(userId, thread.thread.id, run.runId, (event) => feed.push(event));
         const listed = (await episode.readTrace(run.runId)).events.filter((event) => event.operation === "graphjin.tools_list");
         expect(listed.length).toBeGreaterThan(0);
-        const refusal = contentDigest("GraphJin development header auth is forbidden in production");
+        const refusal = contentDigest("DeepORG development header auth is forbidden in production");
         expect(listed.map((event) => (event as { errorDigest?: string }).errorDigest)).not.toContain(refusal);
       } finally {
         await episode.stop();

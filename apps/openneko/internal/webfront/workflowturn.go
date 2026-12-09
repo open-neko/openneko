@@ -182,7 +182,7 @@ func (a *API) workflowTurnBody(ctx context.Context, o workflowTurnOptions, st *w
 		installed = append(installed, s.Name)
 	}
 	allowed := runSkillScope(heldList(heldSkills), installed, false)
-	_, allowed, own := runSkillsWithOwn(nil, allowed, ownRunSkills(ws.OrgRoot, act.UserID), false, terminal)
+	_, allowed, own := runSkillsWithOwn(nil, allowed, ownRunSkills(ws.OrgRoot, act.UserID), terminal)
 	limits := agentLimitsFor("workflow")
 	timeout, maxCalls, continuations := limits.TimeoutMs, limits.MaxToolCalls, limits.MaxContinuations
 	if o.TimeoutMs > 0 {
