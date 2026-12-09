@@ -304,10 +304,15 @@ func (s *Supervisor) Run(ctx context.Context) error {
 			return nil
 		case <-exited:
 			reason := cur.reason()
-			s.logf("graphjin stopped: %s; next start in %s", reason, backoff)
 			st.set(StateRestarting, reason, true)
-			next = time.Now().Add(backoff)
-			backoff = min(2*backoff, maxB)
+			if strings.Contains(reason, ChangedReason) {
+				s.logf("graphjin restarts with the new stored configuration")
+				next = time.Now()
+			} else {
+				s.logf("graphjin stopped: %s; next start in %s", reason, backoff)
+				next = time.Now().Add(backoff)
+				backoff = min(2*backoff, maxB)
+			}
 			stamp = configStamp(s.ConfigFile)
 			cur = nil
 			ack()
