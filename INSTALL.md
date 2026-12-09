@@ -1249,11 +1249,20 @@ From 7.0 the config is one sealed document in OpenNeko's database.
   back. Do not pass `--skip-backup` for this upgrade.
 - To go back to 6.x, install the 6.x `openneko` and run
   `openneko restore <backup file> --confirm RESTORE --drop-foreign-objects`.
-  The 6.x restore does not know the table `graphjin_config_version` of 7.0,
-  so it needs that flag and asks for the database name. The restore puts
-  back the database and the config volume with the two files. Changes made
-  after the upgrade are lost. The schema `_graphjin` and its role stay in
-  the database; 6.x does not use them.
+  With your own database, the 6.x restore does not know the table
+  `graphjin_config_version` of 7.0, so it needs that flag and asks for the
+  database name. With the bundled database of a Docker install, the flag
+  does nothing and restore asks no question. The restore puts back the
+  database and the config volume with the two files. Changes made after
+  the upgrade are lost. With your own database, the schema `_graphjin` and
+  its role stay in it; 6.x does not use them.
+- On a Docker install, the 7.0 container `openneko-serve-keys` keeps
+  running after the return, because 6.x does not know it. Remove it:
+  `docker rm -f <project>-openneko-serve-keys-1`. `docker ps` shows the name.
+- Give restore the backup that 6.x took before the upgrade. Its line
+  "taken ... by openneko 6.x" names the release. 6.x also restores a backup
+  that 7.0 took and reports no error, but its start steps do not know the
+  7.0 database.
 - After a return to 6.x, a second upgrade to 7.0 finds the config file
   again. The start step stores that file as the new version, and the
   earlier stored version stays in the history.
