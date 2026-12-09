@@ -1,5 +1,41 @@
 # Changelog
 
+## [7.0.0](https://github.com/open-neko/openneko/compare/v6.5.0...v7.0.0) (2026-12-09)
+
+
+### ⚠ BREAKING CHANGES
+
+* **graphjin:** remove the chat config code and keep a config file that came back
+* **graphjin:** an admin no longer changes data sources from chat. A script that edited agentic.yml must use `openneko graphjin get` and `put`.
+* **graphjin:** serve the customer GraphJin only from the stored configuration
+* **serve:** openneko serve no longer takes --subscriptions-addr or --subscriptions-dir, and openneko graphjin status no longer takes --subscriptions. Port 8089 is closed.
+
+### Features
+
+* **graphjin:** change the stored config in Admin settings, with no chat path ([2864cd9](https://github.com/open-neko/openneko/commit/2864cd943a11c71e6a17dc0882e6129fc3c2dda3))
+* **graphjin:** move the pin to GraphJin 3.28.10 ([90df7d9](https://github.com/open-neko/openneko/commit/90df7d91ba198f623aee543cb4c93f314cd8c942))
+* **graphjin:** move the pin to GraphJin 3.28.24 ([e0458e0](https://github.com/open-neko/openneko/commit/e0458e0df4953ac165df2dabfd81e1a87806233a))
+* **graphjin:** move to GraphJin 3.28.4 ([e634921](https://github.com/open-neko/openneko/commit/e6349215d01e1ce0b61e2fab869b121baf60a227))
+* **graphjin:** remove the chat config code and keep a config file that came back ([dfb5f72](https://github.com/open-neko/openneko/commit/dfb5f72f8e68b3605d910e295f928682cb15f54c))
+* **graphjin:** serve the customer GraphJin only from the stored configuration ([7a106b8](https://github.com/open-neko/openneko/commit/7a106b8524ce80b354bbc94429c3f28d26a9436a))
+* **graphjin:** start the customer GraphJin from the stored configuration ([ed7814e](https://github.com/open-neko/openneko/commit/ed7814e4fbec7195c091127a2b051aa621b8ef69))
+* **secrets:** keep database logins in memory on a Docker install ([f720adc](https://github.com/open-neko/openneko/commit/f720adc96ebfaacf02f85a591173800b6c669b19))
+* **secrets:** keep database logins out of files on a native install ([7fd0b85](https://github.com/open-neko/openneko/commit/7fd0b8528a11f84d04014385a2a9421589ebf87f))
+* **serve:** add a database role and a seal key for the GraphJin store ([48776ab](https://github.com/open-neko/openneko/commit/48776ab0ed0807984f5ad318c3a71f71878486d0))
+* **serve:** remove the subscriptions GraphJin ([874827b](https://github.com/open-neko/openneko/commit/874827bba07cddbf7d6c9d8cd8734ec3fdf76e95))
+* **sources:** add each database type, API and file sources in Admin settings ([31af356](https://github.com/open-neko/openneko/commit/31af3563f3d08e476b8f0b2908233d47a3d84001))
+* **sources:** API sign-in and write operations; fix what a large config found ([aa8051c](https://github.com/open-neko/openneko/commit/aa8051c1690cc1586afe9edd4d66c7f35165ae0a))
+
+
+### Bug Fixes
+
+* **ci:** download the GraphJin 3.28.4 release under its new asset name ([c4dc0ca](https://github.com/open-neko/openneko/commit/c4dc0caef5d0b7b6cc87811cd3dca7256c993bca))
+* **cli:** wait for a slow config change and say so on a timeout ([067f5c2](https://github.com/open-neko/openneko/commit/067f5c29259655b600c20fc38f71df8013c1b9fe))
+* **gjhost:** log a config reload as a restart, not as an error ([24d2c15](https://github.com/open-neko/openneko/commit/24d2c15e35560c70125c3e40250a6d1c22be9a58))
+* **gjstore:** write the config only over the version that was read ([49a2ca6](https://github.com/open-neko/openneko/commit/49a2ca65ef6f39752aa41fb7f482f51403a67e09))
+* **serve-init:** give the store role no right on the database ([787f116](https://github.com/open-neko/openneko/commit/787f116008581e8d500e0e3f06845f7089b4bdba))
+* **sources:** leave API operations and file tables out of Table access ([6512208](https://github.com/open-neko/openneko/commit/651220867aaf869b973b7e2825c6cd2b46968f77))
+
 ## [6.5.0](https://github.com/open-neko/openneko/compare/v6.4.0...v6.5.0) (2026-11-30)
 
 
