@@ -225,7 +225,7 @@ jobs:
     runs-on: ubuntu-22.04
     services:
       postgres:
-        image: pgvector/pgvector:pg16
+        image: pgvector/pgvector:0.8.6-pg16-bookworm
         env:
           POSTGRES_USER: neko
           POSTGRES_PASSWORD: secret
