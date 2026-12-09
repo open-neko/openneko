@@ -8,8 +8,12 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -26,6 +30,77 @@ type openAPIActionAsset struct {
 	checksumSha256 string
 	title          string
 	version        *string
+	baseURL        string
+}
+
+var apiKeyNamePattern = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
+
+var apiAuthSchemes = []string{"none", "bearer", "basic", "api_key"}
+
+// apiSecretDatabase is the database part of a saved secret for an API. A
+// saved secret names a host, a port, a database and a login; an API has no
+// database, so its secrets all carry this word.
+const apiSecretDatabase = "api"
+
+// apiAuthConfig is DeepORG's auth block for an API source. The secret
+// comes from the saved secrets and goes only to the host of baseURL.
+func (a *API) apiAuthConfig(ctx context.Context, orgID, baseURL string, payload *jsObj, got func(string)) (*jsObj, error) {
+	scheme := selectedText(payload.vals["authScheme"], "none")
+	if scheme == "none" {
+		if jsTruthy(payload.vals["replace"]) {
+			return jsObjOf("scheme", "", "token", "", "username", "", "password", "", "key_name", "", "key_value", "", "key_in", ""), nil
+		}
+		return nil, nil
+	}
+	ref := trimmedText(payload.vals["secretRef"])
+	if ref == "" {
+		return nil, errors.New("the API sign-in needs a saved secret")
+	}
+	u, err := url.Parse(baseURL)
+	if err != nil || u.Hostname() == "" {
+		return nil, errors.New("the API has no base URL, so OpenNeko cannot tell where the secret goes")
+	}
+	port := 443.0
+	if u.Scheme == "http" {
+		port = 80
+	}
+	if p := u.Port(); p != "" {
+		n, _ := strconv.Atoi(p)
+		port = float64(n)
+	}
+	login, keyName, keyIn := "token", trimmedText(payload.vals["keyName"]), selectedText(payload.vals["keyIn"], "header")
+	switch scheme {
+	case "basic":
+		if login = trimmedText(payload.vals["user"]); login == "" {
+			return nil, errors.New("basic sign-in needs a user name")
+		}
+	case "api_key":
+		if login = keyName; login == "" {
+			return nil, errors.New("an API key needs the name of its header or query parameter")
+		}
+	}
+	secret, err := a.storedSourcePassword(ctx, orgID, ref, apiSecretDatabase, u.Hostname(), &port, apiSecretDatabase, login)
+	if err != nil {
+		return nil, err
+	}
+	got(secret)
+	auth := jsObjOf("scheme", scheme)
+	if jsTruthy(payload.vals["replace"]) {
+		// A replace clears the fields of the sign-in that the source had.
+		auth = jsObjOf("scheme", scheme, "token", "", "username", "", "password", "", "key_name", "", "key_value", "", "key_in", "")
+	}
+	switch scheme {
+	case "bearer":
+		auth.set("token", secret)
+	case "basic":
+		auth.set("username", login)
+		auth.set("password", secret)
+	case "api_key":
+		auth.set("key_name", keyName)
+		auth.set("key_value", secret)
+		auth.set("key_in", keyIn)
+	}
+	return auth, nil
 }
 
 func scrubSourcePasswords(message string, passwords []string) string {
@@ -89,10 +164,10 @@ func (a *API) runSourceConfigChange(ctx context.Context, orgID, userID string, p
 		}
 		var asset openAPIActionAsset
 		err := a.DB.QueryRow(ctx, `
-			select id::text, content, checksum_sha256, title, version
+			select id::text, content, checksum_sha256, title, version, base_url
 			  from openapi_spec_asset
 			 where org_id = $1 and id = $2::uuid
-			 limit 1`, orgID, specAssetID).Scan(&asset.id, &asset.content, &asset.checksumSha256, &asset.title, &asset.version)
+			 limit 1`, orgID, specAssetID).Scan(&asset.id, &asset.content, &asset.checksumSha256, &asset.title, &asset.version, &asset.baseURL)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, errors.New("the OpenAPI document is not available")
 		}
@@ -135,6 +210,15 @@ func (a *API) runSourceConfigChange(ctx context.Context, orgID, userID string, p
 		}
 	}
 
+	options := configUpdateOptions{managedOpenAPISpecsDir: managedRuntimeDir, managedLocalFilesRoot: managedLocalFilesRoot}
+	if specAsset != nil {
+		options.apiSpec = strings.TrimSuffix(filepath.Base(managedLocalFile), ".yaml")
+		auth, err := a.apiAuthConfig(ctx, orgID, specAsset.baseURL, payload, func(secret string) { *passwords = append(*passwords, secret) })
+		if err != nil {
+			return nil, err
+		}
+		options.apiAuth = auth
+	}
 	var secretName string
 	update, err := buildGraphjinConfigUpdate(payload, a.sourcePasswordResolver(ctx, orgID, payload, func(ref, password string) {
 		if ref == trimmedText(payload.vals["secretRef"]) {
@@ -143,7 +227,7 @@ func (a *API) runSourceConfigChange(ctx context.Context, orgID, userID string, p
 		if password != "" {
 			*passwords = append(*passwords, password)
 		}
-	}), configUpdateOptions{managedOpenAPISpecsDir: managedRuntimeDir, managedLocalFilesRoot: managedLocalFilesRoot})
+	}), options)
 	if err != nil {
 		return nil, err
 	}
@@ -175,6 +259,12 @@ func (a *API) runSourceConfigChange(ctx context.Context, orgID, userID string, p
 			if err := assertDatabaseSourcesStayReadOnly(update, sources); err != nil {
 				return nil, err
 			}
+			if action == "register_source" && selectedKind == "file" && !slices.ContainsFunc(configObjects(sources), func(item any) bool {
+				o, _ := item.(*jsObj)
+				return o != nil && (textOf(o.vals["kind"]) == "database" || textOf(o.vals["kind"]) == "")
+			}) {
+				return nil, errors.New("DeepORG shows the files as a table of a database source. Add a database source first, then the files")
+			}
 			if action == "register_source" && !jsTruthy(payload.vals["replace"]) {
 				for _, item := range configObjects(sources) {
 					if o, ok := item.(*jsObj); ok && strings.EqualFold(jsStr(o.vals["name"]), sourceName) {
@@ -193,7 +283,18 @@ func (a *API) runSourceConfigChange(ctx context.Context, orgID, userID string, p
 			text, err := encodeYAML(merged)
 			return []byte(text), err
 		}})
+	// A file source that did not get into the config keeps no upload, so
+	// the admin can upload again under the same name.
+	dropUploads := func() {
+		if localFileManifest == nil {
+			return
+		}
+		if dir, err := managedFileSrc.dirName(); err == nil {
+			_ = managedFileSrc.clearLocked(dir)
+		}
+	}
 	if err != nil {
+		dropUploads()
 		if rbErr := restoreSpec(); rbErr != nil {
 			return nil, fmt.Errorf("%w; the OpenAPI file was not put back: %v", err, rbErr)
 		}
@@ -222,9 +323,8 @@ func (a *API) runSourceConfigChange(ctx context.Context, orgID, userID string, p
 				return err
 			}
 			prefix := strings.TrimSuffix(specFile, ".yaml") + "_"
-			found, err := catalogTables(ctx, endpoint, token, func(id, name string) bool {
-				return strings.HasPrefix(id, prefix) || strings.HasPrefix(name, prefix)
-			})
+			found, err := catalogMatches(ctx, endpoint, token,
+				`{ and: [{ kind: { in: ["table", "api_operation"] } }, { name: { like: `+strconv.Quote(prefix+"%")+` } }] }`)
 			if err != nil {
 				return err
 			}
@@ -252,7 +352,7 @@ func (a *API) runSourceConfigChange(ctx context.Context, orgID, userID string, p
 				"operationCount", float64(found), "checksumSha256", specAsset.checksumSha256))
 		}
 		if localFileManifest != nil {
-			found, err := catalogTables(ctx, endpoint, token, func(id, name string) bool { return id == sourceName || name == sourceName })
+			found, err := catalogMatches(ctx, endpoint, token, `{ and: [{ kind: { eq: "table" } }, { name: { eq: `+strconv.Quote(sourceName)+` } }] }`)
 			if err != nil {
 				return err
 			}
@@ -269,6 +369,7 @@ func (a *API) runSourceConfigChange(ctx context.Context, orgID, userID string, p
 		return nil
 	}
 	if err := verify(); err != nil {
+		dropUploads()
 		var failures []string
 		if rbErr := restoreSpec(); rbErr != nil {
 			failures = append(failures, "the OpenAPI file was not put back: "+rbErr.Error())
@@ -336,25 +437,19 @@ func writeManagedSpec(file, content string) (func() error, error) {
 
 // catalogTables counts the catalog tables that match, with retries while
 // DeepORG builds its catalog.
-func catalogTables(ctx context.Context, endpoint, token string, match func(id, name string) bool) (int, error) {
+// catalogMatches counts the catalog rows that match where. DeepORG fills the
+// catalog a moment after a reload, so it asks again for ten seconds.
+func catalogMatches(ctx context.Context, endpoint, token, where string) (int, error) {
 	for attempt := 0; attempt < 20; attempt++ {
-		data, messages, err := gjPost(ctx, endpoint, token, `query { gj_catalog(where: { kind: { eq: "table" } }, limit: 500) { id name summary } }`)
+		data, messages, err := gjPost(ctx, endpoint, token, `query { gj_catalog(where: `+where+`, limit: 500) { id } }`)
 		if err != nil {
 			return 0, err
 		}
 		if len(messages) > 0 {
 			return 0, fmt.Errorf("the catalog check failed: %s", strings.Join(messages, "; "))
 		}
-		found := 0
-		if list, ok := jsGet(data, "gj_catalog").([]any); ok {
-			for _, item := range list {
-				if o, ok := item.(*jsObj); ok && o != nil && match(jsStr(o.vals["id"]), jsStr(o.vals["name"])) {
-					found++
-				}
-			}
-		}
-		if found > 0 {
-			return found, nil
+		if list, ok := jsGet(data, "gj_catalog").([]any); ok && len(list) > 0 {
+			return len(list), nil
 		}
 		if !sleepCtx(ctx, 500*time.Millisecond) {
 			return 0, ctx.Err()

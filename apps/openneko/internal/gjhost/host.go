@@ -74,6 +74,13 @@ func listen(addr string) (net.Listener, error) {
 	return net.Listen("tcp", addr)
 }
 
+// ErrNoQueryEngine ends a start when DeepORG could not load the stored
+// configuration. DeepORG logs the cause on a line with LoadFailedLine.
+var ErrNoQueryEngine = errors.New("DeepORG could not load the configuration")
+
+// LoadFailedLine is in the line that DeepORG logs with the cause.
+const LoadFailedLine = "core initialization failed: "
+
 // VersionLine starts the line that the child prints when it serves a
 // stored configuration; the version follows it.
 const VersionLine = "graphjin serves stored configuration version "
@@ -107,6 +114,13 @@ func start(configFile, addr string, store Store, log io.Writer) (*instance, erro
 	gj, err := serv.NewGraphJinService(conf, opts...)
 	if err != nil {
 		return nil, err
+	}
+	// Outside production mode DeepORG comes up with no query engine when it
+	// cannot load the configuration. Nothing answers then, so this is a
+	// failed start.
+	if gj.GetGraphJin() == nil {
+		_ = gj.Close()
+		return nil, ErrNoQueryEngine
 	}
 	mux := http.NewServeMux()
 	if err := gj.Attach(mux); err != nil {

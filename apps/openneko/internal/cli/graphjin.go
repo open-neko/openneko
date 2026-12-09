@@ -173,6 +173,13 @@ func newGraphjinCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			dir := "."
+			if args[0] != "-" {
+				dir = filepath.Dir(args[0])
+			}
+			if input, err = gjstore.InlineSourceFiles(input, dir); err != nil {
+				return err
+			}
 			update, err := graphjinImportUpdate(input)
 			if err != nil {
 				return err

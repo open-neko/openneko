@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, Input, NativeSelect } from "@/components/ui/field";
+import ApiOperationsPanel from "./ApiOperationsPanel";
 import ApiSourceForm from "./ApiSourceForm";
 import FileSourceForm from "./FileSourceForm";
 import { SOURCE_TYPES, sourceType } from "./sourceTypes";
@@ -85,6 +86,7 @@ export default function SourcesPanel({ secrets, onChanged }: { secrets: SecretCh
   const [findings, setFindings] = useState<Finding[] | null>(null);
   const [testing, setTesting] = useState(false);
   const [openTables, setOpenTables] = useState<string | null>(null);
+  const [openOperations, setOpenOperations] = useState<string | null>(null);
   const [kind, setKind] = useState<Kind>("database");
   const type = sourceType(form.type);
   const busy = state.kind === "saving";
@@ -187,7 +189,8 @@ export default function SourcesPanel({ secrets, onChanged }: { secrets: SecretCh
   }
 
   async function remove(source: ConfigSource) {
-    if (!window.confirm(`Remove the source ${source.name}? People and workflows can no longer read it.`)) return;
+    const files = source.kind === "file" ? " OpenNeko also deletes the files uploaded for it." : "";
+    if (!window.confirm(`Remove the source ${source.name}? People and workflows can no longer read it.${files}`)) return;
     if (await writeConfig(SOURCES, { action: "remove_source", name: source.name }, setState)) await refresh();
   }
 
@@ -243,6 +246,15 @@ export default function SourcesPanel({ secrets, onChanged }: { secrets: SecretCh
                     Table access
                   </Button>
                 ) : null}
+                {source.kind === "api" ? (
+                  <Button
+                    size="sm"
+                    aria-expanded={openOperations === source.name}
+                    onClick={() => setOpenOperations(openOperations === source.name ? null : source.name)}
+                  >
+                    Operations
+                  </Button>
+                ) : null}
                 {source.pack ? null : (
                   <Button size="sm" variant="danger" disabled={busy} onClick={() => void remove(source)}>
                     Remove
@@ -250,6 +262,9 @@ export default function SourcesPanel({ secrets, onChanged }: { secrets: SecretCh
                 )}
               </div>
               {openTables === source.name ? <TableAccessPanel source={source.name} onState={setState} disabled={busy} /> : null}
+              {openOperations === source.name ? (
+                <ApiOperationsPanel source={source.name} onState={setState} disabled={busy || Boolean(source.pack)} />
+              ) : null}
             </li>
           ))}
         </ul>
@@ -263,7 +278,7 @@ export default function SourcesPanel({ secrets, onChanged }: { secrets: SecretCh
         ))}
       </div>
 
-      {kind === "api" ? <ApiSourceForm sources={sources} onState={setState} busy={busy} onSaved={refresh} /> : null}
+      {kind === "api" ? <ApiSourceForm sources={sources} secrets={secrets} onState={setState} busy={busy} onSaved={refresh} /> : null}
       {kind === "file" ? <FileSourceForm sources={sources} onState={setState} busy={busy} onSaved={refresh} /> : null}
       {kind === "database" ? (
         <>

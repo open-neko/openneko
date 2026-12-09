@@ -147,6 +147,37 @@ func safeManagedFileName(value string) (string, error) {
 	return name, nil
 }
 
+// clear deletes the uploaded files and the approval mark of a removed
+// source, so the name is free for a new source.
+func (s managedSource) clear() error {
+	name, err := s.dirName()
+	if err != nil {
+		return nil
+	}
+	release, err := s.lock()
+	if err != nil {
+		return err
+	}
+	defer release()
+	return s.clearLocked(name)
+}
+
+func (s managedSource) clearLocked(name string) error {
+	if info, err := os.Lstat(filepath.Join(s.base, name)); err == nil && info.IsDir() {
+		if err := os.RemoveAll(filepath.Join(s.base, name)); err != nil {
+			return err
+		}
+	}
+	marker, err := s.controlPath("approved")
+	if err != nil {
+		return err
+	}
+	if err := os.Remove(marker); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return nil
+}
+
 func (s managedSource) ensureDir() (string, error) {
 	if err := os.MkdirAll(s.base, 0o755); err != nil {
 		return "", err

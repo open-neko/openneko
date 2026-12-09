@@ -876,8 +876,18 @@ settings, DeepORG config:
   an API or a file source, replace it, or remove it. A database is a
   PostgreSQL, MySQL, MariaDB, SQL Server, Oracle, Snowflake, Redshift, Databricks, ClickHouse, MongoDB or Cassandra source. Snowflake signs in with a password or with a key pair; the
   private key is a connection secret. An API source comes from an OpenAPI
-  document, as a file or a URL. A file source holds uploaded files, or
-  names an S3 or Google Cloud Storage bucket.
+  document, as a file or a URL. It signs in to the API with no secret, a
+  bearer token, a user name and password, or an API key; the secret is a
+  connection secret with the host and port of the API, the database `api`,
+  and the login that is the user name, the name of the key, or `token`.
+  A file source holds uploaded files, or names an S3 or Google Cloud
+  Storage bucket. DeepORG shows the files as a table of a database source,
+  so a file source needs one. A removed file source loses its uploads, and
+  its name is free again.
+- Operations (`GET /api/v1/admin/graphjin/operations`, and the action
+  `set_api_operations` of the sources route): for each operation of an API
+  source that changes data, blocked, admins only, or everyone. A new API
+  source blocks each of them.
   OpenNeko registers each database source as `read_only: true` and refuses a
   change that would make one writable.
 - Table access (`GET /api/v1/admin/graphjin/tables`): for each table of a

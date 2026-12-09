@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -143,6 +144,8 @@ func (a *API) graphjinSourceChange(w http.ResponseWriter, r *http.Request) {
 	var err error
 	if textOf(raw.vals["action"]) == "remove_source" {
 		result, err = a.removeGraphjinSource(ctx, act, strings.TrimSpace(textOf(raw.vals["name"])))
+	} else if textOf(raw.vals["action"]) == "set_api_operations" {
+		result, err = a.setAPIOperations(ctx, act, strings.TrimSpace(textOf(raw.vals["name"])), configList(raw.vals["operations"]))
 	} else {
 		replace := raw.vals["replace"] == true
 		if textOf(raw.vals["intent"]) == "" {
@@ -182,10 +185,13 @@ func (a *API) removeGraphjinSource(ctx context.Context, act actor, name string) 
 	if pack := owned[strings.ToLower(name)]; pack != "" {
 		return nil, fmt.Errorf("the pack %s owns the source %s; remove the pack to remove its source", pack, name)
 	}
+	uploaded := false
 	applied, err := a.changeGraphjin(ctx, gjstore.Change{Actor: act.UserID, Reason: "remove source: " + name, Edit: func(doc []byte) ([]byte, error) {
-		if !slices.ContainsFunc(sourceViews(doc), func(s sourceView) bool { return strings.EqualFold(s.Name, name) }) {
+		at := slices.IndexFunc(sourceViews(doc), func(s sourceView) bool { return strings.EqualFold(s.Name, name) })
+		if at < 0 {
 			return nil, fmt.Errorf("no source is named %s", name)
 		}
+		uploaded = sourceViews(doc)[at].Kind == "file"
 		merged, err := mergeGraphjinConfigUpdate(doc, jsObjOf("remove_sources", []any{name}))
 		if err != nil {
 			return nil, err
@@ -195,6 +201,16 @@ func (a *API) removeGraphjinSource(ctx context.Context, act actor, name string) 
 	}})
 	if err != nil {
 		return nil, err
+	}
+	if uploaded {
+		store, err := a.graphjinStore(ctx)
+		if err != nil {
+			return nil, err
+		}
+		// A bucket source has no uploaded files; clear then finds nothing.
+		if err := newManagedSource(filepath.Join(store.Dir, "agentic.yml"), act.OrgID, name).clear(); err != nil {
+			return nil, fmt.Errorf("the source is removed, but its uploaded files are not: %w", err)
+		}
 	}
 	return jsObjOf("action", "remove_source", "version", applied.Version, "changed", applied.Changed), nil
 }

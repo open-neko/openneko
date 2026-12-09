@@ -10,6 +10,7 @@ import (
 	"log"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -677,8 +678,18 @@ func (a *API) fetchGraphjinColumnCatalog(ctx context.Context, orgID, endpoint st
 	}
 	const pageSize = 500
 	client := &http.Client{Timeout: 60 * time.Second}
+	// The catalog of a large customer holds the columns of thousands of
+	// tables, so the query names the sources that the caller wants.
+	if len(sources) == 0 {
+		return map[string][]catalogTableColumns{}, nil
+	}
+	names := make([]string, len(sources))
+	for i, s := range sources {
+		names[i] = strconv.Quote(s)
+	}
+	where := `{ and: [{ kind: { eq: "column" } }, { database_name: { in: [` + strings.Join(names, ", ") + `] } }] }`
 	for offset := 0; offset < 200_000; offset += pageSize {
-		query := fmt.Sprintf(`query GroupGrantsCatalog { gj_catalog(where: { kind: { eq: "column" } }, limit: %d, offset: %d, order_by: { id: asc }) { database_name schema_name table_name column_name } }`, pageSize, offset)
+		query := fmt.Sprintf(`query GroupGrantsCatalog { gj_catalog(where: %s, limit: %d, offset: %d, order_by: { id: asc }) { database_name schema_name table_name column_name } }`, where, pageSize, offset)
 		payload, _ := json.Marshal(map[string]string{"query": query})
 		req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(payload))
 		if err != nil {

@@ -32,6 +32,7 @@ export const adminCases: Case[] = [
     request: { body: { action: "remove_source", name: "none" } },
   },
   { op: "GET /admin/graphjin/tables", name: "is for administrators only", as: "member", status: 403, request: { query: { source: "none" } } },
+  { op: "GET /admin/graphjin/operations", name: "is for administrators only", as: "member", status: 403, request: { query: { source: "none" } } },
   { op: "GET /admin/graphjin/history", name: "is for administrators only", as: "member", status: 403 },
   { op: "GET /admin/graphjin/history/{id}", name: "is for administrators only", as: "member", status: 403, request: { params: { id: "1" } } },
   {

@@ -4392,6 +4392,66 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /admin/graphjin/operations:
+    get:
+      operationId: listAdminGraphjinSourceOperations
+      tags:
+      - admin
+      summary: The operations of one API source and who may call each write
+      x-access: admin
+      security:
+      - session: []
+      - deviceToken: []
+      parameters:
+      - name: source
+        in: query
+        required: true
+        schema: {type: string}
+      responses:
+        '200':
+          description: The operations
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [source, operations]
+                additionalProperties: false
+                properties:
+                  source: {type: string}
+                  operations:
+                    type: array
+                    items:
+                      type: object
+                      required: [spec, operation, method, path, write, access]
+                      additionalProperties: false
+                      properties:
+                        spec: {type: string}
+                        operation: {type: string}
+                        method: {type: string}
+                        path: {type: string}
+                        summary: {type: string}
+                        write: {type: boolean}
+                        access:
+                          type: string
+                          enum: [everyone, admins, blocked]
+        '401':
+          description: The session or device token is not valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The caller is not an administrator
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No API source has this name
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /admin/overview:
     get:
       operationId: getAdminOverview

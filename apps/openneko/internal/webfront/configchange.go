@@ -173,6 +173,10 @@ func assertDatabaseSourcesStayReadOnly(update *jsObj, currentSources any) error 
 type configUpdateOptions struct {
 	managedOpenAPISpecsDir string
 	managedLocalFilesRoot  string
+	// apiSpec is the key of the API source's OpenAPI document, and apiAuth
+	// is how DeepORG signs in to that API.
+	apiSpec string
+	apiAuth *jsObj
 }
 
 func lowerRoles(v any) []any {
@@ -387,6 +391,9 @@ func registerSourceUpdate(payload *jsObj, resolve func(string) (string, error), 
 			dir = gjconfig.SpecsDir
 		}
 		source.set("specs_dir", dir)
+		if opts.apiAuth != nil {
+			source.set("specs", jsObjOf(opts.apiSpec, jsObjOf("auth", opts.apiAuth)))
+		}
 	case "file":
 		if err := fileSourceFields(payload, name, source, copyText, opts); err != nil {
 			return nil, err

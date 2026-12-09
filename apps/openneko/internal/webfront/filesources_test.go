@@ -201,3 +201,28 @@ func TestFileSourceUpload(t *testing.T) {
 		t.Fatalf("other: %d %s", code, body)
 	}
 }
+
+func TestARemovedFileSourceFreesItsName(t *testing.T) {
+	src := managedSource{base: t.TempDir(), orgID: "org-1", name: "price_sheets"}
+	if err := src.stage([]managedUpload{{name: "a.csv", content: []byte("sku,price\nA1,10\n")}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := src.markApproved(); err != nil {
+		t.Fatal(err)
+	}
+	if err := src.assertMutable(); err == nil {
+		t.Fatal("an active source took new content")
+	}
+	if err := src.clear(); err != nil {
+		t.Fatal(err)
+	}
+	if err := src.assertMutable(); err != nil {
+		t.Fatal(err)
+	}
+	if files, err := src.list(); err != nil || len(files) != 0 {
+		t.Fatalf("%v %v", files, err)
+	}
+	if err := (managedSource{base: src.base, orgID: "org-1", name: "not a managed name"}).clear(); err != nil {
+		t.Fatal(err)
+	}
+}

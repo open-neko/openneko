@@ -439,6 +439,13 @@ databricks, clickhouse, mongodb or cassandra. For PostgreSQL, MySQL and
 MariaDB the check also tests the rights of the login. For the other types it
 signs in and says that it did not test the rights.
 
+`graphjin import` takes a file that holds only `sources`, `tables` and
+`relationships`. It puts each private key file and each OpenAPI file of the
+file into the stored config as text, because DeepORG reads no file outside
+its own folder. It answers when DeepORG serves the result. When DeepORG
+cannot load it, the old configuration is back and the command prints the
+cause.
+
 `graphjin check` loads a DeepORG config file with the DeepORG version built
 into `openneko` and runs the checks DeepORG runs at start. It prints the first
 problem and exits 1, or prints "valid" and exits 0.

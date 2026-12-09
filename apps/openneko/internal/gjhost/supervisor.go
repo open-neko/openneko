@@ -134,6 +134,7 @@ type tail struct {
 	lines   []string
 	at      time.Time
 	version string
+	cause   string
 }
 
 func (t *tail) configVersion() string {
@@ -151,6 +152,9 @@ func (t *tail) add(line string) {
 	if v, ok := strings.CutPrefix(line, VersionLine); ok {
 		t.version = v
 	}
+	if _, cause, ok := strings.Cut(line, LoadFailedLine); ok {
+		t.cause = cause
+	}
 	if len(t.lines) == 20 {
 		t.lines = t.lines[1:]
 	}
@@ -167,6 +171,9 @@ func (t *tail) last(exited time.Time) string {
 		return ""
 	}
 	line := t.lines[len(t.lines)-1]
+	if t.cause != "" && strings.Contains(line, ErrNoQueryEngine.Error()) {
+		line += ": " + t.cause
+	}
 	if len(line) > 500 {
 		line = line[:500]
 	}

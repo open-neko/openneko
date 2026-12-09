@@ -217,3 +217,89 @@ func inlineKeyFile(source *yaml.Node, dir string) (bool, error) {
 	source.Content = append(kept, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "private_key_pem"}, value)
 	return true, nil
 }
+
+// InlineSourceFiles turns the sources of a config file in dir into text
+// that needs no other file: each private key file and each OpenAPI file of
+// an API source becomes text in the source. `openneko graphjin import`
+// uses it, because DeepORG reads no file outside its own folder.
+func InlineSourceFiles(file []byte, dir string) ([]byte, error) {
+	var doc yaml.Node
+	if err := yaml.Unmarshal(file, &doc); err != nil {
+		return nil, fmt.Errorf("invalid DeepORG YAML: %w", err)
+	}
+	if len(doc.Content) != 1 || doc.Content[0].Kind != yaml.MappingNode {
+		return nil, errors.New("DeepORG import must be a YAML object")
+	}
+	sources := mapValue(doc.Content[0], "sources")
+	if sources == nil || sources.Kind != yaml.SequenceNode {
+		return file, nil
+	}
+	for _, source := range sources.Content {
+		if _, err := inlineKeyFile(source, dir); err != nil {
+			return nil, err
+		}
+		if err := inlineSpecFiles(source, dir); err != nil {
+			return nil, err
+		}
+	}
+	return yaml.Marshal(&doc)
+}
+
+func setMapValue(m *yaml.Node, key string, value *yaml.Node) {
+	for i := 0; i+1 < len(m.Content); i += 2 {
+		if m.Content[i].Value == key {
+			m.Content[i+1] = value
+			return
+		}
+	}
+	m.Content = append(m.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: key}, value)
+}
+
+func inlineSpecFiles(source *yaml.Node, dir string) error {
+	specsDir := scalar(source, "specs_dir")
+	if source.Kind != yaml.MappingNode || specsDir == "" {
+		return nil
+	}
+	if !filepath.IsAbs(specsDir) {
+		specsDir = filepath.Join(dir, specsDir)
+	}
+	entries, err := os.ReadDir(specsDir)
+	if err != nil {
+		return fmt.Errorf("read the OpenAPI folder of source %s: %w", scalar(source, "name"), err)
+	}
+	specs := mapValue(source, "specs")
+	if specs == nil || specs.Kind != yaml.MappingNode {
+		specs = &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
+		setMapValue(source, "specs", specs)
+	}
+	for _, entry := range entries {
+		name := entry.Name()
+		key := strings.TrimSuffix(strings.TrimSuffix(name, ".yaml"), ".yml")
+		if entry.IsDir() || key == name {
+			continue
+		}
+		spec := mapValue(specs, key)
+		if spec == nil || spec.Kind != yaml.MappingNode {
+			spec = &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
+			setMapValue(specs, key, spec)
+		}
+		if scalar(spec, "document") != "" {
+			continue
+		}
+		text, err := os.ReadFile(filepath.Join(specsDir, name))
+		if err != nil {
+			return fmt.Errorf("read the OpenAPI file %s of source %s: %w", name, scalar(source, "name"), err)
+		}
+		value := &yaml.Node{}
+		value.SetString(string(text))
+		setMapValue(spec, "document", value)
+	}
+	kept := source.Content[:0]
+	for i := 0; i+1 < len(source.Content); i += 2 {
+		if source.Content[i].Value != "specs_dir" {
+			kept = append(kept, source.Content[i], source.Content[i+1])
+		}
+	}
+	source.Content = kept
+	return nil
+}

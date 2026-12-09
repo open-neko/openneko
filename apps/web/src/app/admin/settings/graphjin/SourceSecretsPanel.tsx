@@ -111,7 +111,8 @@ export default function SourceSecretsPanel({
         <div>
           <h2 className="settings-card-title">Connection secrets</h2>
           <p className="settings-card-copy">
-            Named passwords, access tokens and private keys for database sources. OpenNeko sends a secret only to the host and port saved with it, with the database and login saved with it.
+            Named passwords, access tokens and private keys for database and API sources. OpenNeko sends a secret only to the host and port saved with it,
+            with the database and login saved with it. For an API, enter the database api, and as the login the user name, the name of the key, or token.
           </p>
         </div>
       </div>
