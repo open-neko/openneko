@@ -23,7 +23,7 @@ it("shows the admin the version, the state and the YAML, read-only", () => {
     }),
   );
   expect(html).toContain("sha256:4f2a");
-  expect(html).toContain("GraphJin is running.");
+  expect(html).toContain("DeepORG is running.");
   expect(html).toContain("openneko graphjin put");
   expect(html).toContain("host: db.internal");
   expect(html).not.toMatch(/<(input|textarea|form)\b/);
@@ -41,7 +41,7 @@ it("shows the config error and the restart reason", () => {
     }),
   );
   expect(html).toContain("OpenNeko could not show the config: the store holds no configuration.");
-  expect(html).toContain("GraphJin is restarting: dial failed");
+  expect(html).toContain("DeepORG is restarting: dial failed");
 });
 
 it("describes each source and names a source that failed", () => {
@@ -80,18 +80,18 @@ async function write(status: number, reply: unknown): Promise<WriteState[]> {
   return states;
 }
 
-it("reports a write as saving, then as served by GraphJin", async () => {
+it("reports a write as saving, then as served by DeepORG", async () => {
   const states = await write(200, { ok: true, result: { version: "v7", changed: true } });
   expect(states.map((state) => state.kind)).toEqual(["saving", "loaded"]);
-  expect(render(createElement(WriteStatus, { state: states[1] }))).toContain("GraphJin serves version v7");
+  expect(render(createElement(WriteStatus, { state: states[1] }))).toContain("DeepORG serves version v7");
 });
 
 it("says that the old configuration is back after a failed reload", async () => {
-  const states = await write(409, { error: "GraphJin could not reach the database", restored: true });
-  expect(states[1]).toEqual({ kind: "failed", message: "GraphJin could not reach the database", restored: true });
+  const states = await write(409, { error: "DeepORG could not reach the database", restored: true });
+  expect(states[1]).toEqual({ kind: "failed", message: "DeepORG could not reach the database", restored: true });
   const html = render(createElement(WriteStatus, { state: states[1] }));
   expect(html).toContain("The old configuration is back.");
-  expect(html).toContain("GraphJin could not reach the database");
+  expect(html).toContain("DeepORG could not reach the database");
 });
 
 it("says that a refused change was not saved", async () => {

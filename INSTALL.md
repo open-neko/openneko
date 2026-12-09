@@ -46,7 +46,7 @@ Then run `openneko setup` (guided), or `openneko start` to bring the stack up wi
 `openneko setup` walks through the steps below **in the terminal**. Prefer a browser? Choose **browser** at the first prompt (or pass `--skip-onboarding`, or just run `openneko start`) and open [http://localhost:3000](http://localhost:3000) for the same wizard. Either way:
 
 1. With the bundled database (`--mode demo` or `--mode dev`), choose an admin database password. In prod mode, setup asks for [OpenNeko's database](#opennekos-database) URL before it starts the stack.
-2. Confirm the pre-filled GraphJin URL, `http://graphjin:8080`. It names the DeepORG that runs inside `openneko-serve`. Change it only when you run a DeepORG of your own. DeepORG had the name GraphJin before. The commands, files and screens of OpenNeko still show that name.
+2. Confirm the pre-filled DeepORG URL, `http://graphjin:8080`. It names the DeepORG that runs inside `openneko-serve`. Change it only when you run a DeepORG of your own. DeepORG had the name GraphJin before. The commands, files and settings of OpenNeko still use that name.
 3. Pick the model provider the agent should use (Anthropic / OpenAI / Google / Ollama / others). For any other server that speaks the OpenAI chat API, pick **OpenAI-compatible URL** and enter its Base URL, the model name and, when the server needs one, a key. For a model server on this host, give `127.0.0.1` or `localhost`. In a Docker install, OpenNeko then calls `host.docker.internal`. A [native install](#run-without-docker-native) calls `127.0.0.1`. Every model call, the agent's and the app's own, runs in `openneko serve` and goes out through the key door of `openneko web`. The agent (Ax) runs in a confined runner that serve starts, with the full tool set, including the chat-first management tools. Its terminal runs in the [sandbox](#sandbox), which a Docker install starts by default.
 4. Add your provider API key. To use other models for some tasks, or a fallback model when a provider is down, add them later at Admin, Settings, Models.
 5. Add an industry research provider, or skip.
@@ -145,9 +145,9 @@ openneko setup --mode prod --database-url 'postgres://neko:PASSWORD@db.example.c
 ```
 
 Prod mode runs no database of its own. Give it [OpenNeko's database](#opennekos-database)
-with `--database-url`, or enter the URL when setup asks for it. Keep the pre-filled GraphJin URL.
+with `--database-url`, or enter the URL when setup asks for it. Keep the pre-filled DeepORG URL.
 
-Then connect your data. As an admin, open Admin settings, GraphJin config. Save the password of the read-only login under **Connection secrets**. In **Sources**, add the PostgreSQL, MySQL or MariaDB source: where the database runs and the login. **Test the connection** tests each step and lists the tables the login can read. **Add the source** writes the DeepORG config and answers when DeepORG serves it. **Table access** sets each table to everyone, admins only, or nobody. For a system with a pack, such as Magento or Shopify, install the pack in Admin settings, Packs. You enter the address and the login only. See [Solution packs and skills](#solution-packs-and-skills).
+Then connect your data. As an admin, open Admin settings, DeepORG config. Save the password of the read-only login under **Connection secrets**. In **Sources**, add the PostgreSQL, MySQL or MariaDB source: where the database runs and the login. **Test the connection** tests each step and lists the tables the login can read. **Add the source** writes the DeepORG config and answers when DeepORG serves it. **Table access** sets each table to everyone, admins only, or nobody. For a system with a pack, such as Magento or Shopify, install the pack in Admin settings, Packs. You enter the address and the login only. See [Solution packs and skills](#solution-packs-and-skills).
 
 If you run your own DeepORG on the host, give setup `http://host.docker.internal:8080`. OpenNeko adds the GraphQL and MCP paths.
 
@@ -457,7 +457,7 @@ workflow, as the minute job does. `--at` sets the job's clock (RFC 3339), so
 you can rerun the sweep for a minute that a stopped web missed. The command
 does not stop the scheduled job.
 
-Admin settings, GraphJin config shows the stored config read-only, with
+Admin settings, DeepORG config shows the stored config read-only, with
 secrets and comments hidden, and says whether DeepORG is running. The same
 page has the Sources, Table access and History sections. For a change that
 has no section there, use `openneko graphjin get` and `put` on the server.

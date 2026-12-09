@@ -148,7 +148,7 @@ export function maybeEncryptSecret(value: string): string {
  * Derive a stable per-label signing secret from the deployment key
  * (HMAC-SHA256 of the label) — no extra key storage, rotates with the
  * secret-key file. GJ4 uses `graphjin:<orgId>` labels for per-org
- * GraphJin JWT signing secrets.
+ * DeepORG JWT signing secrets.
  */
 export function deriveSigningSecret(label: string): Buffer {
   return createHmac("sha256", getKey()).update(label).digest();

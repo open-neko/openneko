@@ -84,7 +84,7 @@ func (a *API) resolvePackGraphjinTarget(ctx context.Context, orgID, graphqlURL s
 		if len(messages) > 0 {
 			cause = strings.Join(messages, "; ")
 		}
-		return nil, fmt.Errorf("OpenNeko cannot read the GraphJin configuration at %s: %s. Allow config.read and gj_config access for OpenNeko on that GraphJin.", endpoint, cause)
+		return nil, fmt.Errorf("OpenNeko cannot read the DeepORG configuration at %s: %s. Allow config.read and gj_config access for OpenNeko on that DeepORG.", endpoint, cause)
 	}
 	serv, _ := row["serv"].(map[string]any)
 	if text, ok := row["serv"].(string); ok {
@@ -114,7 +114,7 @@ func (a *API) resolvePackGraphjinTarget(ctx context.Context, orgID, graphqlURL s
 			return &packGraphjinTarget{GraphjinTarget: packs.GraphjinTarget{Mode: "files", ConfigFile: file, Config: a.graphjinDocument}, Endpoint: endpoint}, nil
 		}
 	}
-	return nil, fmt.Errorf("The GraphJin at %s runs in production mode, so it does not keep configuration changes made through its API. Set production: false on that GraphJin, or connect OpenNeko to the GraphJin whose config folder it manages.", endpoint)
+	return nil, fmt.Errorf("The DeepORG at %s runs in production mode, so it does not keep configuration changes made through its API. Set production: false on that DeepORG, or connect OpenNeko to the DeepORG whose config folder it manages.", endpoint)
 }
 
 // liveGraphjinConfigOnce is readLiveGraphjinConfig() with one read per target.
@@ -140,7 +140,7 @@ func (a *API) readLiveGraphjinConfig(ctx context.Context, endpoint, orgID string
 		if len(messages) > 0 {
 			cause = strings.Join(messages, "; ")
 		}
-		return nil, fmt.Errorf("GraphJin configuration is unavailable: %s", cause)
+		return nil, fmt.Errorf("DeepORG configuration is unavailable: %s", cause)
 	}
 	revision, _ := row["catalog_revision"].(string)
 	var rev any

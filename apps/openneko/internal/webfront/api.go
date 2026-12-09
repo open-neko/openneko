@@ -53,7 +53,7 @@ type API struct {
 	Jobs *jobs.Inserter
 	// MetricsRefresh lets the metric_refresh jobs run; see jobs.MetricsRefreshOn.
 	MetricsRefresh bool
-	// GJ is the store of the customer GraphJin configuration; tests set it.
+	// GJ is the store of the customer DeepORG configuration; tests set it.
 	GJ *gjstore.Store
 	// OpenGraphJinStore opens GJ at its first use.
 	OpenGraphJinStore func(ctx context.Context) (*gjstore.Store, error)

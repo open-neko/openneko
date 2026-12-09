@@ -105,7 +105,7 @@ func TestCustomerGraphJinRunsInServe(t *testing.T) {
 		doc := read(path)
 		for _, gone := range []string{"graphjin", "graphjin-config-init", "graphjin-secret-init", "worker"} {
 			if _, ok := doc.Services[gone]; ok {
-				t.Errorf("%s still defines the %s service; the customer GraphJin runs in openneko-serve", path, gone)
+				t.Errorf("%s still defines the %s service; the customer DeepORG runs in openneko-serve", path, gone)
 			}
 		}
 		for name, service := range doc.Services {
@@ -121,10 +121,10 @@ func TestCustomerGraphJinRunsInServe(t *testing.T) {
 		doc := read(path)
 		serve := doc.Services["openneko-serve"]
 		if got := serve.Environment["OPENNEKO_GRAPHJIN_CONFIG"]; got != "/config/graphjin/agentic.yml" {
-			t.Errorf("%s serve GraphJin config = %#v", path, got)
+			t.Errorf("%s serve DeepORG config = %#v", path, got)
 		}
 		if got := serve.Environment["OPENNEKO_GRAPHJIN_ADDR"]; got != "0.0.0.0:8080" {
-			t.Errorf("%s serve GraphJin address = %#v", path, got)
+			t.Errorf("%s serve DeepORG address = %#v", path, got)
 		}
 		if got := composeNetworkAliases(serve, "default"); !reflect.DeepEqual(got, []string{"graphjin"}) {
 			t.Errorf("%s serve must answer as graphjin for existing configs, aliases = %v", path, got)
@@ -166,7 +166,7 @@ func TestCustomerGraphJinRunsInServe(t *testing.T) {
 		}
 	}
 	if strings.Contains(string(dockerfile), "graphjin-supervisor.sh") {
-		t.Error("the Dockerfile still ships the shell GraphJin supervisor")
+		t.Error("the Dockerfile still ships the shell DeepORG supervisor")
 	}
 }
 

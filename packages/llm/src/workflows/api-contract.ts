@@ -54,7 +54,7 @@ export const DEFAULT_WORKFLOW_API_LIMITS: WorkflowApiLimits = {
 /**
  * Limits for a workflow whose API access is turned on for the first time. The
  * runtime and tool-call ceilings come from the workflow agent limits; each tool
- * result costs one model call, plus one for a GraphJin agent tool.
+ * result costs one model call, plus one for a DeepORG agent tool.
  */
 export function defaultWorkflowApiLimits(): WorkflowApiLimits {
   const workflow = agentLimits("workflow");

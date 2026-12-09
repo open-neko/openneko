@@ -13,9 +13,9 @@ describe("detectUpstreamError", () => {
     expect(error?.message).toContain("Provider authentication failed");
   });
 
-  it("does not relabel GraphJin authorization failures as provider auth", () => {
+  it("does not relabel DeepORG authorization failures as provider auth", () => {
     const output =
-      "GraphJin query failed: unauthorized: table productcategory is blocked for role anon";
+      "DeepORG query failed: unauthorized: table productcategory is blocked for role anon";
 
     expect(detectUpstreamError(output)).toBeNull();
     expect(detectDataSourceAuthorizationError(output)?.message).toContain(

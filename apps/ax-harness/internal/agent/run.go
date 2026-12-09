@@ -612,7 +612,7 @@ type graphQLEnvelope struct {
 }
 
 // toolFailure also reads a GraphQL envelope with errors and no data as a
-// failure: GraphJin returns failed queries without is_error. A shell command
+// failure: DeepORG returns failed queries without is_error. A shell command
 // that exits non-zero or times out failed too.
 func toolFailure(raw json.RawMessage) (bool, string) {
 	var result struct {

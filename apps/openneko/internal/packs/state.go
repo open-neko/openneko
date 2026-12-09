@@ -68,7 +68,7 @@ func PolicyStateHash(row map[string]any, lastApplied string) (string, error) {
 }
 
 // LiveSourceStateHash is liveSourceStateHash(): only the pack-controlled
-// part of a source, since GraphJin redacts credentials and fills defaults.
+// part of a source, since DeepORG redacts credentials and fills defaults.
 func LiveSourceStateHash(source map[string]any, lastApplied string) (string, error) {
 	current, err := CanonicalHash(stableLiveSource(source, false))
 	if err != nil || lastApplied == "" || current == lastApplied {
@@ -125,7 +125,7 @@ func objectEntries(v any) map[string]any {
 	return nil
 }
 
-// withoutEmpty drops empty values: GraphJin reports an unset list as null
+// withoutEmpty drops empty values: DeepORG reports an unset list as null
 // after an apply and as [] after a restart. False and 0 stay.
 func withoutEmpty(v any) any {
 	switch t := v.(type) {
@@ -202,11 +202,11 @@ func jsText(v any, fallback string) string {
 	return jsString(v)
 }
 
-// GraphjinTarget is where an installed pack's GraphJin state lives: the live
+// GraphjinTarget is where an installed pack's DeepORG state lives: the live
 // API ("api") or the config folder that OpenNeko writes ("files").
 type GraphjinTarget struct {
 	Mode string
-	// ConfigFile is a path in GraphJin's folder, where the pack's files go.
+	// ConfigFile is a path in DeepORG's folder, where the pack's files go.
 	ConfigFile string
 	// Config reads the stored configuration in the "files" mode; nil when
 	// the store holds none.
@@ -398,7 +398,7 @@ func safeMaterializedTarget(configFile, target string) (string, error) {
 	}
 	rel, err := filepath.Rel(root, absolute)
 	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
-		return "", fmt.Errorf("pack materialized target escapes GraphJin config root: %s", target)
+		return "", fmt.Errorf("pack materialized target escapes DeepORG config root: %s", target)
 	}
 	return absolute, nil
 }

@@ -39,15 +39,15 @@ describe("field errors on the source form", () => {
   it("shows each problem beside its answer", () => {
     const out = html({
       user: "The login name is empty.",
-      type: "GraphJin does not support this database type.",
-      general: "GraphJin did not accept this change.",
+      type: "DeepORG does not support this database type.",
+      general: "DeepORG did not accept this change.",
     });
     expect(out).toContain('aria-invalid="true"');
     expect(out).toContain('aria-describedby="source-form-user-error"');
     expect(out).toMatch(/id="source-form-user-error"[^>]*role="alert"[^>]*>The login name is empty\./);
-    expect(out).toContain("GraphJin does not support this database type.");
+    expect(out).toContain("DeepORG does not support this database type.");
     expect(out).toContain("Fix these answers");
-    expect(out).toContain("GraphJin did not accept this change.");
+    expect(out).toContain("DeepORG did not accept this change.");
   });
 
   it("shows nothing when the answers have no problems", () => {

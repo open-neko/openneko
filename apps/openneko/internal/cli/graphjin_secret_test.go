@@ -157,7 +157,7 @@ func TestTheStartStepMovesAConfigFileIntoTheStore(t *testing.T) {
 		t.Fatal(err)
 	}
 	doc, _, err = store.Read(ctx)
-	if err != nil || !strings.Contains(string(doc), "name: support") || !strings.Contains(out.String(), "differs from the stored GraphJin configuration") {
+	if err != nil || !strings.Contains(string(doc), "name: support") || !strings.Contains(out.String(), "differs from the stored DeepORG configuration") {
 		t.Fatalf("the changed file is not the new version: %v, %q\n%s", err, out.String(), doc)
 	}
 	if after, _ := store.History(ctx, 9); len(after) != len(before)+1 || after[0].Actor != "migration" {

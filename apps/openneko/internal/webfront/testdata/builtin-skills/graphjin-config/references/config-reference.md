@@ -1,9 +1,9 @@
-# GraphJin config reference
+# DeepORG config reference
 
-This reference describes GraphJin v3.21.18.
+This reference describes DeepORG v3.21.18.
 
 Use it to read the `gj_config(id: "current")` row and to explain a change. It
-summarises the GraphJin `core` and `serv` modules (Apache 2.0).
+summarises the DeepORG `core` and `serv` modules (Apache 2.0).
 
 ## The gj_config row
 
@@ -11,9 +11,9 @@ The row has these top-level fields.
 
 | Field | Meaning |
 |-------|---------|
-| `sources_used` | `true` when the config uses `sources`. Without it, GraphJin runs in legacy database-only mode. |
+| `sources_used` | `true` when the config uses `sources`. Without it, DeepORG runs in legacy database-only mode. |
 | `sources` | The declared providers: databases, APIs, files, code. |
-| `databases` | The runtime database map. GraphJin builds it from `kind: database` and `kind: code` sources. |
+| `databases` | The runtime database map. DeepORG builds it from `kind: database` and `kind: code` sources. |
 | `tables` | Table overrides: aliases, columns, relationships, `read_only`, `order_by`. |
 | `roles` | Named roles with `match` rules and table rules. |
 | `blocklist` | Tables and columns that no query can use. |
@@ -43,7 +43,7 @@ Each entry in `sources` declares one provider. `kind` is required.
 | `file` | An object store or local directory, exposed as a virtual table. |
 | `code` | A code index (CodeSQL). OpenNeko does not register this kind. |
 
-GraphJin rejects old kind names (`sql`, `openapi`, `filesystem`, `codesql`).
+DeepORG rejects old kind names (`sql`, `openapi`, `filesystem`, `codesql`).
 
 OpenNeko keeps every database source read-only, and a proposal that opens a
 write path on a database source is rejected.
@@ -94,7 +94,7 @@ Operation override keys:
 | `disabled`, `expose_top_level`, `result_path`, `defaults` | mixed | Hide the operation, expose it at top level, pick the result path, set parameter defaults. |
 | `retry_on_auth_failure` | bool | Allows one retry after a 401. |
 
-GraphJin checks an API call in this order: HTTP method, source `read_only`
+DeepORG checks an API call in this order: HTTP method, source `read_only`
 (non-GET only), the capability, the access mode, then `allowed_roles` (non-GET
 only). The first failed check stops the call.
 
@@ -113,8 +113,8 @@ only). The first failed check stops the call.
 - Database: blocks all mutations and DDL on that database.
 - API: blocks every non-GET operation, before any other check.
 - File: disables managed writes and watch invalidation.
-- GraphJin records which sources and databases were read-only at startup. A
-  later config change cannot set `read_only: false` on them. GraphJin keeps
+- DeepORG records which sources and databases were read-only at startup. A
+  later config change cannot set `read_only: false` on them. DeepORG keeps
   `true` and reports "read_only preserved as true (tamper-protected)".
 
 ### Capabilities
@@ -145,13 +145,13 @@ also have `code.*` keys.
 | `match` | string | A boolean rule that selects this role. |
 | `tables` | list | Per-table rules: `Query`, `Insert`, `Update`, `Upsert`, `Delete`, each with `Filters`, `Columns`, `Presets` (insert, update, upsert), `Block`. `Query` also has `Limit`. |
 
-How GraphJin picks a role:
+How DeepORG picks a role:
 
 - A caller without a user ID gets `anon`. A known caller gets `user` when no
-  other role applies. In source mode, GraphJin reads role names from the JWT
+  other role applies. In source mode, DeepORG reads role names from the JWT
   claims in `identity.role_claims` (default `role`, `roles`).
 - `match` works with the identity query (`identity.query`, alias
-  `roles_query`). That query must use `$user_id`. GraphJin runs it and tests
+  `roles_query`). That query must use `$user_id`. DeepORG runs it and tests
   each `match` against the returned row.
 - With a SQL identity query, `match` is a SQL condition, for example
   `role = 'support'`.
@@ -161,12 +161,12 @@ How GraphJin picks a role:
 - `identity.role_mode` is `first` (default) or `union`. `union` merges the
   table rules of every matching role.
 
-In source mode, use source `access` for table permissions. GraphJin guidance
+In source mode, use source `access` for table permissions. DeepORG guidance
 forbids `roles[].tables` filters, presets, columns and block rules there.
 
 ## Access
 
-`sources[].access` sets who can read, write and delete. GraphJin compiles it
+`sources[].access` sets who can read, write and delete. DeepORG compiles it
 into per-role table rules for database sources.
 
 ### Modes
@@ -195,7 +195,7 @@ into per-role table rules for database sources.
 | `blocked_tables` | list | Hidden from every role. |
 | `grants` | list | Per-role read grants. See below. |
 
-GraphJin fills these defaults when a key is empty:
+DeepORG fills these defaults when a key is empty:
 
 | Kind | read | write | delete | Other |
 |------|------|-------|--------|-------|
@@ -283,7 +283,7 @@ These keys appear under `serv` in the row.
 | `web_ui` | bool | Web UI. On in dev and agentic, off in prod. | restart |
 | `http_compress`, `server_timing` | bool | HTTP compression and the Server-Timing header. Both default `true`. | restart |
 | `rate_limiter` | object | `Rate` (events per second), `Bucket` (burst size), `IPHeader` (client IP header). | restart |
-| `agent` | object | Server-side GraphJin agent settings. Some fields are writable. | hot |
+| `agent` | object | Server-side DeepORG agent settings. Some fields are writable. | hot |
 | `reload_on_config_change` | bool | Restarts the process when a config file changes. | Not writable |
 | `caching` | object | `Disable`, `TTL` (default 3600 s), `FreshTTL` (default 300 s), `ExcludeTables`. | Not writable |
 | `redis`, `uploads`, `runtime_events` | object | Shared cache `URL`, multipart upload limits, runtime event retention. | Not writable |
@@ -296,7 +296,7 @@ A source-mode config write has three steps.
 
 1. Read `catalog_revision` from `gj_config`.
 2. Send the patch with `mode: "preview"` and `expected_catalog_revision`.
-   GraphJin validates it, builds a staged runtime, and returns `valid`,
+   DeepORG validates it, builds a staged runtime, and returns `valid`,
    `preview_id`, `expires_at`, `change_summary_json`, `findings_json` and
    `errors_json`. Nothing changes yet.
 3. Send the exact same patch with `mode: "apply"`, the `preview_id`, and the
@@ -318,19 +318,19 @@ The response classifies the change:
 Source, role, table, blocklist, system, `mcp` and `serv.agent` changes apply
 hot. The `serv` keys marked "restart" above need a restart. `serv.auth`,
 `serv.redis` and `serv.uploads` are read-only on `gj_config`: change them in
-the config file, then restart. GraphJin uses `source_scoped` when only sources
+the config file, then restart. DeepORG uses `source_scoped` when only sources
 changed and the change stays inside them. Otherwise it uses `full`.
 
-Outside production, GraphJin saves an applied change to the config file. In
+Outside production, DeepORG saves an applied change to the config file. In
 production, the change stays in memory, and a restart loses it.
 
 `reload_on_config_change` watches the config directory for `.yml`, `.yaml`,
-`.json` and `.toml` writes. GraphJin validates the new file, then restarts the
+`.json` and `.toml` writes. DeepORG validates the new file, then restarts the
 process. It does nothing in production.
 
 ## Redaction
 
-GraphJin replaces a sensitive value with the string `"[REDACTED]"`. It decides
+DeepORG replaces a sensitive value with the string `"[REDACTED]"`. It decides
 by key name, not by value. A key is sensitive when its lower-case name, with
 `-` changed to `_`, contains `password`, `secret`, `token`, `passphrase`,
 `private_key`, `client_key`, `api_key`, `apikey`, `authorization` or `cookie`.
@@ -342,7 +342,7 @@ Read the result this way:
   guess it.
 - When a sensitive key holds an object, the whole object shows as
   `"[REDACTED]"`, for example `token_from_request`.
-- GraphJin does not check values. A credential inside a non-sensitive key,
+- DeepORG does not check values. A credential inside a non-sensitive key,
   such as a URL, is not redacted by this rule.
 - `redacted_paths` is an empty list in this version. Do not rely on it.
 

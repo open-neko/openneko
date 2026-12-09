@@ -18,7 +18,7 @@ export function graphjinReadPrincipal(actor: {
   if (actor.role === "service") {
     return { userId: null, role: "service" };
   }
-  throw new Error("GraphJin read actor has an invalid role");
+  throw new Error("DeepORG read actor has an invalid role");
 }
 
 export function graphjinDevelopmentAuthHeaders(
@@ -26,7 +26,7 @@ export function graphjinDevelopmentAuthHeaders(
   nodeEnv = process.env.NODE_ENV,
 ): Record<string, string> {
   if (nodeEnv === "production") {
-    throw new Error("GraphJin development header auth is forbidden in production");
+    throw new Error("DeepORG development header auth is forbidden in production");
   }
   return {
     "X-User-ID": principal.userId ?? "openneko-service",
@@ -82,13 +82,13 @@ async function mcpAccess(caller: DataCaller): Promise<{ mcpUrl: string; headers:
     .orderBy(desc(data_source.is_default), data_source.created_at)
     .limit(1);
   if (!source?.mcpUrl) {
-    throw new Error("no enabled GraphJin MCP endpoint configured");
+    throw new Error("no enabled DeepORG MCP endpoint configured");
   }
   if (source.kind !== "graphjin") {
-    throw new Error("the default enabled data source is not a GraphJin server");
+    throw new Error("the default enabled data source is not a DeepORG server");
   }
   if (isInternalGraphjinURL(source.graphqlUrl) || isInternalGraphjinURL(source.mcpUrl)) {
-    throw new Error("refusing to expose the OpenNeko internal GraphJin MCP");
+    throw new Error("refusing to expose the OpenNeko internal DeepORG MCP");
   }
   const headers: Record<string, string> = {};
   if (source.authMode === "jwt") {
@@ -111,7 +111,7 @@ export const graphjinDataBackend: DataBackend = {
       .orderBy(desc(data_source.is_default), data_source.created_at)
       .limit(1);
     if (!source?.graphqlUrl) {
-      throw new Error("no GraphJin GraphQL endpoint configured");
+      throw new Error("no DeepORG GraphQL endpoint configured");
     }
     const headers: Record<string, string> = {};
     if (source.authMode === "jwt") {

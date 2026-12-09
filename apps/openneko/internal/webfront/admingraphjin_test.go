@@ -38,7 +38,7 @@ func TestAdminGraphjinConfig(t *testing.T) {
 		}
 		return v, w.Body.String()
 	}
-	if v, _ := read(); len(v.Descriptions) != 0 || v.File.Error == nil || *v.File.Error != "this OpenNeko has no GraphJin store" || v.File.State != nil {
+	if v, _ := read(); len(v.Descriptions) != 0 || v.File.Error == nil || *v.File.Error != "this OpenNeko has no DeepORG store" || v.File.State != nil {
 		t.Errorf("no store: %+v", v)
 	}
 	store := storeDocument(t, f.API, "")

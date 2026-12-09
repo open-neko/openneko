@@ -13,15 +13,15 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// The names under which serve gives the GraphJin child its store.
+// The names under which serve gives the DeepORG child its store.
 const (
 	StoreURLEnv  = "OPENNEKO_GRAPHJIN_STORE_DATABASE_URL"
 	StoreKeyEnv  = "OPENNEKO_GRAPHJIN_STORE_KEY"
 	JWTSecretEnv = "OPENNEKO_GRAPHJIN_JWT_SECRET"
 )
 
-// Store is the database that holds the customer GraphJin configuration,
-// the key that encrypts it and the secret that signs the tokens GraphJin
+// Store is the database that holds the customer DeepORG configuration,
+// the key that encrypts it and the secret that signs the tokens DeepORG
 // accepts.
 type Store struct{ URL, SealKey, JWTSecret string }
 
@@ -41,9 +41,9 @@ var errStoredConfigChanged = errors.New(ChangedReason)
 // NoStoredConfig is the version of a store that holds no configuration.
 const NoStoredConfig = "none"
 
-// BaseConfig holds the settings that GraphJin refuses in a stored
+// BaseConfig holds the settings that DeepORG refuses in a stored
 // configuration. OpenNeko sets them in code at each start. It leaves
-// artifacts to GraphJin, which keeps them in the store: GraphJin watches
+// artifacts to DeepORG, which keeps them in the store: DeepORG watches
 // the store for a new configuration only with its artifact store on.
 func BaseConfig(jwtSecret string) (string, error) {
 	base := map[string]any{
@@ -59,7 +59,7 @@ func BaseConfig(jwtSecret string) (string, error) {
 	return string(raw), err
 }
 
-// loadStored lays doc over the base settings, as GraphJin does at a start.
+// loadStored lays doc over the base settings, as DeepORG does at a start.
 func loadStored(doc, jwtSecret, configDir string) (*serv.Config, error) {
 	if err := serv.ValidateStoredConfig(doc); err != nil {
 		return nil, err
@@ -77,8 +77,8 @@ func loadStored(doc, jwtSecret, configDir string) (*serv.Config, error) {
 		return nil, err
 	}
 	conf.Serv.ConfigPath = filepath.Clean(configDir)
-	// GraphJin's artifact store must be on for the store watch. These parts
-	// of GraphJin follow it by default and stay off: OpenNeko has its own
+	// DeepORG's artifact store must be on for the store watch. These parts
+	// of DeepORG follow it by default and stay off: OpenNeko has its own
 	// agent, memory, tasks and watches.
 	conf.Agent.Enabled, conf.Agent.Lead.Enabled = false, false
 	conf.Memory.Enabled = false
@@ -87,13 +87,13 @@ func loadStored(doc, jwtSecret, configDir string) (*serv.Config, error) {
 	return conf, nil
 }
 
-// CheckStored loads doc as a start does and runs GraphJin's config checks.
+// CheckStored loads doc as a start does and runs DeepORG's config checks.
 func CheckStored(doc, jwtSecret, configDir string) error {
 	conf, err := loadStored(doc, jwtSecret, configDir)
 	if err != nil {
 		return err
 	}
-	// GraphJin keeps its artifacts in the store and adds that source at a
+	// DeepORG keeps its artifacts in the store and adds that source at a
 	// start, after its own source checks.
 	conf.Core.Artifacts.Enabled, conf.Core.Artifacts.Source = false, ""
 	conf.Core.Watches.Enabled, conf.Core.Tasks.Enabled = false, false
@@ -107,14 +107,14 @@ func storedConfig(store Store, configDir string) (*serv.Config, string, error) {
 	defer cancel()
 	version, err := serv.StoredConfigVersion(ctx, store.URL)
 	if err != nil {
-		return nil, "", fmt.Errorf("read the version of the stored GraphJin configuration: %w", err)
+		return nil, "", fmt.Errorf("read the version of the stored DeepORG configuration: %w", err)
 	}
 	if version == NoStoredConfig {
 		return nil, version, nil
 	}
 	doc, err := serv.ReadStoredConfig(ctx, store.URL, store.SealKey)
 	if err != nil {
-		return nil, "", fmt.Errorf("read the stored GraphJin configuration: %w", err)
+		return nil, "", fmt.Errorf("read the stored DeepORG configuration: %w", err)
 	}
 	conf, err := loadStored(doc, store.JWTSecret, configDir)
 	if err != nil {
@@ -126,7 +126,7 @@ func storedConfig(store Store, configDir string) (*serv.Config, string, error) {
 }
 
 // fixedKeys are the settings of a config file that the stored document does
-// not hold: GraphJin refuses them, or OpenNeko sets them in BaseConfig.
+// not hold: DeepORG refuses them, or OpenNeko sets them in BaseConfig.
 var fixedKeys = map[string]bool{
 	"mode": true, "production": true, "host_port": true, "auth": true, "auth_fail_block": true,
 	"secrets": true, "artifacts": true, "config_path": true,
@@ -138,10 +138,10 @@ var fixedKeys = map[string]bool{
 func StoredDocument(file []byte) ([]byte, error) {
 	var doc yaml.Node
 	if err := yaml.Unmarshal(file, &doc); err != nil {
-		return nil, fmt.Errorf("the GraphJin configuration is not valid YAML: %w", err)
+		return nil, fmt.Errorf("the DeepORG configuration is not valid YAML: %w", err)
 	}
 	if len(doc.Content) == 0 || doc.Content[0].Kind != yaml.MappingNode {
-		return nil, errors.New("the GraphJin configuration must be a YAML object")
+		return nil, errors.New("the DeepORG configuration must be a YAML object")
 	}
 	root := doc.Content[0]
 	kept := root.Content[:0]

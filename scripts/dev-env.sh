@@ -3,7 +3,7 @@
 #
 # OPENNEKO_DEV_CONFIG_HOME: config home for OpenNeko state
 #   (default: your XDG config home). Set it per worktree to keep stacks apart.
-# OPENNEKO_DEV_STATE: GraphJin config directories shared with Docker
+# OPENNEKO_DEV_STATE: DeepORG config directories shared with Docker
 #   (default: .openneko/dev in this checkout).
 
 if [ -n "${OPENNEKO_DEV_CONFIG_HOME:-}" ]; then
@@ -20,7 +20,7 @@ fi
 COMPOSE_PROJECT_NAME="$(printf '%s' "${COMPOSE_PROJECT_NAME:-$(basename "$PWD")}" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9_-' '-')"
 export COMPOSE_PROJECT_NAME
 export OPENNEKO_CONFIG_VOLUME="${OPENNEKO_CONFIG_VOLUME:-${XDG_CONFIG_HOME:-$HOME/.config}/openneko}"
-# `pnpm dev:up` installs the pinned GraphJin CLI here.
+# `pnpm dev:up` installs the pinned DeepORG CLI here.
 export PATH="$OPENNEKO_DEV_STATE/bin:$PATH"
 
 # Docker hostnames in config.json do not resolve on the host; the password

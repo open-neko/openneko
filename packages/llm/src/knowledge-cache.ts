@@ -80,7 +80,7 @@ export async function refreshKnowledgeSnapshot(args: {
       if (cached?.source !== args.source) await clearKnowledgeSnapshot(args.root, args.source, args.mode);
       for (let attempt = 0; attempt < 2; attempt++) {
         const revision = await startupPhase("knowledge.revision_check", args.revision);
-        if (!revision) throw new Error("GraphJin returned no catalog revision");
+        if (!revision) throw new Error("DeepORG returned no catalog revision");
         if (cached?.source === args.source && cached.revision === revision) { startupEvent("knowledge.cache", { ...cacheMeta, outcome: "revision_unchanged" }); return result(cached); }
         const temp = await mkdtemp(join(args.root, ".build-"));
         try {
@@ -98,7 +98,7 @@ export async function refreshKnowledgeSnapshot(args: {
           return result(snapshot);
         } finally { await rm(temp, { recursive: true, force: true }); }
       }
-      throw new Error("GraphJin catalog changed during knowledge refresh; retrying on the next sweep");
+      throw new Error("DeepORG catalog changed during knowledge refresh; retrying on the next sweep");
     } catch (error) {
       startupEvent("knowledge.cache", { ...cacheMeta, outcome: "refresh_failed", staleAvailable: cached?.source === args.source && Boolean(cached.revision), errorType: error instanceof Error ? error.name : "unknown" });
       return { ok: false, files: [], error: error instanceof Error ? error.message : String(error) };

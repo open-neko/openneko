@@ -1,5 +1,5 @@
-// Package gjstore is the one place that writes the customer GraphJin
-// configuration. The configuration is a YAML document in GraphJin's store,
+// Package gjstore is the one place that writes the customer DeepORG
+// configuration. The configuration is a YAML document in DeepORG's store,
 // in OpenNeko's own Postgres.
 package gjstore
 
@@ -95,11 +95,11 @@ type Store struct {
 	JWTSecret string
 	// ConfigDir holds the secret-key that encrypts the history; "" is the default folder.
 	ConfigDir string
-	// Dir is GraphJin's folder: spec files, saved queries and the state file.
+	// Dir is DeepORG's folder: spec files, saved queries and the state file.
 	Dir string
-	// Reloaded waits until the running GraphJin serves version. Nil skips the wait.
+	// Reloaded waits until the running DeepORG serves version. Nil skips the wait.
 	Reloaded func(ctx context.Context, version string, since time.Time) error
-	// Loads checks a document in place of the GraphJin loader. Tests set it.
+	// Loads checks a document in place of the DeepORG loader. Tests set it.
 	Loads func(doc []byte) error
 }
 
@@ -128,19 +128,19 @@ func Open(ctx context.Context, pool *pgxpool.Pool, admin db.ConnConfig, configDi
 func (s *Store) Read(ctx context.Context) ([]byte, string, error) {
 	version, err := serv.StoredConfigVersion(ctx, s.URL)
 	if err != nil {
-		return nil, "", fmt.Errorf("read the GraphJin configuration: %w", err)
+		return nil, "", fmt.Errorf("read the DeepORG configuration: %w", err)
 	}
 	if version == gjhost.NoStoredConfig {
 		return nil, version, nil
 	}
 	doc, err := serv.ReadStoredConfig(ctx, s.URL, s.SealKey)
 	if err != nil {
-		return nil, "", fmt.Errorf("read the GraphJin configuration: %w", err)
+		return nil, "", fmt.Errorf("read the DeepORG configuration: %w", err)
 	}
 	return []byte(doc), version, nil
 }
 
-// Check loads doc as GraphJin does at a start.
+// Check loads doc as DeepORG does at a start.
 func (s *Store) Check(doc []byte) error {
 	if s.Loads != nil {
 		return s.Loads(doc)
@@ -157,7 +157,7 @@ type Change struct {
 	// Edit returns the new document for the current one.
 	Edit func(doc []byte) ([]byte, error)
 	// Reload writes a new version when the document did not change, so that
-	// GraphJin reads its folder again.
+	// DeepORG reads its folder again.
 	Reload bool
 }
 
@@ -169,9 +169,9 @@ type Applied struct {
 	Changed bool
 }
 
-// ErrReload is in the error of a change that GraphJin could not load. The
+// ErrReload is in the error of a change that DeepORG could not load. The
 // old document is back in the store.
-var ErrReload = errors.New("GraphJin did not load the new configuration")
+var ErrReload = errors.New("DeepORG did not load the new configuration")
 
 func lockKey() int64 {
 	h := fnv.New64a()
@@ -186,7 +186,7 @@ const writeAttempts = 5
 // Apply makes one change: lock, read, edit, check, write, wait for the
 // reload. A failed reload puts the old document back. The lock orders the
 // changes of OpenNeko's own processes. The write names the version it read,
-// so a change that GraphJin itself saved in between is not lost.
+// so a change that DeepORG itself saved in between is not lost.
 func (s *Store) Apply(ctx context.Context, change Change) (Applied, error) {
 	conn, err := s.DB.Acquire(ctx)
 	if err != nil {
@@ -217,7 +217,7 @@ func (s *Store) Apply(ctx context.Context, change Change) (Applied, error) {
 			return Applied{Version: read, Before: before, After: after}, nil
 		}
 		if err := s.Check(after); err != nil {
-			return Applied{}, fmt.Errorf("the new GraphJin configuration is not valid: %w", err)
+			return Applied{}, fmt.Errorf("the new DeepORG configuration is not valid: %w", err)
 		}
 		since = time.Now()
 		version, err = s.write(ctx, after, read, change.Actor, change.Reason)
@@ -255,7 +255,7 @@ func (s *Store) Apply(ctx context.Context, change Change) (Applied, error) {
 func (s *Store) write(ctx context.Context, doc []byte, expected, actor, reason string) (string, error) {
 	version, err := serv.WriteStoredConfigIfVersion(ctx, s.URL, s.SealKey, string(doc), expected)
 	if err != nil {
-		return "", fmt.Errorf("write the GraphJin configuration: %w", err)
+		return "", fmt.Errorf("write the DeepORG configuration: %w", err)
 	}
 	sealed, err := config.EncryptValue(s.ConfigDir, string(doc))
 	if err != nil {
@@ -263,7 +263,7 @@ func (s *Store) write(ctx context.Context, doc []byte, expected, actor, reason s
 	}
 	if _, err := s.DB.Exec(ctx, `insert into graphjin_config_version (store_version, document, actor, reason) values ($1, $2, $3, $4)`,
 		version, sealed, actor, reason); err != nil {
-		return "", fmt.Errorf("record the GraphJin configuration version: %w", err)
+		return "", fmt.Errorf("record the DeepORG configuration version: %w", err)
 	}
 	return version, nil
 }
@@ -348,7 +348,7 @@ func (s *Store) Restore(ctx context.Context, actor string, id int64) (Applied, e
 var reloadLimit = 10 * time.Minute
 
 // waitForState reads the supervisor's state file until the running
-// GraphJin serves version. A start that fails ends the wait.
+// DeepORG serves version. A start that fails ends the wait.
 func (s *Store) waitForState(ctx context.Context, version string, since time.Time) error {
 	deadline := time.Now().Add(reloadLimit)
 	for {
@@ -358,15 +358,15 @@ func (s *Store) waitForState(ctx context.Context, version string, since time.Tim
 		case st.State == gjhost.StateRunning && st.ConfigVersion == version:
 			return nil
 		case st.State == gjhost.StateStopped:
-			return errors.New("GraphJin is stopped; start OpenNeko's serve process")
+			return errors.New("DeepORG is stopped; start OpenNeko's serve process")
 		case st.State == gjhost.StateRestarting && st.Since.After(since) && st.Reason != "" && !strings.Contains(st.Reason, gjhost.ChangedReason):
 			return errors.New(st.Reason)
 		}
 		if time.Now().After(deadline) {
 			if err != nil {
-				return fmt.Errorf("GraphJin reports no state: %w", err)
+				return fmt.Errorf("DeepORG reports no state: %w", err)
 			}
-			return fmt.Errorf("GraphJin still serves configuration version %s after %s", st.ConfigVersion, reloadLimit)
+			return fmt.Errorf("DeepORG still serves configuration version %s after %s", st.ConfigVersion, reloadLimit)
 		}
 		select {
 		case <-ctx.Done():

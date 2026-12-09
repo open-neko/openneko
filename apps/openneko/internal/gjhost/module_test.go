@@ -24,18 +24,18 @@ func TestGraphJinReplacesPointAtThePinnedUpstreamCommit(t *testing.T) {
 		found++
 		target := strings.Fields(to)
 		if len(target) != 2 {
-			t.Errorf("GraphJin replace %q has no module version; a local path is not allowed", line)
+			t.Errorf("DeepORG replace %q has no module version; a local path is not allowed", line)
 			continue
 		}
 		if !strings.HasPrefix(target[0], "github.com/dosco/graphjin/") {
-			t.Errorf("GraphJin replace %q points away from github.com/dosco/graphjin", line)
+			t.Errorf("DeepORG replace %q points away from github.com/dosco/graphjin", line)
 		}
 		if !strings.HasSuffix(target[1], "-"+pinnedCommit) {
-			t.Errorf("GraphJin replace %q is not upstream's v3.28.24 commit %s", line, pinnedCommit)
+			t.Errorf("DeepORG replace %q is not upstream's v3.28.24 commit %s", line, pinnedCommit)
 		}
 	}
 	if found == 0 {
-		t.Fatal("go.mod has no GraphJin replace lines; this test reads the wrong file")
+		t.Fatal("go.mod has no DeepORG replace lines; this test reads the wrong file")
 	}
 
 	dockerfile, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "Dockerfile"))

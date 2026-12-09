@@ -72,8 +72,8 @@ describe("buildWorkPrompt UX metadata", () => {
   });
 });
 
-describe("buildWorkPrompt GraphJin data path", () => {
-  it("names the direct GraphJin tools and never GraphJin's agent", () => {
+describe("buildWorkPrompt DeepORG data path", () => {
+  it("names the direct DeepORG tools and never DeepORG's agent", () => {
     const direct = build("ax", { supportsWorkflowTool: true });
     expect(direct).toContain("`mcp_neko_graphjin_execute_graphql`");
     expect(direct).toContain("`mcp_neko_graphjin_query_catalog`");

@@ -2,7 +2,7 @@
 # reload (`pnpm dev`); `pnpm dev:up` starts these services with compose.yml
 # and compose.adventureworks.yml, in sources mode.
 #
-# Every service a host process calls publishes a loopback port, and GraphJin
+# Every service a host process calls publishes a loopback port, and DeepORG
 # config directories live on the host so web manages them.
 services:
   openneko-serve-init:

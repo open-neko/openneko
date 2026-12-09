@@ -1,6 +1,6 @@
 // Shared prompt sections used by every Neko agent prompt builder
 // (work chat, metric agent, and — soon — workflow agents). Anything that
-// describes how to talk to GraphJin, what memories to apply, or the
+// describes how to talk to DeepORG, what memories to apply, or the
 // canonical data-access rules belongs here so the wording can't drift
 // between agents.
 
@@ -8,7 +8,7 @@ import type { KnowledgePackContents } from "../knowledge-pack";
 import type { AgentWorkspace } from "../agent-backend";
 import { filesEnabled } from "../files/client";
 
-export const GRAPHJIN_DATE_RULE = `- For GraphJin date/range filters, do not put multiple operators under
+export const GRAPHJIN_DATE_RULE = `- For DeepORG date/range filters, do not put multiple operators under
   the same column object. Use
   \`where: { and: [{ orderdate: { gte: "2024-06-30" } },
                    { orderdate: { lte: "2025-06-29" } }] }\`
@@ -22,18 +22,18 @@ export const GRAPHJIN_DATE_RULE = `- For GraphJin date/range filters, do not put
 
 // Anti-fanout rule we keep separately so it can be cited in more than one
 // prompt without copy-paste drift. Born from the CEO #1 fact-check.
-export const GRAPHJIN_FANOUT_RULE = `- A nested GraphJin response is flattened — one row per child. Summing
+export const GRAPHJIN_FANOUT_RULE = `- A nested DeepORG response is flattened — one row per child. Summing
   the parent column from that flattened payload double-counts by N
   children per parent. To get a correct parent-side total either (a)
   sum at the parent root only with no nested children, (b) use
   \`distinct: [parent_id]\` to deduplicate first, or (c) split into two
   queries — one parent-side aggregate and one child-side aggregate.`;
 
-// Cost + correctness rule: make GraphJin do the math. Pulling raw rows to
+// Cost + correctness rule: make DeepORG do the math. Pulling raw rows to
 // count/sum them yourself burns tokens (thousands of rows in context) and
 // invites the fanout error above. Shared by both data-access variants.
 export const GRAPHJIN_AGGREGATE_RULE = `- Make the database do the math. When the answer is a count, sum,
-  average, min/max, or a per-group breakdown, ask GraphJin for the
+  average, min/max, or a per-group breakdown, ask DeepORG for the
   aggregate (lift a \`patterns\` template) instead of fetching the raw
   rows and tallying them yourself — that returns a few numbers, not
   thousands of rows. Only pull raw rows when the user needs the rows
@@ -123,7 +123,7 @@ ${application}${usage}
 
 export type DataAccessOptions = {
   shellTool: string;
-  /** Native execute_graphql tool on the brokered GraphJin MCP surface. */
+  /** Native execute_graphql tool on the brokered DeepORG MCP surface. */
   queryTool?: string;
   /** Identity the trusted broker uses when it executes the query. */
   queryIdentity?: "actor" | "service";
@@ -142,7 +142,7 @@ export type DataAccessOptions = {
 
 export function buildDataAccessSection(opts: DataAccessOptions): string {
   if (opts.queryTool) return buildBrokeredDataAccessSection(opts);
-  throw new Error("GraphJin data access requires a native broker tool");
+  throw new Error("DeepORG data access requires a native broker tool");
 }
 
 function buildBrokeredDataAccessSection(opts: DataAccessOptions): string {
@@ -187,7 +187,7 @@ Help-card index (load detail with gj_catalog(id: "help:<topic>")):
 ${compactHelpCardIndex(knowledge.insights)}
 
 ================================================================================
-GraphJin DSL essentials:
+DeepORG DSL essentials:
 ================================================================================
 
 ${knowledge.syntax}`
@@ -210,13 +210,13 @@ Insights — relationships and query templates:
 ${knowledge.insights}
 
 ================================================================================
-GraphJin DSL reference:
+DeepORG DSL reference:
 ================================================================================
 
 ${knowledge.syntax}`;
 
   return `<data_access>
-The configured GraphJin server is the authoritative source for operational data.
+The configured DeepORG server is the authoritative source for operational data.
 Its complete caller-visible MCP tool catalog is brokered into this run with the
 native tool names and schemas. The source URL and short-lived
 ${queryIdentity === "actor" ? "actor credential" : "service credential"} never enter your sandbox.
@@ -232,7 +232,7 @@ table columns, query kind \`column\` filtered by the returned table_name; for
 joins, search kind \`relationship\`. Use \`${helpTool}\` with \`for\` set to
 \`discovery\`, \`schema\`, \`query\`, or \`mutations\` only when intent-first
 catalog search does not provide enough guidance. Never guess a table, field,
-relationship, or GraphJin operator.
+relationship, or DeepORG operator.
 
 Validate non-trivial filters with \`${validateTool}\`. Prefer an approved saved
 query through \`${savedQueryTool}\` when the catalog supplies one. Otherwise,
@@ -240,13 +240,13 @@ execute GraphQL by calling \`${queryTool}\` with:
 
   { "query": "<your GraphQL operation>" }
 
-GraphJin itself applies the caller's role, source capabilities, and tool gates.
+DeepORG itself applies the caller's role, source capabilities, and tool gates.
 ${
   scriptAccess
     ? `Treat a refusal or unavailable tool as authoritative. A script receives the
 same refusal, so fix the query instead of changing the transport.
 
-Scripts query GraphJin themselves through the same \`execute_graphql\` tool,
+Scripts query DeepORG themselves through the same \`execute_graphql\` tool,
 identity, and policy. In Python, \`from neko_data import query\` and call
 \`query(graphql, variables)\`: it returns the data object and raises
 \`NekoDataError\` on any GraphQL error. In the shell, \`$RUN_DIR/bin/neko-query '<graphql>'\`
@@ -270,7 +270,7 @@ ${
 other state-changing operation even if the caller-visible server advertises it.`
     : `Database sources are read-only; the host rejects any mutation against
 them. Use state-changing tools against API sources only when the operator's
-request and the caller-visible GraphJin capability explicitly authorize the
+request and the caller-visible DeepORG capability explicitly authorize the
 operation.`
 }
 

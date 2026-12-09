@@ -13,7 +13,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// seal writes a keystore file as GraphJin 3.21 wrote it.
+// seal writes a keystore file as DeepORG 3.21 wrote it.
 func seal(t *testing.T, dir string, key []byte, values map[string]string) {
 	t.Helper()
 	block, err := aes.NewCipher(key)
@@ -126,7 +126,7 @@ func TestImportTurnsAFileConfigIntoAStoreDocument(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := s.Check(got.Document); err != nil {
-		t.Fatalf("GraphJin refuses the imported document: %v", err)
+		t.Fatalf("DeepORG refuses the imported document: %v", err)
 	}
 }
 
@@ -156,7 +156,7 @@ func TestImportOfTheShippedSeedsNeedsNoKeystore(t *testing.T) {
 		}
 		s := &Store{JWTSecret: "c2VjcmV0LXNlY3JldC1zZWNyZXQtc2VjcmV0LXNlY3JldA==", Dir: t.TempDir()}
 		if err := s.Check(got.Document); err != nil {
-			t.Errorf("%s: GraphJin refuses the document: %v", name, err)
+			t.Errorf("%s: DeepORG refuses the document: %v", name, err)
 		}
 	}
 }

@@ -11,7 +11,7 @@ const (
 	FilesRolePrefix         = "neko_files"
 	SubscriptionsRolePrefix = "neko_subscriptions"
 	GraphjinStoreRolePrefix = "neko_graphjin_store"
-	// GraphjinStoreSchema is the schema of GraphJin's store.
+	// GraphjinStoreSchema is the schema of DeepORG's store.
 	GraphjinStoreSchema = "_graphjin"
 	maxIdentifierBytes  = 63
 )
@@ -27,13 +27,13 @@ var LegacyServeRoles = []string{FilesRolePrefix, SubscriptionsRolePrefix}
 
 func FilesRole(database string) string { return serveRole(FilesRolePrefix, database) }
 
-// RetiredSubscriptionsRole is the role of the subscriptions GraphJin, which
+// RetiredSubscriptionsRole is the role of the subscriptions DeepORG, which
 // releases before 7.0 ran. serve-init removes it.
 func RetiredSubscriptionsRole(database string) string {
 	return serveRole(SubscriptionsRolePrefix, database)
 }
 
-// GraphjinStoreRole owns the customer GraphJin's store: its config document and
+// GraphjinStoreRole owns the customer DeepORG's store: its config document and
 // its own tables, in the schema GraphjinStoreSchema.
 func GraphjinStoreRole(database string) string {
 	return serveRole(GraphjinStoreRolePrefix, database)

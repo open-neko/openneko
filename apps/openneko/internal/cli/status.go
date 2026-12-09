@@ -190,7 +190,7 @@ func classifyStack(services []composeService) (health, []string) {
 	return worst, lines
 }
 
-// graphjinStatus asks openneko serve for the state of the customer GraphJin.
+// graphjinStatus asks openneko serve for the state of the customer DeepORG.
 func graphjinStatus(project string, files []string, services []composeService) (string, bool) {
 	running := false
 	for _, s := range services {
@@ -213,12 +213,12 @@ func graphjinStatus(project string, files []string, services []composeService) (
 
 func graphjinStatusLine(name, out string, ok bool) (string, bool) {
 	if ok {
-		return "  ✅ " + name + " — " + strings.TrimPrefix(out, "GraphJin "), true
+		return "  ✅ " + name + " — " + strings.TrimPrefix(out, "DeepORG "), true
 	}
 	if out == "" {
 		out = "no answer from openneko serve"
 	}
-	return "  ⚠️  " + name + " — " + strings.TrimPrefix(out, "GraphJin ") + " — see `openneko logs openneko-serve`", false
+	return "  ⚠️  " + name + " — " + strings.TrimPrefix(out, "DeepORG ") + " — see `openneko logs openneko-serve`", false
 }
 
 func describeState(s composeService) string {

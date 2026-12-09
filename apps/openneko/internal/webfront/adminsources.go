@@ -14,7 +14,7 @@ import (
 )
 
 // The routes in this file are the admin screens that change the customer
-// GraphJin configuration: sources, table access and the version history.
+// DeepORG configuration: sources, table access and the version history.
 
 type sourceView struct {
 	Name     string `json:"name"`
@@ -121,7 +121,7 @@ func issueText(issues []any) string {
 	return strings.Join(at, ".") + ": " + message
 }
 
-// graphjinSourceChange makes one change and answers when GraphJin serves
+// graphjinSourceChange makes one change and answers when DeepORG serves
 // it. On a failed reload the old configuration is back and the answer
 // says so.
 func (a *API) graphjinSourceChange(w http.ResponseWriter, r *http.Request) {
@@ -250,12 +250,12 @@ func (a *API) graphjinSourceTables(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if endpoint == "" {
-		sendError(w, http.StatusServiceUnavailable, "no GraphJin data source is on")
+		sendError(w, http.StatusServiceUnavailable, "no DeepORG data source is on")
 		return
 	}
 	catalog, err := a.fetchGraphjinColumnCatalog(r.Context(), act.OrgID, endpoint, []string{name})
 	if err != nil {
-		sendError(w, http.StatusBadGateway, "GraphJin did not list the tables: "+cutUTF16(err.Error(), 300))
+		sendError(w, http.StatusBadGateway, "DeepORG did not list the tables: "+cutUTF16(err.Error(), 300))
 		return
 	}
 	tables := []tableAccessView{}
@@ -278,7 +278,7 @@ func (a *API) graphjinSourceTables(w http.ResponseWriter, r *http.Request) {
 	for _, t := range catalog[name] {
 		add(t.Schema, t.Table)
 	}
-	// GraphJin lists no blocked table, so the screen adds them from the config.
+	// DeepORG lists no blocked table, so the screen adds them from the config.
 	for _, listed := range append(slices.Clone(blocked), admins...) {
 		schema, table, cut := strings.Cut(listed, ".")
 		if !cut {

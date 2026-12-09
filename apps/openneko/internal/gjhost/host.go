@@ -1,4 +1,4 @@
-// Package gjhost runs the GraphJin engines of openneko serve.
+// Package gjhost runs the DeepORG engines of openneko serve.
 package gjhost
 
 import (
@@ -34,8 +34,8 @@ type instance struct {
 	done chan error
 }
 
-// Serve runs one GraphJin engine on addr ("unix:/path" or host:port) until
-// ctx ends or the engine stops. GraphJin's own Fatal calls end the process.
+// Serve runs one DeepORG engine on addr ("unix:/path" or host:port) until
+// ctx ends or the engine stops. DeepORG's own Fatal calls end the process.
 func Serve(ctx context.Context, configFile, addr string, store Store, log io.Writer) error {
 	stopTelemetry, err := startTelemetry(ctx)
 	if err != nil {
@@ -82,11 +82,11 @@ const VersionLine = "graphjin serves stored configuration version "
 // start from the store deletes them, because they hold the source logins.
 var LegacyFiles = []string{"agentic.yml", "secrets.enc.yml"}
 
-// start runs GraphJin from the stored configuration. The folder of
-// configFile holds GraphJin's spec, query and state files.
+// start runs DeepORG from the stored configuration. The folder of
+// configFile holds DeepORG's spec, query and state files.
 func start(configFile, addr string, store Store, log io.Writer) (*instance, error) {
 	if !store.Set() {
-		return nil, errors.New("GraphJin got no store login; openneko serve hands it over")
+		return nil, errors.New("DeepORG got no store login; openneko serve hands it over")
 	}
 	dir := filepath.Dir(configFile)
 	conf, version, err := storedConfig(store, dir)
@@ -94,7 +94,7 @@ func start(configFile, addr string, store Store, log io.Writer) (*instance, erro
 		return nil, err
 	}
 	if conf == nil {
-		return nil, errors.New("the GraphJin store holds no configuration; the start step `openneko serve-init` writes it")
+		return nil, errors.New("the DeepORG store holds no configuration; the start step `openneko serve-init` writes it")
 	}
 	done := make(chan error, 1)
 	opts := []serv.Option{serv.OptionSetConfigApplier(func() error {
@@ -149,8 +149,8 @@ func start(configFile, addr string, store Store, log io.Writer) (*instance, erro
 	return in, nil
 }
 
-// accountRoutes are GraphJin's routes for its own admin, invites, people
-// and model. OpenNeko holds the accounts, so GraphJin gets none.
+// accountRoutes are DeepORG's routes for its own admin, invites, people
+// and model. OpenNeko holds the accounts, so DeepORG gets none.
 var accountRoutes = []string{"/api/v1/setup/admin", "/api/v1/setup/invite", "/api/v1/setup/invites", "/api/v1/setup/people", "/api/v1/setup/model"}
 
 func withoutAccountRoutes(next http.Handler) http.Handler {

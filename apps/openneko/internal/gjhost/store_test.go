@@ -122,11 +122,11 @@ sources: []
 	}
 	if conf.Agent.Enabled || conf.Agent.Lead.Enabled || conf.Memory.Enabled || conf.Core.Tasks.Enabled ||
 		conf.Core.Threads.Enabled || conf.Core.Watches.Enabled {
-		t.Fatalf("a stored document turned on a part of GraphJin that OpenNeko keeps off: agent %v lead %v memory %v tasks %v threads %v watches %v",
+		t.Fatalf("a stored document turned on a part of DeepORG that OpenNeko keeps off: agent %v lead %v memory %v tasks %v threads %v watches %v",
 			conf.Agent.Enabled, conf.Agent.Lead.Enabled, conf.Memory.Enabled, conf.Core.Tasks.Enabled,
 			conf.Core.Threads.Enabled, conf.Core.Watches.Enabled)
 	}
 	if !conf.Core.Artifacts.Enabled {
-		t.Fatal("the artifact store is off, so GraphJin does not watch the store")
+		t.Fatal("the artifact store is off, so DeepORG does not watch the store")
 	}
 }

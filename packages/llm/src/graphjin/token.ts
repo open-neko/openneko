@@ -2,13 +2,13 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { deriveSigningSecret } from "@neko/secret-crypt";
 
 /**
- * GJ4 — per-run GraphJin actor tokens. GraphJin source mode runs
+ * GJ4 — per-run DeepORG actor tokens. DeepORG source mode runs
  * `auth: jwt`; every run carries a short-lived HS256 JWT whose claims
  * are the K1 actor snapshot, so the data engine itself shapes what each
  * caller may see (role-aware gj_catalog, row policies). The signing
  * secret is per-org, derived from the deployment secret-key
  * (HMAC("graphjin:<orgId>")) — no extra key storage; the same value is
- * written into the GraphJin source-mode config so both sides agree.
+ * written into the DeepORG source-mode config so both sides agree.
  *
  * Lifetime: 5 minutes by default; runChatTurn mints at run start and
  * re-mints when a long run approaches expiry. Claims are a snapshot —
@@ -18,9 +18,9 @@ export type GraphjinTokenInput = {
   orgId: string;
   /** K1 actor; null userId = service/org principal. */
   userId: string | null;
-  /** GraphJin role name. Core callers use admin/member/service; governed packs use isolated executor roles. */
+  /** DeepORG role name. Core callers use admin/member/service; governed packs use isolated executor roles. */
   role: "admin" | "member" | "service" | (string & {});
-  /** Group roles (og_<slug>) GraphJin merges in union role mode. */
+  /** Group roles (og_<slug>) DeepORG merges in union role mode. */
   groupRoles?: readonly string[];
   /** Group slugs for the $user_groups variable. */
   groups?: readonly string[];
@@ -35,13 +35,13 @@ function b64url(input: Buffer | string): string {
   return Buffer.from(input).toString("base64url");
 }
 
-/** The base64 secret to paste into the GraphJin `auth.jwt.secret` config. */
+/** The base64 secret to paste into the DeepORG `auth.jwt.secret` config. */
 export function graphjinSigningSecretB64(orgId: string): string {
   return deriveSigningSecret(`graphjin:${orgId}`).toString("base64");
 }
 
 /**
- * The HMAC key for token signing. GraphJin uses the config string
+ * The HMAC key for token signing. DeepORG uses the config string
  * LITERALLY as the key (it does not base64-decode `auth.jwt.secret`),
  * so both sides key off the base64 STRING — verified live against
  * 3.18.37 sources mode (a raw-bytes key resolves every token to anon).

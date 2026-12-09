@@ -31,7 +31,7 @@ describe("lifecycle eval webhook address", () => {
 });
 
 describe("lifecycle eval GraphQL source", () => {
-  it("answers data, an error and an unknown field the way GraphJin does", async () => {
+  it("answers data, an error and an unknown field the way DeepORG does", async () => {
     const source = await EvalGraphqlSource.start();
     try {
       source.set("eval_metric", { value: 12 });

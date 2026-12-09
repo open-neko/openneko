@@ -1,5 +1,5 @@
 // Package gjconfig holds the edits that OpenNeko makes to the customer
-// GraphJin config file: the system block, the JWT secret and the write policy.
+// DeepORG config file: the system block, the JWT secret and the write policy.
 package gjconfig
 
 import (
@@ -74,8 +74,8 @@ func ReconcileDocument(raw string) (Result, error) {
 	return r, nil
 }
 
-// dropRetiredSwitches removes the two settings that turned GraphJin's own
-// configuration writes off. GraphJin 3.28.22 removed both.
+// dropRetiredSwitches removes the two settings that turned DeepORG's own
+// configuration writes off. DeepORG 3.28.22 removed both.
 func dropRetiredSwitches(root *yaml.Node) (bool, error) {
 	changed := false
 	for _, path := range [][]string{{"mcp", "allow_config_updates"}, {"system", "capabilities", "config.write"}} {
@@ -127,10 +127,10 @@ func migrateManagedPaths(root *yaml.Node) (bool, error) {
 func editYAML(raw string, edit func(root *yaml.Node) (bool, error)) (string, bool, error) {
 	var doc yaml.Node
 	if err := yaml.Unmarshal([]byte(raw), &doc); err != nil {
-		return raw, false, fmt.Errorf("GraphJin config is not valid YAML: %w", err)
+		return raw, false, fmt.Errorf("DeepORG config is not valid YAML: %w", err)
 	}
 	if doc.Kind != yaml.DocumentNode || len(doc.Content) == 0 || doc.Content[0].Kind != yaml.MappingNode {
-		return raw, false, fmt.Errorf("GraphJin config root must be a YAML object")
+		return raw, false, fmt.Errorf("DeepORG config root must be a YAML object")
 	}
 	changed, err := edit(doc.Content[0])
 	if err != nil || !changed {
@@ -189,7 +189,7 @@ func yamlMapIn(m *yaml.Node, key, where string) (*yaml.Node, bool, error) {
 		return v, true, nil
 	}
 	if v.Kind != yaml.MappingNode {
-		return nil, false, fmt.Errorf("GraphJin config %s must be a YAML object", where)
+		return nil, false, fmt.Errorf("DeepORG config %s must be a YAML object", where)
 	}
 	return v, false, nil
 }
@@ -244,7 +244,7 @@ func reconcileWritePolicy(root *yaml.Node) (bool, error) {
 		changed = true
 	}
 	if roles.Kind != yaml.SequenceNode {
-		return false, fmt.Errorf("GraphJin config roles must be a YAML list")
+		return false, fmt.Errorf("DeepORG config roles must be a YAML list")
 	}
 	listed := map[string]bool{}
 	for _, item := range roles.Content {
@@ -289,7 +289,7 @@ func migrateSystemSource(root *yaml.Node) (bool, error) {
 		return false, nil
 	}
 	if sources.Kind != yaml.SequenceNode {
-		return false, fmt.Errorf("GraphJin config sources must be a YAML list")
+		return false, fmt.Errorf("DeepORG config sources must be a YAML list")
 	}
 	kept := sources.Content[:0:0]
 	for _, s := range sources.Content {

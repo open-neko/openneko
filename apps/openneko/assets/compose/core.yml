@@ -116,7 +116,7 @@ services:
     restart: "no"
 
   # Creates the serve roles of this database, sets their passwords
-  # and creates the customer GraphJin config from the image's seed when it is
+  # and creates the customer DeepORG config from the image's seed when it is
   # missing. Serve holds no main database login and no secret-key.
   openneko-serve-init:
     profiles: ["steps"]
@@ -163,9 +163,9 @@ services:
 
   # openneko serve: each user's private files, their keyword index in
   # OpenNeko's database, SQL over sheet tables, agent turns and the customer
-  # GraphJin on 8080.
+  # DeepORG on 8080.
   # Web calls it with short-lived tokens signed with a key derived
-  # from the secret-key. GraphJin does not reload auth keys, so the start
+  # from the secret-key. DeepORG does not reload auth keys, so the start
   # steps write the per-org JWT secret before serve starts.
   openneko-serve:
     image: ghcr.io/open-neko/neko-serve:${OPENNEKO_VERSION:-latest}

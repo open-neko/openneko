@@ -27,9 +27,9 @@ export default function ConfigPanels({ refreshKey = 0 }: { refreshKey?: number }
       cancelled = true;
     };
   }, [refreshKey]);
-  if (loaded === null) return <Notice text="Reading the GraphJin config…" />;
+  if (loaded === null) return <Notice text="Reading the DeepORG config…" />;
   if (!loaded.ok) {
-    return <Notice tone="text-danger" text={`OpenNeko could not read the GraphJin config: ${loaded.error}`} />;
+    return <Notice tone="text-danger" text={`OpenNeko could not read the DeepORG config: ${loaded.error}`} />;
   }
   return (
     <>

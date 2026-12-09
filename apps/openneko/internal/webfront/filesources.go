@@ -279,7 +279,7 @@ func (s managedSource) stage(uploads []managedUpload) error {
 func graphjinConfigHasSource(raw []byte, name string) (bool, error) {
 	var doc yaml.Node
 	if yaml.Unmarshal(raw, &doc) != nil || len(doc.Content) != 1 || doc.Content[0].Kind != yaml.MappingNode {
-		return false, errors.New("GraphJin config is unavailable for source validation")
+		return false, errors.New("DeepORG config is unavailable for source validation")
 	}
 	root := doc.Content[0]
 	for i := 0; i+1 < len(root.Content); i += 2 {
@@ -288,7 +288,7 @@ func graphjinConfigHasSource(raw []byte, name string) (bool, error) {
 		}
 		sources := root.Content[i+1]
 		if sources.Kind != yaml.SequenceNode {
-			return false, errors.New("GraphJin config sources must be a YAML list")
+			return false, errors.New("DeepORG config sources must be a YAML list")
 		}
 		for _, item := range sources.Content {
 			if item.Kind != yaml.MappingNode {
@@ -336,7 +336,7 @@ func (a *API) fileSourceUpload(w http.ResponseWriter, r *http.Request) {
 	}
 	configFile := strings.TrimSpace(os.Getenv("OPENNEKO_GRAPHJIN_CONFIG"))
 	if configFile == "" {
-		sendError(w, http.StatusServiceUnavailable, "managed GraphJin file storage is unavailable")
+		sendError(w, http.StatusServiceUnavailable, "managed DeepORG file storage is unavailable")
 		return
 	}
 	const bodyLimit = maxManagedFileUploadSize + 1<<20

@@ -284,8 +284,8 @@ export async function seedDefaultActionPolicies(orgId: string): Promise<void> {
       enabled: true,
     });
   }
-  // OL5: configuring the customer GraphJin (sources/roles/access) from
-  // chat needs an ADMIN. (The OpenNeko internal GraphJin is never a target.)
+  // OL5: configuring the customer DeepORG (sources/roles/access) from
+  // chat needs an ADMIN. (The OpenNeko internal DeepORG is never a target.)
   if (!names.has("source_config_management_default")) {
     await createActionPolicy({
       orgId,

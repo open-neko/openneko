@@ -1,7 +1,7 @@
 // Live validation of the agentic knowledge layer against a REAL
 // graphjin sources-mode server (auth: jwt). Runs only when
 // OPENNEKO_TEST_GJ_SOURCES_URL names one: the dev stack serves a different
-// GraphJin on :8090, so a default address would test the wrong server.
+// DeepORG on :8090, so a default address would test the wrong server.
 
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -40,11 +40,11 @@ const describeIfLive = reachable ? describe : describe.skip;
 
 if (!reachable) {
   console.warn(
-    `[agentic-knowledge-live] skipping: ${BASE ? `no sources-mode GraphJin at ${BASE}` : "OPENNEKO_TEST_GJ_SOURCES_URL is not set"}`,
+    `[agentic-knowledge-live] skipping: ${BASE ? `no sources-mode DeepORG at ${BASE}` : "OPENNEKO_TEST_GJ_SOURCES_URL is not set"}`,
   );
 }
 
-describeIfLive("agentic knowledge pack against live sources-mode GraphJin", () => {
+describeIfLive("agentic knowledge pack against live sources-mode DeepORG", () => {
   let dir: string;
 
   beforeAll(async () => {

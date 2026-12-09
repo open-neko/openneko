@@ -32,7 +32,7 @@ type sourceCheckOptions struct {
 func newSourceCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "source",
-		Short: "Check a customer data source that GraphJin reads",
+		Short: "Check a customer data source that DeepORG reads",
 	}
 	cmd.AddCommand(newSourceCheckCmd())
 	return cmd

@@ -39,7 +39,7 @@ func TestOperatorHandlerServesPackRoutes(t *testing.T) {
 	if w := do("POST", "/admin/sources/check", "application/json", `{"type":"snowflake","host":"h","dbname":"d","user":"u"}`); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"supported":false`) {
 		t.Fatalf("source check on socket: %d %s", w.Code, w.Body.String())
 	}
-	if w := do("POST", "/admin/graphjin/import", "application/json", `{"update_sources":[]}`); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "has no GraphJin store") {
+	if w := do("POST", "/admin/graphjin/import", "application/json", `{"update_sources":[]}`); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "has no DeepORG store") {
 		t.Fatalf("graphjin import without a store: %d %s", w.Code, w.Body.String())
 	}
 	if w := do("GET", "/admin/graphjin/document", "", ""); w.Code != http.StatusServiceUnavailable {

@@ -264,7 +264,7 @@ func (a *API) loadMagentoRuntime(ctx context.Context, orgID string) (*magentoRun
 		graphqlURL = deref(fallback)
 	}
 	if graphqlURL == "" {
-		return nil, errors.New("Magento GraphJin source is unavailable")
+		return nil, errors.New("Magento DeepORG source is unavailable")
 	}
 	store, err := secrets.Read(a.SecretsDir)
 	if err != nil {
@@ -717,7 +717,7 @@ func magentoInverseBody(inverse, original *magentoOperation, before, originalAft
 
 var magentoFieldName = regexp.MustCompile(`^[_A-Za-z][_0-9A-Za-z]*$`)
 
-// magentoGraphjinMutationField is the expose_as alias GraphJin gives the
+// magentoGraphjinMutationField is the expose_as alias DeepORG gives the
 // namespaced mutation root of a pack definition.
 func magentoGraphjinMutationField(root string) (string, error) {
 	field := strings.TrimPrefix(root, "magento_operator_v2_")
@@ -1542,7 +1542,7 @@ func (a *API) setMagentoRow(ctx context.Context, rowID, assignments string, args
 }
 
 // executeMagentoChangeset matches executeChangeset(): it writes each approved
-// row through GraphJin and reads Magento back to confirm the result. A row
+// row through DeepORG and reads Magento back to confirm the result. A row
 // whose write may have reached Magento is never retried.
 func (a *API) executeMagentoChangeset(ctx context.Context, req *actionRequestRecord) (*actionExecutionOutcome, error) {
 	changesetID, _ := req.Payload.vals["changeset_id"].(string)

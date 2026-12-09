@@ -240,10 +240,10 @@ func parseGroupGrantsYAML(raw string) (*yaml.Node, error) {
 	var doc yaml.Node
 	dec := yaml.NewDecoder(strings.NewReader(raw))
 	if err := dec.Decode(&doc); err != nil {
-		return nil, fmt.Errorf("GraphJin config is not valid YAML: %w", err)
+		return nil, fmt.Errorf("DeepORG config is not valid YAML: %w", err)
 	}
 	if len(doc.Content) == 0 || doc.Content[0].Kind != yaml.MappingNode {
-		return nil, errors.New("GraphJin config root must be a YAML object")
+		return nil, errors.New("DeepORG config root must be a YAML object")
 	}
 	return &doc, nil
 }
@@ -256,7 +256,7 @@ func yamlMapEnsureMap(parent *yaml.Node, key string) (*yaml.Node, error) {
 		return created, nil
 	}
 	if node.Kind != yaml.MappingNode {
-		return nil, fmt.Errorf("GraphJin config %s must be a YAML object", key)
+		return nil, fmt.Errorf("DeepORG config %s must be a YAML object", key)
 	}
 	return node, nil
 }
@@ -269,7 +269,7 @@ func yamlMapEnsureSeq(parent *yaml.Node, key string) (*yaml.Node, error) {
 		return created, nil
 	}
 	if node.Kind != yaml.SequenceNode {
-		return nil, fmt.Errorf("GraphJin config %s must be a YAML list", key)
+		return nil, fmt.Errorf("DeepORG config %s must be a YAML list", key)
 	}
 	return node, nil
 }
@@ -693,7 +693,7 @@ func (a *API) fetchGraphjinColumnCatalog(ctx context.Context, orgID, endpoint st
 		raw, _ := io.ReadAll(res.Body)
 		_ = res.Body.Close()
 		if res.StatusCode < 200 || res.StatusCode >= 300 {
-			return nil, fmt.Errorf("GraphJin HTTP %d: %s", res.StatusCode, strings.TrimSpace(string(raw)))
+			return nil, fmt.Errorf("DeepORG HTTP %d: %s", res.StatusCode, strings.TrimSpace(string(raw)))
 		}
 		var parsed struct {
 			Data struct {
@@ -716,7 +716,7 @@ func (a *API) fetchGraphjinColumnCatalog(ctx context.Context, orgID, endpoint st
 			for i, e := range parsed.Errors {
 				msgs[i] = e.Message
 			}
-			return nil, fmt.Errorf("GraphJin catalog read failed: %s", strings.Join(msgs, "; "))
+			return nil, fmt.Errorf("DeepORG catalog read failed: %s", strings.Join(msgs, "; "))
 		}
 		page := parsed.Data.Catalog
 		for _, row := range page {
@@ -766,7 +766,7 @@ func (a *API) defaultGroupGrantsDeps(orgID string) groupGrantsDeps {
 				return nil, err
 			}
 			if endpoint == "" {
-				return nil, errors.New("no enabled GraphJin data source")
+				return nil, errors.New("no enabled DeepORG data source")
 			}
 			return a.fetchGraphjinColumnCatalog(ctx, orgID, endpoint, sources)
 		},

@@ -116,7 +116,7 @@ func (a *API) packReadPreflight(ctx context.Context, bundle *packs.Bundle, bound
 		}
 		data, err := a.packServiceQuery(ctx, endpoint, orgID, "pack-preflight", text, resolved, true)
 		if err == nil && data == nil {
-			err = errors.New("GraphJin returned no data")
+			err = errors.New("DeepORG returned no data")
 		}
 		if err != nil {
 			return nil, fmt.Errorf("Pack query preflight failed for saved query %q at %s: %v. Check the saved query, source operation exposure, and credentials, then upload and review the corrected pack.", name, art.Path, err)
@@ -209,7 +209,7 @@ func (a *API) magentoAnalyticsSmoke(ctx context.Context, endpoint, orgID string)
 	if err != nil {
 		return err
 	}
-	return errors.New("Magento secret-data check failed: GraphJin did not enforce the sales_order protect_code blocklist")
+	return errors.New("Magento secret-data check failed: DeepORG did not enforce the sales_order protect_code blocklist")
 }
 
 // packDoctor is PackService.doctor().
@@ -277,7 +277,7 @@ func (a *API) packDoctor(ctx context.Context, orgID, packID string) (*jsObj, err
 	}
 	stored, storeErr := a.graphjinDocument(ctx)
 	if graphqlURL == "" || graphjinFolder() == "" || storeErr != nil || stored == nil {
-		checks = append(checks, packCheck{"graphjin", "blocked", "customer GraphJin endpoint or stored configuration is unavailable"})
+		checks = append(checks, packCheck{"graphjin", "blocked", "customer DeepORG endpoint or stored configuration is unavailable"})
 	} else if revision, err := a.magentoGraphjinCheck(ctx, graphjinGraphQLEndpoint(graphqlURL), orgID); err != nil {
 		checks = append(checks, packCheck{"graphjin", "blocked", err.Error()})
 	} else {

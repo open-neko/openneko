@@ -2071,7 +2071,7 @@
   "operation": "graphjin.tools_list",
   "request": {},
   "reply": {
-   "throws": "GraphJin MCP tools/list failed: 401 bad token sk-live-0123456789abcdef"
+   "throws": "DeepORG MCP tools/list failed: 401 bad token sk-live-0123456789abcdef"
   },
   "secrets": [
    "sk-live-0123456789abcdef"
@@ -2099,7 +2099,7 @@
      "sequence": 1,
      "operation": "graphjin.tools_list",
      "request": {},
-     "error": "GraphJin MCP tools/list failed: 401 bad token [REDACTED]"
+     "error": "DeepORG MCP tools/list failed: 401 bad token [REDACTED]"
     }
    },
    {
@@ -2124,7 +2124,7 @@
      "sequence": 2,
      "operation": "graphjin.tools_list",
      "request": {},
-     "error": "GraphJin MCP tools/list failed: 401 bad token [REDACTED]"
+     "error": "DeepORG MCP tools/list failed: 401 bad token [REDACTED]"
     }
    }
   ]

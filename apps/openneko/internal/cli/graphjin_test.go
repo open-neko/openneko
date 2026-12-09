@@ -87,7 +87,7 @@ func TestGraphjinImportCallsWebAdminSocket(t *testing.T) {
 	if err := cmd.Execute(); err != nil {
 		t.Fatal(err)
 	}
-	if strings.TrimSpace(out.String()) != "GraphJin configuration imported" {
+	if strings.TrimSpace(out.String()) != "DeepORG configuration imported" {
 		t.Fatalf("unexpected output: %q", out.String())
 	}
 }

@@ -23,8 +23,8 @@ import (
 	"github.com/open-neko/openneko/apps/ax-harness/ownacl"
 )
 
-// Supervisor serves the GraphJin address and runs the engine as a child
-// process behind it, so a GraphJin crash does not end openneko serve.
+// Supervisor serves the DeepORG address and runs the engine as a child
+// process behind it, so a DeepORG crash does not end openneko serve.
 type Supervisor struct {
 	ConfigFile string
 	Addr       string
@@ -32,7 +32,7 @@ type Supervisor struct {
 	Poll       time.Duration
 	MinBackoff time.Duration
 	MaxBackoff time.Duration
-	// Command builds the child that serves GraphJin on the unix socket.
+	// Command builds the child that serves DeepORG on the unix socket.
 	Command func(socket string) *exec.Cmd
 	// Socket is the child's unix socket; empty puts it in a new temp folder.
 	Socket string
@@ -80,7 +80,7 @@ var childEnvNames = map[string]bool{
 	"USERPROFILE": true, "APPDATA": true, "LOCALAPPDATA": true,
 }
 
-// ChildEnv keeps only what GraphJin and its trace exporter read. Serve's credentials, socket and
+// ChildEnv keeps only what DeepORG and its trace exporter read. Serve's credentials, socket and
 // sandbox key stay in the parent.
 func ChildEnv(env []string) []string {
 	var out []string
@@ -98,7 +98,7 @@ func ChildEnv(env []string) []string {
 }
 
 // ChildSecrets picks from env the secret variables that the customer
-// GraphJin and its trace exporter read.
+// DeepORG and its trace exporter read.
 func ChildSecrets(env []string) map[string]string {
 	out := map[string]string{}
 	for _, kv := range env {
@@ -366,7 +366,7 @@ func (s *Supervisor) startChild(sock string) (*child, error) {
 	if _, err := stdin.Write(secretenv.Line(s.Secrets)); err != nil {
 		_ = cmd.Process.Kill()
 		_ = cmd.Wait()
-		return nil, fmt.Errorf("hand the GraphJin child its secrets: %w", err)
+		return nil, fmt.Errorf("hand the DeepORG child its secrets: %w", err)
 	}
 	c := &child{cmd: cmd, stdin: stdin, started: time.Now(), done: make(chan struct{}), ready: make(chan struct{}), tail: &tail{}}
 	go func() {
@@ -428,9 +428,9 @@ func (s *Supervisor) proxy(sock string, st *supervisorState) http.Handler {
 		FlushInterval: -1,
 		ErrorHandler: func(w http.ResponseWriter, _ *http.Request, err error) {
 			cur := st.get()
-			msg := "GraphJin is restarting"
+			msg := "DeepORG is restarting"
 			if cur.State == StateStarting {
-				msg = "GraphJin is starting"
+				msg = "DeepORG is starting"
 			}
 			if reason := cur.Reason; reason != "" {
 				msg += ": " + reason

@@ -44,7 +44,7 @@ type networkStart struct {
 	// TempDir is the part's own temp folder; it takes no other.
 	TempDir   string           `json:"temp_dir,omitempty"`
 	FileStore filestore.Config `json:"file_store"`
-	// GraphJinSecrets go to the customer GraphJin child on its stdin.
+	// GraphJinSecrets go to the customer DeepORG child on its stdin.
 	GraphJinSecrets map[string]string `json:"graphjin_secrets,omitempty"`
 }
 
@@ -78,7 +78,7 @@ func (p *networkPart) stop() {
 }
 
 // networkEnv drops every secret-named variable. The part gets the bucket
-// login and the GraphJin secrets in its start line.
+// login and the DeepORG secrets in its start line.
 func networkEnv(environ []string) []string {
 	drop := map[string]bool{"OPENNEKO_SANDBOX_KEY_FILE": true, "OPENNEKO_FILES_BUCKET_KEY_ID_FILE": true, "OPENNEKO_FILES_BUCKET_SECRET_FILE": true,
 		serveCredentialsEnv: true, native.SupervisorFDEnv: true, secretenv.StdinEnv: true}

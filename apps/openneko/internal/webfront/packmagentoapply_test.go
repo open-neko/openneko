@@ -270,7 +270,7 @@ func TestMagentoPackApplyRefusesAPIMode(t *testing.T) {
 		"secrets":        map[string]any{"database.analytics_username": store.username, "database.analytics_password": store.password},
 	})
 	w := call(f, "POST", "/api/v1/admin/packs/magento/install", string(body), admin)
-	if w.Code != 400 || !strings.Contains(w.Body.String(), "needs the GraphJin whose config folder OpenNeko manages") {
+	if w.Code != 400 || !strings.Contains(w.Body.String(), "needs the DeepORG whose config folder OpenNeko manages") {
 		t.Fatalf("install: %d %s", w.Code, w.Body.String())
 	}
 	var status, compensation string
@@ -279,7 +279,7 @@ func TestMagentoPackApplyRefusesAPIMode(t *testing.T) {
 		t.Errorf("operation %s %s %v", status, compensation, err)
 	}
 	if len(gj.take()) != 0 {
-		t.Error("GraphJin was changed")
+		t.Error("DeepORG was changed")
 	}
 }
 

@@ -111,7 +111,7 @@ func publicVector(ctx context.Context, admin *pgxpool.Pool) error {
 }
 
 // Database makes a new database on the test server and returns its URL. A
-// test that needs GraphJin's store takes one, because the store has one
+// test that needs DeepORG's store takes one, because the store has one
 // fixed schema in a database.
 func Database(t testing.TB) string {
 	t.Helper()

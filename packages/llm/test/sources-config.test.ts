@@ -8,7 +8,7 @@ import {
   assertGraphjinMutationAllowed,
 } from "../src/graphjin/sources-config";
 
-describe("GraphJin mutation guard", () => {
+describe("DeepORG mutation guard", () => {
   const readOnlyDb = `sources:
   - name: erp
     kind: database
@@ -60,6 +60,6 @@ describe("GraphJin mutation guard", () => {
     ).resolves.toBeUndefined();
     await expect(
       assertGraphjinMutationAllowed("mutation { shop_order(insert: {}) { id } }", bad),
-    ).rejects.toThrow('GraphJin mutation blocked: GraphJin database source "erp" is not read_only');
+    ).rejects.toThrow('DeepORG mutation blocked: DeepORG database source "erp" is not read_only');
   });
 });

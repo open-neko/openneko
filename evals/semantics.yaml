@@ -180,7 +180,7 @@ entries:
       - packages/llm/src/work
   - id: DATA-DIRECT
     category: data-calculation
-    description: Direct GraphJin execution returns grounded read-only results
+    description: Direct DeepORG execution returns grounded read-only results
       through the brokered path
     verification: runtime oracle
     disposition: eval
@@ -207,7 +207,7 @@ entries:
       - packages/llm/src/work
   - id: DATA-AUTH
     category: data-calculation
-    description: GraphJin tokens carry the correct org/user/role; row and source
+    description: DeepORG tokens carry the correct org/user/role; row and source
       restrictions are enforced
     verification: cross-principal negative E2E
     disposition: eval
@@ -216,7 +216,7 @@ entries:
       - packages/llm/src/work
   - id: DATA-QUERY-GUARD
     category: data-calculation
-    description: "GraphJin applies source-aware policy: read-only targets reject
+    description: "DeepORG applies source-aware policy: read-only targets reject
       writes while explicitly exposed API `call` mutations remain executable"
     verification: adversarial contract + fake-server E2E
     disposition: eval
@@ -590,7 +590,7 @@ entries:
       - apps/openneko/internal/jobs
   - id: FLOW-SUBSCRIPTION
     category: workflow-automation
-    description: GraphJin subscriptions are created/reconciled/deleted and route
+    description: DeepORG subscriptions are created/reconciled/deleted and route
       matches idempotently
     verification: lifecycle oracle
     disposition: declared
@@ -959,7 +959,7 @@ entries:
   - id: OPS-STARTUP
     category: operability-recovery
     description: "`openneko start` checks the database, runs the migrations and
-      `serve-init`, then starts serve (with GraphJin) and web; the external
+      `serve-init`, then starts serve (with DeepORG) and web; the external
       services can be off"
     verification: packaged smoke
     disposition: declared

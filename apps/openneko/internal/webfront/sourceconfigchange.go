@@ -39,7 +39,7 @@ func scrubSourcePasswords(message string, passwords []string) string {
 }
 
 // applySourceConfigChange makes one change of the sources, roles or table
-// access of the customer GraphJin for an admin. payload has the shape of
+// access of the customer DeepORG for an admin. payload has the shape of
 // sourceConfigChangeShape. No error text holds a password.
 func (a *API) applySourceConfigChange(ctx context.Context, orgID, userID string, payload *jsObj) (*jsObj, error) {
 	var passwords []string
@@ -208,7 +208,7 @@ func (a *API) runSourceConfigChange(ctx context.Context, orgID, userID string, p
 			return err
 		}
 		if endpoint == "" {
-			return errors.New("no enabled GraphJin data source")
+			return errors.New("no enabled DeepORG data source")
 		}
 		token, err := a.mintGraphjinToken(graphjinClaims{orgID: orgID, userID: userID, role: "admin"}, 120*time.Second)
 		if err != nil {
@@ -227,7 +227,7 @@ func (a *API) runSourceConfigChange(ctx context.Context, orgID, userID string, p
 				return err
 			}
 			if found == 0 {
-				return errors.New("GraphJin loaded the source but shows no operation from its OpenAPI document")
+				return errors.New("DeepORG loaded the source but shows no operation from its OpenAPI document")
 			}
 			if err := pgx.BeginFunc(ctx, a.DB, func(tx pgx.Tx) error {
 				if _, err := tx.Exec(ctx, `
@@ -255,7 +255,7 @@ func (a *API) runSourceConfigChange(ctx context.Context, orgID, userID string, p
 				return err
 			}
 			if found == 0 {
-				return errors.New("GraphJin loaded the file source but does not show its table")
+				return errors.New("DeepORG loaded the file source but does not show its table")
 			}
 			if err := managedFileSrc.markApproved(); err != nil {
 				return err
@@ -296,7 +296,7 @@ func sourceChangeReason(action string, payload *jsObj) string {
 	return strings.ReplaceAll(action, "_", " ") + ": " + name
 }
 
-// writeManagedSpec writes an OpenAPI document into GraphJin's folder. The
+// writeManagedSpec writes an OpenAPI document into DeepORG's folder. The
 // returned function puts the old file back.
 func writeManagedSpec(file, content string) (func() error, error) {
 	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
@@ -333,7 +333,7 @@ func writeManagedSpec(file, content string) (func() error, error) {
 }
 
 // catalogTables counts the catalog tables that match, with retries while
-// GraphJin builds its catalog.
+// DeepORG builds its catalog.
 func catalogTables(ctx context.Context, endpoint, token string, match func(id, name string) bool) (int, error) {
 	for attempt := 0; attempt < 20; attempt++ {
 		data, messages, err := gjPost(ctx, endpoint, token, `query { gj_catalog(where: { kind: { eq: "table" } }, limit: 500) { id name summary } }`)

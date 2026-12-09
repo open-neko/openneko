@@ -1,4 +1,4 @@
-// Package gjstoretest gives a test a GraphJin store on the test Postgres.
+// Package gjstoretest gives a test a DeepORG store on the test Postgres.
 package gjstoretest
 
 import (
@@ -19,7 +19,7 @@ import (
 const JWTSecret = "c2VjcmV0LXNlY3JldC1zZWNyZXQtc2VjcmV0LXNlY3JldA=="
 
 // New returns a store in a database of its own. It holds doc when doc is
-// not empty. No GraphJin runs, so a change does not wait for a reload.
+// not empty. No DeepORG runs, so a change does not wait for a reload.
 func New(t *testing.T, doc string) *gjstore.Store {
 	t.Helper()
 	return open(t, doc, nil)

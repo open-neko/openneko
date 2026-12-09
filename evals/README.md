@@ -788,7 +788,7 @@ openneko.eval.case                         # eval-only root
     ├── chat|generate_content <model>     # each observable inference call
     ├── execute_tool <tool-name>
     │   ├── GraphQL/HTTP/DB client span
-    │   └── invoke_agent graphjin         # when GraphJin delegates internally
+    │   └── invoke_agent graphjin         # when DeepORG delegates internally
     ├── openneko.validate_output
     └── openneko.persist_output
 ```

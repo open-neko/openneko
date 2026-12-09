@@ -197,7 +197,7 @@ func TestRunGraphjinAPIMutationBecomesAnApprovalRequest(t *testing.T) {
 		t.Fatalf("a second execute sent %v", got)
 	}
 
-	if _, refusal := call("execute_graphql", map[string]any{"query": `mutation { orders(update: {note: "x"}, where: {id: {eq: 1}}) { id } }`}); !strings.Contains(refusal, "GraphJin mutation blocked") {
+	if _, refusal := call("execute_graphql", map[string]any{"query": `mutation { orders(update: {note: "x"}, where: {id: {eq: 1}}) { id } }`}); !strings.Contains(refusal, "DeepORG mutation blocked") {
 		t.Fatalf("a database mutation: %q", refusal)
 	}
 	if _, err := a.runTools(b).planGraphjinMutation(t.Context(), graphjinToolCall{OrgID: "org", Name: "execute_graphql",

@@ -370,7 +370,7 @@ describe("OpenNeko backend scorer", () => {
     ).toBe("fail");
   });
 
-  it("independently requires current and comparison truth in GraphJin breadth cases", () => {
+  it("independently requires current and comparison truth in DeepORG breadth cases", () => {
     const graphjinRead: WorkSemanticTraceEvent = {
       ...evidenceBase(1, "graphjin.execute"),
       operation: "graphjin.execute",
@@ -1661,7 +1661,7 @@ describe("OpenNeko backend tool-call budget", () => {
   });
 });
 
-describe("OpenNeko backend GraphJin preflight budget", () => {
+describe("OpenNeko backend DeepORG preflight budget", () => {
   const variant = (id: string, timeout: unknown): EvalVariant =>
     ({
       id,
@@ -1718,7 +1718,7 @@ describe("OpenNeko backend model budgets", () => {
   });
 });
 
-describe("OpenNeko backend GraphJin API discovery", () => {
+describe("OpenNeko backend DeepORG API discovery", () => {
   const operation = {
     id: "api_operation:selection_api:selection-api:selectFulfillmentRoute",
     kind: "api_operation",

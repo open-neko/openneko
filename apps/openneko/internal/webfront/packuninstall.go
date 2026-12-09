@@ -172,7 +172,7 @@ func packRuntimeOf(config *jsObj) map[string]any {
 	return runtime
 }
 
-// packUninstall is PackService.uninstall(): GraphJin sources are revoked but
+// packUninstall is PackService.uninstall(): DeepORG sources are revoked but
 // kept, owned files are removed, native rows are switched off and the
 // receipts are retired.
 func (a *API) packUninstall(ctx context.Context, orgID, packID string, actorUserID any, key string) (*jsObj, error) {
@@ -310,7 +310,7 @@ func (u *packUninstallRun) run(ctx context.Context, bundle *packs.Bundle, usesGr
 		}
 	}
 	if usesGraphjin && graphqlURL == "" {
-		return nil, errors.New("The GraphJin data connection for this pack is unavailable")
+		return nil, errors.New("The DeepORG data connection for this pack is unavailable")
 	}
 	var graphjin *packGraphjinTarget
 	if usesGraphjin {
@@ -377,7 +377,7 @@ func (u *packUninstallRun) run(ctx context.Context, bundle *packs.Bundle, usesGr
 		root, label := "", ""
 		switch artifact.Kind {
 		case "spec", "saved_query":
-			root, label = configRoot, "GraphJin pack file"
+			root, label = configRoot, "DeepORG pack file"
 		case "skill":
 			root, label = workspace.Skills, "pack skill"
 		default:
@@ -422,7 +422,7 @@ func (u *packUninstallRun) run(ctx context.Context, bundle *packs.Bundle, usesGr
 			return nil, err
 		}
 		if current == nil {
-			return nil, fmt.Errorf("pack GraphJin artifact %s disappeared during uninstall", artifact.identity())
+			return nil, fmt.Errorf("pack DeepORG artifact %s disappeared during uninstall", artifact.identity())
 		}
 		retired[artifact.identity()] = *current
 	}

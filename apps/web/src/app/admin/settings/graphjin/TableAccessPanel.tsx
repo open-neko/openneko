@@ -48,7 +48,7 @@ export default function TableAccessPanel({
 
   if (error) return <p className="mt-3 text-ui-body-sm text-danger">OpenNeko could not list the tables: {error}</p>;
   if (!saved) return <p className="mt-3 text-ui-body-sm text-text2">Loading the tables.</p>;
-  if (rows.length === 0) return <p className="mt-3 text-ui-body-sm text-text2">GraphJin lists no table in this source.</p>;
+  if (rows.length === 0) return <p className="mt-3 text-ui-body-sm text-text2">DeepORG lists no table in this source.</p>;
 
   const changed = rows.filter((row, i) => row.access !== saved[i].access);
 

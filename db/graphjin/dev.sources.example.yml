@@ -1,21 +1,21 @@
-# Source-mode seed for the CUSTOMER-data GraphJin of the demo and of a
+# Source-mode seed for the CUSTOMER-data DeepORG of the demo and of a
 # development checkout (compare dev.example.yml, the legacy anonymous config).
-# The start step `openneko serve-init` imports it into GraphJin's store in
+# The start step `openneko serve-init` imports it into DeepORG's store in
 # OpenNeko's database.
 #
 # The JWT secret is per org, derived from the install's secret-key. openneko
-# serve hands it to GraphJin, and the import drops the placeholder below.
+# serve hands it to DeepORG, and the import drops the placeholder below.
 # Claims OpenNeko mints: { sub, role (admin|member|service), org_id, iat, exp },
 # with a 5-minute life.
 #
 # roles: must define every token role. Connection details are in `sources`;
-# GraphJin refuses GJ_DATABASE_* variables in sources mode.
+# DeepORG refuses GJ_DATABASE_* variables in sources mode.
 
 app_name: ./Graphjin/Neko-AdventureWorks (source mode)
 mode: agentic
 host_port: 0.0.0.0:8080
 production: true
-# OpenNeko and the GraphJin server agent both compile ad-hoc, role-scoped
+# OpenNeko and the DeepORG server agent both compile ad-hoc, role-scoped
 # GraphQL from chat. Production mode otherwise accepts only named queries from
 # the queries directory. This flag disables that query allow-list gate; it does
 # not bypass JWT authentication, source access, read_only, or admin-only roots.
@@ -65,7 +65,7 @@ mcp:
   # ask_graphjin_agent and breaks existing query/discovery paths.
   include_tools_with_agent: true
   # Mutations pass the MCP layer so API sources can take governed writes.
-  # Every database source stays read_only: true; GraphJin core blocks its
+  # Every database source stays read_only: true; DeepORG core blocks its
   # mutations and pins the flag at startup.
   allow_mutations: true
   allow_raw_queries: true
@@ -76,14 +76,14 @@ mcp:
   # the caller's token; the knowledge prefetch does the same.
   legacy_discovery: false
 
-# Agentic mode turns GraphJin's own agent on unless the config says otherwise.
+# Agentic mode turns DeepORG's own agent on unless the config says otherwise.
 agent:
   enabled: false
 
 analytics_mode: true
 
-# The AdventureWorks source is read-only. Durable GraphJin artifacts and
-# watches live in OpenNeko's dedicated Records GraphJin plane instead.
+# The AdventureWorks source is read-only. Durable DeepORG artifacts and
+# watches live in OpenNeko's dedicated Records DeepORG plane instead.
 artifacts:
   enabled: false
 watches:
@@ -106,7 +106,7 @@ roles:
     comment: Org admin
 
 # OL5 precondition 2: required to register a DB source with a password —
-# GraphJin seals the value to a gjsecret:// ref at apply (plaintext never
+# DeepORG seals the value to a gjsecret:// ref at apply (plaintext never
 # lands on disk). base64 that decodes to 32 bytes; provide via
 # GJ_SECRETS_KEYSTORE_KEY in deployment, never commit a real key.
 secrets:
@@ -140,7 +140,7 @@ system:
     # authenticated, NOT public — verified live: public leaks the
     # whole schema catalog to anonymous callers.
     gj_catalog: authenticated
-    # Native GraphJin admin roots are the second boundary behind
+    # Native DeepORG admin roots are the second boundary behind
     # OpenNeko's live role checks and approval workflow.
     gj_config: admin
     gj_security: admin

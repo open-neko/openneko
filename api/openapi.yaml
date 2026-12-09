@@ -324,7 +324,7 @@ components:
         error: {type: string}
         restored:
           type: boolean
-          description: True when GraphJin did not load the change and the old configuration is back
+          description: True when DeepORG did not load the change and the old configuration is back
     Error:
       type: object
       required:
@@ -4010,7 +4010,7 @@ paths:
       operationId: getAdminGraphjinConfig
       tags:
       - admin
-      summary: What the GraphJin config allows, and the stored config with secrets hidden
+      summary: What the DeepORG config allows, and the stored config with secrets hidden
       x-access: admin
       security:
       - session: []
@@ -4084,7 +4084,7 @@ paths:
       operationId: listAdminGraphjinHistory
       tags:
       - admin
-      summary: The versions of the stored GraphJin config, newest first
+      summary: The versions of the stored DeepORG config, newest first
       x-access: admin
       security:
       - session: []
@@ -4176,7 +4176,7 @@ paths:
       operationId: restoreAdminGraphjinHistoryVersion
       tags:
       - admin
-      summary: Store a past version again and wait until GraphJin serves it
+      summary: Store a past version again and wait until DeepORG serves it
       x-access: admin
       security:
       - session: []
@@ -4188,7 +4188,7 @@ paths:
         schema: {type: string}
       responses:
         '200':
-          description: GraphJin serves the restored configuration
+          description: DeepORG serves the restored configuration
           content:
             application/json:
               schema:
@@ -4206,7 +4206,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/GraphjinConfigWriteError'
         '409':
-          description: GraphJin did not load the change; the old configuration is back
+          description: DeepORG did not load the change; the old configuration is back
           content:
             application/json:
               schema:
@@ -4228,7 +4228,7 @@ paths:
       operationId: listAdminGraphjinSources
       tags:
       - admin
-      summary: The sources in the stored GraphJin config, without their passwords
+      summary: The sources in the stored DeepORG config, without their passwords
       x-access: admin
       security:
       - session: []
@@ -4278,7 +4278,7 @@ paths:
       operationId: changeAdminGraphjinSources
       tags:
       - admin
-      summary: Make one change to the stored GraphJin config and wait until GraphJin serves it
+      summary: Make one change to the stored DeepORG config and wait until DeepORG serves it
       x-access: admin
       security:
       - session: []
@@ -4300,7 +4300,7 @@ paths:
                   description: With register_source, replace the source that has this name
       responses:
         '200':
-          description: GraphJin serves the new configuration
+          description: DeepORG serves the new configuration
           content:
             application/json:
               schema:
@@ -4319,7 +4319,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/GraphjinConfigWriteError'
         '409':
-          description: GraphJin did not load the change; the old configuration is back
+          description: DeepORG did not load the change; the old configuration is back
           content:
             application/json:
               schema:
@@ -9605,7 +9605,7 @@ paths:
                   error:
                     type: string
         '503':
-          description: Managed GraphJin file storage is unavailable
+          description: Managed DeepORG file storage is unavailable
           content:
             application/json:
               schema:
@@ -13970,13 +13970,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
         '422':
-          description: No data source exists or GraphJin returned errors
+          description: No data source exists or DeepORG returned errors
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
         '502':
-          description: The GraphJin query failed
+          description: The DeepORG query failed
           content:
             application/json:
               schema:

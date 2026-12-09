@@ -9,7 +9,7 @@ import {
 import { WORKFLOW_SAVE_SCHEMA } from "../src/workflows/fence-schemas";
 
 describe("extractWorkflowSaveFence", () => {
-  it("documents executable GraphJin watch queries and dot-separated value paths", () => {
+  it("documents executable DeepORG watch queries and dot-separated value paths", () => {
     const watch = WORKFLOW_SAVE_SCHEMA.shape.triggers
       .unwrap()
       .shape.watch.unwrap();

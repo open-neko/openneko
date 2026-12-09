@@ -345,7 +345,7 @@ func (r *runTools) createActionRequest(ctx context.Context, in *jsObj) (any, err
 	scope, _ := in.vals["scope"].(string)
 	runID, _ := in.vals["workRunId"].(string)
 	if kind == "source_config_admin" {
-		return nil, errors.New("An admin makes this change in Admin settings, GraphJin config.")
+		return nil, errors.New("An admin makes this change in Admin settings, DeepORG config.")
 	}
 	if kind == graphjinAPIMutationKind && runID != "" {
 		if err := a.runHoldsDataSource(ctx, orgID, &runID); err != nil {

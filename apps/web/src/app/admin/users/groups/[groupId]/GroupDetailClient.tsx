@@ -63,7 +63,7 @@ export function GroupDetailClient({
           <div className="settings-card-head">
             <div>
               <h2 className="settings-card-title">Details</h2>
-              <p className="settings-card-copy">The GraphJin role for this group is og_{group.slug}. The role name does not change when you rename the group.</p>
+              <p className="settings-card-copy">The DeepORG role for this group is og_{group.slug}. The role name does not change when you rename the group.</p>
             </div>
           </div>
           <form

@@ -123,7 +123,7 @@ func (a *API) provisionSourcesMode(ctx context.Context, orgID string) error {
 		authMode = "jwt"
 		log.Printf("[host-provision] reconciled packaged demo data source auth_mode=jwt")
 	}
-	// A gj_catalog answer does not prove GraphJin verified the token, so an
+	// A gj_catalog answer does not prove DeepORG verified the token, so an
 	// explicit development source keeps its mode.
 	if authMode == "development" || authMode == "jwt" {
 		return nil

@@ -46,7 +46,7 @@ To host several small customers on one VM, use named installations. Each custome
 
 ## How your data gets in
 
-OpenNeko reads your data through **[DeepORG](https://deeporg.io)**, a GraphQL gateway that you point at the data you already have. DeepORG had the name GraphJin before, and OpenNeko's commands, files and screens still show that name:
+OpenNeko reads your data through **[DeepORG](https://deeporg.io)**, a GraphQL gateway that you point at the data you already have. DeepORG had the name GraphJin before, and OpenNeko's commands, files and settings still use that name:
 
 - **Databases.** Postgres, MySQL and [other databases](https://deeporg.io) get a generated query surface.
 - **Files, external APIs and custom code.** DeepORG's script layer gives each one GraphQL fields.

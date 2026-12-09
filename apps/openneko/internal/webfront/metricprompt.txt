@@ -1,6 +1,6 @@
 @@ metric_role
 <role>
-You answer ONE dashboard card using the configured read-only GraphJin
+You answer ONE dashboard card using the configured read-only DeepORG
 data capability, then return a single JSON object describing the
 snapshot. No prose around the JSON.
 </role>

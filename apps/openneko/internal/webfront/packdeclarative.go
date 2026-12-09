@@ -179,7 +179,7 @@ func declarativePackChecks(bundle *packs.Bundle, inputs map[string]any, secrets 
 			return fmt.Errorf("%s requires a saved query", check)
 		}
 		if bundle.Manifest.Artifacts.GraphJin == nil {
-			return fmt.Errorf("%s requires GraphJin artifacts", check)
+			return fmt.Errorf("%s requires DeepORG artifacts", check)
 		}
 		if !slices.Contains(packReadinessKnown, check) {
 			return fmt.Errorf("unsupported pack readiness check %s", check)
@@ -421,7 +421,7 @@ func packExposures(bundle *packs.Bundle) (map[string]map[string]packExposure, er
 				root = packString(v)
 			}
 			if id == "" || !graphqlName.MatchString(root) {
-				return nil, fmt.Errorf("action %s has an invalid GraphJin API operation", art.Key)
+				return nil, fmt.Errorf("action %s has an invalid DeepORG API operation", art.Key)
 			}
 			method, ok := methods[id]
 			if !ok {

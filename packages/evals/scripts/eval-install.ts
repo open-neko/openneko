@@ -607,7 +607,7 @@ export class EvalEpisode {
     }, "openneko web", () => this.logs());
   }
 
-  // openneko web reads the GraphJin configuration from the store. The start
+  // openneko web reads the DeepORG configuration from the store. The start
   // step puts the file there; its own path is in the episode folder, because
   // the start step removes a config file that it finds at that path.
   private storeGraphjinConfig(seed: string, env: NodeJS.ProcessEnv): void {
@@ -617,7 +617,7 @@ export class EvalEpisode {
       { cwd: this.root, env, encoding: "utf8", timeout: 120_000 },
     );
     if (result.status !== 0) {
-      throw new Error(`openneko serve-init could not store the GraphJin configuration: ${result.stderr || result.stdout}`);
+      throw new Error(`openneko serve-init could not store the DeepORG configuration: ${result.stderr || result.stdout}`);
     }
   }
 
@@ -769,7 +769,7 @@ export class EvalInstallHost {
 
   async dropDatabase(name: string): Promise<void> {
     await this.pool().query(`drop database if exists ${quoteIdent(name)} with (force)`);
-    // The start step makes two roles for each database that holds a GraphJin store.
+    // The start step makes two roles for each database that holds a DeepORG store.
     for (const role of [`neko_files_${name}`, `neko_graphjin_store_${name}`]) {
       await this.pool().query(`drop role if exists ${quoteIdent(role)}`).catch(() => {});
     }

@@ -26,7 +26,7 @@ type Source = {
 
 export default function AdminGraphjinPage() {
   return (
-    <AdminLoad title="GraphJin config" paths={["/api/v1/settings/data-sources", "/api/v1/settings/source-secrets"]}>
+    <AdminLoad title="DeepORG config" paths={["/api/v1/settings/data-sources", "/api/v1/settings/source-secrets"]}>
       {([sources, secrets]) => (
         <GraphjinSettings
           sources={[...(sources as { sources: Source[] }).sources].sort((a, b) => a.name.localeCompare(b.name))}
@@ -46,11 +46,11 @@ function GraphjinSettings({ sources, initialSecrets }: { sources: Source[]; init
 
   return (
     <AdminShell
-      title="GraphJin config"
+      title="DeepORG config"
       subtitle="The sources that OpenNeko reads, who reads each table, and each change of the config."
       back={{ href: "/admin/settings", label: "Settings" }}
     >
-      <StatGrid label="GraphJin status">
+      <StatGrid label="DeepORG status">
         <StatCard label="Sources" value={sources.length} />
         <StatCard label="Enabled" value={enabled.length} />
         <StatCard
@@ -72,9 +72,9 @@ function GraphjinSettings({ sources, initialSecrets }: { sources: Source[]; init
       <section className="settings-card">
         <div className="settings-card-head">
           <div>
-            <h2 className="settings-card-title">GraphJin endpoints</h2>
+            <h2 className="settings-card-title">DeepORG endpoints</h2>
             <p className="settings-card-copy">
-              The GraphJin servers that OpenNeko calls, and how it signs in to each.
+              The DeepORG servers that OpenNeko calls, and how it signs in to each.
             </p>
           </div>
           <Link
@@ -86,7 +86,7 @@ function GraphjinSettings({ sources, initialSecrets }: { sources: Source[]; init
         </div>
 
         {sources.length === 0 ? (
-          <p className="text-sm text-text2">No GraphJin endpoint yet.</p>
+          <p className="text-sm text-text2">No DeepORG endpoint yet.</p>
         ) : (
           <div className="overflow-x-auto">
             <table
@@ -148,7 +148,7 @@ function GraphjinSettings({ sources, initialSecrets }: { sources: Source[]; init
           <div>
             <h2 className="settings-card-title">RBAC claims</h2>
             <p className="settings-card-copy">
-              Claims minted for source-mode GraphJin requests.
+              Claims minted for source-mode DeepORG requests.
             </p>
           </div>
         </div>

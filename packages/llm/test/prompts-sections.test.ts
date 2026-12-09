@@ -133,7 +133,7 @@ describe("buildDataAccessSection", () => {
     ).toThrow(/native broker tool/);
   });
 
-  it("uses the complete native GraphJin MCP surface without shell access", () => {
+  it("uses the complete native DeepORG MCP surface without shell access", () => {
     const section = native();
     expect(section).toContain("mcp_neko_graphjin_execute_graphql");
     expect(section).toContain("mcp_neko_graphjin_query_catalog");

@@ -222,7 +222,7 @@ func TestKnowledgeSnapshotRefresh(t *testing.T) {
 	checks.Store(0)
 	revisions = []string{"r5", "r6", "r7", "r8"}
 	r = refreshKnowledgeSnapshot(root, "src-a", "agentic", true, revision, build)
-	if r.OK || r.Error != "GraphJin catalog changed during knowledge refresh; retrying on the next sweep" {
+	if r.OK || r.Error != "DeepORG catalog changed during knowledge refresh; retrying on the next sweep" {
 		t.Fatalf("a catalog that never settles: %+v", r)
 	}
 	if snap := readKnowledgeSnapshot(root); snap.Revision != "r4" {
@@ -382,7 +382,7 @@ func TestTurnContextKnowledgeAndSkillIndex(t *testing.T) {
 
 	fake.set(revisionQuery, knowledgeReply{Status: 500, Body: "{}"})
 	if !strings.Contains(load().Prompt, "salesorderheader") {
-		t.Fatal("a warm turn must read the snapshot without GraphJin")
+		t.Fatal("a warm turn must read the snapshot without DeepORG")
 	}
 	got = indexed()
 	if got[changed][1] != "" || got[changed][0] == "stale" || got[kept][1] != "m" {

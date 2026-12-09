@@ -7331,7 +7331,7 @@
           }
         }
       ],
-      "error": "action action.reset has an invalid GraphJin API operation"
+      "error": "action action.reset has an invalid DeepORG API operation"
     },
     {
       "name": "action other spec",

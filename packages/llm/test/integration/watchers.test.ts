@@ -1,4 +1,4 @@
-// OL4 — watchers (polling v1): a condition over a GraphJin query fires
+// OL4 — watchers (polling v1): a condition over a DeepORG query fires
 // the linked workflow once per debounce window; query errors are
 // recorded without firing; `changed` fires on value movement.
 

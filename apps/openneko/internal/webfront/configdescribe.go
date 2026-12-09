@@ -167,9 +167,9 @@ func cfgDatabaseSentences(source *jsObj) []string {
 		out = append(out, "The connection uses TLS.")
 	}
 	if cfgField(source, "read_only") == true {
-		out = append(out, "OpenNeko only reads it. GraphJin blocks every change to this database.")
+		out = append(out, "OpenNeko only reads it. DeepORG blocks every change to this database.")
 	} else {
-		out = append(out, "GraphJin does not block changes to this database.")
+		out = append(out, "DeepORG does not block changes to this database.")
 	}
 	access := cfgItem(source, "access")
 	return append(append(out, cfgAccessSentences("database", access)...), cfgTableSentences(access)...)
@@ -209,7 +209,7 @@ func cfgAPISentences(source *jsObj) []string {
 	}
 	capabilities := cfgItem(source, "capabilities")
 	if cfgField(source, "read_only") == true || capabilities.vals["api.write"] != true {
-		out = append(out, "OpenNeko only reads it. GraphJin blocks every write call.")
+		out = append(out, "OpenNeko only reads it. DeepORG blocks every write call.")
 	} else {
 		if capabilities.vals["api.delete"] == true {
 			out = append(out, "Write and delete calls are on, for the calls named below.")
@@ -239,7 +239,7 @@ func cfgFileSentences(source *jsObj) []string {
 	access := cfgItem(source, "access")
 	change := "Nobody can change or delete files through OpenNeko."
 	if writes && cfgField(source, "read_only") != true {
-		change = "GraphJin lets callers change files here."
+		change = "DeepORG lets callers change files here."
 	}
 	return []string{
 		"A file source " + where + ".",

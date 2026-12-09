@@ -277,13 +277,13 @@ func TestPackUninstallRollsBack(t *testing.T) {
 	x := newUninstallFixture(t)
 	x.gj.failApply = true
 	w := call(x.f, "POST", "/api/v1/admin/packs/slack/uninstall", `{"idempotencyKey":"k2"}`, x.admin)
-	if w.Code != 400 || !strings.Contains(w.Body.String(), "pack GraphJin config apply failed: apply refused") {
+	if w.Code != 400 || !strings.Contains(w.Body.String(), "pack DeepORG config apply failed: apply refused") {
 		t.Fatalf("apply failure: %d %s", w.Code, w.Body.String())
 	}
 	if got := x.scalar(t, `select status || '/' || failure_phase || '/' || compensation_status from pack_operation where idempotency_key = 'k2'`); got != "failed/uninstall/succeeded" {
 		t.Errorf("operation %s", got)
 	}
-	if got := x.scalar(t, `select status || '/' || last_error from pack_install where id = $1`, x.install); got != "installed/pack GraphJin config apply failed: apply refused" {
+	if got := x.scalar(t, `select status || '/' || last_error from pack_install where id = $1`, x.install); got != "installed/pack DeepORG config apply failed: apply refused" {
 		t.Errorf("install %s", got)
 	}
 	if _, err := os.Stat(filepath.Join(x.skillDir, "SKILL.md")); err != nil {
@@ -297,13 +297,13 @@ func TestPackUninstallRollsBack(t *testing.T) {
 	}
 	x.gj.failApply = false
 	w = call(x.f, "POST", "/api/v1/admin/packs/slack/uninstall", `{"idempotencyKey":"k2"}`, x.admin)
-	if w.Code != 400 || !strings.Contains(w.Body.String(), "pack GraphJin config apply failed") {
+	if w.Code != 400 || !strings.Contains(w.Body.String(), "pack DeepORG config apply failed") {
 		t.Errorf("replay of a failed key: %d %s", w.Code, w.Body.String())
 	}
 
 	x.gj.dropLater = true
 	w = call(x.f, "POST", "/api/v1/admin/packs/slack/uninstall", `{"idempotencyKey":"k3"}`, x.admin)
-	if w.Code != 400 || !strings.Contains(w.Body.String(), "pack GraphJin artifact source:source.slack disappeared during uninstall") {
+	if w.Code != 400 || !strings.Contains(w.Body.String(), "pack DeepORG artifact source:source.slack disappeared during uninstall") {
 		t.Fatalf("late failure: %d %s", w.Code, w.Body.String())
 	}
 	if _, err := os.Stat(filepath.Join(x.skillDir, "SKILL.md")); err != nil {

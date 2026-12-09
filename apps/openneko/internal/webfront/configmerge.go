@@ -137,7 +137,7 @@ func withoutFold(values []string, name string) []string {
 	})
 }
 
-// applyAccessPatch mirrors GraphJin's table patch: removes first, and an
+// applyAccessPatch mirrors DeepORG's table patch: removes first, and an
 // added table leaves the other lists.
 func applyAccessPatch(source *yaml.Node, access *jsObj) error {
 	plain := &jsObj{}
@@ -163,7 +163,7 @@ func applyAccessPatch(source *yaml.Node, access *jsObj) error {
 		}
 		names, ok := access.vals[key].([]any)
 		if !ok {
-			return fmt.Errorf("GraphJin access.%s must be a list", key)
+			return fmt.Errorf("DeepORG access.%s must be a list", key)
 		}
 		touched = true
 		for _, item := range names {
@@ -202,7 +202,7 @@ func boolInt(b bool) int {
 func persistSourceName(patch *jsObj) (string, error) {
 	name := trimmedText(patch.vals["name"])
 	if name == "" {
-		return "", errors.New("GraphJin source persistence needs a source name")
+		return "", errors.New("DeepORG source persistence needs a source name")
 	}
 	return name, nil
 }
@@ -212,10 +212,10 @@ func persistSourceName(patch *jsObj) (string, error) {
 func mergeGraphjinConfigUpdate(raw []byte, update *jsObj) (*yaml.Node, error) {
 	var doc yaml.Node
 	if err := yaml.Unmarshal(raw, &doc); err != nil {
-		return nil, fmt.Errorf("GraphJin config is not valid YAML: %s", strings.TrimPrefix(err.Error(), "yaml: "))
+		return nil, fmt.Errorf("DeepORG config is not valid YAML: %s", strings.TrimPrefix(err.Error(), "yaml: "))
 	}
 	if doc.Kind == 0 || len(doc.Content) == 0 || doc.Content[0].Kind != yaml.MappingNode {
-		return nil, errors.New("GraphJin config root must be a YAML object")
+		return nil, errors.New("DeepORG config root must be a YAML object")
 	}
 	root := doc.Content[0]
 	return &doc, mergeGraphjinRoot(root, update)
@@ -236,13 +236,13 @@ func mergeGraphjinRoot(root *yaml.Node, update *jsObj) error {
 		}
 	}
 	if sources.Kind != yaml.SequenceNode {
-		return errors.New("GraphJin config sources must be a YAML list")
+		return errors.New("DeepORG config sources must be a YAML list")
 	}
 	if list, ok := update.vals["update_sources"].([]any); ok {
 		for _, value := range list {
 			o, ok := value.(*jsObj)
 			if !ok {
-				return errors.New("GraphJin update_sources contains an invalid source")
+				return errors.New("DeepORG update_sources contains an invalid source")
 			}
 			if _, err := persistSourceName(o); err != nil {
 				return err
@@ -262,7 +262,7 @@ func mergeGraphjinRoot(root *yaml.Node, update *jsObj) error {
 		for i, value := range list {
 			s, ok := value.(string)
 			if !ok || jsTrim(s) == "" {
-				return fmt.Errorf("GraphJin remove_sources[%d] must be a source name", i)
+				return fmt.Errorf("DeepORG remove_sources[%d] must be a source name", i)
 			}
 			names[strings.ToLower(jsTrim(s))] = true
 		}
@@ -282,7 +282,7 @@ func mergeGraphjinRoot(root *yaml.Node, update *jsObj) error {
 		for _, value := range list {
 			o, ok := value.(*jsObj)
 			if !ok {
-				return errors.New("GraphJin source_patches contains an invalid source")
+				return errors.New("DeepORG source_patches contains an invalid source")
 			}
 			patch := &jsObj{}
 			for _, k := range o.ordered() {
@@ -296,7 +296,7 @@ func mergeGraphjinRoot(root *yaml.Node, update *jsObj) error {
 			}
 			existing := yamlSourceByName(sources, name)
 			if existing == nil {
-				return fmt.Errorf("GraphJin source %s is absent from the durable config", name)
+				return fmt.Errorf("DeepORG source %s is absent from the durable config", name)
 			}
 			mergeYAMLMap(existing, patch)
 			if access, ok := o.vals["access"].(*jsObj); ok {
@@ -320,16 +320,16 @@ func persistRoles(root *yaml.Node, v any) error {
 		yamlMapSet(root, "roles", node)
 	}
 	if node.Kind != yaml.SequenceNode {
-		return errors.New("GraphJin config roles must be a YAML list")
+		return errors.New("DeepORG config roles must be a YAML list")
 	}
 	for _, value := range roles {
 		role, ok := value.(*jsObj)
 		if !ok {
-			return errors.New("GraphJin roles contains an invalid role")
+			return errors.New("DeepORG roles contains an invalid role")
 		}
 		name := trimmedText(role.vals["name"])
 		if name == "" {
-			return errors.New("GraphJin role persistence needs a role name")
+			return errors.New("DeepORG role persistence needs a role name")
 		}
 		index := slices.IndexFunc(node.Content, func(item *yaml.Node) bool {
 			item = yamlTarget(item)

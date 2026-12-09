@@ -870,7 +870,7 @@ tools. DeepORG 3.28.22 removed its own two switches for config writes, so
 the start step takes them out of the document.
 
 No chat tool reads or changes the config. An admin changes it in Admin
-settings, GraphJin config:
+settings, DeepORG config:
 
 - Sources (`GET` and `POST /api/v1/admin/graphjin/sources`): add a
   PostgreSQL, MySQL or MariaDB source, replace its connection, or remove it.
@@ -912,7 +912,7 @@ OpenNeko says what a config does in plain sentences
 (`apps/openneko/internal/webfront/configdescribe.go`): for each source, its kind,
 host and database, whether DeepORG blocks changes, who may read, change and
 delete, and which tables are hidden, admin-only or open. Admin settings,
-GraphJin config shows them.
+DeepORG config shows them.
 
 The same page shows the stored config as read-only YAML
 (`graphjinStoredView` in `apps/openneko/internal/webfront/admingraphjin.go`),

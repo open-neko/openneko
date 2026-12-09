@@ -1,19 +1,19 @@
-# Production source-mode template for the CUSTOMER-data GraphJin.
+# Production source-mode template for the CUSTOMER-data DeepORG.
 #
 # A fresh install has no customer database source. The start step
-# `openneko serve-init` imports this seed into GraphJin's store in OpenNeko's
+# `openneko serve-init` imports this seed into DeepORG's store in OpenNeko's
 # database; an admin then adds the customer's database in Admin settings,
-# GraphJin config. The demo uses dev.sources.example.yml, which includes the
+# DeepORG config. The demo uses dev.sources.example.yml, which includes the
 # AdventureWorks source.
 #
-# The import drops the two placeholders below. openneko serve hands GraphJin
+# The import drops the two placeholders below. openneko serve hands DeepORG
 # the JWT secret, and the store seals the source passwords.
 
 app_name: OpenNeko Customer Data
 mode: agentic
 host_port: 0.0.0.0:8080
 production: true
-# OpenNeko and the GraphJin server agent compile ad-hoc, role-scoped GraphQL
+# OpenNeko and the DeepORG server agent compile ad-hoc, role-scoped GraphQL
 # from chat. This disables the production named-query allow-list; JWT auth,
 # source access, read_only, and admin-only roots still apply.
 disable_production_security: true
@@ -53,7 +53,7 @@ mcp:
   disable: false
   include_tools_with_agent: true
   # Mutations pass the MCP layer so API sources can take governed writes.
-  # Every database source stays read_only: true; GraphJin core blocks its
+  # Every database source stays read_only: true; DeepORG core blocks its
   # mutations and pins the flag at startup.
   allow_mutations: true
   allow_raw_queries: true
@@ -61,15 +61,15 @@ mcp:
   allow_dev_tools: false
   legacy_discovery: false
 
-# Agentic mode turns GraphJin's own agent on unless the config says otherwise.
+# Agentic mode turns DeepORG's own agent on unless the config says otherwise.
 agent:
   enabled: false
 
 analytics_mode: true
 
 # Customer sources are read-only by default and may be absent on first boot.
-# Durable GraphJin artifacts and watches live in OpenNeko's dedicated Records
-# GraphJin plane, never in a customer database.
+# Durable DeepORG artifacts and watches live in OpenNeko's dedicated Records
+# DeepORG plane, never in a customer database.
 artifacts:
   enabled: false
 watches:
@@ -78,7 +78,7 @@ watches:
 tasks:
   enabled: false
 
-# Keep every JWT role explicit: GraphJin re-normalizes roles on config updates,
+# Keep every JWT role explicit: DeepORG re-normalizes roles on config updates,
 # and a source's access.write block is generated only for roles listed here.
 # A JWT role that is missing from this list gets no block.
 roles:
@@ -91,7 +91,7 @@ roles:
   - name: admin
     comment: Org admin
 
-# Required for GraphJin to seal database passwords into gjsecret:// refs.
+# Required for DeepORG to seal database passwords into gjsecret:// refs.
 secrets:
   keystore:
     key: "REPLACE_WITH_BASE64_32_BYTE_KEY"

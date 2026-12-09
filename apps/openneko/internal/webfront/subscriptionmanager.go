@@ -660,7 +660,7 @@ type wsMessage struct {
 // followSubscription follows one trigger until ctx ends or its stream ends.
 // A trigger on a workflow output reads OpenNeko's database. A trigger on
 // customer data holds a graphql-transport-ws subscription open on the
-// customer GraphJin.
+// customer DeepORG.
 func (a *API) followSubscription(ctx context.Context, sub liveSubscription, acked func()) error {
 	if sub.SourceKind == "workflow_output" {
 		return a.followWorkflowOutput(ctx, sub, acked)
@@ -916,7 +916,7 @@ func (m *subscriptionManager) stop() {
 	}
 }
 
-// StartSubscriptionManager follows each enabled subscription on GraphJin and
+// StartSubscriptionManager follows each enabled subscription on DeepORG and
 // queues a workflow run for each match. It reads the subscription list each
 // minute until ctx ends.
 func (a *API) StartSubscriptionManager(ctx context.Context) {

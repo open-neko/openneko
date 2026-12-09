@@ -76,7 +76,7 @@ func TestFileSourceUpload(t *testing.T) {
 
 	t.Setenv("OPENNEKO_GRAPHJIN_CONFIG", "")
 	code, body := post(admin, doc, csv("a.csv", "x"))
-	expect("no config", code, body, 503, `{"error":"managed GraphJin file storage is unavailable"}`)
+	expect("no config", code, body, 503, `{"error":"managed DeepORG file storage is unavailable"}`)
 	t.Setenv("OPENNEKO_GRAPHJIN_CONFIG", configFile)
 	t.Setenv("OPENNEKO_GRAPHJIN_FILES_LOCAL_DIR", "")
 
@@ -195,7 +195,7 @@ func TestFileSourceUpload(t *testing.T) {
 
 	storeDocument(t, f.API, "sources: x\n")
 	code, body = post(admin, upPart{"sourceName", "", "other"}, csv("a.csv", "x"))
-	expect("sources not a list", code, body, 400, `{"error":"GraphJin config sources must be a YAML list"}`)
+	expect("sources not a list", code, body, 400, `{"error":"DeepORG config sources must be a YAML list"}`)
 	storeDocument(t, f.API, "sources:\n  - name: 5\n  - name: other2\n")
 	if code, body = post(admin, upPart{"sourceName", "", "other"}, csv("a.csv", "x")); code != 201 {
 		t.Fatalf("other: %d %s", code, body)

@@ -975,7 +975,7 @@ func (a *API) executeDataSourceAdmin(ctx context.Context, req *actionRequestReco
 // executeSourceConfigAdmin refuses a source change that a chat run filed
 // before release 7.0. An admin now makes the change in the settings.
 func (a *API) executeSourceConfigAdmin(context.Context, *actionRequestRecord) (*actionExecutionOutcome, error) {
-	return nil, errors.New("a chat request can no longer change the data source configuration; an admin makes this change in Admin settings, GraphJin config")
+	return nil, errors.New("a chat request can no longer change the data source configuration; an admin makes this change in Admin settings, DeepORG config")
 }
 
 func managedOpenAPISpecFilename(orgID, sourceName string) (string, error) {

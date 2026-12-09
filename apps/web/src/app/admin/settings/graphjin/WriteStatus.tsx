@@ -5,7 +5,7 @@ export function WriteStatus({ state }: { state: WriteState }) {
   if (state.kind === "saving") {
     return (
       <p role="status" className="m-0 text-ui-body-sm text-text2">
-        Saving. GraphJin loads the new configuration; a large source list can take some minutes.
+        Saving. DeepORG loads the new configuration; a large source list can take some minutes.
       </p>
     );
   }
@@ -18,7 +18,7 @@ export function WriteStatus({ state }: { state: WriteState }) {
   }
   return (
     <p role="alert" className="m-0 break-words text-ui-body-sm text-danger">
-      {state.restored ? "GraphJin did not load the change. The old configuration is back. " : "Not saved. "}
+      {state.restored ? "DeepORG did not load the change. The old configuration is back. " : "Not saved. "}
       {state.message}
     </p>
   );

@@ -566,7 +566,7 @@ func (a *API) runSavedQueryMetric(ctx context.Context, jobID, orgID, metricID, s
 		src = &packSource{GraphqlURL: deref(url), AuthMode: deref(auth)}
 	}
 	if src.GraphqlURL == "" {
-		return errors.New("saved-query metric has no enabled GraphJin source")
+		return errors.New("saved-query metric has no enabled DeepORG source")
 	}
 	var previous *string
 	if err := noRows(a.DB.QueryRow(ctx, `select value::text from metric_snapshot where metric_id::text = $1 order by captured_at desc limit 1`, metricID).Scan(&previous)); err != nil {

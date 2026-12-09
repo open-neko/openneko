@@ -283,7 +283,7 @@ func TestGroupGrantsFailureKeepsOldConfig(t *testing.T) {
 	store.Reloaded = func(context.Context, string, time.Time) error {
 		restarts = append(restarts, gjstoretest.Document(t, store))
 		if failFirst && len(restarts) == 1 {
-			return errors.New("GraphJin did not answer")
+			return errors.New("DeepORG did not answer")
 		}
 		return nil
 	}

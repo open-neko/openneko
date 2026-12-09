@@ -438,7 +438,7 @@ type Status struct {
 	KeyEnv      []string        `json:"key_env"`
 	Confinement json.RawMessage `json:"confinement,omitempty"`
 	// NetworkConfinement is how the OS confines the part of serve that holds
-	// the network: the files service and the GraphJin engines.
+	// the network: the files service and the DeepORG engines.
 	NetworkConfinement json.RawMessage `json:"network_confinement,omitempty"`
 	// Runner is "process" when each turn runs in an agent runner process.
 	Runner string `json:"runner,omitempty"`

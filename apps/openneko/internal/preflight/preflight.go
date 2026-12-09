@@ -90,7 +90,7 @@ type PortSpec struct {
 }
 
 // DefaultPorts are the only host ports a packaged bring-up publishes. Web is
-// the intentional server boundary; databases, GraphJin, brokers and the agent
+// the intentional server boundary; databases, DeepORG, brokers and the agent
 // runtime's sockets stay private.
 var DefaultPorts = []PortSpec{
 	{Label: "web", EnvVar: "OPENNEKO_PORT", Def: 3000, BindEnvVar: "OPENNEKO_WEB_BIND_ADDRESS", DefaultBind: "0.0.0.0"},

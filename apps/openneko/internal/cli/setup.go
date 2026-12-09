@@ -222,7 +222,7 @@ at the prompt) to finish at the web UI. Credential flags
 	cmd.Flags().StringVar(&provider, "provider", "", "Headless: primary model provider")
 	cmd.Flags().StringVar(&providerKey, "provider-key", "", "Headless: primary provider API key")
 	cmd.Flags().StringVar(&model, "model", "", "Headless: primary model (default: provider default)")
-	cmd.Flags().StringVar(&dataURL, "data-url", "", "GraphJin base URL (default: per-mode)")
+	cmd.Flags().StringVar(&dataURL, "data-url", "", "DeepORG base URL (default: per-mode)")
 	cmd.Flags().StringVar(&researchProvider, "research-provider", "", "Headless: research provider")
 	cmd.Flags().StringVar(&researchKey, "research-key", "", "Headless: research provider API key")
 	cmd.Flags().BoolVar(&noResearch, "no-research", false, "Headless: leave industry research disabled")

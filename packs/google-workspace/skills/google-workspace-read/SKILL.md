@@ -6,7 +6,7 @@ license: Apache-2.0
 
 # Read Google Workspace
 
-Use only the Google Workspace GraphJin sources installed by this pack. Select
+Use only the Google Workspace DeepORG sources installed by this pack. Select
 the smallest operation that answers the request.
 
 ## Available read operations

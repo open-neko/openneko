@@ -24,7 +24,7 @@ function deriveEndpoints(rootUrl: string): { graphqlUrl: string; mcpUrl: string 
 }
 
 // Accept whatever the user pastes — bare root, trailing slash, or a full
-// GraphJin endpoint URL — and reduce it to a clean root so deriveEndpoints
+// DeepORG endpoint URL — and reduce it to a clean root so deriveEndpoints
 // can append the canonical suffixes without doubling them.
 function deriveRoot(input: string): string {
   let s = input.trim().replace(/\/+$/, "");
@@ -87,13 +87,13 @@ export default function DataSourceForm({ initial }: { initial: DataSourcePayload
       <AppHeader back={{ href: "/admin/settings", label: "Settings" }} />
       <PageHeading
         title="Data source"
-        description="Set the GraphJin endpoint OpenNeko uses for business queries and agent tools."
+        description="Set the DeepORG endpoint OpenNeko uses for business queries and agent tools."
       />
 
       <section className="settings-card">
         <div className="grid gap-4">
           <Field
-            label="GraphJin URL *"
+            label="DeepORG URL *"
             htmlFor="graphjin-url"
             hint="Just the base URL. OpenNeko handles the GraphQL and MCP endpoints automatically."
           >

@@ -63,13 +63,13 @@ preview.
 
 ## Reads
 
-| GraphJin query | Use it to |
+| DeepORG query | Use it to |
 |---|---|
 | `resend_list_templates { id alias name status }` | Find a template the team designed in Resend |
 | `resend_get_template(template_id: "daily-ops-summary") { subject variables { key type fallback_value } }` | Read a template's subject and variable keys |
 | `resend_get_email(email_id: "…") { last_event to subject created_at }` | Check if an email was delivered, bounced, or opened |
 
-Write the arguments as literals; GraphJin does not take variables for them. The
+Write the arguments as literals; DeepORG does not take variables for them. The
 saved query `resend_email_templates` lists templates.
 
 ## Design an email with the operator

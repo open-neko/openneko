@@ -36,7 +36,7 @@ describe("graphjinQuery", () => {
     expect(result.data?.workflow_definition[0].id).toBe("x1");
   });
 
-  it("throws when GraphJin returns a non-2xx response", async () => {
+  it("throws when DeepORG returns a non-2xx response", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(
       new Response("internal error", { status: 500 }),
     );
@@ -48,7 +48,7 @@ describe("graphjinQuery", () => {
     ).rejects.toThrow(/500/);
   });
 
-  it("normalizes GraphJin string errors", async () => {
+  it("normalizes DeepORG string errors", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(
       new Response(JSON.stringify({ errors: ["blocked for role user"] }), {
         status: 200,

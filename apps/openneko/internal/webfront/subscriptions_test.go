@@ -196,7 +196,7 @@ func TestSubscriptionDryRun(t *testing.T) {
 		}
 	}
 	if len(got) != 0 {
-		t.Fatalf("GraphJin called: %v", got)
+		t.Fatalf("DeepORG called: %v", got)
 	}
 
 	seed(t, db, `insert into data_source (org_id, kind, name, graphql_url, is_default, created_at) values
@@ -220,7 +220,7 @@ func TestSubscriptionDryRun(t *testing.T) {
 	}
 	if len(got) != 1 || !strings.HasPrefix(got[0], "application/json ") || json.Unmarshal([]byte(strings.TrimPrefix(got[0], "application/json ")), &sent) != nil ||
 		sent.Query != query || sent.Variables == nil {
-		t.Errorf("GraphJin got %v", got)
+		t.Errorf("DeepORG got %v", got)
 	}
 
 	simple := `{"sourceKind":"source_change","limit":51,"filter":{"table":"orders","primary_key":["id"],"where":{}}}`

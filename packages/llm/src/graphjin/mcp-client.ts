@@ -22,7 +22,7 @@ export type GraphjinMcpRequestOptions = {
 
 let requestSequence = 0;
 
-/** GraphJin 3.20's stateless MCP era; avoids the legacy session/init path. */
+/** DeepORG 3.20's stateless MCP era; avoids the legacy session/init path. */
 export const GRAPHJIN_MCP_PROTOCOL_VERSION = "2026-07-28" as const;
 const GRAPHJIN_MCP_CLIENT_VERSION = "1.0.0" as const;
 
@@ -57,7 +57,7 @@ const SCHEMA_SINGLE_KEYWORDS = new Set([
 /**
  * JSON Schema permits boolean schemas at every schema position. The MCP SDK
  * version shipped by OpenNeko currently models those positions as objects and
- * rejects GraphJin's valid `true`/`false` subschemas while parsing tools/list.
+ * rejects DeepORG's valid `true`/`false` subschemas while parsing tools/list.
  * Convert them to exactly equivalent object schemas at the protocol boundary:
  * `{}` accepts everything and `{ not: {} }` accepts nothing.
  */
@@ -171,7 +171,7 @@ function parseResponseBody(text: string, contentType: string): JsonRpcResponse {
     }
   }
   if (!parsed || typeof parsed !== "object") {
-    throw new Error("GraphJin MCP returned an invalid JSON-RPC response");
+    throw new Error("DeepORG MCP returned an invalid JSON-RPC response");
   }
   return parsed;
 }
@@ -208,7 +208,7 @@ async function graphjinMcpRequest(
   const text = await response.text();
   if (!response.ok) {
     throw new Error(
-      `GraphJin MCP ${method} failed: ${response.status} ${text.slice(0, 1_000)}`.trim(),
+      `DeepORG MCP ${method} failed: ${response.status} ${text.slice(0, 1_000)}`.trim(),
     );
   }
   const body = parseResponseBody(
@@ -220,17 +220,17 @@ async function graphjinMcpRequest(
       ? ""
       : ` ${JSON.stringify(body.error.data).slice(0, 1_000)}`;
     throw new Error(
-      `GraphJin MCP ${method} error ${body.error.code ?? "unknown"}: ${body.error.message ?? "unknown error"}${detail}`,
+      `DeepORG MCP ${method} error ${body.error.code ?? "unknown"}: ${body.error.message ?? "unknown error"}${detail}`,
     );
   }
   if (!("result" in body)) {
-    throw new Error(`GraphJin MCP ${method} returned no result`);
+    throw new Error(`DeepORG MCP ${method} returned no result`);
   }
   return body.result;
 }
 
 /**
- * List every caller-visible GraphJin tool, following MCP cursors. GraphJin's
+ * List every caller-visible DeepORG tool, following MCP cursors. DeepORG's
  * current Streamable HTTP endpoint is stateless and accepts tools/list without
  * an initialize round-trip.
  */
@@ -253,10 +253,10 @@ export async function listGraphjinMcpTools(
     if (!result.nextCursor) return tools;
     cursor = result.nextCursor;
   }
-  throw new Error("GraphJin MCP tools/list exceeded 100 pages");
+  throw new Error("DeepORG MCP tools/list exceeded 100 pages");
 }
 
-/** Call one tool exactly as advertised by the caller-visible GraphJin server. */
+/** Call one tool exactly as advertised by the caller-visible DeepORG server. */
 export async function callGraphjinMcpTool(
   opts: GraphjinMcpRequestOptions,
   input: { name: string; arguments?: Record<string, unknown> },

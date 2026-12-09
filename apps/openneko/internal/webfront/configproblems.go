@@ -89,7 +89,7 @@ func quotedList(names []string) string {
 	return strings.Join(quoted, ", ")
 }
 
-// checkSourceConfigAnswers checks the admin's answers before GraphJin sees
+// checkSourceConfigAnswers checks the admin's answers before DeepORG sees
 // them. Each problem names the answer at fault.
 func checkSourceConfigAnswers(payload *jsObj, c answerCheckContext) []configProblem {
 	problems := []configProblem{}
@@ -239,7 +239,7 @@ func connectionProblem(message string) *configProblem {
 	return problem("host", fmt.Sprintf("OpenNeko could not connect to the database \"%s\" on %s port %s.", dbname, host, port))
 }
 
-// mapGraphjinConfigErrors ties each of GraphJin's error texts to the answer
+// mapGraphjinConfigErrors ties each of DeepORG's error texts to the answer
 // it came from.
 func mapGraphjinConfigErrors(errs any, payload *jsObj) []configProblem {
 	if s, ok := errs.(string); ok {
@@ -275,7 +275,7 @@ func mapGraphjinConfigErrors(errs any, payload *jsObj) []configProblem {
 			continue
 		}
 		if m := accessField.FindStringSubmatch(message); m != nil {
-			out = append(out, with(name(m[1]), fmt.Sprintf("GraphJin does not accept this %s access: %s.", m[1], m[2])))
+			out = append(out, with(name(m[1]), fmt.Sprintf("DeepORG does not accept this %s access: %s.", m[1], m[2])))
 			continue
 		}
 		switch {
@@ -284,11 +284,11 @@ func mapGraphjinConfigErrors(errs any, payload *jsObj) []configProblem {
 		case nameTaken.MatchString(message):
 			out = append(out, with(name(sourceField), "A source with this name already exists. Choose another name."))
 		case typeUnsupported.MatchString(message):
-			out = append(out, with(name("type"), "GraphJin does not support this database type."))
+			out = append(out, with(name("type"), "DeepORG does not support this database type."))
 		case systemDatabase.MatchString(message):
 			out = append(out, with(name("dbname"), "This is a system database. Choose the database that holds the business data."))
 		default:
-			out = append(out, with(nil, "GraphJin did not accept this change."))
+			out = append(out, with(nil, "DeepORG did not accept this change."))
 		}
 	}
 	return out

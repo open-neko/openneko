@@ -131,7 +131,7 @@ func TestTurnDataDatabase(t *testing.T) {
 	seed(t, db, `insert into item_grant (org_id, group_id, item_type, item_id)
 		select 'org', id, 'data_source', 'shop' from user_group where org_id = 'org' and slug = 'everyone'`)
 	if _, err := a.runTools(member).listGraphjinTools(ctx, graphjinCaller{OrgID: "org", RunID: &member.RunID}); err == nil ||
-		err.Error() != "no enabled GraphJin MCP endpoint configured" {
+		err.Error() != "no enabled DeepORG MCP endpoint configured" {
 		t.Fatalf("no source: %v", err)
 	}
 	seed(t, db, `insert into data_source (org_id, kind, name, graphql_url, mcp_url, auth_mode, enabled, is_default)
@@ -195,12 +195,12 @@ func TestTurnDataDatabase(t *testing.T) {
 
 	before := gj.count()
 	for _, query := range []string{"mutation { delete_orders { id } }", "mutation { crm_create_note(text: \"x\") { id } }"} {
-		if _, rpcErr = execute(map[string]any{"query": query}); rpcErr == nil || !strings.Contains(rpcErr.Message, "GraphJin mutation blocked: this OpenNeko has no GraphJin store") {
+		if _, rpcErr = execute(map[string]any{"query": query}); rpcErr == nil || !strings.Contains(rpcErr.Message, "DeepORG mutation blocked: this OpenNeko has no DeepORG store") {
 			t.Fatalf("a run's mutation: %v", rpcErr)
 		}
 	}
 	if gj.count() != before {
-		t.Fatal("a blocked mutation reached GraphJin")
+		t.Fatal("a blocked mutation reached DeepORG")
 	}
 
 	before = gj.count()
@@ -221,11 +221,11 @@ func TestTurnDataDatabase(t *testing.T) {
 		t.Fatalf("a held saved query: %v", err)
 	}
 
-	if _, rpcErr = execute(map[string]any{"query": "{ boom }"}); rpcErr == nil || rpcErr.Message != "MCP error -32603: GraphJin MCP tools/call failed: 500 boom" {
+	if _, rpcErr = execute(map[string]any{"query": "{ boom }"}); rpcErr == nil || rpcErr.Message != "MCP error -32603: DeepORG MCP tools/call failed: 500 boom" {
 		t.Fatalf("HTTP failure: %v", rpcErr)
 	}
 	if _, rpcErr = execute(map[string]any{"query": "{ bad }"}); rpcErr == nil ||
-		rpcErr.Message != `MCP error -32603: GraphJin MCP tools/call error -32000: bad where {"field":"x"}` {
+		rpcErr.Message != `MCP error -32603: DeepORG MCP tools/call error -32000: bad where {"field":"x"}` {
 		t.Fatalf("JSON-RPC error: %v", rpcErr)
 	}
 
@@ -241,8 +241,8 @@ func TestTurnDataDatabase(t *testing.T) {
 		t.Fatalf("development auth in production: %v", rpcErr)
 	}
 	seed(t, db, `update data_source set kind = 'postgres' where org_id = 'org'`)
-	if _, rpcErr = execute(map[string]any{"query": "{ orders { id } }"}); rpcErr == nil || !strings.Contains(rpcErr.Message, "is not a GraphJin server") {
-		t.Fatalf("not GraphJin: %v", rpcErr)
+	if _, rpcErr = execute(map[string]any{"query": "{ orders { id } }"}); rpcErr == nil || !strings.Contains(rpcErr.Message, "is not a DeepORG server") {
+		t.Fatalf("not DeepORG: %v", rpcErr)
 	}
 
 	rows, err := db.Query(ctx, `select path from control_plane_audit where run_id = $1 and path like '/v1/graphjin/%' order by id`, runMine)
@@ -298,7 +298,7 @@ func TestGraphjinToolPolicyParse(t *testing.T) {
 			t.Errorf("%q: %q %v", in, got, err)
 		}
 	}
-	if _, err := parseGraphjinToolPolicy("open"); err == nil || err.Error() != "unsupported GraphJin MCP tool policy: open" {
+	if _, err := parseGraphjinToolPolicy("open"); err == nil || err.Error() != "unsupported DeepORG MCP tool policy: open" {
 		t.Fatal(err)
 	}
 	if _, err := turnTools(turnBinding{GraphjinToolPolicy: "open"}, &fakeTools{}, nil); err == nil {

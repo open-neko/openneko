@@ -389,7 +389,7 @@ func TestMetricRefreshSavedQuery(t *testing.T) {
 		values ('org', 'CEO', 'net-revenue', 'pack', 'Net revenue', 'kpi', 'saved_query', $1::jsonb, 1, 'h1') returning id::text`, definition)
 
 	job := metricJob(t, db, `{"metricId":"`+cardID+`"}`)
-	if err := a.RunBuild(ctx, jobs.KindMetricRefresh, "org", job); err == nil || err.Error() != "saved-query metric has no enabled GraphJin source" {
+	if err := a.RunBuild(ctx, jobs.KindMetricRefresh, "org", job); err == nil || err.Error() != "saved-query metric has no enabled DeepORG source" {
 		t.Fatalf("no source: %v", err)
 	}
 	seed(t, db, `insert into data_source (org_id, kind, name, graphql_url, mcp_url, is_default, enabled) values ('org', 'graphjin', 'shop', $1, $1, true, true)`, gj.URL)

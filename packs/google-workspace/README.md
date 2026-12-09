@@ -1,6 +1,6 @@
 # Google Workspace solution pack
 
-This pack uses Google Workspace REST APIs through declarative GraphJin sources.
+This pack uses Google Workspace REST APIs through declarative DeepORG sources.
 It does not install the `gws` CLI, executables, containers, plugins, or package
 dependencies.
 
@@ -26,15 +26,15 @@ ports and hosted domains without a fixed callback address.
 
 The OAuth client secret remains in the deployment secret store. Access and
 refresh tokens are encrypted in separate database rows for each user and pack
-installation. Tokens refresh on use without rewriting the GraphJin configuration.
+installation. Tokens refresh on use without rewriting the DeepORG configuration.
 Disconnecting removes only that user's credentials and invalidates their pending
 account-bound approvals. Removing the pack deletes its personal credentials.
 
 Version 0.2.0 replaces the old shared-account model. Upgrade explicitly, then
 reconnect each user on Integrations; old shared access tokens are not adopted.
-Personal connections require GraphJin 3.20.77 or later, which includes the
+Personal connections require DeepORG 3.20.77 or later, which includes the
 request-credential bridge for multi-user OAuth (dosco/graphjin PR #638).
-OpenNeko pins GraphJin to 3.28.24. This pack needs GraphJin 3.20.77 or later.
+OpenNeko pins DeepORG to 3.28.24. This pack needs DeepORG 3.20.77 or later.
 
 The upstream Google Workspace CLI skill catalog is used as a task-coverage
 reference. Its CLI commands are not copied into this pack. Each adopted task is

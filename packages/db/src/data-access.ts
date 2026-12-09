@@ -146,7 +146,7 @@ export async function seedEveryoneDataAccess(
 }
 
 /**
- * Inputs for the GraphJin group grants generator: rules only for groups that
+ * Inputs for the DeepORG group grants generator: rules only for groups that
  * hold the rule's data source, and the groups holding each API operation.
  */
 export async function loadGroupGrantInputs(orgId: string, apiOperationIds: string[]) {
@@ -178,7 +178,7 @@ export async function loadGroupGrantInputs(orgId: string, apiOperationIds: strin
   return { groups: groups.map((g) => ({ slug: g.slug, name: g.name })), rules, apiOperationHolders };
 }
 
-/** GraphJin token claims for a user: group roles with rules and every group slug. */
+/** DeepORG token claims for a user: group roles with rules and every group slug. */
 export async function graphjinGroupClaims(orgId: string, userId: string): Promise<{ roles: string[]; groups: string[] }> {
   const found = rows<{ slug: string; has_rules: boolean }>(
     await db().execute(sql`

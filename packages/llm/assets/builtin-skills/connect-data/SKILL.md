@@ -1,12 +1,12 @@
 ---
 type: Skill
 name: connect-data
-description: "Use when someone asks how to connect a database, change who may read a table, or see or change the GraphJin config."
+description: "Use when someone asks how to connect a database, change who may read a table, or see or change the DeepORG config."
 ---
 
 # Connect data
 
-An admin changes the GraphJin config in Admin settings, GraphJin config.
+An admin changes the DeepORG config in Admin settings, DeepORG config.
 Chat has no tool that reads or changes it. Tell the person where to go:
 
 - **Connection secrets**: save the password of a database login.

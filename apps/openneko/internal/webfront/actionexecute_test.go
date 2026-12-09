@@ -166,11 +166,11 @@ func TestAdminActionAdaptersInGo(t *testing.T) {
 	scheduled := func(want int, step string) {
 		t.Helper()
 		if len(applied) != want {
-			t.Fatalf("%s: GraphJin applies scheduled %v, want %d", step, applied, want)
+			t.Fatalf("%s: DeepORG applies scheduled %v, want %d", step, applied, want)
 		}
 		for _, org := range applied {
 			if org != "org" {
-				t.Fatalf("%s: GraphJin apply scheduled for org %q", step, org)
+				t.Fatalf("%s: DeepORG apply scheduled for org %q", step, org)
 			}
 		}
 	}

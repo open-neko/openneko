@@ -28,7 +28,7 @@ func newRestoreCmd() *cobra.Command {
 		Use:   "restore <file> --confirm RESTORE",
 		Short: "Restore the database and config volumes from an `openneko backup` file",
 		Long: `Decrypt and verify the whole backup file first, then stop the stack, replace
-the OpenNeko and GraphJin volumes, restore the database from the dump, and
+the OpenNeko and DeepORG volumes, restore the database from the dump, and
 start the stack again (migrations bring an older backup forward). With an
 external database, restore replaces every object that the URL's login owns in
 the database that the URL names, and keeps its extensions. It stops before it

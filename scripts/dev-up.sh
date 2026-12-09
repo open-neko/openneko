@@ -12,7 +12,7 @@ compose() {
 mkdir -p "$OPENNEKO_DEV_STATE/graphjin" "$OPENNEKO_CONFIG_VOLUME"
 printf '%s\n' "$COMPOSE_PROJECT_NAME" > "$OPENNEKO_DEV_STATE/compose-project"
 
-# Host processes validate GraphJin configs with the pinned CLI.
+# Host processes validate DeepORG configs with the pinned CLI.
 graphjin_version="$(sed -n 's/^export const GRAPHJIN_VERSION = "\(.*\)";$/\1/p' packages/llm/src/graphjin/version.ts)"
 if ! "$OPENNEKO_DEV_STATE/bin/graphjin" version 2>/dev/null | grep -q " $graphjin_version"; then
   os="$(uname -s | tr '[:upper:]' '[:lower:]')"
@@ -32,7 +32,7 @@ fi
 compose up -d --wait neko-db
 (cd apps/openneko && go run ./cmd/openneko migrate)
 
-# The start step writes the GraphJin config to the store before serve starts.
+# The start step writes the DeepORG config to the store before serve starts.
 compose build openneko-serve
 compose run --rm --no-deps openneko-serve-init
 

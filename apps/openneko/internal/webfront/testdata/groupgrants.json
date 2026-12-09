@@ -497,22 +497,22 @@
     {
       "name": "invalid yaml",
       "raw": "sources: [\n",
-      "error": "GraphJin config is not valid YAML: Flow sequence in block collection must be sufficiently indented and end with a ] at line 2, column 1:\n\nsources: [\n\n^\n"
+      "error": "DeepORG config is not valid YAML: Flow sequence in block collection must be sufficiently indented and end with a ] at line 2, column 1:\n\nsources: [\n\n^\n"
     },
     {
       "name": "scalar root",
       "raw": "just-a-string\n",
-      "error": "GraphJin config root must be a YAML object"
+      "error": "DeepORG config root must be a YAML object"
     },
     {
       "name": "non-map identity",
       "raw": "sources: []\nidentity: [1]\n",
-      "error": "GraphJin config identity must be a YAML object"
+      "error": "DeepORG config identity must be a YAML object"
     },
     {
       "name": "non-list roles",
       "raw": "sources: []\nroles:\n  a: 1\n",
-      "error": "GraphJin config roles must be a YAML list"
+      "error": "DeepORG config roles must be a YAML list"
     }
   ]
 }

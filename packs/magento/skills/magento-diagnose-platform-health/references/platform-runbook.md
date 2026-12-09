@@ -9,10 +9,10 @@ openneko pack doctor magento
 ```
 
 The doctor verifies database connectivity, SELECT-only grants, Magento/store
-discovery, the GraphJin catalog, and optional operator readiness. Readiness
+discovery, the DeepORG catalog, and optional operator readiness. Readiness
 reasons have specific remediations:
 
-- `graphjin_version_unsupported`: keep analytics available. GraphJin is part
+- `graphjin_version_unsupported`: keep analytics available. DeepORG is part
   of the `openneko` program, so upgrade OpenNeko with `openneko upgrade`.
 - `integration_token_missing`: configure a least-privilege Magento Integration
   token through OpenNeko's encrypted secret flow if governed writes are wanted.

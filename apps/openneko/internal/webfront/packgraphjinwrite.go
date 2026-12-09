@@ -46,12 +46,12 @@ func unsupportedGraphjinConfigAPI(messages []string) error {
 	}
 	for _, m := range messages {
 		if noRemoteFilesMessage.MatchString(m) {
-			return fmt.Errorf("This GraphJin cannot take pack saved queries and OpenAPI documents through its API. Upgrade GraphJin to 3.21.0 or later, then install the pack again. (GraphJin said: %s)", m)
+			return fmt.Errorf("This DeepORG cannot take pack saved queries and OpenAPI documents through its API. Upgrade DeepORG to 3.21.0 or later, then install the pack again. (DeepORG said: %s)", m)
 		}
 	}
 	for _, m := range messages {
 		if oldGraphjinConfigFields.MatchString(m) {
-			return fmt.Errorf("GraphJin on this OpenNeko install is too old to apply pack configuration. Pack configuration needs GraphJin 3.18.35 or later. Upgrade GraphJin, then install the pack again. (GraphJin said: %s)", m)
+			return fmt.Errorf("DeepORG on this OpenNeko install is too old to apply pack configuration. Pack configuration needs DeepORG 3.18.35 or later. Upgrade DeepORG, then install the pack again. (DeepORG said: %s)", m)
 		}
 	}
 	return nil
@@ -96,7 +96,7 @@ func configObjects(v any) []any {
 	return out
 }
 
-// durablePackTables drops `database` from a table bound to a source: GraphJin
+// durablePackTables drops `database` from a table bound to a source: DeepORG
 // needs it on a live patch that adds the source and rejects it on a reload.
 func durablePackTables(v any) []any {
 	list := configObjects(v)
@@ -149,7 +149,7 @@ func assertPackOwnsSources(requested []any, current map[string]bool, owned map[s
 	for _, item := range requested {
 		name := jsStr(item.(*jsObj).vals["name"])
 		if name != "" && current[name] && !owned[name] {
-			return fmt.Errorf("GraphJin source %s already exists and is not owned by this pack", name)
+			return fmt.Errorf("DeepORG source %s already exists and is not owned by this pack", name)
 		}
 	}
 	return nil
@@ -162,7 +162,7 @@ func assertPackOwnsTables(requested []any, existing map[string]bool, owned map[s
 	for _, item := range requested {
 		name := jsStr(item.(*jsObj).vals["name"])
 		if existing[name] && !owned[name] {
-			return fmt.Errorf("GraphJin table %s already exists and is not owned by this pack", name)
+			return fmt.Errorf("DeepORG table %s already exists and is not owned by this pack", name)
 		}
 	}
 	return nil
@@ -240,7 +240,7 @@ func (a *API) readPackLiveConfig(ctx context.Context, endpoint, orgID string) (*
 }
 
 // previewThenApplyLive is previewThenApplyLive(): one gj_config update on a
-// GraphJin that keeps its own config, retried on a stale revision.
+// DeepORG that keeps its own config, retried on a stale revision.
 func (a *API) previewThenApplyLive(ctx context.Context, endpoint, orgID string, build func(*liveConfig) (*jsObj, error)) (*liveConfig, *jsObj, any, error) {
 	var conflict any
 	for attempt := 1; attempt <= packConfigAttempts; attempt++ {
@@ -249,7 +249,7 @@ func (a *API) previewThenApplyLive(ctx context.Context, endpoint, orgID string, 
 			return nil, nil, nil, err
 		}
 		if live.revision == nil {
-			return nil, nil, nil, errors.New("pack GraphJin config revision unavailable")
+			return nil, nil, nil, errors.New("pack DeepORG config revision unavailable")
 		}
 		revision := live.revision
 		if conflict != nil {
@@ -269,7 +269,7 @@ func (a *API) previewThenApplyLive(ctx context.Context, endpoint, orgID string, 
 				conflict = revisionFromConflict(preview.messages)
 				continue
 			}
-			return nil, nil, nil, fmt.Errorf("pack GraphJin config preview failed: %s", failureText(preview.messages, "invalid preview"))
+			return nil, nil, nil, fmt.Errorf("pack DeepORG config preview failed: %s", failureText(preview.messages, "invalid preview"))
 		}
 		applied, err := a.runGjConfig(ctx, endpoint, orgID, "apply", preview.row.vals["preview_id"], revision, update, fields)
 		if err != nil {
@@ -280,14 +280,14 @@ func (a *API) previewThenApplyLive(ctx context.Context, endpoint, orgID string, 
 				conflict = revisionFromConflict(applied.messages)
 				continue
 			}
-			return nil, nil, nil, fmt.Errorf("pack GraphJin config apply failed: %s", failureText(applied.messages, "apply rejected"))
+			return nil, nil, nil, fmt.Errorf("pack DeepORG config apply failed: %s", failureText(applied.messages, "apply rejected"))
 		}
 		return live, update, applied.row.vals["catalog_revision"], nil
 	}
-	return nil, nil, nil, errors.New("pack GraphJin config revision did not stabilize")
+	return nil, nil, nil, errors.New("pack DeepORG config revision did not stabilize")
 }
 
-// applyPackGraphjinConfigLive is applyPackGraphjinConfigLive(): GraphJin
+// applyPackGraphjinConfigLive is applyPackGraphjinConfigLive(): DeepORG
 // writes its own config, and the restore is a compensating update.
 func (a *API) applyPackGraphjinConfigLive(ctx context.Context, endpoint, orgID string, in packGraphjinUpdate) (*appliedPackGraphjin, error) {
 	requestedSources := configObjects(in.update.vals["update_sources"])
@@ -377,7 +377,7 @@ func writeFileAtomic(path string, content []byte, mode os.FileMode, suffix strin
 }
 
 // applyPackGraphjinConfig writes a pack's update to the stored configuration
-// and waits for GraphJin to load it. The restore puts the old document back
+// and waits for DeepORG to load it. The restore puts the old document back
 // when no later change is in the store.
 func (a *API) applyPackGraphjinConfig(ctx context.Context, in packGraphjinUpdate) (*appliedPackGraphjin, error) {
 	actor, reason := in.actor, in.reason
@@ -403,7 +403,7 @@ func (a *API) applyPackGraphjinConfig(ctx context.Context, in packGraphjinUpdate
 func packDocument(doc []byte, in packGraphjinUpdate) ([]byte, error) {
 	var plain any
 	if err := yaml.Unmarshal(doc, &plain); err != nil {
-		return nil, fmt.Errorf("GraphJin config is not valid YAML: %w", err)
+		return nil, fmt.Errorf("DeepORG config is not valid YAML: %w", err)
 	}
 	durable, _ := jsValueOf(plain).(*jsObj)
 	if durable == nil {

@@ -378,7 +378,7 @@ type watcherFire struct {
 }
 
 // sweepWatchers is sweepWatchers() of packages/llm/src/workflows/watchers.ts:
-// each due watcher runs its GraphJin query and queues its workflow on
+// each due watcher runs its DeepORG query and queues its workflow on
 // workflow_run_fire when the condition holds outside the quiet period.
 func (a *API) sweepWatchers(ctx context.Context, orgID string, now time.Time) ([]watcherFire, error) {
 	_, fired, err := a.sweepWatchersCounted(ctx, orgID, now)
@@ -508,7 +508,7 @@ func (a *API) watcherQuery(ctx context.Context, orgID, watcherID, workflowID, qu
 		src = fallback
 	}
 	if src == nil || src.GraphqlURL == "" {
-		return nil, errors.New("watcher has no enabled GraphJin source")
+		return nil, errors.New("watcher has no enabled DeepORG source")
 	}
 	vars, err := resolveWatcherVariables(variables, now)
 	if err != nil {

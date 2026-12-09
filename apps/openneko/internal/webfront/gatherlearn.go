@@ -974,7 +974,7 @@ func buildGatherPrompt(wf workflowRecord, runs []tracedRun, feedback string, rul
 		}
 		blocks = append(blocks, strings.Join(append(lines, "</run>"), "\n"))
 	}
-	tools := "the GraphJin tools (names that start with mcp_neko_graphjin_) and mcp_neko_memory_search"
+	tools := "the DeepORG tools (names that start with mcp_neko_graphjin_) and mcp_neko_memory_search"
 	if len(wf.NetworkHosts) > 0 {
 		tools += ", and web_fetch for these hosts: " + strings.Join(wf.NetworkHosts, ", ")
 	}

@@ -50,11 +50,11 @@ func assertDatabaseSourcesReadOnly(root *yaml.Node) error {
 		return nil
 	}
 	if sources.Kind != yaml.SequenceNode {
-		return errors.New("GraphJin config sources must be a YAML list")
+		return errors.New("DeepORG config sources must be a YAML list")
 	}
 	for _, item := range sources.Content {
 		if item.Kind != yaml.MappingNode {
-			return errors.New("GraphJin config source entries must be YAML objects")
+			return errors.New("DeepORG config source entries must be YAML objects")
 		}
 		if isNonDatabaseGrantSourceKind(strings.ToLower(yamlScalarField(item, "kind"))) {
 			continue
@@ -62,7 +62,7 @@ func assertDatabaseSourcesReadOnly(root *yaml.Node) error {
 		readOnly := yamlMapValue(item, "read_only")
 		var on bool
 		if readOnly == nil || readOnly.Tag != "!!bool" || readOnly.Decode(&on) != nil || !on {
-			return fmt.Errorf(`GraphJin database source "%s" is not read_only`, orDefault(yamlScalarField(item, "name"), "<unnamed>"))
+			return fmt.Errorf(`DeepORG database source "%s" is not read_only`, orDefault(yamlScalarField(item, "name"), "<unnamed>"))
 		}
 	}
 	return nil
@@ -104,7 +104,7 @@ func configAPIOperations(root *yaml.Node) map[string]graphjinAPIOperation {
 }
 
 // specOperationRoute reads the method and path of an operation from its
-// OpenAPI file; specs_dir may name the GraphJin container's own folder.
+// OpenAPI file; specs_dir may name the DeepORG container's own folder.
 func specOperationRoute(configDir string, op graphjinAPIOperation) (string, string) {
 	dirs := []string{}
 	if op.specsDir != "" {
@@ -178,7 +178,7 @@ func planGraphjinAPIMutation(config []byte, configDir, query string, variables m
 		return nil, errors.New("send the mutation alone, with no other operation and no fragment")
 	}
 	if config == nil {
-		return nil, errors.New("OpenNeko cannot read the GraphJin configuration, so it cannot prove that database sources are read-only")
+		return nil, errors.New("OpenNeko cannot read the DeepORG configuration, so it cannot prove that database sources are read-only")
 	}
 	root, err := parseGroupGrantsYAML(string(config))
 	if err != nil {
@@ -236,7 +236,7 @@ func goVariables(v any) (map[string]any, error) {
 	return out, nil
 }
 
-// savedQueryText asks GraphJin for a saved query; ok is false when the
+// savedQueryText asks DeepORG for a saved query; ok is false when the
 // reply names no operation and no query.
 func savedQueryText(ctx context.Context, ep graphjinEndpoint, name, namespace string) (operation, query string, ok bool) {
 	in := jsObjOf("name", name)
@@ -266,7 +266,7 @@ func savedQueryIsMutation(operation, query string) bool {
 }
 
 // planGraphjinMutation gives nil when the call changes nothing. A saved
-// query whose kind GraphJin does not give counts as a mutation.
+// query whose kind DeepORG does not give counts as a mutation.
 func (r *runTools) planGraphjinMutation(ctx context.Context, in graphjinToolCall) (*graphjinMutationPlan, error) {
 	if in.Name != "execute_graphql" && in.Name != "execute_saved_query" {
 		return nil, nil
@@ -279,7 +279,7 @@ func (r *runTools) planGraphjinMutation(ctx context.Context, in graphjinToolCall
 		return nil, err
 	}
 	if in.RunID == nil {
-		return nil, errors.New("GraphJin mutation blocked: only a run can ask for a change")
+		return nil, errors.New("DeepORG mutation blocked: only a run can ask for a change")
 	}
 	if err := r.api.runHoldsDataSource(ctx, in.OrgID, in.RunID); err != nil {
 		return nil, err
@@ -297,20 +297,20 @@ func (r *runTools) planGraphjinMutation(ctx context.Context, in graphjinToolCall
 			return nil, nil
 		}
 		if !ok || text == "" {
-			return nil, errors.New("GraphJin saved mutation blocked: OpenNeko cannot read the saved query")
+			return nil, errors.New("DeepORG saved mutation blocked: OpenNeko cannot read the saved query")
 		}
 		query = text
 	}
 	variables, err := goVariables(jsGet(in.Arguments, "variables"))
 	if err != nil {
-		return nil, errors.New("GraphJin mutation blocked: " + err.Error())
+		return nil, errors.New("DeepORG mutation blocked: " + err.Error())
 	}
 	plan, err := r.api.planAPIMutation(ctx, query, variables)
 	if err != nil {
-		return nil, errors.New("GraphJin mutation blocked: " + err.Error())
+		return nil, errors.New("DeepORG mutation blocked: " + err.Error())
 	}
 	if plan == nil {
-		return nil, errors.New("GraphJin saved mutation blocked: OpenNeko cannot read the saved query")
+		return nil, errors.New("DeepORG saved mutation blocked: OpenNeko cannot read the saved query")
 	}
 	plan.savedQuery, plan.namespace = name, namespace
 	return plan, nil
@@ -330,7 +330,7 @@ func (b turnBinding) requestGraphjinMutation(ctx context.Context, be toolBackend
 // it under the identity of the run that asked for it.
 func (a *API) executeGraphjinAPIMutation(ctx context.Context, req *actionRequestRecord) (*actionExecutionOutcome, error) {
 	if req.WorkRunID == nil || *req.WorkRunID == "" {
-		return nil, errors.New("a GraphJin API mutation needs the run that asked for it")
+		return nil, errors.New("a DeepORG API mutation needs the run that asked for it")
 	}
 	query, _ := req.Payload.vals["query"].(string)
 	saved, _ := req.Payload.vals["savedQuery"].(string)
@@ -344,10 +344,10 @@ func (a *API) executeGraphjinAPIMutation(ctx context.Context, req *actionRequest
 		err = errors.New("the request holds no mutation")
 	}
 	if err != nil {
-		return nil, errors.New("GraphJin mutation blocked: " + err.Error())
+		return nil, errors.New("DeepORG mutation blocked: " + err.Error())
 	}
 	if plan.source != req.Payload.vals["source"] || plan.operation != req.Payload.vals["operation"] {
-		return nil, errors.New("GraphJin mutation blocked: the operation differs from the approved one")
+		return nil, errors.New("DeepORG mutation blocked: the operation differs from the approved one")
 	}
 	ep, err := a.graphjinMCPAccess(ctx, req.OrgID, req.WorkRunID)
 	if err != nil {
@@ -356,7 +356,7 @@ func (a *API) executeGraphjinAPIMutation(ctx context.Context, req *actionRequest
 	tool, args := "execute_graphql", jsObjOf("query", query)
 	if saved != "" {
 		if _, text, _ := savedQueryText(ctx, ep, saved, namespace); text != query {
-			return nil, errors.New("GraphJin mutation blocked: the saved query changed after the approval")
+			return nil, errors.New("DeepORG mutation blocked: the saved query changed after the approval")
 		}
 		tool, args = "execute_saved_query", jsObjOf("name", saved)
 		if namespace != "" {
@@ -372,7 +372,7 @@ func (a *API) executeGraphjinAPIMutation(ctx context.Context, req *actionRequest
 	}
 	text := jsStringify(result, false)
 	if jsGet(result, "isError") == true || graphjinReplyHasErrors(result) {
-		return nil, errors.New("GraphJin refused the mutation: " + factValue(text))
+		return nil, errors.New("DeepORG refused the mutation: " + factValue(text))
 	}
 	operation := plan.source + "." + plan.operation
 	return &actionExecutionOutcome{Status: "succeeded", CommandOrOperation: &operation, Result: jsObjOf("graphjin", result)}, nil

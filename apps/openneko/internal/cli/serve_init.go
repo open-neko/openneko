@@ -105,8 +105,8 @@ func newServeInitCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&hold, "hold", false, "Stay up after the credentials are in --dir, so that a memory volume keeps them")
 	cmd.Flags().BoolVar(&check, "check", false, "Only check that --dir holds each credential")
 	cmd.Flags().BoolVar(&hand, "hand", false, "Print the credentials as one JSON line and write no file; the start step hands the line to serve")
-	cmd.Flags().StringVar(&gjConfig, "graphjin-config", os.Getenv("OPENNEKO_GRAPHJIN_CONFIG"), "Path in the folder of the customer GraphJin; a config file there from an earlier release moves into the store. Empty skips the GraphJin step")
-	cmd.Flags().StringVar(&gjSeed, "graphjin-seed", os.Getenv("OPENNEKO_GRAPHJIN_SEED"), "Template for the customer GraphJin configuration of a new install")
+	cmd.Flags().StringVar(&gjConfig, "graphjin-config", os.Getenv("OPENNEKO_GRAPHJIN_CONFIG"), "Path in the folder of the customer DeepORG; a config file there from an earlier release moves into the store. Empty skips the DeepORG step")
+	cmd.Flags().StringVar(&gjSeed, "graphjin-seed", os.Getenv("OPENNEKO_GRAPHJIN_SEED"), "Template for the customer DeepORG configuration of a new install")
 	return cmd
 }
 
@@ -197,8 +197,8 @@ var (
 	}
 )
 
-// ensureStoreSchema makes the schema of GraphJin's store and lets role work
-// in it. GraphJin finds the schema at its start, so role needs no right on
+// ensureStoreSchema makes the schema of DeepORG's store and lets role work
+// in it. DeepORG finds the schema at its start, so role needs no right on
 // the database. An install from an early 7.0 build gave role CREATE on the
 // database; this takes it back.
 func ensureStoreSchema(ctx context.Context, conn *pgx.Conn, database, role string) error {
@@ -225,7 +225,7 @@ func ensureStoreSchema(ctx context.Context, conn *pgx.Conn, database, role strin
 }
 
 // retireSubscriptionsRole takes the rights and the login from the role of the
-// removed subscriptions GraphJin, then drops it. A login that cannot drop the
+// removed subscriptions DeepORG, then drops it. A login that cannot drop the
 // role leaves it with no rights and no login.
 func retireSubscriptionsRole(ctx context.Context, conn *pgx.Conn, role string) error {
 	var exists bool

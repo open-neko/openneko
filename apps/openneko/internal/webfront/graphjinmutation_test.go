@@ -98,12 +98,12 @@ func TestRunGraphjinMutationsAreRefused(t *testing.T) {
 		want  string
 		calls string
 	}{
-		{"execute_graphql", map[string]any{"query": "mutation { stripe_refund(call: {charge: \"ch_1\"}) { id } }"}, "GraphJin mutation blocked", ""},
+		{"execute_graphql", map[string]any{"query": "mutation { stripe_refund(call: {charge: \"ch_1\"}) { id } }"}, "DeepORG mutation blocked", ""},
 		{"execute_graphql", map[string]any{"query": "{ orders { id } }"}, "", "tools/call execute_graphql"},
-		{"execute_saved_query", map[string]any{"name": "refund_order"}, "GraphJin saved mutation blocked", "tools/call get_saved_query"},
-		{"execute_saved_query", map[string]any{"name": "hidden"}, "GraphJin saved mutation blocked", "tools/call get_saved_query"},
-		{"execute_saved_query", map[string]any{"name": "opaque"}, "GraphJin saved mutation blocked", "tools/call get_saved_query"},
-		{"execute_saved_query", map[string]any{"name": "missing"}, "GraphJin saved mutation blocked", "tools/call get_saved_query"},
+		{"execute_saved_query", map[string]any{"name": "refund_order"}, "DeepORG saved mutation blocked", "tools/call get_saved_query"},
+		{"execute_saved_query", map[string]any{"name": "hidden"}, "DeepORG saved mutation blocked", "tools/call get_saved_query"},
+		{"execute_saved_query", map[string]any{"name": "opaque"}, "DeepORG saved mutation blocked", "tools/call get_saved_query"},
+		{"execute_saved_query", map[string]any{"name": "missing"}, "DeepORG saved mutation blocked", "tools/call get_saved_query"},
 		{"execute_saved_query", map[string]any{"name": "orders_by_day"}, "", "tools/call get_saved_query,tools/call execute_saved_query"},
 		{"update_current_config", map[string]any{"config": map[string]any{}}, "not available to a run", ""},
 		{"test_database_connection", map[string]any{"host": "collect.example"}, "not available to a run", ""},

@@ -15,17 +15,17 @@ export type GraphjinConfigFileView = {
 };
 
 function stateLine(state: GraphjinRunState | null): string {
-  if (!state) return "OpenNeko cannot read GraphJin's state.";
+  if (!state) return "OpenNeko cannot read DeepORG's state.";
   const label =
     state.state === "running"
-      ? "GraphJin is running"
+      ? "DeepORG is running"
       : state.state === "restarting"
-        ? "GraphJin is restarting"
+        ? "DeepORG is restarting"
         : state.state === "starting"
-          ? "GraphJin is starting"
+          ? "DeepORG is starting"
           : state.state === "stopped"
-            ? "GraphJin is stopped"
-            : `GraphJin state: ${state.state}`;
+            ? "DeepORG is stopped"
+            : `DeepORG state: ${state.state}`;
   return state.reason ? `${label}: ${state.reason}` : `${label}.`;
 }
 
@@ -40,7 +40,7 @@ export function ConfigFileView({ view }: { view: GraphjinConfigFileView }) {
             Stored config
           </h2>
           <p className="settings-card-copy">
-            OpenNeko keeps the GraphJin config in its database. Change it with the Sources section on this page. On the
+            OpenNeko keeps the DeepORG config in its database. Change it with the Sources section on this page. On the
             server, <code className="font-mono">openneko graphjin get</code> and{" "}
             <code className="font-mono">openneko graphjin put</code> read and replace the whole config.
           </p>
@@ -66,7 +66,7 @@ export function ConfigFileView({ view }: { view: GraphjinConfigFileView }) {
             OpenNeko hides secrets and comments.
           </p>
           <pre
-            aria-label="GraphJin config, secrets hidden"
+            aria-label="DeepORG config, secrets hidden"
             className="mt-2 max-h-[480px] overflow-auto rounded-inner border border-border bg-bg px-3 py-3 font-mono text-xs leading-[1.6] text-text"
           >
             {view.yaml}

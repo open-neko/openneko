@@ -6,17 +6,17 @@ export type GraphjinQueryOptions = {
   connectionBindings?: ConnectionBinding[];
   /** Trusted configuration-only requests must never attach personal tokens. */
   configurationOnly?: boolean;
-  /** Full GraphJin GraphQL endpoint URL, e.g. `http://host:8080/api/v1/graphql`. */
+  /** Full DeepORG GraphQL endpoint URL, e.g. `http://host:8080/api/v1/graphql`. */
   baseUrl: string;
   query: string;
   variables?: Record<string, unknown>;
   operationName?: string;
-  /** Sent as `X-Role` header for GraphJin role-based access. */
+  /** Sent as `X-Role` header for DeepORG role-based access. */
   role?: string;
   headers?: Record<string, string>;
   signal?: AbortSignal;
   /**
-   * A gj_config preview or apply can rebuild GraphJin's runtime, which
+   * A gj_config preview or apply can rebuild DeepORG's runtime, which
    * rediscovers every source. On a large schema that outlasts fetch's
    * 5-minute wait for response headers.
    */

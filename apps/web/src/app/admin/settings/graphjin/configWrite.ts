@@ -6,7 +6,7 @@ export type WriteState =
 
 type WriteReply = { ok?: boolean; error?: string; restored?: boolean; version?: string; result?: { version?: string; changed?: boolean }; changed?: boolean };
 
-// A config write answers only when GraphJin serves the new configuration,
+// A config write answers only when DeepORG serves the new configuration,
 // or when OpenNeko has put the old one back.
 export async function writeConfig(path: string, body: unknown, onState: (state: WriteState) => void): Promise<boolean> {
   onState({ kind: "saving" });
@@ -25,7 +25,7 @@ export async function writeConfig(path: string, body: unknown, onState: (state: 
     const changed = reply?.result?.changed ?? reply?.changed;
     onState({
       kind: "loaded",
-      message: changed === false ? "Nothing changed." : `Saved. GraphJin serves version ${version ?? "new"}.`,
+      message: changed === false ? "Nothing changed." : `Saved. DeepORG serves version ${version ?? "new"}.`,
     });
     return true;
   } catch (e) {

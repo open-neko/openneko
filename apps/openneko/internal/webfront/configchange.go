@@ -195,7 +195,7 @@ func specsPatch(spec, operation string, patch *jsObj) *jsObj {
 	return jsObjOf(spec, jsObjOf("operations", jsObjOf(operation, patch)))
 }
 
-// buildGraphjinConfigUpdate turns a typed proposal into GraphJin's additive
+// buildGraphjinConfigUpdate turns a typed proposal into DeepORG's additive
 // patch. resolve returns a stored secret's value; the model never sends one.
 func buildGraphjinConfigUpdate(payload *jsObj, resolve func(string) (string, error), opts configUpdateOptions) (*jsObj, error) {
 	action := jsStr(payload.vals["action"])
@@ -316,7 +316,7 @@ func buildGraphjinConfigUpdate(payload *jsObj, resolve func(string) (string, err
 		if payload.vals["apiDelete"] == true {
 			capabilities.set("api.delete", true)
 		}
-		// Packs ship API sources with read_only: true, and GraphJin checks
+		// Packs ship API sources with read_only: true, and DeepORG checks
 		// that flag before capabilities, access and allowed_roles.
 		update.set("update_sources", []any{jsObjOf("name", name, "read_only", false, "capabilities", capabilities,
 			"specs", specsPatch(spec, operation, operationPatch(payload, true, roles)))})
@@ -348,7 +348,7 @@ func registerSourceUpdate(payload *jsObj, resolve func(string) (string, error), 
 	tableAccess := &jsObj{}
 	switch kind {
 	case "database":
-		// GraphJin pins read_only at startup, so a later patch cannot lift it.
+		// DeepORG pins read_only at startup, so a later patch cannot lift it.
 		source.set("read_only", true)
 		typ := strings.ToLower(selectedText(payload.vals["type"], "postgres"))
 		if !containsString(databaseSourceTypes, typ) {
@@ -543,12 +543,12 @@ func validateFilePresignTTL(value string) error {
 	return nil
 }
 
-// managedFileSourceRuntimeRoot is the folder GraphJin reads a managed local
+// managedFileSourceRuntimeRoot is the folder DeepORG reads a managed local
 // file source from.
 func managedFileSourceRuntimeRoot(orgID, sourceName, runtimeBase string) (string, error) {
 	base := strings.TrimRight(runtimeBase, "/")
 	if !strings.HasPrefix(base, "/") && !filepath.IsLocal(base) {
-		return "", errors.New("managed GraphJin file runtime directory must be absolute or inside the config folder")
+		return "", errors.New("managed DeepORG file runtime directory must be absolute or inside the config folder")
 	}
 	dir, err := managedSource{orgID: orgID, name: sourceName}.dirName()
 	if err != nil {
@@ -620,7 +620,7 @@ func safeManifestContentType(value string) string {
 	return value
 }
 
-// graphjinInputWithJSONVariables writes a value in GraphJin's inline input
+// graphjinInputWithJSONVariables writes a value in DeepORG's inline input
 // syntax. An object with a key that is not a GraphQL name goes in a JSON
 // variable.
 func graphjinInputWithJSONVariables(v any) (literal, definitions string, variables *jsObj) {

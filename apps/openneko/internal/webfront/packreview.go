@@ -24,7 +24,7 @@ import (
 	"github.com/open-neko/neko/apps/openneko/internal/secrets"
 )
 
-const graphjinNoKeystoreMessage = "The connected GraphJin has no secrets keystore key, so it cannot store this pack's credentials. Set secrets.keystore.key in that GraphJin's config, for example with GJ_SECRETS_KEYSTORE_KEY, restart GraphJin, then install the pack again."
+const graphjinNoKeystoreMessage = "The connected DeepORG has no secrets keystore key, so it cannot store this pack's credentials. Set secrets.keystore.key in that DeepORG's config, for example with GJ_SECRETS_KEYSTORE_KEY, restart DeepORG, then install the pack again."
 
 var packEnvKeyChars = regexp.MustCompile(`[^A-Za-z0-9]+`)
 
@@ -269,7 +269,7 @@ func (a *API) packRuntime(ctx context.Context, orgID string, bundle *packs.Bundl
 			return nil, errors.New("this pack does not use a data source")
 		}
 		if prior != nil && prior.vals["source"] != nil {
-			return nil, errors.New("removing GraphJin artifacts requires uninstall first")
+			return nil, errors.New("removing DeepORG artifacts requires uninstall first")
 		}
 		return jsObjOf("bindings", &jsObj{vals: map[string]any{}}, "bindingHashes", &jsObj{vals: map[string]any{}}, "readiness", readiness), nil
 	}
@@ -332,7 +332,7 @@ func (a *API) packRuntime(ctx context.Context, orgID string, bundle *packs.Bundl
 		source = &available[0].packSource
 	}
 	if slices.ContainsFunc(m.OAuth, func(c packs.OAuthConnection) bool { return c.Scope == "user" }) && source.AuthMode != "jwt" {
-		return nil, errors.New("Personal connections require a GraphJin data connection with JWT authentication")
+		return nil, errors.New("Personal connections require a DeepORG data connection with JWT authentication")
 	}
 	var references []packs.Artifact
 	for _, art := range bundle.Artifacts {
@@ -392,7 +392,7 @@ func (a *API) packRuntime(ctx context.Context, orgID string, bundle *packs.Bundl
 		gj, _ := root["gj_config"].(map[string]any)
 		running, isList := gj["sources"].([]any)
 		if len(messages) > 0 || !isList {
-			return nil, errors.New("cannot verify selected GraphJin sources")
+			return nil, errors.New("cannot verify selected DeepORG sources")
 		}
 		find := func(list []any, name any) map[string]any {
 			for _, item := range list {

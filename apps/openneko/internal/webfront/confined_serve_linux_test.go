@@ -48,7 +48,7 @@ func freeTCP(t *testing.T) string {
 }
 
 // confinedServe starts openneko serve in a one-account layout, in production
-// mode, with a GraphJin child and the sandbox at sandboxURL.
+// mode, with a DeepORG child and the sandbox at sandboxURL.
 func confinedServe(t *testing.T, l native.Layout, home, dsn string, box sandbox.Config) runningServe {
 	t.Helper()
 	bin := releaseBinary(t)
@@ -148,8 +148,8 @@ func filesCall(t *testing.T, rs runningServe, method, path string, body []byte) 
 
 // TestConfinedServeDoesItsWork runs a confined serve, as production does in a
 // one-account layout, through a turn with a tool call, a terminal command in
-// the sandbox, a host call, an embedding call, a GraphJin query and the file
-// tools. The GraphJin config has no table, so a GraphQL answer of any kind
+// the sandbox, a host call, an embedding call, a DeepORG query and the file
+// tools. The DeepORG config has no table, so a GraphQL answer of any kind
 // shows that the child runs.
 func TestConfinedServeDoesItsWork(t *testing.T) {
 	st := confine.RunnerAvailable()
@@ -293,7 +293,7 @@ func TestConfinedServeDoesItsWork(t *testing.T) {
 			break
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("the GraphJin child of the confined serve did not answer: %d %s", code, body)
+			t.Fatalf("the DeepORG child of the confined serve did not answer: %d %s", code, body)
 		}
 		time.Sleep(100 * time.Millisecond)
 	}

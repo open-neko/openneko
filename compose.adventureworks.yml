@@ -160,7 +160,7 @@ services:
       NEKO_PG_PASSWORD: secret
       NEKO_PG_DATABASE: neko
       ADVENTUREWORKS_GRAPHJIN_ROOT: ${ADVENTUREWORKS_GRAPHJIN_ROOT:-http://graphjin:8080}
-      # Source checkout intentionally uses the legacy anonymous GraphJin
+      # Source checkout intentionally uses the legacy anonymous DeepORG
       # config above; keep the persisted mode aligned with that server.
       ADVENTUREWORKS_AUTH_MODE: none
       NO_PROXY: localhost,127.0.0.1,::1,neko-db,web,graphjin,adventureworks-db,host.docker.internal,host.internal

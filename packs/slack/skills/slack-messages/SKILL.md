@@ -10,10 +10,10 @@ license: Apache-2.0
 
 The `slack.message` action takes ids only: channels (`C…`, `G…`), DMs (`D…`),
 and users (`U…`, `W…`). It refuses `#channel` names and display names. When
-the operator names a person or a channel, resolve the id with a GraphJin read.
+the operator names a person or a channel, resolve the id with a DeepORG read.
 Write arguments as literals.
 
-| GraphJin query | Use it to |
+| DeepORG query | Use it to |
 |---|---|
 | `slack_lookup_user_by_email(email: "amit@acme.com") { ok error user { id name real_name } }` | Find a user by email |
 | `slack_get_user(user: "U0123ABCD") { ok error user { id name real_name tz profile { email title } } }` | Read one user |

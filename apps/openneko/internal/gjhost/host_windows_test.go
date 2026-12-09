@@ -31,7 +31,7 @@ func TestGraphJinSocketRefusesAnOpenFolderItDidNotMake(t *testing.T) {
 	path := filepath.Join(open, "gj.sock")
 	if ln, err := listen("unix:" + path); err == nil {
 		_ = ln.Close()
-		t.Fatal("GraphJin listens in a folder that is open to every account")
+		t.Fatal("DeepORG listens in a folder that is open to every account")
 	} else if !strings.Contains(err.Error(), "socket folder") {
 		t.Fatalf("refused for another reason: %v", err)
 	}
@@ -39,7 +39,7 @@ func TestGraphJinSocketRefusesAnOpenFolderItDidNotMake(t *testing.T) {
 		t.Errorf("refused, but left a socket at %s", path)
 	}
 	if ownacl.Verify(open) == nil {
-		t.Error("GraphJin changed the access list of a folder it did not make")
+		t.Error("DeepORG changed the access list of a folder it did not make")
 	}
 
 	fresh := filepath.Join(open, "graphjin", "gj.sock")
@@ -49,6 +49,6 @@ func TestGraphJinSocketRefusesAnOpenFolderItDidNotMake(t *testing.T) {
 	}
 	_ = ln.Close()
 	if err := ownacl.Verify(filepath.Dir(fresh)); err != nil {
-		t.Errorf("the new GraphJin socket folder is open: %v", err)
+		t.Errorf("the new DeepORG socket folder is open: %v", err)
 	}
 }

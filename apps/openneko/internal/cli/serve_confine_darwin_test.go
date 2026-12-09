@@ -127,7 +127,7 @@ func TestServeNetworkProbeChild(t *testing.T) {
 	allowed("write and read its files folder", err)
 	allowed("connect to a TCP service of the install", dial("tcp", in.TCP))
 	allowed("listen on TCP and accept", listenAndAccept("tcp", "127.0.0.1:0"))
-	allowed("listen on the GraphJin socket", listenAndAccept("unix", in.Check))
+	allowed("listen on the DeepORG socket", listenAndAccept("unix", in.Check))
 	_, err = net.LookupHost("example.com")
 	allowed("resolve a name", err)
 	allowed("verify a TLS certificate with the system trust store", verifyAppleChain(in.Chain))

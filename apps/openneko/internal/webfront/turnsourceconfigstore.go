@@ -26,7 +26,7 @@ func cutUTF16(s string, n int) string {
 
 // gjPost is graphjinQuery() in packages/llm/src/graphjin/client.ts for a
 // configuration query: data and the error messages, or an error when
-// GraphJin does not answer 2xx.
+// DeepORG does not answer 2xx.
 func gjPost(ctx context.Context, endpoint, token, query string) (any, []string, error) {
 	return gjPostVars(ctx, endpoint, token, query, &jsObj{})
 }
@@ -107,7 +107,7 @@ func (a *API) selectGraphjinSource(ctx context.Context, orgID string, dataSource
 		return nil, nil, nil, err
 	}
 	if len(found) == 0 {
-		return nil, nil, jsObjOf("error", "no enabled customer GraphJin data source was found"), nil
+		return nil, nil, jsObjOf("error", "no enabled customer DeepORG data source was found"), nil
 	}
 	if dataSourceID == nil && len(found) > 1 {
 		return nil, nil, jsObjOf("error", many), nil
@@ -126,7 +126,7 @@ func (a *API) readSourceConfigView(ctx context.Context, orgID, userID string, da
 		return early, err
 	}
 	if src.kind != "graphjin" {
-		return jsObjOf("source", source, "error", "the selected data source is not a GraphJin server"), nil
+		return jsObjOf("source", source, "error", "the selected data source is not a DeepORG server"), nil
 	}
 	token, err := a.mintGraphjinToken(graphjinClaims{orgID: orgID, userID: userID, role: "admin"}, 120*time.Second)
 	if err != nil {
@@ -141,7 +141,7 @@ func (a *API) readSourceConfigView(ctx context.Context, orgID, userID string, da
 	if len(messages) > 0 || row == nil {
 		message := cutUTF16(strings.Join(messages, "; "), 1000)
 		if message == "" {
-			message = "GraphJin did not return its config"
+			message = "DeepORG did not return its config"
 		}
 		return jsObjOf("source", source, "error", message), nil
 	}
@@ -221,7 +221,7 @@ func isSensitiveConfigKey(key string) bool {
 	return false
 }
 
-// redactSourceConfig is redactSourceConfig(): GraphJin's gj_config
+// redactSourceConfig is redactSourceConfig(): DeepORG's gj_config
 // redaction rules, applied again on OpenNeko's side.
 func redactSourceConfig(v any) any {
 	switch t := v.(type) {

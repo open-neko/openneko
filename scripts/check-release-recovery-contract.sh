@@ -25,11 +25,11 @@ grep -Fq 'for image in neko-db; do' "$smoke_workflow"
 grep -Fq 'org.openneko.storage-owner' "$smoke_workflow"
 grep -Fq 'test "$image_owner" = "999:999"' "$smoke_workflow"
 
-# Release builds must use the immutable versioned GraphJin asset URL. The API
+# Release builds must use the immutable versioned DeepORG asset URL. The API
 # asset-ID endpoint is rate limited for unauthenticated Docker build steps and
 # can return 403 even while the release asset itself remains healthy.
 if grep -Fq "api.github.com/repos/dosco/graphjin/releases/assets" Dockerfile; then
-  echo "GraphJin build still depends on the rate-limited GitHub API asset endpoint" >&2
+  echo "DeepORG build still depends on the rate-limited GitHub API asset endpoint" >&2
   exit 1
 fi
 grep -Fq 'releases/download/v${GRAPHJIN_VERSION}/deeporg_${GRAPHJIN_VERSION}_linux_${TARGETARCH}.tar.gz' Dockerfile

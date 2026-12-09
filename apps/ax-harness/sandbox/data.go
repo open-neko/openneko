@@ -22,7 +22,7 @@ import (
 // host. The bridge does not list it, so the model never sees it.
 const DataTool = "script_data_query"
 
-// DataQuery is one GraphJin read that a skill script asked for.
+// DataQuery is one DeepORG read that a skill script asked for.
 type DataQuery struct {
 	Query     string          `json:"query"`
 	Variables json.RawMessage `json:"variables,omitempty"`

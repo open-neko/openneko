@@ -44,10 +44,10 @@ func Import(file []byte, dir string) (Imported, error) {
 	}
 	var doc yaml.Node
 	if err := yaml.Unmarshal([]byte(reconciled.Content), &doc); err != nil {
-		return Imported{}, fmt.Errorf("the GraphJin configuration is not valid YAML: %w", err)
+		return Imported{}, fmt.Errorf("the DeepORG configuration is not valid YAML: %w", err)
 	}
 	if len(doc.Content) == 0 || doc.Content[0].Kind != yaml.MappingNode {
-		return Imported{}, errors.New("the GraphJin configuration must be a YAML object")
+		return Imported{}, errors.New("the DeepORG configuration must be a YAML object")
 	}
 	root := doc.Content[0]
 	out := Imported{}

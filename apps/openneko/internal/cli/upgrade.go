@@ -240,7 +240,7 @@ func runUpgrade(ctx context.Context, cmd *cobra.Command, opts upgradeOptions) er
 
 func restartUpgradedStack(ctx context.Context, sup *compose.Supervisor, project string, files []string, mode compose.Mode) error {
 	// Enter a real maintenance boundary before replacing the database image.
-	// Without this, old web/GraphJin containers can reconnect in the window
+	// Without this, old web/DeepORG containers can reconnect in the window
 	// between Postgres becoming healthy and the storage-reconcile step
 	// acquiring its locks. Remove every container of the project, including
 	// services that the new compose file no longer names: a release can drop

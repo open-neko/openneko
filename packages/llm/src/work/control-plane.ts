@@ -151,12 +151,12 @@ export interface AgentControlPlane {
     data: unknown;
     errors?: Array<{ message: string; path?: (string | number)[] }>;
   }>;
-  /** Complete caller-visible tool catalog from the configured GraphJin MCP. */
+  /** Complete caller-visible tool catalog from the configured DeepORG MCP. */
   listGraphjinTools(input: {
     orgId: string;
     runId?: string | null;
   }): Promise<Tool[]>;
-  /** Invoke one caller-visible GraphJin MCP tool with its native arguments. */
+  /** Invoke one caller-visible DeepORG MCP tool with its native arguments. */
   callGraphjinTool(input: {
     orgId: string;
     runId?: string | null;
@@ -313,7 +313,7 @@ export class InProcessControlPlane implements AgentControlPlane {
     input: CreateActionRequestInput,
   ): Promise<{ id: string; status: string }> {
     if (input.kind === "source_config_admin") {
-      throw new Error("An admin makes this change in Admin settings, GraphJin config.");
+      throw new Error("An admin makes this change in Admin settings, DeepORG config.");
     }
     if (input.workRunId && (await actionKindIsGranted(input.orgId, input.kind, input.scope))) {
       const actor = await entitlementActorForRun(input.orgId, input.workRunId);

@@ -22,8 +22,8 @@ variable "name" {
 variable "machine_type" {
   description = <<-EOT
     OpenNeko's "prod" mode runs six long-lived containers on one Docker
-    daemon: web, worker, Postgres, openneko serve, the internal GraphJin and
-    the customer-facing GraphJin. e2-standard-4 (4 vCPU / 16GB) is a
+    daemon: web, worker, Postgres, openneko serve, the internal DeepORG and
+    the customer-facing DeepORG. e2-standard-4 (4 vCPU / 16GB) is a
     reasonable floor; size up if you run several named instances on one VM,
     add the sandbox service or expect many agent turns at once.
   EOT

@@ -28,7 +28,7 @@ import (
 )
 
 // notForRealStart: a sandbox URL makes start check the sandbox, and
-// GJ_DATABASE_PASSWORD gives the customer GraphJin a database block that
+// GJ_DATABASE_PASSWORD gives the customer DeepORG a database block that
 // stops it. TestNoOpenNekoProcessShowsAPlantedSecret covers both.
 var notForRealStart = map[string]bool{"OPENNEKO_SANDBOX_URL": true, "GJ_DATABASE_PASSWORD": true}
 

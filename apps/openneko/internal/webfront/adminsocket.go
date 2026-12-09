@@ -8,7 +8,7 @@ import (
 	"github.com/open-neko/neko/apps/openneko/internal/gjstore"
 )
 
-// OperatorHandler serves the pack, source check, GraphJin import and health
+// OperatorHandler serves the pack, source check, DeepORG import and health
 // routes on the web's admin socket. The socket's file mode is the only check, so the
 // caller acts as an admin with no user.
 func (a *API) OperatorHandler() http.Handler {

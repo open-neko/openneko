@@ -486,7 +486,7 @@ ${summaryBlock}${transcript_lines}
 ${currentUserMessage}
 </current_user_message>
 @@ date_rule
-- For GraphJin date/range filters, do not put multiple operators under
+- For DeepORG date/range filters, do not put multiple operators under
   the same column object. Use
   `where: { and: [{ orderdate: { gte: "2024-06-30" } },
                    { orderdate: { lte: "2025-06-29" } }] }`
@@ -505,7 +505,7 @@ ${currentUserMessage}
   match", because it does not mean "not found". Never reuse an output from
   before the failure.
 @@ fanout_rule
-- A nested GraphJin response is flattened — one row per child. Summing
+- A nested DeepORG response is flattened — one row per child. Summing
   the parent column from that flattened payload double-counts by N
   children per parent. To get a correct parent-side total either (a)
   sum at the parent root only with no nested children, (b) use
@@ -513,7 +513,7 @@ ${currentUserMessage}
   queries — one parent-side aggregate and one child-side aggregate.
 @@ aggregate_rule
 - Make the database do the math. When the answer is a count, sum,
-  average, min/max, or a per-group breakdown, ask GraphJin for the
+  average, min/max, or a per-group breakdown, ask DeepORG for the
   aggregate (lift a `patterns` template) instead of fetching the raw
   rows and tallying them yourself — that returns a few numbers, not
   thousands of rows. Only pull raw rows when the user needs the rows
@@ -593,7 +593,7 @@ Help-card index (load detail with gj_catalog(id: "help:<topic>")):
 ${help_index}
 
 ================================================================================
-GraphJin DSL essentials:
+DeepORG DSL essentials:
 ================================================================================
 
 ${syntax}
@@ -617,13 +617,13 @@ Insights — relationships and query templates:
 ${insights}
 
 ================================================================================
-GraphJin DSL reference:
+DeepORG DSL reference:
 ================================================================================
 
 ${syntax}
 @@ data_access
 <data_access>
-The configured GraphJin server is the authoritative source for operational data.
+The configured DeepORG server is the authoritative source for operational data.
 Its complete caller-visible MCP tool catalog is brokered into this run with the
 native tool names and schemas. The source URL and short-lived
 ${credential} never enter your sandbox.
@@ -639,7 +639,7 @@ table columns, query kind `column` filtered by the returned table_name; for
 joins, search kind `relationship`. Use `${helpTool}` with `for` set to
 `discovery`, `schema`, `query`, or `mutations` only when intent-first
 catalog search does not provide enough guidance. Never guess a table, field,
-relationship, or GraphJin operator.
+relationship, or DeepORG operator.
 
 Validate non-trivial filters with `${validateTool}`. Prefer an approved saved
 query through `${savedQueryTool}` when the catalog supplies one. Otherwise,
@@ -647,7 +647,7 @@ execute GraphQL by calling `${queryTool}` with:
 
   { "query": "<your GraphQL operation>" }
 
-GraphJin itself applies the caller's role, source capabilities, and tool gates.
+DeepORG itself applies the caller's role, source capabilities, and tool gates.
 ${scripts}
 
 ${writes}
@@ -674,7 +674,7 @@ ${knowledgeBlock}
 Treat a refusal or unavailable tool as authoritative. A script receives the
 same refusal, so fix the query instead of changing the transport.
 
-Scripts query GraphJin themselves through the same `execute_graphql` tool,
+Scripts query DeepORG themselves through the same `execute_graphql` tool,
 identity, and policy. In Python, `from neko_data import query` and call
 `query(graphql, variables)`: it returns the data object and raises
 `NekoDataError` on any GraphQL error. In the shell, `$RUN_DIR/bin/neko-query '<graphql>'`
@@ -697,7 +697,7 @@ other state-changing operation even if the caller-visible server advertises it.
 @@ writes
 Database sources are read-only; the host rejects any mutation against
 them. Use state-changing tools against API sources only when the operator's
-request and the caller-visible GraphJin capability explicitly authorize the
+request and the caller-visible DeepORG capability explicitly authorize the
 operation.
 @@ agentic_discovery
 Use query_catalog detail rows as the primary discovery contract. Read
@@ -948,7 +948,7 @@ HOW TO BUILD THE PLAN
    future run. Merge calls when one call can return several results. Keep only
    calls that succeeded and whose results an output used.
 3. Use the call forms that succeeded in these runs. Test a query with the
-   GraphJin tools before you answer when you change it.
+   DeepORG tools before you answer when you change it.
    Some runs read their data from a script in the terminal. Write each of
    those reads as a GraphQL call of the plan, with the query that the script
    sent. The agent keeps the computing; the plan brings the data.

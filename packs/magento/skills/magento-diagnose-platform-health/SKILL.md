@@ -17,7 +17,7 @@ read-only unless an administrator performs a separately governed operation.
   `watch_indexer_health`.
 - For a stale dashboard or suspected connection gap, use `data_freshness` and
   `watch_api_data_freshness`.
-- For installation, credential, GraphJin, or action readiness, use the Magento
+- For installation, credential, DeepORG, or action readiness, use the Magento
   pack status/doctor path described in
   [the runbook](references/platform-runbook.md).
 

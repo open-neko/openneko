@@ -11,9 +11,9 @@ import (
 	"github.com/open-neko/neko/apps/openneko/internal/gjstore"
 )
 
-var errNoGraphjinStore = errors.New("this OpenNeko has no GraphJin store; `openneko serve-init` creates it")
+var errNoGraphjinStore = errors.New("this OpenNeko has no DeepORG store; `openneko serve-init` creates it")
 
-// graphjinStore is the store of the customer GraphJin configuration.
+// graphjinStore is the store of the customer DeepORG configuration.
 func (a *API) graphjinStore(ctx context.Context) (*gjstore.Store, error) {
 	a.gjMu.Lock()
 	defer a.gjMu.Unlock()
@@ -45,8 +45,8 @@ func (a *API) graphjinDocument(ctx context.Context) ([]byte, error) {
 	return doc, nil
 }
 
-// graphjinFolder is GraphJin's folder: OpenAPI files, saved queries and the
-// staged file sources. It is "" when OpenNeko runs no GraphJin.
+// graphjinFolder is DeepORG's folder: OpenAPI files, saved queries and the
+// staged file sources. It is "" when OpenNeko runs no DeepORG.
 func graphjinFolder() string {
 	file := strings.TrimSpace(os.Getenv("OPENNEKO_GRAPHJIN_CONFIG"))
 	if file == "" {
@@ -71,7 +71,7 @@ func (a *API) restoreGraphjin(ctx context.Context, actor, reason string, applied
 	}
 	_, err := a.changeGraphjin(ctx, gjstore.Change{Actor: actor, Reason: reason, Edit: func(doc []byte) ([]byte, error) {
 		if string(doc) != string(applied.After) {
-			return nil, errors.New("the GraphJin configuration changed after this change; the newer state is kept")
+			return nil, errors.New("the DeepORG configuration changed after this change; the newer state is kept")
 		}
 		return applied.Before, nil
 	}})

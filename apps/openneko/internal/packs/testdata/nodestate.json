@@ -369,7 +369,7 @@
         "materializedTarget": "../outside.yaml"
       },
       "hash": null,
-      "error": "pack materialized target escapes GraphJin config root: /tmp/outside.yaml"
+      "error": "pack materialized target escapes DeepORG config root: /tmp/outside.yaml"
     },
     {
       "name": "spec on the api",

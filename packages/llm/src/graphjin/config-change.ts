@@ -40,7 +40,7 @@ export function graphjinConfigPatchHash(payload: Record<string, unknown>): strin
     .digest("hex");
 }
 
-/** Serialize a JS value to GraphJin's inline gj_config input syntax. */
+/** Serialize a JS value to DeepORG's inline gj_config input syntax. */
 export function graphjinInputValue(value: unknown): string {
   if (value === null || value === undefined) return "null";
   if (typeof value === "string") return JSON.stringify(value);
@@ -179,7 +179,7 @@ export function assertDatabaseSourcesStayReadOnly(
 }
 
 /**
- * Convert OpenNeko's narrow, typed source-config proposal into GraphJin's
+ * Convert OpenNeko's narrow, typed source-config proposal into DeepORG's
  * additive patch shape. The optional resolver is trusted host code; a secret
  * value is never accepted from, or returned to, the model.
  */
@@ -323,8 +323,8 @@ export async function buildGraphjinConfigUpdate(
     const capabilities: Record<string, boolean> = { "api.write": true };
     if (payload.apiDelete === true) capabilities["api.delete"] = true;
     // One update carries every write setting, so a single approval and a
-    // single GraphJin apply open the operation.
-    // Packs ship API sources with read_only: true; GraphJin's source gate
+    // single DeepORG apply open the operation.
+    // Packs ship API sources with read_only: true; DeepORG's source gate
     // checks that flag before capabilities, access, and allowed_roles.
     update.update_sources = [
       {
@@ -361,7 +361,7 @@ export async function buildGraphjinConfigUpdate(
       return value;
     };
     if (kind === "database") {
-      // Customer databases are read-only by contract. GraphJin pins this flag
+      // Customer databases are read-only by contract. DeepORG pins this flag
       // at startup, so a later config patch cannot lift it.
       source.read_only = true;
       const type = selectedString(payload.type, "postgres").toLowerCase();

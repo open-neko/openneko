@@ -90,7 +90,7 @@
   },
   {
    "name": "ask_graphjin_agent",
-   "description": "Ask GraphJin's agent.",
+   "description": "Ask DeepORG's agent.",
    "inputSchema": {
     "type": "object",
     "properties": {
@@ -685,7 +685,7 @@
    "tools": [
     {
      "name": "graphjin_execute_graphql",
-     "description": "Run one GraphQL operation. OpenNeko exposes direct execution only; GraphJin enforces source and operation authorization.",
+     "description": "Run one GraphQL operation. OpenNeko exposes direct execution only; DeepORG enforces source and operation authorization.",
      "inputSchema": {
       "type": "object",
       "properties": {
@@ -761,7 +761,7 @@
     "neko_memory",
     "neko_graphjin"
    ],
-   "listThrows": "GraphJin MCP tools/list failed: 503",
+   "listThrows": "DeepORG MCP tools/list failed: 503",
    "tools": [
     {
      "name": "memory_search",
@@ -1540,7 +1540,7 @@
    "tools": [
     {
      "name": "workflow_builder_create_workflow",
-     "description": "Create or update a workflow. Upserts by name within the org — if a workflow with the same name already exists, it is updated in place. Use this when the operator asks to set up, modify, or rename a task or pipeline. Pass `triggers.cron` to run it on a schedule, or pass `triggers.watch` for a periodic scalar or aggregate condition. For a watch, first execute the GraphJin query successfully, then copy that exact query and derive `value_path` from its response data using dot-separated segments (including numeric array indexes such as `.0.`). Do not use bracket notation. `triggers.when` is instead for matching changed source rows and requires table/primary-key semantics. pass `batch` to define the workflow's own record field and CSV output columns for batch API execution. Batch support belongs to the workflow and does not require a skill (a workflow may use zero, one, or many). Pass `triggers.when` to fire it when a row in the operator's data source matches a filter (e.g. 'when stock dips below reorder point') — for the latter, introspect the schema first with the GraphJin MCP (`list_tables`, `describe_table`) to confirm the table, columns, and primary key. After saving, narrate the change in a sentence; the tool also emits a confirmation card the operator can click.",
+     "description": "Create or update a workflow. Upserts by name within the org — if a workflow with the same name already exists, it is updated in place. Use this when the operator asks to set up, modify, or rename a task or pipeline. Pass `triggers.cron` to run it on a schedule, or pass `triggers.watch` for a periodic scalar or aggregate condition. For a watch, first execute the DeepORG query successfully, then copy that exact query and derive `value_path` from its response data using dot-separated segments (including numeric array indexes such as `.0.`). Do not use bracket notation. `triggers.when` is instead for matching changed source rows and requires table/primary-key semantics. pass `batch` to define the workflow's own record field and CSV output columns for batch API execution. Batch support belongs to the workflow and does not require a skill (a workflow may use zero, one, or many). Pass `triggers.when` to fire it when a row in the operator's data source matches a filter (e.g. 'when stock dips below reorder point') — for the latter, introspect the schema first with the DeepORG MCP (`list_tables`, `describe_table`) to confirm the table, columns, and primary key. After saving, narrate the change in a sentence; the tool also emits a confirmation card the operator can click.",
      "inputSchema": {
       "type": "object",
       "properties": {
@@ -1750,13 +1750,13 @@
             "type": "string",
             "minLength": 3,
             "maxLength": 8000,
-            "description": "The exact GraphQL query already executed successfully through GraphJin. Copy it without rewriting it."
+            "description": "The exact GraphQL query already executed successfully through DeepORG. Copy it without rewriting it."
            },
            "value_path": {
             "type": "string",
             "minLength": 1,
             "maxLength": 400,
-            "description": "Dot-separated path under the successful GraphJin response data. Include numeric array segments, for example orders.0.count; bracket notation is not supported."
+            "description": "Dot-separated path under the successful DeepORG response data. Include numeric array segments, for example orders.0.count; bracket notation is not supported."
            },
            "op": {
             "type": "string",
@@ -2187,7 +2187,7 @@
     },
     {
      "name": "user_manager_request_data_access_change",
-     "description": "Propose which table rows and columns a group reads through GraphJin: set_table_access (groupId, source, table as name or schema.name, columns, rowFilter?) or remove_table_access (ruleId). rowFilter is a tree of {column, op, value} conditions joined with {and: []} or {or: []}; value may be {var: 'user_id'} or {var: 'user_groups'}. NEVER applies directly — an ADMIN must approve.",
+     "description": "Propose which table rows and columns a group reads through DeepORG: set_table_access (groupId, source, table as name or schema.name, columns, rowFilter?) or remove_table_access (ruleId). rowFilter is a tree of {column, op, value} conditions joined with {and: []} or {or: []}; value may be {var: 'user_id'} or {var: 'user_groups'}. NEVER applies directly — an ADMIN must approve.",
      "inputSchema": {
       "type": "object",
       "properties": {
@@ -4598,7 +4598,7 @@
     "neko_memory",
     "neko_graphjin"
    ],
-   "listThrows": "GraphJin MCP tools/list failed: 503",
+   "listThrows": "DeepORG MCP tools/list failed: 503",
    "tool": "graphjin_execute_graphql",
    "arguments": {
     "query": "{ orders { id } }"
@@ -4632,7 +4632,7 @@
     "neko_memory",
     "neko_graphjin"
    ],
-   "listThrows": "GraphJin MCP tools/list failed: 503",
+   "listThrows": "DeepORG MCP tools/list failed: 503",
    "tool": "memory_search",
    "arguments": {
     "query": "revenue"
@@ -4740,7 +4740,7 @@
      ]
     }
    },
-   "error": "MCP error -32603: MCP error -32603: GraphJin MCP direct-governed policy requires execute_graphql.query to be a non-empty string",
+   "error": "MCP error -32603: MCP error -32603: DeepORG MCP direct-governed policy requires execute_graphql.query to be a non-empty string",
    "controlPlane": [
     {
      "method": "listGraphjinTools",
@@ -4773,7 +4773,7 @@
      ]
     }
    },
-   "error": "MCP error -32603: MCP error -32603: GraphJin MCP direct-governed policy requires execute_graphql.query to be a non-empty string",
+   "error": "MCP error -32603: MCP error -32603: DeepORG MCP direct-governed policy requires execute_graphql.query to be a non-empty string",
    "controlPlane": [
     {
      "method": "listGraphjinTools",

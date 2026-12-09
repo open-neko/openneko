@@ -102,8 +102,8 @@ func newReleaseCheckCmd() *cobra.Command {
 	}
 	f := cmd.Flags()
 	f.BoolVar(&scheduler, "scheduler", false, "The workflow scheduler finished a database tick since this web started")
-	f.StringVar(&datasourceOrg, "datasource", "", "Run --query through GraphJin as this org's service role and require a row")
-	f.StringVar(&mcpURL, "mcp-url", "http://graphjin:8080/api/v1/mcp", "GraphJin MCP endpoint for --datasource")
+	f.StringVar(&datasourceOrg, "datasource", "", "Run --query through DeepORG as this org's service role and require a row")
+	f.StringVar(&mcpURL, "mcp-url", "http://graphjin:8080/api/v1/mcp", "DeepORG MCP endpoint for --datasource")
 	f.StringVar(&query, "query", "query { soh(limit: 1, order_by: { id: desc }) { id } }", "GraphQL query for --datasource")
 	f.BoolVar(&serveSocket, "serve-socket", false, "Connect to the agent socket of openneko serve (OPENNEKO_SERVE_SOCKET); fail when serve holds a model key or accepts one")
 	f.BoolVar(&sandboxCheck, "sandbox", false, "The sandbox is off, or its socket answers in a folder that holds none of serve's sockets; prints whether its network has a route out")

@@ -107,9 +107,9 @@ func (t Target) refusal(host string, port float64, database, user string) (strin
 	return "", ""
 }
 
-const PasswordHasNoLogin = "The saved password has no database and login. Save it again in the source card, or at Admin, Settings, GraphJin config, with the source's database and login."
+const PasswordHasNoLogin = "The saved password has no database and login. Save it again in the source card, or at Admin, Settings, DeepORG config, with the source's database and login."
 
-const PasswordHasNoTarget = "The saved password has no host and port. Save it again in the source card, or at Admin, Settings, GraphJin config with the source's host and port."
+const PasswordHasNoTarget = "The saved password has no host and port. Save it again in the source card, or at Admin, Settings, DeepORG config with the source's host and port."
 
 const ClearTextRefused = "The server asked for the password in clear text, so OpenNeko did not send it. Ask the database administrator to use scram-sha-256 for this login."
 
@@ -847,7 +847,7 @@ func Check(ctx context.Context, in Input) Result {
 		if !probe.verified {
 			if !in.AllowUnverifiedTLS {
 				findings = append(findings, Finding{Step: "login", Status: "fail", Field: "secretRef", Message: fmt.Sprintf(
-					"OpenNeko did not send the password, because it cannot verify the server's certificate (%s). Ask the database administrator for a valid certificate, or let an admin allow an unverified certificate for this password at Admin, Settings, GraphJin config.", probe.reason)})
+					"OpenNeko did not send the password, because it cannot verify the server's certificate (%s). Ask the database administrator for a valid certificate, or let an admin allow an unverified certificate for this password at Admin, Settings, DeepORG config.", probe.reason)})
 				return finish()
 			}
 			tlsConfig.InsecureSkipVerify = true

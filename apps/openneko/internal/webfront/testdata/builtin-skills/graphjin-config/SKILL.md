@@ -1,18 +1,18 @@
 ---
 type: Skill
 name: graphjin-config
-description: "Use when viewing, explaining, or proposing changes to GraphJin sources, roles, access, security, runtime settings, and reload behavior."
+description: "Use when viewing, explaining, or proposing changes to DeepORG sources, roles, access, security, runtime settings, and reload behavior."
 ---
 
-# GraphJin Config
+# DeepORG Config
 
-Use the source-config manager tools for GraphJin configuration requests. You
+Use the source-config manager tools for DeepORG configuration requests. You
 plan every change yourself. An admin approves each change before it applies.
 
 ## Workflow
 
 1. Call `mcp_neko_source_config_manager_describe_source_graph`. It names the
-   selected GraphJin data engine and lists its databases, capabilities and
+   selected DeepORG data engine and lists its databases, capabilities and
    namespaces.
 2. Call `mcp_neko_source_config_manager_describe_source_config`. It returns
    the current config: sources, roles, databases, tables, blocklist, system,
@@ -64,7 +64,7 @@ plan every change yourself. An admin approves each change before it applies.
    `mcp_neko_source_config_manager_list_openapi_specs` to find the asset ID.
 8. For a local file source, use the `localFiles` manifest from the submitted
    card. For S3 or GCS, collect the bucket and the applicable prefix, region,
-   endpoint, public base URL and presign TTL. GraphJin uses the deployment
+   endpoint, public base URL and presign TTL. DeepORG uses the deployment
    runtime identity for object-store credentials.
 9. For a supported edit, call
    `mcp_neko_source_config_manager_request_source_config_change` with the
@@ -72,12 +72,12 @@ plan every change yourself. An admin approves each change before it applies.
    config from step 2. Tell the admin what the change does and what stays the
    same.
 10. OpenNeko checks every proposal before the admin sees "approve": first
-   the answers, then GraphJin's live preview, then the config file with the
-   pinned GraphJin loader. When the result has `problems`, the change is not
+   the answers, then DeepORG's live preview, then the config file with the
+   pinned DeepORG loader. When the result has `problems`, the change is not
    filed. Each problem names the answer at fault in `field` and the fix in
    `message`. For a new source, the form comes back with each message beside
    its field. Tell the admin what to fix in one or two sentences and wait for
-   the new answers. Do not repeat GraphJin's `detail` text unless the admin
+   the new answers. Do not repeat DeepORG's `detail` text unless the admin
    asks for it.
 11. Summarize the proposal and its approval status. Say that nothing applies
    until an admin approves it.

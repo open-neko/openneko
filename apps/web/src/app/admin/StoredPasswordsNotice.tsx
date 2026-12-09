@@ -16,7 +16,7 @@ export function StoredPasswordsLine({ names }: { names: string[] }) {
       {names.length === 1 ? "The stored source password " : "The stored source passwords "}
       {names.join(", ")} {names.length === 1 ? "was" : "were"} saved before this release with no database and login. OpenNeko does not send{" "}
       {names.length === 1 ? "it" : "them"} until an admin saves {names.length === 1 ? "it" : "each"} again at{" "}
-      <Link href="/admin/settings/graphjin" className="text-accent underline">GraphJin config</Link>.
+      <Link href="/admin/settings/graphjin" className="text-accent underline">DeepORG config</Link>.
     </p>
   );
 }

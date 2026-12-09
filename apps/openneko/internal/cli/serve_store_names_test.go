@@ -14,7 +14,7 @@ func TestServeAndTheGraphJinChildUseTheSameStoreNames(t *testing.T) {
 		native.GraphJinJWTEnv:      gjhost.JWTSecretEnv,
 	} {
 		if got != want {
-			t.Errorf("serve hands %s, the GraphJin child reads %s", got, want)
+			t.Errorf("serve hands %s, the DeepORG child reads %s", got, want)
 		}
 	}
 }

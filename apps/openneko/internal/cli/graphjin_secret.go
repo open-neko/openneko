@@ -60,7 +60,7 @@ func newUUID() (string, error) {
 	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:]), nil
 }
 
-// prepareGraphjinStore makes sure that GraphJin's store holds the customer
+// prepareGraphjinStore makes sure that DeepORG's store holds the customer
 // configuration. A config file from an earlier release moves into the
 // store; a new install gets the seed. A later start adds the settings that
 // a new release needs.
@@ -95,7 +95,7 @@ func prepareGraphjinStore(ctx context.Context, out io.Writer, admin db.ConnConfi
 		return err
 	}
 	if version != gjhost.NoStoredConfig {
-		// GraphJin deletes the config file when it serves the store. A file
+		// DeepORG deletes the config file when it serves the store. A file
 		// that is here again came back with a return to an earlier release.
 		if text, err := os.ReadFile(gjConfig); err == nil {
 			imported, err := gjstore.Import(text, dir)
@@ -108,7 +108,7 @@ func prepareGraphjinStore(ctx context.Context, out io.Writer, admin db.ConnConfi
 				return fmt.Errorf("%s: %w", gjConfig, err)
 			}
 			if applied.Changed {
-				fmt.Fprintf(out, "%s differs from the stored GraphJin configuration, so it is the new version; the history holds the version before it (%d secrets and %d key files moved in)\n",
+				fmt.Fprintf(out, "%s differs from the stored DeepORG configuration, so it is the new version; the history holds the version before it (%d secrets and %d key files moved in)\n",
 					gjConfig, imported.Secrets, imported.KeyFiles)
 			}
 		} else if !os.IsNotExist(err) {
@@ -124,7 +124,7 @@ func prepareGraphjinStore(ctx context.Context, out io.Writer, admin db.ConnConfi
 			return err
 		}
 		if applied.Changed {
-			fmt.Fprintf(out, "updated the stored GraphJin configuration: system block %t, write policy %t, managed folders %t\n", r.System, r.WritePolicy, r.Paths)
+			fmt.Fprintf(out, "updated the stored DeepORG configuration: system block %t, write policy %t, managed folders %t\n", r.System, r.WritePolicy, r.Paths)
 		}
 		return nil
 	}
@@ -132,7 +132,7 @@ func prepareGraphjinStore(ctx context.Context, out io.Writer, admin db.ConnConfi
 	text, err := os.ReadFile(gjConfig)
 	if os.IsNotExist(err) {
 		if seed == "" {
-			return fmt.Errorf("the GraphJin store holds no configuration and no --graphjin-seed is set")
+			return fmt.Errorf("the DeepORG store holds no configuration and no --graphjin-seed is set")
 		}
 		from, reason = seed, "first configuration"
 		text, err = os.ReadFile(seed)
@@ -148,6 +148,6 @@ func prepareGraphjinStore(ctx context.Context, out io.Writer, admin db.ConnConfi
 		Edit: func([]byte) ([]byte, error) { return imported.Document, nil }}); err != nil {
 		return fmt.Errorf("%s: %w", from, err)
 	}
-	fmt.Fprintf(out, "customer GraphJin configuration written to the store from %s (%d secrets and %d key files moved in)\n", from, imported.Secrets, imported.KeyFiles)
+	fmt.Fprintf(out, "customer DeepORG configuration written to the store from %s (%d secrets and %d key files moved in)\n", from, imported.Secrets, imported.KeyFiles)
 	return nil
 }

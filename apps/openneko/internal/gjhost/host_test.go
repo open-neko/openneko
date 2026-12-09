@@ -233,11 +233,11 @@ func TestSupervisorOutlivesAGraphJinCrashAndRecovers(t *testing.T) {
 	})
 	st := state(t, file)
 	if st.Reason == "" || strings.Contains(st.Reason, ChangedReason) || strings.Contains(st.Reason, "\x1b") {
-		t.Fatalf("the state must carry GraphJin's last output; got %+v\nlog:\n%s", st, log)
+		t.Fatalf("the state must carry DeepORG's last output; got %+v\nlog:\n%s", st, log)
 	}
 	res, err := http.Post("http://"+addr+"/api/v1/graphql", "application/json", strings.NewReader(`{"query":"{ __typename }"}`))
 	if err != nil {
-		t.Fatalf("the GraphJin address must stay open while the engine is down: %v", err)
+		t.Fatalf("the DeepORG address must stay open while the engine is down: %v", err)
 	}
 	var body struct {
 		Errors []struct{ Message string } `json:"errors"`
@@ -245,7 +245,7 @@ func TestSupervisorOutlivesAGraphJinCrashAndRecovers(t *testing.T) {
 	_ = json.NewDecoder(res.Body).Decode(&body)
 	res.Body.Close()
 	if res.StatusCode != http.StatusServiceUnavailable || len(body.Errors) != 1 ||
-		!strings.HasPrefix(body.Errors[0].Message, "GraphJin is restarting: ") {
+		!strings.HasPrefix(body.Errors[0].Message, "DeepORG is restarting: ") {
 		t.Fatalf("status %d, body %+v", res.StatusCode, body)
 	}
 

@@ -120,7 +120,7 @@ func (a *API) storedSourcePassword(ctx context.Context, orgID, ref, kind, host s
 	err := a.DB.QueryRow(ctx, `select value_enc, host, port, dbname, login from data_source_secret where org_id = $1 and name = $2 limit 1`,
 		orgID, ref).Scan(&enc, &storedHost, &storedPort, &storedDB, &storedLogin)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return "", fmt.Errorf("no stored source secret named \"%s\"; add it in GraphJin Config first", ref)
+		return "", fmt.Errorf("no stored source secret named \"%s\"; add it in DeepORG Config first", ref)
 	}
 	if err != nil {
 		return "", err

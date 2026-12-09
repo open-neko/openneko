@@ -286,7 +286,7 @@ func userManagerTools(b turnBinding, be toolBackend) []toolDef {
 					stringArg(args, "intent"), withoutIntent(args))
 			}},
 		{server: server, name: "request_data_access_change", shape: dataAccessShape,
-			description: joinWords("Propose which table rows and columns a group reads through GraphJin:",
+			description: joinWords("Propose which table rows and columns a group reads through DeepORG:",
 				"set_table_access (groupId, source, table as name or schema.name, columns,",
 				"rowFilter?) or remove_table_access (ruleId). rowFilter is a tree of",
 				"{column, op, value} conditions joined with {and: []} or {or: []}; value",

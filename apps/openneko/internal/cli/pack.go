@@ -664,7 +664,7 @@ func packReadinessReason(reason string) string {
 	case "acl_missing":
 		return "the Magento API token needs more permissions"
 	case "graphjin_version_unsupported":
-		return "available after the required GraphJin update"
+		return "available after the required DeepORG update"
 	default:
 		return strings.ReplaceAll(reason, "_", " ")
 	}

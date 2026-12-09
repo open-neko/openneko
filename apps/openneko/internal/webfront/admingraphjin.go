@@ -77,7 +77,7 @@ func (a *API) graphjinStoredView(ctx context.Context) graphjinFileView {
 	}
 	store, err := a.graphjinStore(ctx)
 	if err != nil {
-		view.Error = strPtr("this OpenNeko has no GraphJin store")
+		view.Error = strPtr("this OpenNeko has no DeepORG store")
 		return view
 	}
 	raw, version, err := store.Read(ctx)

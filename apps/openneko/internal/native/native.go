@@ -249,7 +249,7 @@ var serveOwnSecrets = []string{ServeTokenKeyEnv, ServeDatabaseURLEnv, StoreDatab
 
 // ServeSecrets is the JSON line that serve reads on stdin: its own secrets
 // from env, or from the files that their _FILE variables name, and the
-// secret GraphJin and OTLP header variables for the customer GraphJin.
+// secret DeepORG and OTLP header variables for the customer DeepORG.
 func ServeSecrets(env []string) []byte {
 	values := handedValues(env, serveOwnSecrets)
 	_, secrets := secretenv.Split(env)

@@ -15,7 +15,7 @@ Use these definitions exactly when the user names a pack metric:
 - **Fulfillment backlog:** parent-item invoiced quantity less shipped and
   refunded quantity. The shipped aggregate intentionally lacks a terminal-order
   filter because that relationship filter is unreliable in the supported
-  GraphJin/MariaDB path; do not describe it as an exact count of open orders.
+  DeepORG/MariaDB path; do not describe it as an exact count of open orders.
 - **Fulfillment age:** median and oldest age of paid, non-terminal orders in the
   selected lookback window.
 - **Sales by store:** net invoiced base value grouped by store.

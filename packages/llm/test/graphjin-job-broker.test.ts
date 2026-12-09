@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { assertReadOnlyGraphql } from "../src/data-access";
 import { graphjinDevelopmentAuthHeaders } from "../src/data-access/graphjin";
 
-describe("GraphJin job broker read gate", () => {
+describe("DeepORG job broker read gate", () => {
   it("accepts explicit and shorthand query operations", () => {
     expect(() =>
       assertReadOnlyGraphql("query { orders(limit: 1) { id } }"),
@@ -27,7 +27,7 @@ describe("GraphJin job broker read gate", () => {
   });
 });
 
-describe("GraphJin development auth", () => {
+describe("DeepORG development auth", () => {
   it("forwards the Work actor identity used for source-aware API authorization", () => {
     expect(
       graphjinDevelopmentAuthHeaders(

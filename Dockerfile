@@ -62,7 +62,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       git openssh-client postgresql-client-16 \
     && rm -rf /var/lib/apt/lists/*
 
-# Pinned GraphJin binary for the backend eval. The release names it deeporg. The customer GraphJin runs inside openneko serve, linked from
+# Pinned DeepORG binary for the backend eval. The release names it deeporg. The customer DeepORG runs inside openneko serve, linked from
 # serv/v3 v3.28.24 (upstream commit 3f105de9f4a8, the replace lines in
 # apps/openneko/go.mod); bump both together.
 FROM debian:bookworm-slim AS graphjin-bin
@@ -151,7 +151,7 @@ RUN apk add --no-cache --upgrade libstdc++ ca-certificates-bundle
 COPY --from=node-alpine-distribution /usr/local/bin/node /usr/local/bin/node
 COPY --from=node-alpine-distribution /usr/local/share/doc/node /usr/local/share/doc/node
 
-# Stateless upstream used only by the backend eval to prove that GraphJin
+# Stateless upstream used only by the backend eval to prove that DeepORG
 # forwards an explicitly exposed API `call` mutation. It keeps no mutable
 # state, so repeated/cancelled episodes are deterministic and require no reset.
 FROM node-alpine-runtime AS eval-api-fixture
@@ -218,8 +218,8 @@ CMD ["--help"]
 
 # ─── 5d. neko-serve runtime ────────────────────────────────────────────
 # `openneko serve`: each user's private files, their keyword index in neko-db,
-# SQL over sheet tables, agent turns, the customer GraphJin and the
-# subscriptions GraphJin. DuckDB needs
+# SQL over sheet tables, agent turns, the customer DeepORG and the
+# subscriptions DeepORG. DuckDB needs
 # libstdc++, so the base is the distroless cc image. The folders are created
 # here so a fresh named volume is owned by the non-root user.
 FROM debian:bookworm-slim AS serve-data
@@ -244,7 +244,7 @@ ENTRYPOINT ["/openneko"]
 CMD ["serve"]
 
 # ─── 6. graphjin-runtime ───────────────────────────────────────────────
-# The GraphJin binary alone, for the backend eval stack.
+# The DeepORG binary alone, for the backend eval stack.
 FROM alpine:3.22 AS graphjin-runtime
 RUN apk add --no-cache --upgrade ca-certificates ca-certificates-bundle curl tini
 COPY --from=graphjin-bin /usr/local/bin/graphjin /usr/local/bin/graphjin

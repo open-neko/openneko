@@ -1,4 +1,4 @@
-# GraphJin knowledge pack (agentic mode)
+# DeepORG knowledge pack (agentic mode)
 
 This directory holds a SLIM bootstrap prefetched from the role-aware
 `gj_catalog` root: table, database, and API operation summaries, the help-card index,
@@ -21,7 +21,7 @@ card (details_json, examples_json, edges_json, safety_json). Start from
 
 For join planning, use relationship catalog rows plus table-card
 `details_json`, `examples_json`, and `edges_json`. Source-mode
-deployments may disable GraphJin dev tools, so do not call `find_path`,
+deployments may disable DeepORG dev tools, so do not call `find_path`,
 `explore_relationships`, `get_table_sample`, `list_tables`,
 `describe_table`, or `health`.
 

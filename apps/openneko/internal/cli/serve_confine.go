@@ -54,7 +54,7 @@ func programSpec(duckdb string) confine.Spec {
 }
 
 // serveSpec is the network part of serve: the files service and the
-// customer GraphJin. It keeps no agent run,
+// customer DeepORG. It keeps no agent run,
 // no key door and no credentials folder.
 func serveSpec(f serveFolders) confine.Spec {
 	spec := programSpec(f.duckdb)

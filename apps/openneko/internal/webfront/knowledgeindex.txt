@@ -1,11 +1,11 @@
-# GraphJin knowledge pack
+# DeepORG knowledge pack
 
-This directory holds JSON files prefetched from the running GraphJin
+This directory holds JSON files prefetched from the running DeepORG
 server's HTTP discovery endpoints (`/api/v1/discovery/{section}`),
 plus this index. The four JSONs are regenerated on every worker boot
 and on demand. Broad discovery dumps are already on disk in the JSONs
 below. Use the runtime's native GraphQL query tool for database reads;
-never use a shell command, direct GraphJin connection, or dev tool.
+never use a shell command, direct DeepORG connection, or dev tool.
 
 ## Files
 
@@ -14,7 +14,7 @@ never use a shell command, direct GraphJin connection, or dev tool.
   tables exist before constructing a query.
 
 - **`namespaces.json`** — the namespaces / databases configured in
-  GraphJin (when there are multiple). For most analytics tasks the
+  DeepORG (when there are multiple). For most analytics tasks the
   default namespace is fine; consult this only when a query has to
   target a non-default database.
 
@@ -23,7 +23,7 @@ never use a shell command, direct GraphJin connection, or dev tool.
   data-quality flags. Read this **first** when planning a
   multi-table query. Use the relationship paths already present here.
 
-- **`syntax.json`** — the GraphJin DSL reference (operators,
+- **`syntax.json`** — the DeepORG DSL reference (operators,
   aggregations, pagination, ordering, expression aggregates,
   directives, common mistakes). Read this when authoring a non-trivial
   query — especially aggregations (`count_*`, `sum(expr: ...)`,

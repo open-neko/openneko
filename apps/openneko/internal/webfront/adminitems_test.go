@@ -215,7 +215,7 @@ func TestAdminItems(t *testing.T) {
 	}
 	catalog.fail = true
 	if w := call(f, "GET", "/api/v1/admin/data-access/tables?source=shop", "", admin); w.Code != 200 || w.Body.String() != `{"tables":[]}` {
-		t.Errorf("tables, GraphJin errors: %d %s", w.Code, w.Body.String())
+		t.Errorf("tables, DeepORG errors: %d %s", w.Code, w.Body.String())
 	}
 	seed(t, db, `update data_source set enabled = false where org_id = 'org'`)
 	if w := call(f, "GET", "/api/v1/admin/items?type=team_memory", "", admin); w.Code != 200 || w.Body.String() != `{"items":[{"id":"global","label":"Global company memory"}]}` {
@@ -472,14 +472,14 @@ func TestAdminDataAccess(t *testing.T) {
 	if w := call(f, "PATCH", settings, `{"enabled":"yes"}`, admin); w.Code != 400 || w.Body.String() != `{"error":"enabled must be true or false"}` {
 		t.Errorf("settings bad: %d %s", w.Code, w.Body.String())
 	}
-	if w := call(f, "PATCH", settings, `{"enabled":false}`, admin); w.Code != 503 || !strings.Contains(w.Body.String(), "has no GraphJin store") {
+	if w := call(f, "PATCH", settings, `{"enabled":false}`, admin); w.Code != 503 || !strings.Contains(w.Body.String(), "has no DeepORG store") {
 		t.Errorf("settings without config: %d %s", w.Code, w.Body.String())
 	}
 	storeDocument(t, f.API, "sources:\n  - name: shop\n    kind: database\n    access:\n      read: authenticated\n")
 	if w := call(f, "PATCH", settings, `{"enabled":false}`, admin); w.Code != 200 || w.Body.String() != `{"changed":true,"enabled":false,"ok":true}` {
 		t.Errorf("settings off: %d %s", w.Code, w.Body.String())
 	}
-	if w := call(f, "PATCH", settings, `{"enabled":true}`, admin); w.Code != 503 || w.Body.String() != `{"error":"no enabled GraphJin data source"}` {
+	if w := call(f, "PATCH", settings, `{"enabled":true}`, admin); w.Code != 503 || w.Body.String() != `{"error":"no enabled DeepORG data source"}` {
 		t.Errorf("settings on without source: %d %s", w.Code, w.Body.String())
 	}
 	if len(wk.calls) != 0 {

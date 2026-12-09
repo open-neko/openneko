@@ -11,7 +11,7 @@ import (
 )
 
 // The saved-query metric of apps/worker/src/jobs/deterministic-metric.ts: a
-// reviewed GraphJin query whose result maps to a card with no model.
+// reviewed DeepORG query whose result maps to a card with no model.
 
 func recordOf(v any, label string) (*jsObj, error) {
 	if o, ok := v.(*jsObj); ok && o != nil {

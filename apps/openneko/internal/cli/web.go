@@ -253,13 +253,13 @@ func startWebJobs(ctx context.Context, api *webfront.API, out, errOut io.Writer,
 	return start()
 }
 
-// openGraphjinStore opens the store of the customer GraphJin configuration
+// openGraphjinStore opens the store of the customer DeepORG configuration
 // for the web process, which holds the main database login and the
 // secret-key.
 func openGraphjinStore(ctx context.Context, pool *pgxpool.Pool, conn db.ConnConfig, secretsDir string) (*gjstore.Store, error) {
 	file := strings.TrimSpace(os.Getenv("OPENNEKO_GRAPHJIN_CONFIG"))
 	if file == "" {
-		return nil, errors.New("OPENNEKO_GRAPHJIN_CONFIG is not set, so this OpenNeko runs no customer GraphJin")
+		return nil, errors.New("OPENNEKO_GRAPHJIN_CONFIG is not set, so this OpenNeko runs no customer DeepORG")
 	}
 	var orgID string
 	if err := pool.QueryRow(ctx, "select id::text from organization order by created_at asc, id asc limit 1").Scan(&orgID); err != nil {

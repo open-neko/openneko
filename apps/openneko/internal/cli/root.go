@@ -125,7 +125,7 @@ func ExitCodeFor(err error) int {
 	return 0
 }
 
-// graphjinEngineChild tells whether cmd is a GraphJin engine that the
+// graphjinEngineChild tells whether cmd is a DeepORG engine that the
 // network part of serve starts. The engine runs confined, where the config
 // folder is out of reach, and takes its settings from its flags and stdin.
 func graphjinEngineChild(cmd *cobra.Command) bool {
@@ -144,7 +144,7 @@ Getting started: setup (guided install — preflight, bring-up, configure).
 Solution packs: pack list, pack inspect, pack plan, pack install, pack status.
 Skills and secrets: install (community skill from a git URL), secrets, doctor.
 Stack ops:  instances, start, upgrade, stop, logs, status, backup, restore, storage, migrate, seed, reset.
-GraphJin:   graphjin import.
+DeepORG:   graphjin import.
 Developer ops: eval.`,
 		Version:       version.Version,
 		SilenceUsage:  true,

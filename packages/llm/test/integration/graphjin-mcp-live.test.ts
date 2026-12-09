@@ -1,5 +1,5 @@
-// Live validation of the stateless GraphJin MCP client against a REAL
-// GraphJin 3.20 sources-mode server (auth: jwt). Skips unless one answers
+// Live validation of the stateless DeepORG MCP client against a REAL
+// DeepORG 3.20 sources-mode server (auth: jwt). Skips unless one answers
 // tools/list at OPENNEKO_TEST_GJ_SOURCES_URL (default :8090, the same rig
 // agentic-knowledge-live uses). Rig recipe: packages/llm/README.md.
 
@@ -35,7 +35,7 @@ async function serverReachable(): Promise<boolean> {
     return true;
   } catch (e) {
     console.warn(
-      `[graphjin-mcp-live] skipping: no GraphJin MCP at ${MCP_URL} (${e instanceof Error ? e.message : e})`,
+      `[graphjin-mcp-live] skipping: no DeepORG MCP at ${MCP_URL} (${e instanceof Error ? e.message : e})`,
     );
     return false;
   }
@@ -44,7 +44,7 @@ async function serverReachable(): Promise<boolean> {
 const reachable = await serverReachable();
 const describeIfLive = reachable ? describe : describe.skip;
 
-describeIfLive("GraphJin MCP live contract", () => {
+describeIfLive("DeepORG MCP live contract", () => {
   it("lists the native tool catalog over the stateless 2026-07-28 path", async () => {
     const tools = await listGraphjinMcpTools({
       baseUrl: MCP_URL,
@@ -80,7 +80,7 @@ describeIfLive("GraphJin MCP live contract", () => {
     expect(result.content.length).toBeGreaterThan(0);
   });
 
-  it("GraphJin refuses a mutation through execute_graphql", async () => {
+  it("DeepORG refuses a mutation through execute_graphql", async () => {
     const result = await callGraphjinMcpTool(
       {
         baseUrl: MCP_URL,

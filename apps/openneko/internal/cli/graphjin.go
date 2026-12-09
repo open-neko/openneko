@@ -30,7 +30,7 @@ func newGraphjinServeCmd() *cobra.Command {
 	var asChild bool
 	cmd := &cobra.Command{
 		Use:   "serve",
-		Short: "Run only the customer GraphJin, as openneko serve runs it",
+		Short: "Run only the customer DeepORG, as openneko serve runs it",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if file == "" {
@@ -52,7 +52,7 @@ func newGraphjinServeCmd() *cobra.Command {
 			return (&gjhost.Supervisor{ConfigFile: file, Addr: addr, Log: cmd.ErrOrStderr(), Command: gjhost.SelfCommand(file), Secrets: gjhost.ChildSecrets(os.Environ())}).Run(ctx)
 		},
 	}
-	cmd.Flags().StringVar(&file, "config", os.Getenv("OPENNEKO_GRAPHJIN_CONFIG"), "Customer GraphJin config file (agentic.yml)")
+	cmd.Flags().StringVar(&file, "config", os.Getenv("OPENNEKO_GRAPHJIN_CONFIG"), "Customer DeepORG config file (agentic.yml)")
 	cmd.Flags().StringVar(&addr, "addr", envOr("OPENNEKO_GRAPHJIN_ADDR", "127.0.0.1:8080"), "Listen address")
 	cmd.Flags().BoolVar(&asChild, "child", false, "Run one engine and exit when stdin closes; the supervisor uses it")
 	_ = cmd.Flags().MarkHidden("child")
@@ -61,16 +61,16 @@ func newGraphjinServeCmd() *cobra.Command {
 
 // setHandedEnv sets the variables of the line that the supervisor writes
 // first on the child's stdin. A variable set here is not in the environment
-// block that the OS shows to another process; GraphJin reads it through
+// block that the OS shows to another process; DeepORG reads it through
 // os.Getenv.
 func setHandedEnv(r *bufio.Reader) error {
 	line, err := r.ReadBytes('\n')
 	if err != nil && !errors.Is(err, io.EOF) {
-		return fmt.Errorf("read the GraphJin secrets on stdin: %w", err)
+		return fmt.Errorf("read the DeepORG secrets on stdin: %w", err)
 	}
 	var values map[string]string
 	if err := json.Unmarshal(line, &values); err != nil {
-		return fmt.Errorf("read the GraphJin secrets on stdin: %w", err)
+		return fmt.Errorf("read the DeepORG secrets on stdin: %w", err)
 	}
 	clear(line)
 	for k, v := range values {
@@ -85,7 +85,7 @@ func newGraphjinCheckCmd() *cobra.Command {
 	var file string
 	cmd := &cobra.Command{
 		Use:   "check",
-		Short: "Load a GraphJin config file as an import does and print what is wrong",
+		Short: "Load a DeepORG config file as an import does and print what is wrong",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if file == "" {
@@ -101,14 +101,14 @@ func newGraphjinCheckCmd() *cobra.Command {
 				err = gjhost.CheckStored(string(imported.Document), "c2VjcmV0LXNlY3JldC1zZWNyZXQtc2VjcmV0LXNlY3JldA==", dir)
 			}
 			if err != nil {
-				fmt.Fprintf(cmd.OutOrStdout(), "%s: not valid for GraphJin %s: %v\n", file, gjhost.Version(), err)
+				fmt.Fprintf(cmd.OutOrStdout(), "%s: not valid for DeepORG %s: %v\n", file, gjhost.Version(), err)
 				return WithExit(1, nil)
 			}
-			fmt.Fprintf(cmd.OutOrStdout(), "%s: valid for GraphJin %s\n", file, gjhost.Version())
+			fmt.Fprintf(cmd.OutOrStdout(), "%s: valid for DeepORG %s\n", file, gjhost.Version())
 			return nil
 		},
 	}
-	cmd.Flags().StringVar(&file, "config", os.Getenv("OPENNEKO_GRAPHJIN_CONFIG"), "GraphJin config file to check")
+	cmd.Flags().StringVar(&file, "config", os.Getenv("OPENNEKO_GRAPHJIN_CONFIG"), "DeepORG config file to check")
 	return cmd
 }
 
@@ -116,7 +116,7 @@ func newGraphjinStatusCmd() *cobra.Command {
 	var file string
 	cmd := &cobra.Command{
 		Use:   "status",
-		Short: "Print the state of the customer GraphJin that openneko serve runs",
+		Short: "Print the state of the customer DeepORG that openneko serve runs",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if file == "" {
@@ -124,7 +124,7 @@ func newGraphjinStatusCmd() *cobra.Command {
 			}
 			st, err := gjhost.ReadState(file)
 			if err != nil {
-				return fmt.Errorf("no GraphJin state beside %s: %w", file, err)
+				return fmt.Errorf("no DeepORG state beside %s: %w", file, err)
 			}
 			fmt.Fprintln(cmd.OutOrStdout(), describeGraphjinState(st))
 			if st.State != gjhost.StateRunning {
@@ -133,12 +133,12 @@ func newGraphjinStatusCmd() *cobra.Command {
 			return nil
 		},
 	}
-	cmd.Flags().StringVar(&file, "config", os.Getenv("OPENNEKO_GRAPHJIN_CONFIG"), "Customer GraphJin config file (agentic.yml)")
+	cmd.Flags().StringVar(&file, "config", os.Getenv("OPENNEKO_GRAPHJIN_CONFIG"), "Customer DeepORG config file (agentic.yml)")
 	return cmd
 }
 
 func describeGraphjinState(st gjhost.State) string {
-	line := fmt.Sprintf("GraphJin %s since %s", st.State, st.Since.Format(time.RFC3339))
+	line := fmt.Sprintf("DeepORG %s since %s", st.State, st.Since.Format(time.RFC3339))
 	if st.Restarts > 0 {
 		line += fmt.Sprintf(", %d restarts", st.Restarts)
 	}
@@ -149,13 +149,13 @@ func describeGraphjinState(st gjhost.State) string {
 }
 
 func newGraphjinCmd() *cobra.Command {
-	cmd := &cobra.Command{Use: "graphjin", Short: "Manage the customer GraphJin configuration"}
+	cmd := &cobra.Command{Use: "graphjin", Short: "Manage the customer DeepORG configuration"}
 	cmd.AddCommand(newGraphjinServeCmd(), newGraphjinStatusCmd(), &cobra.Command{
 		Use:   "version",
-		Short: "Print the GraphJin version linked into this binary",
+		Short: "Print the DeepORG version linked into this binary",
 		Args:  cobra.NoArgs,
 		Run: func(cmd *cobra.Command, _ []string) {
-			fmt.Fprintf(cmd.OutOrStdout(), "GraphJin %s\n", gjhost.Version())
+			fmt.Fprintf(cmd.OutOrStdout(), "DeepORG %s\n", gjhost.Version())
 		},
 	})
 	cmd.AddCommand(newGraphjinCheckCmd(), newGraphjinGetCmd(), newGraphjinPutCmd(), &cobra.Command{
@@ -183,7 +183,7 @@ func newGraphjinCmd() *cobra.Command {
 			if _, err := requestWebAdminAPI(cmd.Context(), "graphjin import", http.MethodPost, "/admin/graphjin/import", json.RawMessage(update), nil); err != nil {
 				return err
 			}
-			fmt.Fprintln(cmd.OutOrStdout(), "GraphJin configuration imported")
+			fmt.Fprintln(cmd.OutOrStdout(), "DeepORG configuration imported")
 			return nil
 		},
 	})
@@ -235,7 +235,7 @@ func newGraphjinGetCmd() *cobra.Command {
 	var out string
 	cmd := &cobra.Command{
 		Use:   "get",
-		Short: "Print the stored GraphJin configuration, with its secrets",
+		Short: "Print the stored DeepORG configuration, with its secrets",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if info, err := os.Stdout.Stat(); out == "" && err == nil && info.Mode()&os.ModeCharDevice != 0 {
@@ -284,10 +284,10 @@ func newGraphjinPutCmd() *cobra.Command {
 	var reason string
 	cmd := &cobra.Command{
 		Use:   "put <config.yml|->",
-		Short: "Replace the stored GraphJin configuration and wait until GraphJin serves it",
-		Long: "Replace the stored GraphJin configuration with a file from `openneko graphjin get`.\n" +
-			"OpenNeko checks the file, stores it and waits until GraphJin serves it.\n" +
-			"When GraphJin cannot load it, OpenNeko puts the old configuration back.",
+		Short: "Replace the stored DeepORG configuration and wait until DeepORG serves it",
+		Long: "Replace the stored DeepORG configuration with a file from `openneko graphjin get`.\n" +
+			"OpenNeko checks the file, stores it and waits until DeepORG serves it.\n" +
+			"When DeepORG cannot load it, OpenNeko puts the old configuration back.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			var input []byte
@@ -312,10 +312,10 @@ func newGraphjinPutCmd() *cobra.Command {
 				return err
 			}
 			if !res.Changed {
-				fmt.Fprintln(cmd.OutOrStdout(), "the stored GraphJin configuration is the same; nothing changed")
+				fmt.Fprintln(cmd.OutOrStdout(), "the stored DeepORG configuration is the same; nothing changed")
 				return nil
 			}
-			fmt.Fprintf(cmd.OutOrStdout(), "GraphJin serves the new configuration, version %s\n", res.Version)
+			fmt.Fprintf(cmd.OutOrStdout(), "DeepORG serves the new configuration, version %s\n", res.Version)
 			return nil
 		},
 	}
@@ -326,17 +326,17 @@ func newGraphjinPutCmd() *cobra.Command {
 func graphjinImportUpdate(input []byte) ([]byte, error) {
 	var document yaml.Node
 	if err := yaml.Unmarshal(input, &document); err != nil {
-		return nil, fmt.Errorf("invalid GraphJin YAML: %w", err)
+		return nil, fmt.Errorf("invalid DeepORG YAML: %w", err)
 	}
 	if len(document.Content) != 1 || document.Content[0].Kind != yaml.MappingNode {
-		return nil, fmt.Errorf("GraphJin import must be a YAML object")
+		return nil, fmt.Errorf("DeepORG import must be a YAML object")
 	}
 	var sections map[string]any
 	if err := document.Decode(&sections); err != nil {
 		return nil, err
 	}
 	if len(sections) == 0 {
-		return nil, fmt.Errorf("GraphJin import is empty")
+		return nil, fmt.Errorf("DeepORG import is empty")
 	}
 	update := make(map[string]any, len(sections))
 	for key, value := range sections {
@@ -344,14 +344,14 @@ func graphjinImportUpdate(input []byte) ([]byte, error) {
 		case "sources", "tables", "relationships":
 			items, ok := value.([]any)
 			if !ok {
-				return nil, fmt.Errorf("GraphJin %s must be a list", key)
+				return nil, fmt.Errorf("DeepORG %s must be a list", key)
 			}
 			if key == "sources" {
 				key = "update_sources"
 			}
 			update[key] = items
 		default:
-			return nil, fmt.Errorf("GraphJin import cannot change managed setting %q; use a file containing only sources, tables, and relationships", strings.TrimSpace(key))
+			return nil, fmt.Errorf("DeepORG import cannot change managed setting %q; use a file containing only sources, tables, and relationships", strings.TrimSpace(key))
 		}
 	}
 	return json.Marshal(update)

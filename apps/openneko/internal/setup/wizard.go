@@ -145,11 +145,11 @@ func stepsInteractive(ctx context.Context, c *Client, out io.Writer, cfg Config)
 	if err != nil {
 		return passwordSet, err
 	}
-	next("Connect your data", "GraphJin base URL — OpenNeko adds the GraphQL & MCP paths.")
+	next("Connect your data", "DeepORG base URL — OpenNeko adds the GraphQL & MCP paths.")
 	root := defaultDataURL(cfg, ds)
 	for {
 		form := huh.NewForm(huh.NewGroup(
-			huh.NewInput().Title("GraphJin URL").Value(&root).Validate(nonEmpty),
+			huh.NewInput().Title("DeepORG URL").Value(&root).Validate(nonEmpty),
 		))
 		if err := runForm(form); err != nil {
 			return passwordSet, err

@@ -1,6 +1,6 @@
 # Resend solution pack
 
-This pack sends operational email through the Resend REST API, as a GraphJin
+This pack sends operational email through the Resend REST API, as a DeepORG
 API source. It replaces the `@open-neko/plugin-resend` plugin: no plugin code
 runs inside OpenNeko.
 
@@ -10,7 +10,7 @@ runs inside OpenNeko.
    The install check lists templates, which a sending-only key cannot do.
 2. Open Admin, Settings, Packs and install Resend.
 3. Set `resend.from` to the sender, for example `Acme Ops <ops@mail.acme.com>`,
-   and paste the API key. OpenNeko seals the key in the stored GraphJin config.
+   and paste the API key. OpenNeko seals the key in the stored DeepORG config.
 4. Review and apply the configuration.
 5. Enable a write policy. Both install disabled:
    - **Resend governed send** asks an administrator to approve each email.
@@ -29,7 +29,7 @@ runs inside OpenNeko.
   Resend's `Idempotency-Key`, so a retry cannot send twice.
 - **Reviewed shape.** The OpenAPI spec allows one address per list item, up to
   50 per list, and exactly one body: a template, or a subject with HTML and/or
-  text. GraphJin refuses any other field before calling Resend.
+  text. DeepORG refuses any other field before calling Resend.
 - **Pinned host.** The source calls `https://api.resend.com` only.
 - **Plain HTML.** OpenNeko reduces the HTML to text, headings, lists, tables,
   and `http`, `https`, and `mailto` links before the approver sees it. It

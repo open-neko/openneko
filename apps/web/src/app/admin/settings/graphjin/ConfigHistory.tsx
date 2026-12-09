@@ -100,7 +100,7 @@ export default function ConfigHistory({ refreshKey, onRestored }: { refreshKey: 
   }
 
   async function restore(version: Version) {
-    if (!window.confirm(`Restore the configuration of ${when(version.createdAt)}? GraphJin loads it again.`)) return;
+    if (!window.confirm(`Restore the configuration of ${when(version.createdAt)}? DeepORG loads it again.`)) return;
     if (await writeConfig(`${HISTORY}/${version.id}/restore`, {}, setState)) {
       setReload((n) => n + 1);
       onRestored?.();

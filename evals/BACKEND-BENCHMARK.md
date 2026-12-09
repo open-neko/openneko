@@ -17,7 +17,7 @@ case + frozen fixture
   -> OpenNeko Work host and sandbox
   -> candidate backend
   -> OpenNeko MCP bridge and trusted broker
-  -> memory / skills / library / workflows / GraphJin
+  -> memory / skills / library / workflows / DeepORG
   -> answer + trusted evidence + post-state
 ```
 
