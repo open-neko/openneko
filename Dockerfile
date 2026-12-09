@@ -111,7 +111,6 @@ WORKDIR /src
 COPY apps/openneko/go.mod apps/openneko/go.sum apps/openneko/
 COPY apps/ax-harness/go.mod apps/ax-harness/go.sum apps/ax-harness/
 COPY apps/openneko/third_party/clipboard/go.mod apps/openneko/third_party/clipboard/
-RUN cd apps/openneko && go mod download
 COPY apps/ax-harness apps/ax-harness
 COPY apps/openneko apps/openneko
 COPY db/migrations db/migrations
@@ -119,7 +118,9 @@ COPY db/migrations db/migrations
 # runs this check separately; build-time guard prevents drift sneaking in
 # via an image-only rebuild.
 RUN cd apps/openneko && ./scripts/sync-migrations.sh --check
-RUN cd apps/openneko && \
+RUN --mount=type=cache,id=gomod,target=/go/pkg/mod \
+    --mount=type=cache,id=gobuild,target=/root/.cache/go-build \
+    cd apps/openneko && \
     CGO_ENABLED=0 GOOS=linux \
     go build -trimpath -ldflags "-s -w -X github.com/open-neko/neko/apps/openneko/internal/version.Version=container -X github.com/open-neko/neko/apps/openneko/internal/version.Commit=container -X github.com/open-neko/neko/apps/openneko/internal/version.CommitTimestamp=container" \
       -o /out/openneko ./cmd/openneko
