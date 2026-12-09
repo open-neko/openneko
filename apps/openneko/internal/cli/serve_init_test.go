@@ -220,11 +220,8 @@ func TestServeInitGivesEachServeRoleOnlyItsTables(t *testing.T) {
 	}
 	defer store.Close(ctx)
 	for _, sql := range []string{
-		`create schema if not exists ` + db.GraphjinStoreSchema,
 		`create table if not exists ` + db.GraphjinStoreSchema + `.artifacts (id text primary key)`,
 		`insert into ` + db.GraphjinStoreSchema + `.artifacts (id) values ('a')`,
-		// GraphJin runs this at each start, when the schema is there.
-		`create schema if not exists ` + db.GraphjinStoreSchema,
 	} {
 		if _, err := store.Exec(ctx, sql); err != nil {
 			t.Fatalf("%s running %q: %v", storeRole, sql, err)
@@ -239,12 +236,24 @@ func TestServeInitGivesEachServeRoleOnlyItsTables(t *testing.T) {
 		`select count(*) from file_content_unit`,
 		`create table store_owned (id int)`,
 		`create role store_made`,
+		`create schema store_made`,
 	} {
 		_, err := store.Exec(ctx, sql)
 		var pgErr *pgconn.PgError
 		if !errors.As(err, &pgErr) || pgErr.Code != "42501" {
 			t.Fatalf("%s running %q: want permission denied, got %v", storeRole, sql, err)
 		}
+	}
+	// An early 7.0 build gave the store role CREATE on the database.
+	if _, err := admin.Exec(ctx, "grant create on database "+name+" to "+storeRole); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := serveCredentials(ctx, conn, configDir); err != nil {
+		t.Fatal(err)
+	}
+	var onDatabase bool
+	if err := admin.QueryRow(ctx, "select has_database_privilege($1, $2, 'CREATE')", storeRole, name).Scan(&onDatabase); err != nil || onDatabase {
+		t.Fatalf("%s still holds CREATE on the database: %v", storeRole, err)
 	}
 }
 

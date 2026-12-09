@@ -154,9 +154,7 @@ func serveCredentials(ctx context.Context, admin db.ConnConfig, configDir string
 		grants            []string
 	}{
 		{db.FilesRole(database), filesRoleLabel, serveDatabaseFile, filesRoleGrants},
-		{db.GraphjinStoreRole(database), gjstore.RoleLabel, serveStoreFile, []string{
-			"grant create on database " + pgx.Identifier{database}.Sanitize() + " to %s",
-		}},
+		{db.GraphjinStoreRole(database), gjstore.RoleLabel, serveStoreFile, nil},
 	} {
 		pw, err := config.SigningSecret(configDir, r.label)
 		if err != nil {
@@ -173,13 +171,8 @@ func serveCredentials(ctx context.Context, admin db.ConnConfig, configDir string
 	if err := retireSubscriptionsRole(ctx, conn, db.RetiredSubscriptionsRole(database)); err != nil {
 		return nil, err
 	}
-	storeRole := db.GraphjinStoreRole(database)
-	var canCreate bool
-	if err := conn.QueryRow(ctx, "select has_database_privilege($1, current_database(), 'CREATE')", storeRole).Scan(&canCreate); err != nil {
+	if err := ensureStoreSchema(ctx, conn, database, db.GraphjinStoreRole(database)); err != nil {
 		return nil, err
-	}
-	if !canCreate {
-		return nil, fmt.Errorf("the %s role cannot create its schema in %s: the database login cannot grant CREATE on the database (`openneko database check` prints the SQL)", storeRole, database)
 	}
 	sealKey, err := config.SigningSecret(configDir, gjstore.SealLabel)
 	if err != nil {
@@ -203,6 +196,33 @@ var (
 		"grant usage, select on sequence file_content_unit_id_seq to %s",
 	}
 )
+
+// ensureStoreSchema makes the schema of GraphJin's store and lets role work
+// in it. GraphJin finds the schema at its start, so role needs no right on
+// the database. An install from an early 7.0 build gave role CREATE on the
+// database; this takes it back.
+func ensureStoreSchema(ctx context.Context, conn *pgx.Conn, database, role string) error {
+	schema, quoted := pgx.Identifier{db.GraphjinStoreSchema}.Sanitize(), pgx.Identifier{role}.Sanitize()
+	if _, err := conn.Exec(ctx, "create schema if not exists "+schema); err != nil {
+		return fmt.Errorf("create the schema %s (`openneko database check` prints the SQL): %w", db.GraphjinStoreSchema, err)
+	}
+	var works, onDatabase bool
+	const rights = "select has_schema_privilege($1, $2, 'USAGE') and has_schema_privilege($1, $2, 'CREATE'), has_database_privilege($1, current_database(), 'CREATE')"
+	if err := conn.QueryRow(ctx, rights, role, db.GraphjinStoreSchema).Scan(&works, &onDatabase); err != nil {
+		return err
+	}
+	if !works {
+		if _, err := conn.Exec(ctx, "grant usage, create on schema "+schema+" to "+quoted); err != nil {
+			return fmt.Errorf("let the %s role work in the schema %s: %w", role, db.GraphjinStoreSchema, err)
+		}
+	}
+	if onDatabase {
+		if _, err := conn.Exec(ctx, "revoke create on database "+pgx.Identifier{database}.Sanitize()+" from "+quoted); err != nil {
+			return fmt.Errorf("take CREATE on %s back from the %s role: %w", database, role, err)
+		}
+	}
+	return nil
+}
 
 // retireSubscriptionsRole takes the rights and the login from the role of the
 // removed subscriptions GraphJin, then drops it. A login that cannot drop the

@@ -11,7 +11,7 @@ const (
 	FilesRolePrefix         = "neko_files"
 	SubscriptionsRolePrefix = "neko_subscriptions"
 	GraphjinStoreRolePrefix = "neko_graphjin_store"
-	// GraphjinStoreSchema is the schema GraphJin makes for its store.
+	// GraphjinStoreSchema is the schema of GraphJin's store.
 	GraphjinStoreSchema = "_graphjin"
 	maxIdentifierBytes  = 63
 )

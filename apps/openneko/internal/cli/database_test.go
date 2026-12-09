@@ -64,8 +64,6 @@ func TestDatabaseCheckPrintsTheSQLForEachMissingRight(t *testing.T) {
 		"FAIL  " + name + " cannot create schemas in " + name,
 		"GRANT CREATE ON DATABASE \"" + name + "\" TO \"" + name + "\";",
 		"GRANT CREATE ON SCHEMA public TO \"" + name + "\";",
-		"FAIL  " + name + " cannot let the GraphJin store role create its schema in " + name,
-		"GRANT CREATE ON DATABASE \"" + name + "\" TO \"" + name + "\" WITH GRANT OPTION;",
 		"ALTER ROLE \"" + name + "\" CREATEROLE;",
 		"Run this SQL as a superuser, in database " + name,
 		"warn  TLS is off",
@@ -127,7 +125,7 @@ func TestDatabaseCheckPassesALoginThatDoesNotOwnTheDatabase(t *testing.T) {
 	for _, statement := range []string{
 		"create database " + name,
 		"create role " + name + " login password 'pw' createrole",
-		"grant create on database " + name + " to " + name + " with grant option",
+		"grant create on database " + name + " to " + name,
 	} {
 		if _, err := admin.Exec(ctx, statement); err != nil {
 			t.Fatal(err)
