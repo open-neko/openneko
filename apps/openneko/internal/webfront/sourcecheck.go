@@ -72,6 +72,23 @@ func (a *API) checkSourceForOrg(ctx context.Context, orgID string, body any) (so
 	if in.Type == "" {
 		in.Type = "postgres"
 	}
+	in.Schema, in.Warehouse, in.Role = answer(body, "schema"), answer(body, "warehouse"), answer(body, "role")
+	in.Auth = answer(body, "auth")
+	in.EnableTLS, _ = fieldBool(body, "enableTls")
+	in.TrustServerCertificate, _ = fieldBool(body, "trustServerCertificate")
+	if on, ok := fieldBool(body, "encrypt"); ok {
+		in.Encrypt = &on
+	}
+	if ref := answer(body, "passphraseRef"); ref != "" {
+		passphrase, err := a.storedSourcePassword(ctx, orgID, ref, in.Type, in.Host, in.Port, in.Database, in.User)
+		if err != nil {
+			var refusal sourcePasswordRefusal
+			if !errors.As(err, &refusal) {
+				return sourcecheck.Result{}, err
+			}
+		}
+		in.Passphrase = passphrase
+	}
 	if pw, ok := field(body, "password"); ok {
 		if s, ok := pw.(string); ok && s != "" {
 			in.Password = s

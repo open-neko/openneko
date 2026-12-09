@@ -872,8 +872,12 @@ the start step takes them out of the document.
 No chat tool reads or changes the config. An admin changes it in Admin
 settings, DeepORG config:
 
-- Sources (`GET` and `POST /api/v1/admin/graphjin/sources`): add a
-  PostgreSQL, MySQL or MariaDB source, replace its connection, or remove it.
+- Sources (`GET` and `POST /api/v1/admin/graphjin/sources`): add a database,
+  an API or a file source, replace it, or remove it. A database is a
+  PostgreSQL, MySQL, MariaDB, SQL Server, Oracle, Snowflake, Redshift, Databricks, ClickHouse, MongoDB or Cassandra source. Snowflake signs in with a password or with a key pair; the
+  private key is a connection secret. An API source comes from an OpenAPI
+  document, as a file or a URL. A file source holds uploaded files, or
+  names an S3 or Google Cloud Storage bucket.
   OpenNeko registers each database source as `read_only: true` and refuses a
   change that would make one writable.
 - Table access (`GET /api/v1/admin/graphjin/tables`): for each table of a
@@ -929,11 +933,14 @@ every error text, so DeepORG's errors cannot carry it to a log line or a
 page.
 
 The source check (`apps/openneko/internal/sourcecheck` and `apps/openneko/internal/webfront/sourcecheck.go`) tests one
-PostgreSQL, MySQL or MariaDB source in order: the host resolves, the port
+database source in order: the host resolves, the port
 answers, TLS, the login, the rights to read the schema, and read-only rights.
 It stops at the first failed step. Each failure names the answer at fault and,
 where SQL fixes it, gives the SQL for the database administrator. A passed
-check lists the tables the login can read, with the planner's row estimates.
+check of PostgreSQL, MySQL or MariaDB lists the tables the login can read,
+with the planner's row estimates. For the other types
+(`apps/openneko/internal/sourcecheck/other.go`) the check signs in with the
+type's own driver and says that it did not check the two rights steps.
 The check runs in the control zone, because it needs the stored password.
 Two callers use it: "Test the connection" in the Sources section
 (`POST /api/v1/settings/source-check`, admins only), and `openneko source check`

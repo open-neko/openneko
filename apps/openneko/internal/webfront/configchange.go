@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"net"
+	"net/url"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -11,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/open-neko/neko/apps/openneko/internal/gjconfig"
+	"github.com/open-neko/neko/apps/openneko/internal/sourcecheck"
 )
 
 // This file is packages/llm/src/graphjin/config-change.ts, with the file
@@ -372,27 +375,9 @@ func registerSourceUpdate(payload *jsObj, resolve func(string) (string, error), 
 		if len(admin) > 0 {
 			tableAccess.set("admin_tables", stringsToAny(admin))
 		}
-		copyText("host", "host")
-		if port := payload.vals["port"]; jsTruthy(port) {
-			source.set("port", numberOf(port))
-		}
-		copyText("dbname", "dbname")
-		copyText("user", "user")
-		ref := trimmedText(payload.vals["secretRef"])
-		if ref == "" {
-			return nil, errPasswordRequired
-		}
-		if resolve == nil {
-			return nil, errors.New("register_source secret resolution is unavailable")
-		}
-		password, err := resolve(ref)
-		if err != nil {
+		if err := databaseSourceFields(typ, payload, source, copyText, resolve); err != nil {
 			return nil, err
 		}
-		if password == "" {
-			return nil, errPasswordRequired
-		}
-		source.set("password", password)
 	case "api":
 		if trimmedText(payload.vals["specAssetId"]) == "" {
 			return nil, errors.New("register_source api needs a managed specAssetId")
@@ -424,6 +409,130 @@ func registerSourceUpdate(payload *jsObj, resolve func(string) (string, error), 
 	}
 	return jsObjOf("update_sources", []any{source}), nil
 }
+
+var sourceNamePart = regexp.MustCompile(`^[A-Za-z0-9_.$-]+$`)
+
+// databaseSourceFields sets how DeepORG reaches a database of typ. Some
+// types take only a connection string; the host, port, database and login
+// stay on the source for the list and for the saved secret's target.
+func databaseSourceFields(typ string, payload, source *jsObj, copyText func(string, string) string, resolve func(string) (string, error)) error {
+	host := copyText("host", "host")
+	port := sourcecheck.DefaultPort(typ)
+	if v := payload.vals["port"]; jsTruthy(v) {
+		port = numberOf(v)
+		source.set("port", port)
+	}
+	database := copyText("dbname", "dbname")
+	user := copyText("user", "user")
+	schema := trimmedText(payload.vals["schema"])
+	warehouse := trimmedText(payload.vals["warehouse"])
+	role := trimmedText(payload.vals["role"])
+	secret := func(key string) (string, error) {
+		ref := trimmedText(payload.vals[key])
+		if ref == "" {
+			return "", nil
+		}
+		if resolve == nil {
+			return "", errors.New("register_source secret resolution is unavailable")
+		}
+		return resolve(ref)
+	}
+	password, err := secret("secretRef")
+	if err != nil {
+		return err
+	}
+	if password == "" {
+		return errPasswordRequired
+	}
+	flag := func(key string) (bool, bool) {
+		v, ok := payload.vals[key].(bool)
+		return v, ok
+	}
+	if on, _ := flag("enableTls"); on && containsString([]string{"clickhouse", "mongodb", "cassandra"}, typ) {
+		source.set("enable_tls", true)
+	}
+	switch typ {
+	case "snowflake", "redshift", "databricks":
+		for _, f := range [][2]string{{"host", host}, {"database", database}, {"login", user}} {
+			if f[1] == "" {
+				return fmt.Errorf("register_source %s needs the %s", typ, f[0])
+			}
+		}
+		for _, f := range [][2]string{{"database", database}, {"schema", schema}, {"warehouse", warehouse}, {"role", role}} {
+			if f[1] != "" && !sourceNamePart.MatchString(f[1]) {
+				return fmt.Errorf("register_source %s %s must hold only letters, digits and . _ $ -", typ, f[0])
+			}
+		}
+	}
+	switch typ {
+	case "snowflake":
+		account, err := sourcecheck.SnowflakeAccount(host)
+		if err != nil {
+			return err
+		}
+		if !sourceNamePart.MatchString(user) {
+			return errors.New("register_source snowflake login must hold only letters, digits and . _ $ -")
+		}
+		path := account + "/" + database
+		if schema != "" {
+			path += "/" + schema
+		}
+		q := url.Values{}
+		if warehouse != "" {
+			q.Set("warehouse", warehouse)
+		}
+		if role != "" {
+			q.Set("role", role)
+		}
+		if len(q) > 0 {
+			path += "?" + q.Encode()
+		}
+		if selectedText(payload.vals["auth"], sourcecheck.AuthPassword) == sourcecheck.AuthKeyPair {
+			passphrase, err := secret("passphraseRef")
+			if err != nil {
+				return err
+			}
+			if _, err := sourcecheck.SnowflakeKey(password, passphrase); err != nil {
+				return err
+			}
+			source.set("connection_string", user+"@"+path)
+			source.set("private_key_pem", strings.TrimSpace(password)+"\n")
+			if passphrase != "" {
+				source.set("key_passphrase", passphrase)
+			}
+			return nil
+		}
+		source.set("connection_string", user+":"+url.QueryEscape(password)+"@"+path)
+		return nil
+	case "redshift":
+		target := url.URL{Scheme: "redshift", Host: net.JoinHostPort(host, portText(port)), Path: "/" + database}
+		source.set("connection_string", target.String())
+	case "databricks":
+		if warehouse == "" || schema == "" {
+			return errors.New("register_source databricks needs the SQL warehouse ID and the schema")
+		}
+		target := url.URL{Scheme: "databricks", Host: host, Path: "/" + warehouse,
+			RawQuery: url.Values{"catalog": {database}, "schema": {schema}}.Encode()}
+		if port != 443 {
+			target.Host = net.JoinHostPort(host, portText(port))
+		}
+		source.set("connection_string", target.String())
+	case "mssql":
+		if on, ok := flag("encrypt"); ok {
+			source.set("encrypt", on)
+		}
+		if on, _ := flag("trustServerCertificate"); on {
+			source.set("trust_server_certificate", true)
+		}
+	}
+	if schema != "" && typ != "databricks" {
+		source.set("schema", schema)
+	}
+	source.set("password", password)
+	return nil
+}
+
+func portText(p float64) string { return strconv.FormatFloat(p, 'f', -1, 64) }
 
 func fileSourceFields(payload *jsObj, name string, source *jsObj, copyText func(string, string) string, opts configUpdateOptions) error {
 	if !managedSourceName.MatchString(name) {

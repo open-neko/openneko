@@ -515,10 +515,10 @@
    "payload": {
     "action": "register_source",
     "name": "erp",
-    "type": "oracle",
+    "type": "sqlite",
     "secretRef": "erp-password"
    },
-   "error": "register_source database type must be postgres, mysql, mariadb (received \"oracle\")",
+   "error": "register_source database type must be postgres, mysql, mariadb, mssql, oracle, snowflake, redshift, databricks, clickhouse, mongodb, cassandra (received \"sqlite\")",
    "errorName": "Error"
   },
   {

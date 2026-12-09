@@ -12,7 +12,8 @@ const describedTablesShown = 12
 
 var databaseProductNames = map[string]string{
 	"postgres": "PostgreSQL", "mysql": "MySQL", "mariadb": "MariaDB", "mssql": "SQL Server",
-	"oracle": "Oracle", "sqlite": "SQLite", "snowflake": "Snowflake",
+	"oracle": "Oracle", "sqlite": "SQLite", "snowflake": "Snowflake", "redshift": "Redshift",
+	"databricks": "Databricks", "clickhouse": "ClickHouse", "mongodb": "MongoDB", "cassandra": "Cassandra",
 }
 
 var accessModeDefaults = map[string][3]string{

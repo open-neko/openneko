@@ -147,7 +147,7 @@ openneko setup --mode prod --database-url 'postgres://neko:PASSWORD@db.example.c
 Prod mode runs no database of its own. Give it [OpenNeko's database](#opennekos-database)
 with `--database-url`, or enter the URL when setup asks for it. Keep the pre-filled DeepORG URL.
 
-Then connect your data. As an admin, open Admin settings, DeepORG config. Save the password of the read-only login under **Connection secrets**. In **Sources**, add the PostgreSQL, MySQL or MariaDB source: where the database runs and the login. **Test the connection** tests each step and lists the tables the login can read. **Add the source** writes the DeepORG config and answers when DeepORG serves it. **Table access** sets each table to everyone, admins only, or nobody. For a system with a pack, such as Magento or Shopify, install the pack in Admin settings, Packs. You enter the address and the login only. See [Solution packs and skills](#solution-packs-and-skills).
+Then connect your data. As an admin, open Admin settings, DeepORG config. Save the password of the read-only login under **Connection secrets**; for a Snowflake key pair, save the private key file there. In **Sources**, add the database (PostgreSQL, MySQL, MariaDB, SQL Server, Oracle, Snowflake, Redshift, Databricks, ClickHouse, MongoDB or Cassandra): where the database runs and the login. The same section adds an API from its OpenAPI document, and files from an upload or a bucket. **Test the connection** tests each step and lists the tables the login can read. **Add the source** writes the DeepORG config and answers when DeepORG serves it. **Table access** sets each table to everyone, admins only, or nobody. For a system with a pack, such as Magento or Shopify, install the pack in Admin settings, Packs. You enter the address and the login only. See [Solution packs and skills](#solution-packs-and-skills).
 
 If you run your own DeepORG on the host, give setup `http://host.docker.internal:8080`. OpenNeko adds the GraphQL and MCP paths.
 
@@ -395,8 +395,9 @@ openneko [--instance name] graphjin import <customer-config.yml|->
 openneko graphjin check --config file   # load a DeepORG config file as an import does; exit 1 and the reason when it is not valid
 openneko graphjin get --out file        # write the stored DeepORG config, with its secrets, to a file
 openneko graphjin put <file|-> [--reason text]  # check and store a whole DeepORG config
-openneko source check --type postgres|mysql|mariadb --host H [--port N] \
-  --database D --user U (--secret NAME | --password-stdin) [-o json]
+openneko source check --type TYPE --host H [--port N] \
+  --database D --user U (--secret NAME | --password-stdin) [-o json] \
+  [--schema S] [--warehouse W] [--role R] [--key-pair] [--tls]
 openneko reset [--all]             # tear down + clear local config (--all also wipes secrets)
 openneko doctor                    # host check, docker daemon, stack health
 openneko version
@@ -433,8 +434,10 @@ The check sends a password only over TLS whose certificate verifies, unless an
 admin allowed an unverified certificate for that saved password, and never to
 a server that asks for it in clear text. `--secret` names a password saved in Admin settings, DeepORG
 config; `--password-stdin` reads it from standard input. The check runs in
-`openneko web` on its admin socket, so OpenNeko must be running. It exits 1 when a step fails. It checks
-PostgreSQL, MySQL and MariaDB, and says so for any other type.
+`openneko web` on its admin socket, so OpenNeko must be running. It exits 1 when a step fails. `--type` is postgres, mysql, mariadb, mssql, oracle, snowflake, redshift,
+databricks, clickhouse, mongodb or cassandra. For PostgreSQL, MySQL and
+MariaDB the check also tests the rights of the login. For the other types it
+signs in and says that it did not test the rights.
 
 `graphjin check` loads a DeepORG config file with the DeepORG version built
 into `openneko` and runs the checks DeepORG runs at start. It prints the first

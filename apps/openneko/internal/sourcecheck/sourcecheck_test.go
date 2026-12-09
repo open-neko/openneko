@@ -73,11 +73,11 @@ func selfSignedTLS(t *testing.T) *tls.Config {
 }
 
 func TestUnsupportedAndMissing(t *testing.T) {
-	r := Check(context.Background(), Input{Type: "Oracle", Host: "h", Database: "d", User: "u"})
-	if r.Supported || r.OK || r.Type != "oracle" || r.Port != 0 || len(r.Findings) != 6 {
+	r := Check(context.Background(), Input{Type: "SQLite", Host: "h", Database: "d", User: "u"})
+	if r.Supported || r.OK || r.Type != "sqlite" || r.Port != 0 || len(r.Findings) != 6 {
 		t.Fatalf("%+v", r)
 	}
-	if f := r.Findings[0]; f.Field != "type" || f.Message != "OpenNeko has no source check for oracle yet. It checks postgres, mysql, mariadb." {
+	if f := r.Findings[0]; f.Field != "type" || f.Message != "OpenNeko has no source check for sqlite. It checks "+strings.Join(Types, ", ")+"." {
 		t.Fatalf("%+v", f)
 	}
 	if f := r.Findings[1]; f.Status != "skip" || f.Message != "Not checked." {
@@ -544,5 +544,33 @@ func TestPasswordGoesOnlyToItsTarget(t *testing.T) {
 	in.PasswordTarget = &Target{Host: "127.0.0.1", Port: float64(srv), Database: "d", User: "u"}
 	if f := finding(t, Check(context.Background(), in), "resolve"); f.Status != "ok" {
 		t.Fatalf("its own target: %+v", f)
+	}
+}
+
+func TestOtherTypesNeedASecretAndAKnownHost(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	port := float64(ln.Addr().(*net.TCPAddr).Port)
+	for _, kind := range Types[3:] {
+		r := Check(context.Background(), Input{Type: kind, Host: "127.0.0.1", Port: &port, Database: "d", User: "u"})
+		if !r.Supported || r.OK || !strings.HasPrefix(statuses(r), "resolve=ok port=ok tls=") || !strings.HasSuffix(statuses(r), "login=fail schema=skip read_only=skip") {
+			t.Fatalf("%s: %s", kind, statuses(r))
+		}
+		if DefaultPort(kind) == 0 {
+			t.Fatalf("%s has no default port", kind)
+		}
+	}
+	r := Check(context.Background(), Input{Type: "snowflake", Host: "127.0.0.1", Port: &port, Database: "d", User: "u", Password: "pw", Timeout: time.Second})
+	if f := r.Findings[3]; f.Step != "login" || f.Status != "fail" || !strings.Contains(f.Message, "Snowflake account host") {
+		t.Fatalf("%+v", f)
+	}
+	if _, err := SnowflakeAccount("acme-xy1.us-east-1.snowflakecomputing.com"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := SnowflakeKey("not a key", ""); err == nil || !strings.Contains(err.Error(), "PEM") {
+		t.Fatalf("%v", err)
 	}
 }

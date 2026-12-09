@@ -137,7 +137,9 @@ func (a *API) runSourceConfigChange(ctx context.Context, orgID, userID string, p
 
 	var secretName string
 	update, err := buildGraphjinConfigUpdate(payload, a.sourcePasswordResolver(ctx, orgID, payload, func(ref, password string) {
-		secretName = ref
+		if ref == trimmedText(payload.vals["secretRef"]) {
+			secretName = ref
+		}
 		if password != "" {
 			*passwords = append(*passwords, password)
 		}

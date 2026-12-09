@@ -65,6 +65,14 @@ type Input struct {
 	// PasswordTarget, when set, is the only host and port that the stored
 	// password goes to. An empty Host means the password has no target yet.
 	PasswordTarget *Target
+	// The fields below are for the types that Check signs in to with the
+	// type's own driver. Auth is AuthPassword or AuthKeyPair; with a key
+	// pair, Password holds the private key and Passphrase opens it.
+	Schema, Warehouse, Role string
+	Auth, Passphrase        string
+	EnableTLS               bool
+	Encrypt                 *bool
+	TrustServerCertificate  bool
 }
 
 type Target struct {
@@ -115,7 +123,8 @@ const ClearTextRefused = "The server asked for the password in clear text, so Op
 
 const PasswordRequired = "OpenNeko needs a login with a password. Save the password for this login first."
 
-var defaultPorts = map[string]float64{"postgres": 5432, "mysql": 3306, "mariadb": 3306}
+var defaultPorts = map[string]float64{"postgres": 5432, "mysql": 3306, "mariadb": 3306, "mssql": 1433, "oracle": 1521,
+	"mongodb": 27017, "cassandra": 9042, "clickhouse": 9000, "redshift": 5439, "snowflake": 443, "databricks": 443}
 
 const placeholderPassword = "<choose a password>"
 
@@ -725,8 +734,10 @@ func Check(ctx context.Context, in Input) Result {
 		findings = skipRest(findings, "Not checked, because an earlier step failed.")
 		res.OK = true
 		for i := range findings {
-			if in.Password != "" {
-				findings[i].Message = strings.ReplaceAll(findings[i].Message, in.Password, "[REDACTED]")
+			for _, secret := range []string{in.Password, in.Passphrase} {
+				if secret != "" {
+					findings[i].Message = strings.ReplaceAll(findings[i].Message, secret, "[REDACTED]")
+				}
 			}
 			if findings[i].Status == "fail" {
 				res.OK = false
@@ -736,14 +747,14 @@ func Check(ctx context.Context, in Input) Result {
 		return res
 	}
 	dialect := dialectOf(kind)
-	if dialect == "" {
+	if dialect == "" && productNames[kind] == "" {
 		res.Supported = false
 		name := kind
 		if name == "" {
 			name = "this database kind"
 		}
 		res.Findings = skipRest([]Finding{{Step: "resolve", Status: "skip", Field: "type",
-			Message: fmt.Sprintf("OpenNeko has no source check for %s yet. It checks postgres, mysql, mariadb.", name)}}, "Not checked.")
+			Message: fmt.Sprintf("OpenNeko has no source check for %s. It checks %s.", name, strings.Join(Types, ", "))}}, "Not checked.")
 		return res
 	}
 	var missing []string
@@ -801,6 +812,11 @@ func Check(ctx context.Context, in Input) Result {
 	}
 	conn.Close()
 	findings = append(findings, Finding{Step: "port", Status: "ok", Message: fmt.Sprintf("Port %s answers.", portText(port))})
+
+	if dialect == "" {
+		findings = append(findings, checkOther(ctx, kind, address, port, in, d, &res)...)
+		return finish()
+	}
 
 	stepCtx, cancel = context.WithTimeout(ctx, d)
 	var probe tlsProbe

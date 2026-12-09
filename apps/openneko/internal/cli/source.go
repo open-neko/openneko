@@ -25,8 +25,9 @@ type sourceCheckResult = sourcecheck.Result
 
 type sourceCheckOptions struct {
 	kind, host, database, user, secret, output string
+	schema, warehouse, role                    string
 	port                                       int
-	passwordStdin                              bool
+	passwordStdin, keyPair, tls                bool
 }
 
 func newSourceCmd() *cobra.Command {
@@ -70,6 +71,17 @@ Admin settings) or on standard input (--password-stdin).`,
 			if opts.port > 0 {
 				body["port"] = opts.port
 			}
+			for key, value := range map[string]string{"schema": opts.schema, "warehouse": opts.warehouse, "role": opts.role} {
+				if value != "" {
+					body[key] = value
+				}
+			}
+			if opts.keyPair {
+				body["auth"] = sourcecheck.AuthKeyPair
+			}
+			if opts.tls {
+				body["enableTls"] = true
+			}
 			if opts.passwordStdin {
 				password, err := readPasswordLine(cmd.InOrStdin())
 				if err != nil {
@@ -103,9 +115,14 @@ Admin settings) or on standard input (--password-stdin).`,
 			return nil
 		},
 	}
-	cmd.Flags().StringVar(&opts.kind, "type", "postgres", "Database type: postgres, mysql or mariadb")
+	cmd.Flags().StringVar(&opts.schema, "schema", "", "Schema, for Snowflake and Databricks")
+	cmd.Flags().StringVar(&opts.warehouse, "warehouse", "", "Snowflake warehouse, or the Databricks SQL warehouse ID")
+	cmd.Flags().StringVar(&opts.role, "role", "", "Snowflake role")
+	cmd.Flags().BoolVar(&opts.keyPair, "key-pair", false, "Snowflake: the secret is a private key, not a password")
+	cmd.Flags().BoolVar(&opts.tls, "tls", false, "ClickHouse, MongoDB, Cassandra: connect with TLS")
+	cmd.Flags().StringVar(&opts.kind, "type", "postgres", "Database type: "+strings.Join(sourcecheck.Types, ", "))
 	cmd.Flags().StringVar(&opts.host, "host", "", "Host name or IP address of the database")
-	cmd.Flags().IntVar(&opts.port, "port", 0, "Port (default 5432 for postgres, 3306 for mysql and mariadb)")
+	cmd.Flags().IntVar(&opts.port, "port", 0, "Port (default: the usual port of the type)")
 	cmd.Flags().StringVar(&opts.database, "database", "", "Database name")
 	cmd.Flags().StringVar(&opts.user, "user", "", "The read-only login")
 	cmd.Flags().StringVar(&opts.secret, "secret", "", "Name of the stored source secret that holds the password")

@@ -26,8 +26,12 @@ func TestSourceCheckRoute(t *testing.T) {
 	if !strings.Contains(w.Body.String(), `"type":"mysql","host":"127.0.0.1","port":9,`) || !strings.Contains(w.Body.String(), `"step":"port","status":"fail"`) {
 		t.Fatalf("answers: %s", w.Body)
 	}
-	w = call(f, "POST", path, `{"type":"oracle"}`, admin)
-	if !strings.HasPrefix(w.Body.String(), `{"check":{"ok":false,"supported":false,"type":"oracle","host":"","port":0,`) {
+	w = call(f, "POST", path, `{"type":"sqlite"}`, admin)
+	if !strings.HasPrefix(w.Body.String(), `{"check":{"ok":false,"supported":false,"type":"sqlite","host":"","port":0,`) {
+		t.Fatalf("sqlite: %s", w.Body)
+	}
+	w = call(f, "POST", path, `{"type":"oracle","host":"127.0.0.1","port":"9","dbname":"d","user":"u"}`, admin)
+	if !strings.Contains(w.Body.String(), `"supported":true,"type":"oracle"`) || !strings.Contains(w.Body.String(), `"step":"port","status":"fail"`) {
 		t.Fatalf("oracle: %s", w.Body)
 	}
 

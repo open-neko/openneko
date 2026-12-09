@@ -1,8 +1,12 @@
 package webfront
 
-import "regexp"
+import (
+	"regexp"
 
-var databaseSourceTypes = []string{"postgres", "mysql", "mariadb"}
+	"github.com/open-neko/neko/apps/openneko/internal/sourcecheck"
+)
+
+var databaseSourceTypes = sourcecheck.Types
 
 var (
 	secretNamePattern  = regexp.MustCompile(`^[A-Za-z0-9._-]*$`)
@@ -45,6 +49,15 @@ var sourceConfigChangeShape = &zObj{fields: []zField{
 	zOptional("user", optionalText(128)),
 	zOptional("secretRef", &zStr{trim: true, max: num(128), pattern: secretNamePattern,
 		patternMsg: "a secret name, not a value", lengthFirst: true}),
+	zOptional("passphraseRef", &zStr{trim: true, max: num(128), pattern: secretNamePattern,
+		patternMsg: "a secret name, not a value", lengthFirst: true}),
+	zOptional("auth", zOneOrList{zEnum("", sourcecheck.AuthPassword, sourcecheck.AuthKeyPair)}),
+	zOptional("schema", optionalText(128)),
+	zOptional("warehouse", optionalText(128)),
+	zOptional("role", optionalText(128)),
+	zOptional("enableTls", zPrim("boolean")),
+	zOptional("encrypt", zPrim("boolean")),
+	zOptional("trustServerCertificate", zPrim("boolean")),
 	zOptional("specAssetId", &zStr{uuid: true}),
 	zOptional("backend", zOneOrList{zEnum("", "local", "s3", "gcs")}),
 	zOptional("bucket", optionalText(255)),

@@ -36,7 +36,7 @@ func TestOperatorHandlerServesPackRoutes(t *testing.T) {
 	if w := do("POST", "/admin/packs/magento/explode", "application/json", "{}"); w.Code != http.StatusNotFound {
 		t.Fatalf("unknown action: %d", w.Code)
 	}
-	if w := do("POST", "/admin/sources/check", "application/json", `{"type":"snowflake","host":"h","dbname":"d","user":"u"}`); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"supported":false`) {
+	if w := do("POST", "/admin/sources/check", "application/json", `{"type":"sqlite","host":"h","dbname":"d","user":"u"}`); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"supported":false`) {
 		t.Fatalf("source check on socket: %d %s", w.Code, w.Body.String())
 	}
 	if w := do("POST", "/admin/graphjin/import", "application/json", `{"update_sources":[]}`); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "has no DeepORG store") {
