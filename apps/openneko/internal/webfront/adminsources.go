@@ -241,8 +241,14 @@ func (a *API) graphjinSourceTables(w http.ResponseWriter, r *http.Request) {
 	}
 	var blocked, admins []string
 	found := false
+	// DeepORG hangs the operations of an API source and the table of a
+	// file source on the default database. They are not tables of it.
+	var notTables []string
 	for _, item := range configObjects(documentSection(doc, "sources")) {
 		o := item.(*jsObj)
+		if textOf(o.vals["kind"]) == "file" {
+			notTables = append(notTables, strings.ToLower(textOf(o.vals["name"])))
+		}
 		if !strings.EqualFold(textOf(o.vals["name"]), name) {
 			continue
 		}
@@ -274,6 +280,16 @@ func (a *API) graphjinSourceTables(w http.ResponseWriter, r *http.Request) {
 		sendError(w, http.StatusBadGateway, "DeepORG did not list the tables: "+cutUTF16(err.Error(), 300))
 		return
 	}
+	if token, err := a.graphjinToken(act.OrgID, "admin", 60*time.Second); err == nil {
+		data, _, err := gjPost(r.Context(), endpoint, token, `query { gj_catalog(where: { kind: { eq: "api_operation" } }, limit: 2000) { name } }`)
+		if err == nil {
+			for _, row := range configList(jsGet(data, "gj_catalog")) {
+				if o, _ := row.(*jsObj); o != nil {
+					notTables = append(notTables, strings.ToLower(textOf(o.vals["name"])))
+				}
+			}
+		}
+	}
 	tables := []tableAccessView{}
 	seen := map[string]bool{}
 	add := func(schema, table string) {
@@ -291,7 +307,7 @@ func (a *API) graphjinSourceTables(w http.ResponseWriter, r *http.Request) {
 		}
 		tables = append(tables, tableAccessView{Schema: schema, Table: table, Access: access})
 	}
-	for _, t := range catalog[name] {
+	for _, t := range realTables(catalog[name], notTables) {
 		add(t.Schema, t.Table)
 	}
 	// DeepORG lists no blocked table, so the screen adds them from the config.
@@ -310,6 +326,14 @@ func (a *API) graphjinSourceTables(w http.ResponseWriter, r *http.Request) {
 		return strings.Compare(strings.ToLower(x.Schema+"."+x.Table), strings.ToLower(y.Schema+"."+y.Table))
 	})
 	sendJSON(w, http.StatusOK, map[string]any{"source": name, "tables": tables})
+}
+
+// realTables is the catalog's tables of a database without the names in
+// notTables, which are in lower case.
+func realTables(tables []catalogTableColumns, notTables []string) []catalogTableColumns {
+	return slices.DeleteFunc(slices.Clone(tables), func(t catalogTableColumns) bool {
+		return slices.Contains(notTables, strings.ToLower(t.Table))
+	})
 }
 
 func configList(v any) []any {

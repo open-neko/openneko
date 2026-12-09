@@ -36,3 +36,15 @@ paths:
 		t.Fatalf("%+v", fresh[1])
 	}
 }
+
+func TestTableAccessLeavesOutOperationsAndFiles(t *testing.T) {
+	got := realTables([]catalogTableColumns{
+		{Schema: "public", Table: "orders"},
+		{Schema: "public", Table: "org_1_parts_list_items"},
+		{Schema: "public", Table: "Price_Sheets"},
+		{Schema: "public", Table: "org_1_parts_history"},
+	}, []string{"org_1_parts_list_items", "price_sheets"})
+	if len(got) != 2 || got[0].Table != "orders" || got[1].Table != "org_1_parts_history" {
+		t.Fatalf("%+v", got)
+	}
+}
