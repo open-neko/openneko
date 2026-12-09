@@ -179,8 +179,14 @@ func lockKey() int64 {
 	return int64(h.Sum64())
 }
 
+// writeAttempts is how often Apply reads the document again when a writer
+// outside OpenNeko's lock saved a version first.
+const writeAttempts = 5
+
 // Apply makes one change: lock, read, edit, check, write, wait for the
-// reload. A failed reload puts the old document back.
+// reload. A failed reload puts the old document back. The lock orders the
+// changes of OpenNeko's own processes. The write names the version it read,
+// so a change that GraphJin itself saved in between is not lost.
 func (s *Store) Apply(ctx context.Context, change Change) (Applied, error) {
 	conn, err := s.DB.Acquire(ctx)
 	if err != nil {
@@ -196,24 +202,31 @@ func (s *Store) Apply(ctx context.Context, change Change) (Applied, error) {
 		_, _ = conn.Exec(unlock, "select pg_advisory_unlock($1)", lockKey())
 	}()
 
-	before, version, err := s.Read(ctx)
-	if err != nil {
-		return Applied{}, err
-	}
-	after, err := change.Edit(bytes.Clone(before))
-	if err != nil {
-		return Applied{}, err
-	}
-	if version != gjhost.NoStoredConfig && bytes.Equal(before, after) && !change.Reload {
-		return Applied{Version: version, Before: before, After: after}, nil
-	}
-	if err := s.Check(after); err != nil {
-		return Applied{}, fmt.Errorf("the new GraphJin configuration is not valid: %w", err)
-	}
-	since := time.Now()
-	version, err = s.write(ctx, after, change.Actor, change.Reason)
-	if err != nil {
-		return Applied{}, err
+	var before, after []byte
+	var version string
+	var since time.Time
+	for attempt := 1; ; attempt++ {
+		var read string
+		if before, read, err = s.Read(ctx); err != nil {
+			return Applied{}, err
+		}
+		if after, err = change.Edit(bytes.Clone(before)); err != nil {
+			return Applied{}, err
+		}
+		if read != gjhost.NoStoredConfig && bytes.Equal(before, after) && !change.Reload {
+			return Applied{Version: read, Before: before, After: after}, nil
+		}
+		if err := s.Check(after); err != nil {
+			return Applied{}, fmt.Errorf("the new GraphJin configuration is not valid: %w", err)
+		}
+		since = time.Now()
+		version, err = s.write(ctx, after, read, change.Actor, change.Reason)
+		if err == nil {
+			break
+		}
+		if !errors.Is(err, serv.ErrStoredConfigChanged) || attempt == writeAttempts {
+			return Applied{}, err
+		}
 	}
 	out := Applied{Version: version, Before: before, After: after, Changed: !bytes.Equal(before, after)}
 	if s.Reloaded == nil {
@@ -225,7 +238,7 @@ func (s *Store) Apply(ctx context.Context, change Change) (Applied, error) {
 		}
 		back := context.WithoutCancel(ctx)
 		since = time.Now()
-		old, werr := s.write(back, before, change.Actor, "put back after a failed reload: "+change.Reason)
+		old, werr := s.write(back, before, version, change.Actor, "put back after a failed reload: "+change.Reason)
 		if werr == nil {
 			werr = s.Reloaded(back, old, since)
 		}
@@ -237,13 +250,12 @@ func (s *Store) Apply(ctx context.Context, change Change) (Applied, error) {
 	return out, nil
 }
 
-func (s *Store) write(ctx context.Context, doc []byte, actor, reason string) (string, error) {
-	if err := serv.WriteStoredConfig(ctx, s.URL, s.SealKey, string(doc)); err != nil {
-		return "", fmt.Errorf("write the GraphJin configuration: %w", err)
-	}
-	version, err := serv.StoredConfigVersion(ctx, s.URL)
+// write saves doc when the store still holds the version expected, and
+// records the new version in the history.
+func (s *Store) write(ctx context.Context, doc []byte, expected, actor, reason string) (string, error) {
+	version, err := serv.WriteStoredConfigIfVersion(ctx, s.URL, s.SealKey, string(doc), expected)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("write the GraphJin configuration: %w", err)
 	}
 	sealed, err := config.EncryptValue(s.ConfigDir, string(doc))
 	if err != nil {

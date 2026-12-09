@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/dosco/graphjin/serv/v3"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/open-neko/neko/apps/openneko/internal/gjhost"
@@ -160,5 +161,30 @@ func TestApplyWithReloadWritesAVersionForTheSameDocument(t *testing.T) {
 	}
 	if again.Changed || again.Version == first.Version {
 		t.Fatalf("reload of the same document: %+v after version %s", again, first.Version)
+	}
+}
+
+func TestApplyKeepsAChangeThatGraphJinSavedInBetween(t *testing.T) {
+	s := testStore(t)
+	ctx := context.Background()
+	if _, err := s.Apply(ctx, Change{Actor: "test", Reason: "first", Edit: edit(firstDoc)}); err != nil {
+		t.Fatal(err)
+	}
+	outside := firstDoc + "blocklist:\n  - secret\n"
+	calls := 0
+	got, err := s.Apply(ctx, Change{Actor: "test", Reason: "second", Edit: func(doc []byte) ([]byte, error) {
+		if calls++; calls == 1 {
+			if err := serv.WriteStoredConfig(ctx, s.URL, s.SealKey, outside); err != nil {
+				return nil, err
+			}
+		}
+		return append(doc, "default_limit: 7\n"...), nil
+	}})
+	if err != nil || calls != 2 {
+		t.Fatalf("calls %d: %v", calls, err)
+	}
+	doc, version, err := s.Read(ctx)
+	if err != nil || version != got.Version || string(doc) != outside+"default_limit: 7\n" {
+		t.Fatalf("version %s, want %s: %v\n%s", version, got.Version, err, doc)
 	}
 }
