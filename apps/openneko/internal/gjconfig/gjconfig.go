@@ -48,7 +48,7 @@ func RuntimeFilesDir() string { return runtimeDir(filesDirEnv, FilesDir) }
 type Result struct {
 	Content                    string
 	System, WritePolicy, Paths bool
-	// Store is true when the config writes through GraphJin were closed.
+	// Store is true when the retired config write switches were removed.
 	Store bool
 }
 
@@ -68,31 +68,33 @@ func ReconcileDocument(raw string) (Result, error) {
 	if r.Content, r.Paths, err = editYAML(r.Content, migrateManagedPaths); err != nil {
 		return r, err
 	}
-	if r.Content, r.Store, err = editYAML(r.Content, closeConfigWrites); err != nil {
+	if r.Content, r.Store, err = editYAML(r.Content, dropRetiredSwitches); err != nil {
 		return r, err
 	}
 	return r, nil
 }
 
-// closeConfigWrites turns off the configuration writes through GraphJin's
-// own API and MCP tools. OpenNeko is the one writer of the store.
-func closeConfigWrites(root *yaml.Node) (bool, error) {
+// dropRetiredSwitches removes the two settings that turned GraphJin's own
+// configuration writes off. GraphJin 3.28.22 removed both.
+func dropRetiredSwitches(root *yaml.Node) (bool, error) {
 	changed := false
 	for _, path := range [][]string{{"mcp", "allow_config_updates"}, {"system", "capabilities", "config.write"}} {
 		m := root
-		for i, key := range path[:len(path)-1] {
-			next, made, err := yamlMapIn(m, key, strings.Join(path[:i+1], "."))
-			if err != nil {
-				return false, err
+		for _, key := range path[:len(path)-1] {
+			if _, m = yamlLookup(m, key); m == nil || m.Kind != yaml.MappingNode {
+				break
 			}
-			changed, m = changed || made, next
 		}
-		last := path[len(path)-1]
-		if _, v := yamlLookup(m, last); v != nil && v.Kind == yaml.ScalarNode && v.Value == "false" {
+		if m == nil || m.Kind != yaml.MappingNode {
 			continue
 		}
-		yamlSet(m, last, yamlBool(false))
-		changed = true
+		for i := 0; i+1 < len(m.Content); i += 2 {
+			if m.Content[i].Value == path[len(path)-1] {
+				m.Content = append(m.Content[:i], m.Content[i+2:]...)
+				changed = true
+				break
+			}
+		}
 	}
 	return changed, nil
 }
@@ -271,7 +273,7 @@ var systemDefaults = []struct {
 }{
 	{"capabilities", [][2]string{
 		{"catalog.read", "true"}, {"security.read", "true"}, {"config.read", "true"},
-		{"config.write", "true"}, {"runtime.read", "true"}, {"raw_graphql.query", "true"},
+		{"runtime.read", "true"}, {"raw_graphql.query", "true"},
 		{"raw_graphql.mutate", "false"}, {"schema.reload", "false"}, {"schema.write", "false"},
 		{"dev_tools.read", "false"}, {"legacy_discovery.read", "false"},
 	}},

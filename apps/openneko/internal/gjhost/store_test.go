@@ -111,8 +111,6 @@ threads:
 watches:
   enabled: true
   runner: all
-mcp:
-  allow_config_updates: true
 roles:
   - name: user
   - name: admin
@@ -123,10 +121,10 @@ sources: []
 		t.Fatal(err)
 	}
 	if conf.Agent.Enabled || conf.Agent.Lead.Enabled || conf.Memory.Enabled || conf.Core.Tasks.Enabled ||
-		conf.Core.Threads.Enabled || conf.Core.Watches.Enabled || conf.MCP.AllowConfigUpdates {
-		t.Fatalf("a stored document turned on a part of GraphJin that OpenNeko keeps off: agent %v lead %v memory %v tasks %v threads %v watches %v config updates %v",
+		conf.Core.Threads.Enabled || conf.Core.Watches.Enabled {
+		t.Fatalf("a stored document turned on a part of GraphJin that OpenNeko keeps off: agent %v lead %v memory %v tasks %v threads %v watches %v",
 			conf.Agent.Enabled, conf.Agent.Lead.Enabled, conf.Memory.Enabled, conf.Core.Tasks.Enabled,
-			conf.Core.Threads.Enabled, conf.Core.Watches.Enabled, conf.MCP.AllowConfigUpdates)
+			conf.Core.Threads.Enabled, conf.Core.Watches.Enabled)
 	}
 	if !conf.Core.Artifacts.Enabled {
 		t.Fatal("the artifact store is off, so GraphJin does not watch the store")

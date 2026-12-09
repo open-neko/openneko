@@ -84,7 +84,6 @@ func loadStored(doc, jwtSecret, configDir string) (*serv.Config, error) {
 	conf.Memory.Enabled = false
 	conf.Core.Watches.Enabled, conf.Core.Watches.Runner = false, "off"
 	conf.Core.Tasks.Enabled, conf.Core.Threads.Enabled = false, false
-	conf.MCP.AllowConfigUpdates = false
 	return conf, nil
 }
 

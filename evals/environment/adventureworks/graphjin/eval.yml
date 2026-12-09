@@ -41,7 +41,6 @@ tasks:
 
 mcp:
   disable: false
-  allow_config_updates: false
   # Raw mutation execution is available so GraphJin can make the source-aware
   # decision. The AdventureWorks database source remains read-only, while the
   # one explicitly exposed API operation below is allowed.

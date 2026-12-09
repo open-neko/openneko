@@ -26,7 +26,6 @@ subs_poll_duration: 5s
 
 mcp:
   disable: false
-  allow_config_updates: false
   allow_mutations: true
   allow_raw_queries: true
   workflow_timeout: 300
@@ -61,7 +60,6 @@ sources:
 system:
   capabilities:
     raw_graphql.mutate: true
-    config.write: false
 
 roles:
   - name: member

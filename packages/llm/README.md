@@ -19,7 +19,7 @@ calls in Go (`apps/openneko/internal/webfront`, `apps/openneko/internal/llm`).
   `graphjin`).
 - **Repository scripts.** `scripts/skill-doctor.ts` reads the skill
   dependency list in `src/work/skill-deps.ts`. `scripts/dev-up.sh` reads the
-  GraphJin version from `src/graphjin/version.ts`.
+  DeepORG version from `src/graphjin/version.ts`.
 
 ## Files that ship
 
@@ -30,7 +30,7 @@ copies.
 
 ## Fixtures that Go tests share
 
-- `test/fixtures/graphjin-persisted-config.yml`: a saved GraphJin config.
+- `test/fixtures/graphjin-persisted-config.yml`: a saved DeepORG config.
   `apps/openneko/internal/gjhost` reads it.
 - `src/work/prompt.ts`: the chat prompt text.
   `apps/openneko/internal/webfront` compares its prompt with it.
@@ -50,10 +50,10 @@ pnpm --filter @neko/llm test
 The tests in `test/integration` skip unless their service answers.
 `ax-serve.integration.test.ts` needs its own environment.
 
-### Live GraphJin tests
+### Live DeepORG tests
 
 `test/integration/graphjin-mcp-live.test.ts` and `agentic-knowledge-live.test.ts`
-skip unless a sources-mode GraphJin answers at `OPENNEKO_TEST_GJ_SOURCES_URL`
+skip unless a sources-mode DeepORG answers at `OPENNEKO_TEST_GJ_SOURCES_URL`
 (default `http://127.0.0.1:8090`). This rig loads the shipped customer config
 with one `read_only` Postgres source, so the mutation case exercises the real
 database block:
@@ -70,7 +70,7 @@ sed -e "s|REPLACE_WITH_PER_ORG_SECRET_B64|$SECRET|" \
     -e 's|^sources: \[\]|sources:\n  - name: app\n    kind: database\n    type: postgres\n    host: neko-live-pg\n    port: 5432\n    dbname: app\n    user: postgres\n    password: pg\n    read_only: true\n    access:\n      read: authenticated|' \
     db/graphjin/customer.sources.example.yml > /tmp/neko-live-gj/agentic.yml
 docker run -d --name neko-gj-live --network neko-live -p 127.0.0.1:8090:8080 -e GO_ENV=agentic \
-  -v /tmp/neko-live-gj:/config dosco/graphjin:3.28.10 serve --path /config
+  -v /tmp/neko-live-gj:/config dosco/graphjin:3.28.24 serve --path /config
 pnpm --filter @neko/llm exec vitest run test/integration/graphjin-mcp-live.test.ts
 docker rm -f neko-gj-live neko-live-pg && docker network rm neko-live
 ```

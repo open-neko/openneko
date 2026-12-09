@@ -6,26 +6,26 @@ fixture and is separate from the interactive product demo:
 
 - Compose project: `openneko-backend-eval`
 - PostgreSQL: `127.0.0.1:15433`
-- GraphJin: `127.0.0.1:18080`
+- DeepORG: `127.0.0.1:18080`
 - volumes and network: fixed `openneko-backend-eval-*` names
-- GraphJin config and OpenAPI spec: bind-mounted read-only from this directory;
+- DeepORG config and OpenAPI spec: bind-mounted read-only from this directory;
   managed artifacts, watches, and tasks are disabled because the default
   AdventureWorks source cannot and must not host their mutable SQL store
 - database role: `openneko_eval_reader`, with SELECT grants and
   `default_transaction_read_only=on`
-- GraphJin database policy: immutable `read_only: true`
-- GraphJin API policy: only the checked-in `selectFulfillmentRoute` POST is
+- DeepORG database policy: immutable `read_only: true`
+- DeepORG API policy: only the checked-in `selectFulfillmentRoute` POST is
   exposed as a mutation; its fixture response is deterministic and stateless.
   A run's call of it becomes an approval request; the harness approves it,
   and the one execution must hold the fixture's receipt
-- GraphJin's built-in Ax agent: disabled; only primitive GraphJin tools are in
+- DeepORG's built-in Ax agent: disabled; only primitive DeepORG tools are in
   the backend track
 
 The Compose file contains no AdventureWorks simulator or scenario injector.
 Its small API service exists solely to distinguish an allowed API `call`
 mutation from a denied database mutation.
 It does not extend the normal OpenNeko Compose files, and it never mounts the
-demo database or GraphJin config volumes.
+demo database or DeepORG config volumes.
 
 ## Frozen seed contract
 
@@ -51,7 +51,7 @@ or `scenario-injector.sh`; the static contract rejects those references as well
 as the simulator and scenario-injector Compose services.
 
 The database and snapshot tools use the same multi-platform digest for
-PostgreSQL `16.15-alpine3.24`; the GraphJin build pins version `3.28.10`.
+PostgreSQL `16.15-alpine3.24`; the DeepORG build pins version `3.28.24`.
 
 It also checks canonical seed sentinels (68 business tables, 31,465 sales
 orders, 121,317 sales lines, 19,972 people, and 504 products). Only then does
@@ -66,7 +66,7 @@ checksum-matching source ZIP and re-extracts the CSVs, because the shared
 loader converts those files in place. An interrupted initial load is therefore
 safe to retry without double-converting cached data.
 
-Every later `up` restores that dump before GraphJin starts. A partial,
+Every later `up` restores that dump before DeepORG starts. A partial,
 unreadable or version-mismatched snapshot fails closed, and so does a
 snapshot whose baseline differs from `BASELINE_FINGERPRINT`; it is never
 silently replaced. A seed input may change without a reset when the new seed
@@ -82,7 +82,7 @@ covered by the fingerprint.
 ## Usage
 
 Use the wrapper from the repository root. Direct `docker compose up` is not a
-supported lifecycle because the wrapper serializes GraphJin shutdown,
+supported lifecycle because the wrapper serializes DeepORG shutdown,
 snapshot restore, and pre/post checks.
 
 For a complete backend cohort, including the isolated OpenNeko metadata
@@ -137,7 +137,7 @@ scripts/eval-adventureworks/environment.sh up
 
 If the reader password is overridden, use the same
 `OPENNEKO_EVAL_AW_READER_PASSWORD` value for every lifecycle command so
-GraphJin and the reconciled database role remain aligned.
+DeepORG and the reconciled database role remain aligned.
 
 ## Recovery
 

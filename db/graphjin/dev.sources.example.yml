@@ -60,9 +60,6 @@ subs_poll_duration: 5s
 
 mcp:
   disable: false
-  # OpenNeko is the one writer of the stored configuration. GraphJin's own
-  # config tools stay off.
-  allow_config_updates: false
   # The OpenNeko CLI still drives the low-level data/config tools directly.
   # Without this, enabling the server agent collapses MCP to only
   # ask_graphjin_agent and breaks existing query/discovery paths.
@@ -132,7 +129,6 @@ system:
     catalog.read: true
     security.read: true
     config.read: true
-    config.write: false
     runtime.read: true
     raw_graphql.query: true
     raw_graphql.mutate: true

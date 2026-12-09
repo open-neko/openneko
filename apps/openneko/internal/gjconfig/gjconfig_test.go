@@ -34,7 +34,7 @@ sources:
 	explicit := `mode: agentic
 system:
   capabilities:
-    config.write: false
+    config.read: false
   root_access:
     gj_catalog: admin
 sources:
@@ -45,7 +45,7 @@ sources:
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"config.write: false", "gj_catalog: admin", "runtime.read: true", "gj_runtime: admin"} {
+	for _, want := range []string{"config.read: false", "gj_catalog: admin", "runtime.read: true", "gj_runtime: admin"} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("missing %q in\n%s", want, got)
 		}
@@ -175,13 +175,13 @@ func TestRuntimeDirs(t *testing.T) {
 	}
 }
 
-func TestReconcileDocumentClosesConfigWritesThroughGraphJin(t *testing.T) {
-	r, err := ReconcileDocument("mcp:\n  allow_config_updates: true\nsystem:\n  capabilities:\n    config.write: true\n    config.read: true\nroles:\n  - name: member\n  - name: service\nsources: []\n")
+func TestReconcileDocumentDropsTheRetiredConfigWriteSwitches(t *testing.T) {
+	r, err := ReconcileDocument("mcp:\n  allow_config_updates: true\n  allow_mutations: true\nsystem:\n  capabilities:\n    config.write: true\n    config.read: true\nroles:\n  - name: member\n  - name: service\nsources: []\n")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !r.Store || !strings.Contains(r.Content, "allow_config_updates: false") || !strings.Contains(r.Content, "config.write: false") ||
-		!strings.Contains(r.Content, "config.read: true") {
+	if !r.Store || strings.Contains(r.Content, "allow_config_updates") || strings.Contains(r.Content, "config.write") ||
+		!strings.Contains(r.Content, "config.read: true") || !strings.Contains(r.Content, "allow_mutations: true") {
 		t.Fatalf("store %v:\n%s", r.Store, r.Content)
 	}
 	again, err := ReconcileDocument(r.Content)

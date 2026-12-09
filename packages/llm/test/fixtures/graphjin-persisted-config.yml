@@ -51,9 +51,6 @@ subs_poll_duration: 5s
 
 mcp:
   disable: false
-  # OpenNeko is the one writer of the stored configuration. GraphJin's own
-  # config tools stay off.
-  allow_config_updates: false
   include_tools_with_agent: true
   # Mutations pass the MCP layer so API sources can take governed writes.
   # Every database source stays read_only: true; GraphJin core blocks its
@@ -114,7 +111,6 @@ system:
     catalog.read: true
     security.read: true
     config.read: true
-    config.write: false
     runtime.read: true
     raw_graphql.query: true
     raw_graphql.mutate: true
