@@ -180,8 +180,8 @@ entries:
       - packages/llm/src/work
   - id: DATA-DIRECT
     category: data-calculation
-    description: Direct DeepORG execution returns grounded read-only results
-      through the brokered path
+    description: Direct DeepORG execution returns grounded read-only results through
+      the brokered path
     verification: runtime oracle
     disposition: eval
     owners:
