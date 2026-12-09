@@ -128,9 +128,16 @@ func TestTheStartStepMovesAConfigFileIntoTheStore(t *testing.T) {
 		t.Fatalf("history = %+v, %v", history, err)
 	}
 
+	stale := filepath.Join(filepath.Dir(gj), ".openneko-graphjin-supervisor.sh")
+	if err := os.WriteFile(stale, []byte("#!/bin/sh\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
 	out.Reset()
 	if err := prepareGraphjinStore(ctx, &out, conn, configDir, gj, ""); err != nil {
 		t.Fatal(err)
+	}
+	if _, err := os.Stat(stale); !os.IsNotExist(err) {
+		t.Fatalf("the shell supervisor copy of an old release is still there: %v", err)
 	}
 	var n int
 	if err := mig.QueryRow(ctx, "select count(*) from organization").Scan(&n); err != nil || n != 1 {
