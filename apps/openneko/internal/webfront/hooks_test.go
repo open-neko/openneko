@@ -205,9 +205,16 @@ func ulidTime(id string) time.Time {
 	return time.UnixMilli(ms)
 }
 
+func holdMinute(t *testing.T, f *Front) {
+	at := time.Now()
+	f.Gate.Now = func() time.Time { return at }
+	t.Cleanup(func() { f.Gate.Now = nil })
+}
+
 func TestHookLimits(t *testing.T) {
 	f, db, worker := hooksFront(t)
 	t.Setenv("HEADLESS_WEBHOOK_RATE_PER_MINUTE", " 2 ")
+	holdMinute(t, f)
 	for i, want := range []int{202, 202, 429} {
 		w := hookCall(f, "POST", "/api/hooks/"+hookID, `{}`, map[string]string{"Idempotency-Key": "rate-" + string(rune('a'+i))})
 		if w.Code != want {
@@ -338,6 +345,7 @@ func TestHookResult(t *testing.T) {
 	}
 
 	t.Setenv("HEADLESS_RESULT_RATE_PER_MINUTE", "1")
+	holdMinute(t, f)
 	seed(t, db, `delete from workflow_api_rate_bucket`)
 	get(batch, nil)
 	if w := get(batch, nil); w.Code != 429 || w.Body.String() != `{"error":"rate_limited"}` || w.Header().Get("Retry-After") == "" {
