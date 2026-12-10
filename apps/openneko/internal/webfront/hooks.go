@@ -678,7 +678,7 @@ func (a *API) hookStart(w http.ResponseWriter, r *http.Request) {
 		a.hookFailure(w, r, err)
 		return
 	}
-	if err := a.consumeStartRate(r.Context(), h, time.Now()); err != nil {
+	if err := a.consumeStartRate(r.Context(), h, a.now()); err != nil {
 		a.hookFailure(w, r, err)
 		return
 	}
@@ -831,7 +831,7 @@ func (a *API) hookResult(w http.ResponseWriter, r *http.Request) {
 		a.hookFailure(w, r, err)
 		return
 	}
-	start, retry := minuteWindow(time.Now())
+	start, retry := minuteWindow(a.now())
 	ok, err := a.hookBucket(r.Context(), "reckon:"+h.reckonID, "poll", readHookLimits().resultRate, start)
 	if err != nil {
 		a.fail(w, r, err)
