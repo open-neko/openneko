@@ -602,13 +602,6 @@ a.chat-bot-chip:hover {
   font-size: var(--type-subsection);
 }
 
-.bot-info-row-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
 .bot-info-actions {
   display: flex;
   align-items: center;
@@ -677,14 +670,6 @@ a.chat-bot-chip:hover {
   white-space: pre-line;
 }
 
-.bot-routine-copy {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
 .work-timeline.has-avatar::after {
   display: none;
 }
@@ -717,4 +702,14 @@ a.chat-bot-chip:hover {
   font-family: var(--font-display);
   font-size: var(--type-caption);
   font-weight: 700;
+}
+
+@media (min-width: 1025px) {
+  .operations-root.is-work {
+    padding-bottom: 0;
+  }
+
+  .chat-frame .work-command-surface {
+    min-height: calc(100svh - 56px);
+  }
 }
