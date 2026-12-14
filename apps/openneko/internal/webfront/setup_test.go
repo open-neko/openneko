@@ -294,7 +294,7 @@ func TestPersonalPackAccount(t *testing.T) {
 	}
 	seed(t, db, `insert into item_grant (org_id, group_id, item_type, item_id)
 		select 'org', id, 'pack', '*' from user_group where org_id = 'org' and slug = 'everyone'`)
-	w := call(f, "POST", route+"?returnTo=/chat/connectors", "", same(member))
+	w := call(f, "POST", route+"?returnTo=/profile", "", same(member))
 	if w.Code != 200 || w.Header().Get("Cache-Control") != "private, no-store" {
 		t.Fatalf("begin: %d %s %q", w.Code, w.Body.String(), w.Header().Get("Cache-Control"))
 	}
@@ -311,7 +311,7 @@ func TestPersonalPackAccount(t *testing.T) {
 	if err := json.Unmarshal(raw, &st); err != nil {
 		t.Fatal(err)
 	}
-	if st["packId"] != "drive" || st["connectionKey"] != "account" || st["returnPath"] != "/chat/connectors" ||
+	if st["packId"] != "drive" || st["connectionKey"] != "account" || st["returnPath"] != "/profile" ||
 		st["orgId"] != "org" || st["userId"] != "member" || st["personal"] != true || st["expiresAt"] == nil {
 		t.Errorf("state %v", st)
 	}

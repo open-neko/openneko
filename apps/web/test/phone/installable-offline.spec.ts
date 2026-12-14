@@ -155,7 +155,7 @@ test.describe("4.3 installable app and offline shell", () => {
         await expect(page.getByTestId("offline-banner")).toContainText(
           "You are offline. OpenNeko will reconnect when your connection returns.",
         );
-        await expect(page.getByRole("heading", { name: "Bots", exact: true })).toBeVisible();
+        await expect(page.getByRole("heading", { name: "Chats", exact: true })).toBeVisible();
         expect(await page.evaluate(() => window.scrollX)).toBe(0);
 
         const offlineWorkflows = await page.goto("/workflows", { waitUntil: "domcontentloaded" });

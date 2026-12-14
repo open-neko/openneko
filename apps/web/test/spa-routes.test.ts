@@ -86,7 +86,7 @@ describe("static app route table", () => {
       "/admin/users/groups/grp_1",
       "/device",
       "/integrations",
-      "/chat/connectors",
+      "/profile",
       "/onboarding",
       "/admin/settings/packs/magento/operations",
     ]) {

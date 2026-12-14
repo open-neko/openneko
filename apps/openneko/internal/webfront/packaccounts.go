@@ -23,7 +23,7 @@ const (
 	PackOAuthCookie       = "openneko_pack_oauth_state"
 	packOAuthTTLSeconds   = 10 * 60
 	packPendingTTL        = 10 * time.Minute
-	personalConnectionsUI = "/chat/connectors"
+	personalConnectionsUI = "/profile"
 )
 
 var (

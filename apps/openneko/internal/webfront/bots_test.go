@@ -120,6 +120,26 @@ func TestBotRoutes(t *testing.T) {
 		t.Fatalf("default bot: %+v", list.Bots)
 	}
 	neko := list.Bots[0]
+	if neko.Preview != "" || neko.NeedsYou {
+		t.Errorf("new bot: preview %q, needs you %v", neko.Preview, neko.NeedsYou)
+	}
+	const askRun, ask = "b5000000-0000-4000-8000-000000000001", "b5000000-0000-4000-8000-000000000002"
+	seed(t, db, `insert into work_run (id, org_id, thread_id, backend, status) values ($1, 'org', $2, 'test', 'completed')`, askRun, *neko.ThreadID)
+	seed(t, db, `insert into work_message (org_id, thread_id, run_id, role, content) values ('org', $1, $2, 'assistant', $3)`,
+		*neko.ThreadID, askRun, "**Press 3** is down.\n\nShall I move the jobs?")
+	seed(t, db, `insert into action_request (id, org_id, scope, kind, status, payload, actor_user_id) values ($1, 'org', 'external', 'contract.note', 'pending_approval', '{}', 'member')`, ask)
+	seed(t, db, `insert into work_run_event (org_id, thread_id, run_id, kind, payload) values ('org', $1, $2, 'action_request_emit', jsonb_build_object('action_request_id', $3::text))`,
+		*neko.ThreadID, askRun, ask)
+	if get(member); list.Bots[0].Preview != "Press 3 is down. Shall I move the jobs?" || !list.Bots[0].NeedsYou {
+		t.Errorf("preview %q, needs you %v", list.Bots[0].Preview, list.Bots[0].NeedsYou)
+	}
+	seed(t, db, `update action_request set status = 'rejected' where id = $1`, ask)
+	if get(member); list.Bots[0].NeedsYou {
+		t.Error("a decided action still needs the person")
+	}
+	seed(t, db, `delete from work_run_event where run_id = $1`, askRun)
+	seed(t, db, `delete from work_message where run_id = $1`, askRun)
+	seed(t, db, `delete from work_run where id = $1`, askRun)
 	if get(member); len(list.Bots) != 1 {
 		t.Errorf("second list made another default: %d", len(list.Bots))
 	}

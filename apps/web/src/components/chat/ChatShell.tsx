@@ -2,44 +2,16 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
-import { ChevronLeft, LogOut, Plug, ShieldCheck } from "lucide-react";
-import { NekoAvatar, type NekoStyle } from "@neko/avatars/react";
+import { usePathname } from "next/navigation";
+import { ChevronLeft } from "lucide-react";
 import type { RailIdentity } from "@/components/AppRail";
-import { Button, ButtonLink } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+import { ButtonLink } from "@/components/ui/button";
 import { BotAvatar } from "./BotAvatar";
 import { BotMoodProvider, useBotMood } from "./bot-mood";
 import { ChatSidebar } from "./ChatSidebar";
-import { NekoStyleProvider, useNekoStyle } from "./neko-style";
+import { NekoStyleProvider } from "./neko-style";
+import { initials } from "@/lib/initials";
 import { BotsProvider, useBots } from "./useBots";
-import { signOut } from "@/lib/sign-out";
-
-const STYLE_LABELS: Record<NekoStyle, string> = {
-  robot: "Robot",
-  flat: "Flat",
-  ink: "Ink",
-};
-
-function initials(name: string) {
-  return (
-    name
-      .split(/[\s@._-]+/)
-      .filter(Boolean)
-      .slice(0, 2)
-      .map((part) => part[0]?.toUpperCase())
-      .join("") || "A"
-  );
-}
 
 function BotChip({ threadId }: { threadId: string }) {
   const { bots } = useBots();
@@ -60,80 +32,12 @@ function BotChip({ threadId }: { threadId: string }) {
   );
 }
 
-function ProfileMenu({ identity }: { identity?: RailIdentity }) {
-  const router = useRouter();
-  const { nekoStyle, setNekoStyle } = useNekoStyle();
-  const user = identity?.user;
-  const label = user?.name || user?.email || "You";
-  const isAdmin = identity?.mode === "solo" || identity?.mode === "admin";
-
+function YouLink({ identity }: { identity?: RailIdentity }) {
+  const label = identity?.user?.name || identity?.user?.email || "You";
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button
-          variant="ghost"
-          className="chat-profile-trigger"
-          aria-label={`Profile menu: ${label}`}
-        >
-          <span className="chat-profile-avatar" aria-hidden="true">
-            {initials(label)}
-          </span>
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="chat-profile-menu">
-        <DropdownMenuLabel className="chat-profile-who">
-          <span className="chat-profile-name">{label}</span>
-          {user?.name && user.email ? (
-            <span className="chat-profile-email">{user.email}</span>
-          ) : null}
-        </DropdownMenuLabel>
-        {isAdmin ? (
-          <>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onSelect={() => router.push("/admin")}>
-              <ShieldCheck aria-hidden="true" strokeWidth={2} />
-              Admin
-            </DropdownMenuItem>
-          </>
-        ) : null}
-        <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={() => router.push("/chat/connectors")}>
-          <Plug aria-hidden="true" strokeWidth={2} />
-          Connectors
-        </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuLabel>Neko style</DropdownMenuLabel>
-        <DropdownMenuRadioGroup
-          value={nekoStyle}
-          onValueChange={(value) => setNekoStyle(value as NekoStyle)}
-        >
-          {(Object.keys(STYLE_LABELS) as NekoStyle[]).map((style) => (
-            <DropdownMenuRadioItem key={style} value={style}>
-              <NekoAvatar
-                seed="neko"
-                nekoStyle={style}
-                size={22}
-                animated={false}
-                aria-hidden
-              />
-              {STYLE_LABELS[style]}
-            </DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuRadioGroup>
-        {identity?.signedIn ? (
-          <>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem
-              variant="destructive"
-              onSelect={() => void signOut()}
-            >
-              <LogOut aria-hidden="true" strokeWidth={2} />
-              Sign out
-            </DropdownMenuItem>
-          </>
-        ) : null}
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <Link href="/profile" className="chat-you-chip chat-you-phone" aria-label="You" title="You">
+      <span className="chat-you-avatar" aria-hidden="true">{initials(label)}</span>
+    </Link>
   );
 }
 
@@ -146,7 +50,8 @@ export default function ChatShell({
 }) {
   const pathname = usePathname() ?? "/chat";
   const inThread = pathname.startsWith("/chat/t");
-  const inSubpage = inThread || pathname.startsWith("/chat/bots") || pathname.startsWith("/chat/connectors");
+  const onYou = pathname.startsWith("/profile");
+  const inSubpage = inThread || onYou || pathname.startsWith("/chat/bots");
   const threadId = pathname.match(/^\/chat\/t\/([^/]+)/)?.[1] ?? null;
 
   return (
@@ -154,9 +59,9 @@ export default function ChatShell({
       <BotsProvider>
         <BotMoodProvider>
         <div className="chat-frame">
-          <ChatSidebar activeThreadId={threadId} />
-          <div className="chat-shell">
-            <header className="chat-topbar">
+          <ChatSidebar activeThreadId={threadId} identity={identity} onYou={onYou} />
+          <div className="chat-main">
+            <header className={`chat-topbar${threadId ? "" : " is-bare"}`}>
               {inSubpage ? (
                 <ButtonLink
                   href="/chat"
@@ -175,9 +80,9 @@ export default function ChatShell({
                 </Link>
               )}
               {threadId ? <BotChip threadId={threadId} /> : null}
-              <ProfileMenu identity={identity} />
+              {onYou ? null : <YouLink identity={identity} />}
             </header>
-            {children}
+            <div className="chat-shell">{children}</div>
           </div>
         </div>
         </BotMoodProvider>

@@ -13,6 +13,10 @@ export type BotSummary = {
   running: boolean;
   /** The latest run in this chat failed. */
   lastRunFailed: boolean;
+  /** The start of the bot's last message, as one plain line. */
+  preview: string;
+  /** An approval waits for the person in this chat. */
+  needsYou: boolean;
 };
 
 export type BotRoutineRun = { id: string; status: string; at: string; summary: string };

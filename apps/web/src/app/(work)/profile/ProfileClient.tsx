@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
@@ -17,7 +17,6 @@ import {
   subscribeDeviceToWebPush,
   unsubscribeDeviceFromWebPush,
 } from "@/lib/web-push";
-import { signOut } from "@/lib/sign-out";
 import { McpClients } from "./McpClients";
 
 type Profile = {
@@ -32,7 +31,13 @@ type Profile = {
  * Members edit only their own row; the persona, passkey and push APIs enforce
  * that.
  */
-export function ProfileClient({ email, signInEnabled }: { email: string; signInEnabled: boolean }) {
+export function ProfileClient({
+  signInEnabled,
+  connections,
+}: {
+  signInEnabled: boolean;
+  connections?: ReactNode;
+}) {
   const [displayName, setDisplayName] = useState("");
   const [roleTemplate, setRoleTemplate] = useState("");
   const [focusAreas, setFocusAreas] = useState("");
@@ -183,20 +188,9 @@ export function ProfileClient({ email, signInEnabled }: { email: string; signInE
   }
 
   return (
-    <section className="settings-card max-w-(--form-max)">
-      <div className="settings-card-head">
-        <div>
-          <h2 className="settings-card-title">Your profile</h2>
-          <p className="settings-card-copy">
-            Your agent runs read this. It belongs to your account, so it changes nobody else&apos;s workspace.
-          </p>
-        </div>
-        {email ? (
-          <div className="settings-source">
-            <strong className="is-ok">{email}</strong>
-          </div>
-        ) : null}
-      </div>
+    <>
+    <section className="you-section" aria-labelledby="you-about">
+      <h2 id="you-about" className="you-title">About you</h2>
 
       {error ? (
         <div className="mb-3 rounded-control bg-danger-soft px-3 py-2 text-sm text-danger" role="alert">
@@ -205,17 +199,16 @@ export function ProfileClient({ email, signInEnabled }: { email: string; signInE
       ) : null}
 
       <div className="flex flex-col gap-4">
-        <Field label="Display name" htmlFor="profile-display-name">
+        <Field label="Name" htmlFor="profile-display-name">
           <Input
             id="profile-display-name"
             value={displayName}
             maxLength={120}
             disabled={state === "loading"}
             onChange={(event) => setDisplayName(event.target.value)}
-            placeholder="How your name appears in runs"
           />
         </Field>
-        <Field label="Your role" htmlFor="profile-role">
+        <Field label="Job title" htmlFor="profile-role">
           <Input
             id="profile-role"
             value={roleTemplate}
@@ -235,15 +228,23 @@ export function ProfileClient({ email, signInEnabled }: { email: string; signInE
             placeholder={"Stock-outs on top SKUs\nReorder lead times\nWholesale margin"}
           />
         </Field>
-        <div className="flex items-center justify-end gap-3">
-          {saved ? <span className="text-sm text-text2">Saved.</span> : null}
-          <Button variant="primary" disabled={state !== "ready"} onClick={() => void save()}>
-            {state === "saving" ? "Saving…" : "Save profile"}
-          </Button>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="you-copy">Your bots read this to know what matters to you. It gives no rights.</p>
+          <span className="flex items-center gap-3">
+            {saved ? <span className="text-sm text-text2">Saved.</span> : null}
+            <Button variant="primary" disabled={state !== "ready"} onClick={() => void save()}>
+              {state === "saving" ? "Saving…" : "Save"}
+            </Button>
+          </span>
         </div>
       </div>
+    </section>
 
-      <div className="mt-6 border-t border-border pt-5">
+    {connections}
+
+    <section className="you-section" aria-labelledby="you-signin">
+      <h2 id="you-signin" className="you-title">Sign-in and alerts</h2>
+      <div>
         <h3 className="text-ui-body font-semibold text-text">Passkeys</h3>
         <p className="mt-1 text-ui-body-sm text-text2">
           Register a passkey on your phone or computer to approve actions with a biometric check.
@@ -371,14 +372,7 @@ export function ProfileClient({ email, signInEnabled }: { email: string; signInE
       </div>
 
       <McpClients signInEnabled={signInEnabled} />
-
-      {signInEnabled ? (
-        <div className="mt-6 border-t border-border pt-4">
-          <Button variant="danger" onClick={() => void signOut()}>
-            Sign out
-          </Button>
-        </div>
-      ) : null}
     </section>
+    </>
   );
 }

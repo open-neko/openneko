@@ -60,6 +60,7 @@ export const redirects: Record<string, string> = {
   "/settings/security": "/admin/settings/security",
   "/settings/rules": "/admin/rules",
   "/approvals": "/actions",
+  "/chat/connectors": "/profile",
   "/admin/graphjin": "/admin/settings/graphjin",
   "/admin/settings/rules": "/admin/rules",
 };
@@ -89,7 +90,6 @@ const workShell: RouteObject = {
             return { Component: () => <BotInfoRoute BotInfo={BotInfo} /> };
           },
         },
-        { path: "connectors", ...page(() => import("@/app/(work)/chat/connectors/page")) },
       ],
     },
     {
@@ -104,7 +104,11 @@ const workShell: RouteObject = {
     { path: "library", ...page(() => import("@/app/(work)/library/page")) },
     { path: "memory", ...page(() => import("@/app/(work)/memory/page")) },
     { path: "skills", ...page(() => import("@/app/(work)/skills/page")) },
-    { path: "profile", ...page(() => import("@/app/(work)/profile/page")) },
+    {
+      path: "profile",
+      ...chatLayout(),
+      children: [{ index: true, ...page(() => import("@/app/(work)/profile/page")) }],
+    },
   ],
 };
 

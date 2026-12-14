@@ -3,7 +3,7 @@ import { FIXTURE as F } from "../../../../packages/contract/src/fixtures";
 import { cardThreads } from "./cards";
 
 const screens: Array<[path: string, heading: string, wideText?: string]> = [
-  ["/chat", "Bots", "Hi, I'm Neko."],
+  ["/chat", "Chats", "Hi, I'm Neko."],
   [`/chat/t/${F.adminThreadId}`, "Stock by warehouse"],
   ["/chat/bots/new", "New bot"],
   ["/work", "Ask"],
@@ -13,7 +13,7 @@ const screens: Array<[path: string, heading: string, wideText?: string]> = [
   ["/library", "Library"],
   ["/memory", "Memory"],
   ["/skills", "Skills"],
-  ["/profile", "Your account"],
+  ["/profile", "You"],
   ["/actions", "Approvals"],
   [`/actions/${F.adminActionRequestId}`, "Contract note"],
   ["/business-profile", "Business profile"],
@@ -39,7 +39,6 @@ const screens: Array<[path: string, heading: string, wideText?: string]> = [
   [`/admin/access?type=workflow&id=${F.adminWorkflowId}`, `Workflow: ${F.adminWorkflowId}`],
   ["/device", "Sign in on a device."],
   ["/integrations", "Integrations"],
-  ["/chat/connectors", "Connectors"],
   ["/onboarding", "Map the business"],
   ["/admin/settings/packs/magento/operations", "Store operations"],
   ...cardThreads.map((card): [string, string] => [`/work/${card.threadId}`, `Card ${card.key}`]),

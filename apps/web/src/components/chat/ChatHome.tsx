@@ -24,10 +24,9 @@ export default function ChatHome() {
   return (
     <main className="chat-home">
       <div className="chat-home-head">
-        <h1 className="chat-home-title">Bots</h1>
-        <ButtonLink href="/chat/bots/new" variant="primary">
+        <h1 className="chat-home-title">Chats</h1>
+        <ButtonLink href="/chat/bots/new" variant="ghost" size="icon" aria-label="New bot" title="New bot">
           <Plus aria-hidden="true" strokeWidth={2} />
-          New bot
         </ButtonLink>
       </div>
 
