@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { MessageCircle, Pencil, Plus, Trash2 } from "lucide-react";
 import type { NekoPattern } from "@neko/avatars/react";
-import type { BotRoutine, BotRoutineRun } from "@/lib/bots";
+import type { BotRoutine, BotRoutineRun, BotRule, BotWatch } from "@/lib/bots";
 import type { BotSummary } from "@/lib/bots";
 import { Badge } from "@/components/ui/badge";
 import { Button, ButtonLink, IconButton } from "@/components/ui/button";
@@ -18,7 +18,7 @@ import { BotAvatar } from "./BotAvatar";
 import { BotLookFields, type BotLook } from "./BotLookFields";
 import { useBots } from "./useBots";
 
-type Detail = { bot: BotSummary; routines: BotRoutine[] };
+type Detail = { bot: BotSummary; routines: BotRoutine[]; rules?: BotRule[]; watches?: BotWatch[] };
 
 const ADD_ROUTINE_SEED = "Add a routine: ";
 
@@ -97,6 +97,8 @@ export default function BotInfo({ botId }: { botId: string }) {
   }
 
   const { bot, routines } = detail;
+  const rules = detail.rules ?? [];
+  const watches = detail.watches ?? [];
   const chatHref = bot.threadId ? `/chat/t/${bot.threadId}` : "/chat";
   const instructionsChanged = instructions.trim() !== bot.instructions.trim();
   const saved = lookOf(bot);
@@ -353,6 +355,43 @@ export default function BotInfo({ botId }: { botId: string }) {
                     ) : null}
                   </div>
                 </Disclosure>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section className="bot-info-section" aria-labelledby="bot-watches-title">
+        <h2 id="bot-watches-title" className="bot-info-title">Watched workflows</h2>
+        {watches.length === 0 ? (
+          <p className="bot-info-copy">
+            None yet. Ask the bot to watch a workflow, and it writes to you when the workflow finds something.
+          </p>
+        ) : (
+          <ul className="bot-rules">
+            {watches.map((watch) => (
+              <li key={watch.workflowId} className="bot-rule">
+                {watch.workflow}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section className="bot-info-section" aria-labelledby="bot-rules-title">
+        <h2 id="bot-rules-title" className="bot-info-title">Rules</h2>
+        {rules.length === 0 ? (
+          <p className="bot-info-copy">
+            No rules yet. Tell the bot what it may do without asking, and what it must ask you first.
+          </p>
+        ) : (
+          <ul className="bot-rules">
+            {rules.map((rule) => (
+              <li key={rule.id} className="bot-rule">
+                <Badge variant={rule.kind === "go_ahead" ? "success" : "watch"}>
+                  {rule.kind === "go_ahead" ? "Go ahead" : "Ask first"}
+                </Badge>
+                <span>{rule.text}</span>
               </li>
             ))}
           </ul>

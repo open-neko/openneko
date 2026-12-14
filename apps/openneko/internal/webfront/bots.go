@@ -246,7 +246,17 @@ func (a *API) botDetail(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	sendJSON(w, http.StatusOK, map[string]any{"bot": b.summary(nil, nil, nil), "routines": routines})
+	rules, err := a.botRules(ctx, b.id)
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	watches, err := a.botWatches(ctx, b.id)
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	sendJSON(w, http.StatusOK, map[string]any{"bot": b.summary(nil, nil, nil), "routines": routines, "rules": rules, "watches": watches})
 }
 
 func (a *API) botRoutines(ctx context.Context, orgID, threadID string) ([]botRoutine, error) {

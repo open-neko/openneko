@@ -204,7 +204,7 @@ func (a *API) dispatchExternalEvent(ctx context.Context, orgID string, event ext
 	rows, err := a.DB.Query(ctx, `
 		select id::text, org_id, workflow_id::text, filter::text, max_concurrent_runs, idempotency_key_template
 		from subscription
-		where enabled = true and source_kind = 'external_event' and org_id = $1
+		where enabled = true and source_kind = 'external_event' and org_id = $1 and workflow_id is not null
 		order by created_at asc, id asc`, orgID)
 	if err != nil {
 		return externalEventDispatchResult{}, err

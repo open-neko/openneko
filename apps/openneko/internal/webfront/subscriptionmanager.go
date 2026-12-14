@@ -42,6 +42,7 @@ type liveSubscription struct {
 	ID                     string
 	OrgID                  string
 	WorkflowID             string
+	BotID                  string
 	SourceKind             string
 	Filter                 json.RawMessage
 	MaxConcurrentRuns      int
@@ -52,7 +53,7 @@ type liveSubscription struct {
 }
 
 func (a *API) enabledSubscriptions(ctx context.Context) ([]liveSubscription, error) {
-	rows, err := a.DB.Query(ctx, `select id::text, org_id, workflow_id::text, source_kind, filter::text,
+	rows, err := a.DB.Query(ctx, `select id::text, org_id, coalesce(workflow_id::text, ''), coalesce(bot_id::text, ''), source_kind, filter::text,
 		max_concurrent_runs, max_chain_depth_override, idempotency_key_template, updated_at, baseline_pending
 		from subscription where enabled order by created_at, id`)
 	if err != nil {
@@ -119,6 +120,12 @@ func workflowOutputQuery(f map[string]any, orgID string) (string, []any) {
 	}
 	if kinds, ok := f["kinds"].([]any); ok && len(kinds) > 0 {
 		add("kind = any($%d)", texts(kinds))
+	}
+	if v := f["workflow_id"]; truthy(v) {
+		add("workflow_run_id in (select id from workflow_run where workflow_id::text = $%d)", jsStringOf(v))
+	}
+	if v := f["after"]; truthy(v) {
+		add("created_at > $%d::timestamptz", jsStringOf(v))
 	}
 	return `select row_to_json(t)::text from (
 		select id, org_id, workflow_run_id, kind, scope, topic, mood, title, created_at
@@ -439,6 +446,9 @@ func (a *API) handleOutputMatch(ctx context.Context, sub liveSubscription, m out
 	if m.OrgID != sub.OrgID {
 		return matchDecision{Dropped: fmt.Sprintf("org mismatch (sub=%s output=%s)", sub.OrgID, m.OrgID)}, nil
 	}
+	if sub.BotID != "" {
+		return a.commitMatch(ctx, sub, outputMatchPlan(sub, m), "")
+	}
 	maxChain := subscriptionMaxChainDepth
 	if sub.MaxChainDepthOverride != nil {
 		maxChain = *sub.MaxChainDepthOverride
@@ -602,6 +612,9 @@ func (a *API) commitMatch(ctx context.Context, sub liveSubscription, p matchPlan
 	defer tx.Rollback(ctx) //nolint:errcheck
 	var obs string
 	o := p.Observation
+	if sub.BotID != "" {
+		return a.commitBotMatch(ctx, tx, sub, o)
+	}
 	if err := tx.QueryRow(ctx, `insert into observation (org_id, source_output_id, consumer_kind, consumer_workflow_id,
 		subscription_id, title, body, mood) values ($1, $2::uuid, 'workflow', $3::uuid, $4::uuid, $5, $6, $7) returning id::text`,
 		sub.OrgID, o.SourceOutputID, sub.WorkflowID, sub.ID, o.Title, o.Body, o.Mood).Scan(&obs); err != nil {
@@ -630,6 +643,36 @@ func (a *API) commitMatch(ctx context.Context, sub liveSubscription, p matchPlan
 		return matchDecision{}, err
 	}
 	return matchDecision{ObservationID: obs, JobID: id}, nil
+}
+
+// commitBotMatch records what a bot noticed and queues its wake. One output
+// wakes a bot once.
+func (a *API) commitBotMatch(ctx context.Context, tx pgx.Tx, sub liveSubscription, o observationInput) (matchDecision, error) {
+	if a.Jobs == nil {
+		return matchDecision{}, errors.New("the job queue is not ready")
+	}
+	var seen bool
+	if err := tx.QueryRow(ctx, `select exists (select 1 from observation where subscription_id = $1::uuid and source_output_id = $2::uuid)`,
+		sub.ID, o.SourceOutputID).Scan(&seen); err != nil {
+		return matchDecision{}, err
+	}
+	if seen {
+		return matchDecision{Dropped: "the bot already saw this output"}, nil
+	}
+	var obs string
+	if err := tx.QueryRow(ctx, `insert into observation (org_id, source_output_id, consumer_kind, consumer_user_id,
+		subscription_id, title, body, mood)
+		select $1, $2::uuid, 'bot', b.owner_user_id, $3::uuid, $4, $5, $6 from bot b where b.id = $7::uuid returning id::text`,
+		sub.OrgID, o.SourceOutputID, sub.ID, o.Title, o.Body, o.Mood, sub.BotID).Scan(&obs); err != nil {
+		return matchDecision{}, err
+	}
+	if err := a.Jobs.BotWake(ctx, tx, jobs.BotWakeArgs{OrgID: sub.OrgID, BotID: sub.BotID, ObservationID: obs}); err != nil {
+		return matchDecision{}, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return matchDecision{}, err
+	}
+	return matchDecision{ObservationID: obs}, nil
 }
 
 func graphqlEndpoint(u string) string {

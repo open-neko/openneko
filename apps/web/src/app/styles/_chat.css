@@ -505,6 +505,23 @@ a.chat-bot-chip:hover {
   list-style: none;
 }
 
+.bot-rules {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bot-rule {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  color: var(--text);
+  font-size: var(--type-body-sm);
+}
+
 .bot-routine-body {
   display: flex;
   flex-direction: column;

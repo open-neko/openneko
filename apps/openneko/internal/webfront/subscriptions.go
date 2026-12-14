@@ -709,7 +709,7 @@ func (a *API) ownedSubscription(w http.ResponseWriter, r *http.Request) (string,
 		return "", false
 	}
 	var workflowID string
-	err = a.DB.QueryRow(r.Context(), `select workflow_id::text from subscription where org_id = $1 and id = $2`, act.OrgID, id).Scan(&workflowID)
+	err = a.DB.QueryRow(r.Context(), `select workflow_id::text from subscription where org_id = $1 and id = $2 and workflow_id is not null`, act.OrgID, id).Scan(&workflowID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		sendError(w, http.StatusNotFound, "not found")
 		return "", false

@@ -52,6 +52,7 @@ type Queue struct {
 	WorkflowAPISweep func(context.Context) error
 	SSOSetupPoll     func(context.Context) error
 	WorkRun          func(ctx context.Context, args WorkRunArgs) error
+	BotWake          func(ctx context.Context, args BotWakeArgs) error
 	// ChannelDeliver asks the Node worker to send on a channel; the channel
 	// adapters live in the worker until the channels move.
 	ChannelDeliver func(ctx context.Context, args ChannelDeliverArgs) error
@@ -208,7 +209,7 @@ func queueOf(kind string) string {
 		return QueueMetricRefresh
 	case KindWorkflowRunFire:
 		return QueueWorkflowRun
-	case KindWorkRun:
+	case KindWorkRun, KindBotWake:
 		return QueueWorkRun
 	}
 	return river.QueueDefault
@@ -250,6 +251,7 @@ func (q *Queue) config() *river.Config {
 	river.AddWorker(workers, &workflowAPISweep{run: q.WorkflowAPISweep})
 	river.AddWorker(workers, &ssoSetupPoll{run: q.SSOSetupPoll})
 	river.AddWorker(workers, &workRun{run: q.WorkRun})
+	river.AddWorker(workers, &botWake{run: q.BotWake})
 	river.AddWorker(workers, &channelDeliver{run: q.ChannelDeliver})
 	river.AddWorker(workers, &webPush{run: q.WebPush})
 	return &river.Config{

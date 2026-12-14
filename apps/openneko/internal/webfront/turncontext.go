@@ -23,6 +23,7 @@ type turnOptions struct {
 	OrgID, ThreadID, RunID, Message string
 	Channel                         string
 	Bot                             bool
+	Event                           string
 	IncludeUxMetadata               bool
 	NativeDelegationOff             bool
 	Now                             func() time.Time
@@ -56,6 +57,7 @@ type turnContext struct {
 	Messages      []transcriptMessage
 	Bot           *threadBot
 	BotTurn       bool
+	BotWake       bool
 	Terminal      bool
 	WantsCards    bool
 	RichCards     bool
@@ -179,9 +181,18 @@ func (a *API) loadTurnContext(ctx context.Context, o turnOptions) (*turnContext,
 		if err != nil {
 			return nil, err
 		}
+		rules, err := a.botRules(ctx, bot.ID)
+		if err != nil {
+			return nil, err
+		}
+		watches, err := a.botWatches(ctx, bot.ID)
+		if err != nil {
+			return nil, err
+		}
 		return &turnContext{
 			Prompt: buildBotPrompt(botPromptInput{Bot: *bot, Person: person, Company: company, Messages: prompt,
-				CurrentUserMessage: o.Message, PriorSummary: summary}),
+				CurrentUserMessage: o.Message, PriorSummary: summary, Event: o.Event, Rules: rules, Watches: watches}),
+			BotWake: o.Event != "",
 			Backend: "ax", Workspace: ws, Actor: act, AllowedSkills: []string{}, HeldActions: heldSet{IDs: map[string]bool{}},
 			Compaction: compaction, BackendState: backendState, Messages: messages, Bot: bot, BotTurn: true,
 		}, nil

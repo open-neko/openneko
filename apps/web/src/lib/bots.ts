@@ -17,6 +17,10 @@ export type BotSummary = {
 
 export type BotRoutineRun = { id: string; status: string; at: string; summary: string };
 
+export type BotRule = { id: string; kind: "go_ahead" | "ask_first"; text: string };
+
+export type BotWatch = { workflowId: string; workflow: string };
+
 export type BotRoutine = {
   id: string;
   name: string;

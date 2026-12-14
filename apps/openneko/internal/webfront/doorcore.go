@@ -27,6 +27,7 @@ type doorRun struct {
 // doorAction is one action request as its requester sees it: what the
 // action is, the facts an approver reads, and its state.
 type doorAction struct {
+	ID      string   `json:"action_id"`
 	Request string   `json:"request"`
 	Summary string   `json:"summary,omitempty"`
 	Details []string `json:"details,omitempty"`
@@ -207,7 +208,7 @@ func (a *API) doorRunRow(ctx context.Context, orgID, runID string) (doorRun, err
 		Scan(&out.ThreadID, &out.Status, &out.Error, &out.Answer); err != nil {
 		return out, err
 	}
-	rows, err := a.DB.Query(ctx, `select q.kind, coalesce(q.payload, '{}'::jsonb), coalesce(q.summary, ''), q.status,
+	rows, err := a.DB.Query(ctx, `select q.id::text, q.kind, coalesce(q.payload, '{}'::jsonb), coalesce(q.summary, ''), q.status,
 		coalesce(nullif(q.rejection_reason, ''), q.failure_reason, '')
 		from action_request q join work_run r on r.id = q.work_run_id
 		where q.org_id = $1 and r.thread_id = $2 order by q.created_at, q.id`, orgID, out.ThreadID)
@@ -221,7 +222,7 @@ func (a *API) doorRunRow(ctx context.Context, orgID, runID string) (doorRun, err
 	}
 	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (actionRow, error) {
 		var r actionRow
-		err := row.Scan(&r.kind, &r.payload, &r.Summary, &r.Status, &r.Reason)
+		err := row.Scan(&r.ID, &r.kind, &r.payload, &r.Summary, &r.Status, &r.Reason)
 		return r, err
 	})
 	if err != nil {
