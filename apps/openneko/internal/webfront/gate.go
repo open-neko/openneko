@@ -121,6 +121,11 @@ func (g *Gate) Allow(w http.ResponseWriter, r *http.Request) bool {
 	if userID == "" {
 		userID = g.deviceUserID(r.Context(), authorization)
 	}
+	if userID == "" && pathname == doorPath {
+		w.Header().Set("WWW-Authenticate", "Bearer")
+		writeJSON(w, http.StatusUnauthorized, "sign in first")
+		return false
+	}
 	if userID == "" && authorization != "" && isAPI {
 		writeJSON(w, http.StatusUnauthorized, "sign in again")
 		return false

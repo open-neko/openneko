@@ -29,6 +29,14 @@ const run = (c: { ids: Record<string, string> }) => ({ threadId: c.ids.adminThre
 
 export const workCases: Case[] = [
   {
+    op: "POST /mcp", name: "lists the tools of the door", as: "member", status: 200,
+    request: { body: { jsonrpc: "2.0", id: 1, method: "tools/list" }, headers: { accept: "application/json, text/event-stream" } },
+  },
+  {
+    op: "POST /mcp", name: "needs the MCP accept header", as: "member", status: 400,
+    request: { body: { jsonrpc: "2.0", id: 1, method: "tools/list" }, headers: { accept: "application/json" } },
+  },
+  {
     op: "GET /work/threads", name: "lists the member's threads only", as: "member", status: 200,
     check: (r, c) => expect(JSON.stringify(body(r))).not.toContain(c.ids.adminThreadId),
   },

@@ -166,6 +166,7 @@ approval policies as everything else. See [PACKS.md](PACKS.md).
 
 | Feature | What it does for you | Shipped in |
 |---|---|---|
+| The MCP endpoint of the server | Connect an MCP client, for example Claude Code, to `/api/v1/mcp` and ask OpenNeko for work in plain words. Each call acts with your rights, so your data access and the company's approval rules apply as in the app. While the agent works, the endpoint sends each step and the answer text as progress messages. The tools are `ask`, `get_run`, `list_workflows` and `run_workflow`. Make and remove tokens on your profile; a token shows once and the server keeps only its digest. | Bots 1 |
 | Pack actions as agent tools | Installed packs surface their actions directly to the assistant, governed by the same approval policies as everything else. | #24, #66 |
 | API changes through DeepORG go to approval | A run that calls a mutation on an API operation that DeepORG exposes gets an approval card with the source, operation, path and body. OpenNeko sends it once after the approval, as the person who asked. A mutation that can reach a database is refused. | 6.0.1 |
 | Per-person integrations | Each operator connects their own accounts (OAuth) on the /integrations page — tokens are stored per-person, never shared. | #42 |

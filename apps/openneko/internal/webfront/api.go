@@ -80,8 +80,11 @@ type API struct {
 
 	once   sync.Once
 	routes map[string]map[string]http.HandlerFunc
-	orgMu  sync.Mutex
-	orgID  string
+
+	doorOnce    sync.Once
+	doorHandler http.Handler
+	orgMu       sync.Mutex
+	orgID       string
 
 	hookWaiters atomic.Int64
 	runs        runRegistry
@@ -139,6 +142,8 @@ var GoRoutes = map[string][]string{
 	"/api/v1/sso/setup/generate-portal-link":                      {"POST"},
 	"/api/v1/sso/setup/check":                                     {"POST"},
 	"/api/v1/profile":                                             {"GET", "PATCH"},
+	"/api/v1/my/door-tokens":                                      {"GET", "POST"},
+	"/api/v1/my/door-tokens/{deviceId}":                           {"DELETE"},
 	"/api/v1/my/pack-accounts":                                    {"GET"},
 	"/api/v1/my/pack-accounts/{packId}/{connectionKey}":           {"POST", "DELETE"},
 	"/api/v1/my/passkeys":                                         {"GET", "POST"},
@@ -182,6 +187,7 @@ var GoRoutes = map[string][]string{
 	"/api/v1/work/threads/{threadId}/runs":                        {"POST"},
 	"/api/v1/work/threads/{threadId}/runs/{runId}/events":         {"GET"},
 	"/api/v1/workflows/{workflowId}/manual-runs":                  {"POST"},
+	"/api/v1/mcp":                                                 {"POST"},
 	"/api/v1/workflows":                                           {"GET"},
 	"/api/v1/workflows/{workflowId}":                              {"GET", "PATCH", "DELETE"},
 	"/api/v1/workflows/{workflowId}/adopt":                        {"POST"},
@@ -313,6 +319,8 @@ func (a *API) table() map[string]map[string]http.HandlerFunc {
 			"/api/v1/sso/setup/generate-portal-link":                      {"POST": a.ssoSetupPortalLink},
 			"/api/v1/sso/setup/check":                                     {"POST": a.ssoSetupCheck},
 			"/api/v1/profile":                                             {"GET": a.profileGet, "PATCH": a.profilePatch},
+			"/api/v1/my/door-tokens":                                      {"GET": a.doorTokens, "POST": a.doorTokenCreate},
+			"/api/v1/my/door-tokens/{deviceId}":                           {"DELETE": a.doorTokenDelete},
 			"/api/v1/my/pack-accounts":                                    {"GET": a.personalPackAccounts},
 			"/api/v1/my/pack-accounts/{packId}/{connectionKey}":           {"POST": a.personalPackAccount, "DELETE": a.personalPackAccount},
 			"/api/v1/my/passkeys":                                         {"GET": a.passkeysList, "POST": a.passkeyCreate},
@@ -356,6 +364,7 @@ func (a *API) table() map[string]map[string]http.HandlerFunc {
 			"/api/v1/work/threads/{threadId}/runs":                        {"POST": a.startRun},
 			"/api/v1/work/threads/{threadId}/runs/{runId}/events":         {"GET": a.runEventStream},
 			"/api/v1/workflows/{workflowId}/manual-runs":                  {"POST": a.manualRun},
+			"/api/v1/mcp":                                                 {"POST": a.door},
 			"/api/v1/workflows":                                           {"GET": a.workflows},
 			"/api/v1/workflows/{workflowId}":                              {"GET": a.workflowDetail, "PATCH": a.workflowPatch, "DELETE": a.workflowDelete},
 			"/api/v1/workflows/{workflowId}/adopt":                        {"POST": a.workflowAdopt},

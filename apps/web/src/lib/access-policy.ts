@@ -73,6 +73,7 @@ export const ACCESS_POLICIES: AccessPolicy[] = [
   { prefix: "/api/v1/insights", rule: "signed-in" },
   { prefix: "/api/v1/integrations", rule: "signed-in" },
   { prefix: "/api/v1/library", rule: "signed-in" },
+  { prefix: "/api/v1/mcp", rule: "signed-in" },
   { prefix: "/api/v1/my", rule: "signed-in" },
   { prefix: "/api/v1/observations", rule: "signed-in" },
   { prefix: "/api/v1/outputs", rule: "signed-in" },
