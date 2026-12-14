@@ -16,12 +16,12 @@ import (
 const doorPath = "/api/v1/mcp"
 
 type doorDelegateInput struct {
-	Task string `json:"task" jsonschema:"the task or question in plain words, with all the context the agent needs; the agent does not see this conversation"`
+	Task string `json:"task" jsonschema:"the task or question in plain words"`
 }
 
 type doorContinueInput struct {
 	TaskID  string `json:"task_id" jsonschema:"the task_id that delegate_task returned"`
-	Message string `json:"message" jsonschema:"the next message for the agent: an answer to its question, a correction, or a follow-up request"`
+	Message string `json:"message" jsonschema:"the next message for the agent"`
 }
 
 type doorTaskInput struct {
@@ -82,7 +82,7 @@ func (a *API) doorServer(act actor, request context.Context) *mcp.Server {
 		Instructions: "OpenNeko runs the agent of this company. The agent reads the company's data sources and APIs, runs analysis and workflows, and proposes actions under the company's rules. Start new work with delegate_task. Send the next message of the same work with continue_task. Each call acts with the rights of the signed-in person.",
 	})
 	mcp.AddTool(s, &mcp.Tool{Name: "delegate_task",
-		Description: "Start a new task for the OpenNeko agent of this company and get its answer. The agent can read the company's data sources and APIs, run analysis, and propose actions; an action that needs approval waits for a person. The agent does not see this conversation, so put all the context it needs in the task. A task can take several minutes; each step and the answer text arrive as progress. The result has a task_id. When the status is needs_input, the answer is a question from the agent: reply with continue_task."},
+		Description: "Start a new task for the OpenNeko agent of this company and get its answer. The agent reads the company's data sources and APIs, runs analysis, and proposes actions; an action that needs approval waits for a person. A task can take several minutes. The result has a task_id. If the agent asks a question, reply with continue_task."},
 		func(ctx context.Context, req *mcp.CallToolRequest, in doorDelegateInput) (*mcp.CallToolResult, doorTask, error) {
 			ctx, stop := endWith(ctx, request)
 			defer stop()
@@ -92,7 +92,7 @@ func (a *API) doorServer(act actor, request context.Context) *mcp.Server {
 			return doorResult(out, true, err)
 		})
 	mcp.AddTool(s, &mcp.Tool{Name: "continue_task",
-		Description: "Send the next message of a task that delegate_task started: an answer to the agent's question, a correction, or a follow-up request. The agent keeps the earlier messages of the task, so do not repeat them. Use delegate_task for work on a new subject."},
+		Description: "Send the next message of a task that delegate_task started: an answer to the agent's question, a correction, or a follow-up. The agent keeps the earlier messages of the task."},
 		func(ctx context.Context, req *mcp.CallToolRequest, in doorContinueInput) (*mcp.CallToolResult, doorTask, error) {
 			if in.TaskID == "" {
 				return doorFailure[doorTask](doorRefusal("task_id is required; start new work with delegate_task"))
@@ -105,13 +105,13 @@ func (a *API) doorServer(act actor, request context.Context) *mcp.Server {
 			return doorResult(out, true, err)
 		})
 	mcp.AddTool(s, &mcp.Tool{Name: "get_task_result",
-		Description: "Read the state and the latest answer of a task by its task_id. Use it to look at a task again, for example to see if an approval still waits."},
+		Description: "Read the state and the latest answer of a task by its task_id."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in doorTaskInput) (*mcp.CallToolResult, doorTask, error) {
 			out, err := a.doorTaskState(ctx, act, in.TaskID)
 			return doorResult(out, true, err)
 		})
 	mcp.AddTool(s, &mcp.Tool{Name: "list_workflows",
-		Description: "List the workflows that this person can see in OpenNeko. A workflow is a saved job that OpenNeko can repeat, for example a daily stock report. The result has the id, the name and the description of each one."},
+		Description: "List the workflows that this person can see in OpenNeko. A workflow is a saved job that OpenNeko can repeat."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, _ doorNoInput) (*mcp.CallToolResult, doorWorkflowList, error) {
 			list, err := a.doorWorkflows(ctx, act)
 			if err != nil {
@@ -120,7 +120,7 @@ func (a *API) doorServer(act actor, request context.Context) *mcp.Server {
 			return nil, doorWorkflowList{Workflows: list}, nil
 		})
 	mcp.AddTool(s, &mcp.Tool{Name: "run_workflow",
-		Description: "Run one workflow now, by its id from list_workflows, and get its result. A run can take several minutes; each step arrives as progress."},
+		Description: "Run one workflow now, by its id from list_workflows, and get its result. A run can take several minutes."},
 		func(ctx context.Context, req *mcp.CallToolRequest, in doorRunWorkflowInput) (*mcp.CallToolResult, doorTask, error) {
 			ctx, stop := endWith(ctx, request)
 			defer stop()
