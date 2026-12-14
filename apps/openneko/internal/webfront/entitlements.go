@@ -132,7 +132,7 @@ func (a *API) workflowVisibility(ctx context.Context, act actor) (func(id, owner
 	if act.Admin {
 		return func(string, string) bool { return true }, nil
 	}
-	if act.UserID == "" {
+	if act.UserID == "" && act.PackID == "" {
 		return func(string, string) bool { return false }, nil
 	}
 	held, err := a.heldItems(ctx, act, "workflow")

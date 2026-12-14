@@ -50,22 +50,10 @@ func (a *API) runWorkflowFilter(ctx context.Context, orgID, runID string) (func(
 	if err != nil {
 		return nil, err
 	}
-	if act == nil || (act.UserID == "" && !act.Admin && act.PackID == "") {
+	if act == nil {
 		return func(string, string) bool { return false }, nil
 	}
-	held, err := a.heldItems(ctx, *act, "workflow")
-	if err != nil {
-		return nil, err
-	}
-	return func(id, owner string) bool {
-		if act.UserID != "" && owner == act.UserID {
-			return true
-		}
-		if owner != "" {
-			return act.Admin
-		}
-		return held.has(id)
-	}, nil
+	return a.workflowVisibility(ctx, *act)
 }
 
 // botChatOwner is botChatOwner() in packages/llm/src/work/bot.ts: "" when the
