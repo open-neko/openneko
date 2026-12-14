@@ -147,7 +147,7 @@ func (a *API) workflowTurnBody(ctx context.Context, o workflowTurnOptions, st *w
 	if err != nil {
 		return workflowTurnResult{}, err
 	}
-	ent, err := a.workflowEntitlement(ctx, wf.OrgID, wf.ID, act)
+	ent, err := a.runEntitlement(ctx, wf.OrgID, act, wf.ID)
 	if err != nil {
 		return workflowTurnResult{}, err
 	}
@@ -587,20 +587,6 @@ func (a *API) failWorkflowTurn(ctx context.Context, o workflowTurnOptions, st *w
 		out.Error = msg
 	}
 	return out, nil
-}
-
-// workflowEntitlement is runEntitlementActor() with the workflow: a service
-// run of a pack's workflow holds only that pack's items.
-func (a *API) workflowEntitlement(ctx context.Context, orgID, workflowID string, act runActorRow) (actor, error) {
-	ent, err := a.runEntitlement(ctx, orgID, act)
-	if err != nil || act.UserID != "" || !ent.Admin {
-		return ent, err
-	}
-	packs, err := a.packsContaining(ctx, orgID, "workflow", workflowID)
-	if err != nil || len(packs) == 0 {
-		return ent, err
-	}
-	return actor{OrgID: orgID, PackID: packs[0]}, nil
 }
 
 // globalMemoryContext is formatGlobalMemoryPromptContext() in

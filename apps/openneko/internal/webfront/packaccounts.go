@@ -152,20 +152,12 @@ func (a *API) packFailed(w http.ResponseWriter, r *http.Request, err error) bool
 
 // holdsPack matches holdsItem("pack", id) in apps/web/src/lib/entitlements.ts.
 func (a *API) holdsPack(ctx context.Context, orgID, userID, packID string) (bool, error) {
-	if role, err := a.role(ctx, orgID, userID); err != nil || role == "admin" {
-		return err == nil, err
+	role, err := a.role(ctx, orgID, userID)
+	if err != nil {
+		return false, err
 	}
-	var held bool
-	err := a.DB.QueryRow(ctx, `
-		select exists (
-		  select 1 from item_grant gr
-		  join user_group g on g.id = gr.group_id and g.org_id = $1
-		  join app_user u on u.id = $2 and u.org_id = g.org_id and u.disabled_at is null
-		  where gr.org_id = $1 and gr.item_type = 'pack' and gr.item_id in ($3, '*')
-		    and (g.slug = 'everyone'
-		      or exists (select 1 from user_group_membership m where m.group_id = g.id and m.user_id = u.id)))`,
-		orgID, userID, packID).Scan(&held)
-	return held, err
+	held, err := a.heldItems(ctx, actor{OrgID: orgID, UserID: userID, Admin: role == "admin"}, "pack")
+	return held.has(packID), err
 }
 
 // packCallbackURI matches packOAuthCallbackUri() of the former apps/web/src/lib/pack-oauth.ts.

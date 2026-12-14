@@ -885,40 +885,7 @@ func (a *API) groupHoldsItem(ctx context.Context, orgID, groupID, itemType, item
 	if err != nil {
 		return false, err
 	}
-	if slug == "administrators" {
-		return true, nil
-	}
-	rows, err := a.DB.Query(ctx, `select item_type, item_id from item_grant where org_id = $1 and group_id = $2 and item_type in ($3, 'pack')`, orgID, groupID, itemType)
-	if err != nil {
-		return false, err
-	}
-	defer rows.Close()
-	var packGrants []string
-	for rows.Next() {
-		var t, id string
-		if err := rows.Scan(&t, &id); err != nil {
-			return false, err
-		}
-		if t == itemType && (id == itemID || id == "*") {
-			return true, nil
-		}
-		if t == "pack" {
-			packGrants = append(packGrants, id)
-		}
-	}
-	if err := rows.Err(); err != nil || len(packGrants) == 0 {
-		return false, err
-	}
-	containing, err := a.packsContaining(ctx, orgID, itemType, itemID)
-	if err != nil {
-		return false, err
-	}
-	for _, g := range packGrants {
-		if g == "*" && len(containing) > 0 || slices.Contains(containing, g) {
-			return true, nil
-		}
-	}
-	return false, nil
+	return a.groupHolds(ctx, orgID, groupID, slug, itemType, itemID)
 }
 
 func (a *API) loadGroupGrantInputs(ctx context.Context, orgID string, apiOperationIDs []string) ([]groupGrantGroup, []dataAccessRuleInput, map[string][]string, error) {

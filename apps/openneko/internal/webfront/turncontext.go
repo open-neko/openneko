@@ -113,7 +113,7 @@ func (a *API) loadTurnContext(ctx context.Context, o turnOptions) (*turnContext,
 		return nil, err
 	}
 
-	ent, err := a.runEntitlement(ctx, o.OrgID, act)
+	ent, err := a.runEntitlement(ctx, o.OrgID, act, "")
 	if err != nil {
 		return nil, err
 	}
@@ -265,18 +265,26 @@ func (a *API) runActor(ctx context.Context, runID string) (runActorRow, error) {
 	return runActorRow{UserID: deref(user), Role: deref(role)}, err
 }
 
-// runEntitlement is runEntitlementActor() in
-// packages/llm/src/work/entitlement-scope.ts for a chat run. A run with a
-// user holds the user's items; a run without one is a service run that
-// holds everything, unless a member role marks an unlinked channel sender,
-// who holds nothing.
-func (a *API) runEntitlement(ctx context.Context, orgID string, act runActorRow) (actor, error) {
+// runEntitlement gives what a run holds. A run with a user holds the user's
+// items. A member role without a user marks an unlinked channel sender, who
+// holds nothing. A service run of a pack's workflow holds only that pack's
+// items; any other service run holds everything.
+func (a *API) runEntitlement(ctx context.Context, orgID string, act runActorRow, workflowID string) (actor, error) {
 	if act.UserID != "" {
 		role, err := a.role(ctx, orgID, act.UserID)
 		return actor{OrgID: orgID, UserID: act.UserID, Admin: role == "admin"}, err
 	}
 	if act.Role != "" && act.Role != "service" && act.Role != "admin" {
 		return actor{OrgID: orgID}, nil
+	}
+	if workflowID != "" {
+		packs, err := a.packsContaining(ctx, orgID, "workflow", workflowID)
+		if err != nil {
+			return actor{}, err
+		}
+		if len(packs) > 0 {
+			return actor{OrgID: orgID, PackID: slices.Min(packs)}, nil
+		}
 	}
 	return actor{OrgID: orgID, Admin: true}, nil
 }

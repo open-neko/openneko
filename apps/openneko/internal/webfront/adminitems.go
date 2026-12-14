@@ -395,7 +395,7 @@ var packItemKinds = map[string]struct{ kind, idExpr, join string }{
 	"saved_query": {"saved_query", "a.target_ref", ""},
 	"action":      {"action", "a.target_ref", ""},
 	"data_source": {"source", "a.target_ref", ""},
-	"workflow":    {"workflow", "w.id::text", "join workflow_definition w on w.org_id = a.org_id and w.name = a.target_ref"},
+	"workflow":    {"workflow", "w.id::text", "join workflow_definition w on w.org_id = a.org_id and w.name = coalesce(a.metadata->'locator'->>'name', a.target_ref)"},
 	"watcher":     {"watcher", "w.id::text", "join watcher w on w.org_id = a.org_id and w.name = a.target_ref"},
 	"metric":      {"metric", "m.id::text", "join metric m on m.org_id = a.org_id and m.slug = a.target_ref"},
 }
