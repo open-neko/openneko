@@ -21,7 +21,7 @@ const TYPE_LABELS: Record<string, string> = {
   saved_query: "Saved queries",
   api_operation: "API operations",
   action: "Actions",
-  integration: "Integrations",
+  integration: "Connections",
   channel: "Channels",
   pack: "Packs",
 };

@@ -205,7 +205,7 @@ export default function IntegrationsList({ initial, isAdmin = true, preview = fa
         <>
           <AppHeader />
           <PageHeading
-            title="Integrations"
+            title="Connections"
             description="Connect external accounts for agent actions. Credentials remain in this deployment."
           />
         </>

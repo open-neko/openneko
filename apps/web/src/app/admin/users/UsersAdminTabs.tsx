@@ -40,7 +40,7 @@ export function UsersAdminTabs({
     <section className="settings-card">
       {!identitySetup && (
         <Tabs aria-label="User administration" className="mb-5">
-          <Tab selected={tab === "users"} onClick={() => select("users")}>Users</Tab>
+          <Tab selected={tab === "users"} onClick={() => select("users")}>People</Tab>
           <Tab selected={tab === "groups"} onClick={() => select("groups")}>Groups</Tab>
           <Tab selected={tab === "idp-rules"} onClick={() => select("idp-rules")}>IdP rules</Tab>
           <Tab selected={tab === "devices"} onClick={() => select("devices")}>Devices</Tab>

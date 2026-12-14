@@ -57,7 +57,7 @@ function AdminIndex({ overview, authGate }: { overview: AdminOverview; authGate:
   const coreCards = [
     {
       href: "/admin/users",
-      title: "Users",
+      title: "People",
       copy: authProviderInstalled
         ? "Admin and member accounts from the sign-in provider."
         : "No sign-in provider is set up; this deployment runs with solo admin access.",
@@ -98,7 +98,7 @@ function AdminIndex({ overview, authGate }: { overview: AdminOverview; authGate:
     },
     {
       href: "/actions?filter=awaiting",
-      title: "Actions",
+      title: "Approvals",
       copy: "Review pending approvals and inspect action receipts across workflows and packs.",
       status:
         pendingActions === 0 ? "None pending" : `${pendingActions} pending`,

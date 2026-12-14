@@ -92,7 +92,7 @@ export default function DataSourceForm({ initial }: { initial: DataSourcePayload
     <div className="root is-narrow">
       <AppHeader back={{ href: "/admin/settings", label: "Settings" }} />
       <PageHeading
-        title="Data source"
+        title="DeepORG server"
         description="OpenNeko reads your company data through DeepORG, its data engine."
       />
 
@@ -102,7 +102,7 @@ export default function DataSourceForm({ initial }: { initial: DataSourcePayload
             <>
               {external ? null : (
                 <p className="text-ui-body text-text2">
-                  This install runs its own DeepORG. Add your databases under Data config.
+                  This install runs its own DeepORG. Add your databases under Data sources.
                 </p>
               )}
               <Checkbox

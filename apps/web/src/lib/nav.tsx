@@ -42,16 +42,16 @@ export const COMPANY_NAV: NavDestination[] = [
     pages: [{ href: "/work", label: "Ask" }],
   },
   {
-    href: "/admin/settings/data",
+    href: "/admin/settings/graphjin",
     label: "Data",
     shortLabel: "Data",
     description: "Data sources and company connections",
     icon: Database,
     adminOnly: true,
     pages: [
-      { href: "/admin/settings/data", label: "Data sources" },
+      { href: "/admin/settings/graphjin", label: "Data sources" },
       { href: "/integrations", label: "Connections" },
-      { href: "/admin/settings/graphjin", label: "Data config" },
+      { href: "/admin/settings/data", label: "DeepORG server" },
     ],
   },
   {

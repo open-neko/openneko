@@ -108,7 +108,7 @@ export default function AskHistoryPanel({
           onClick={createThread}
         >
           <Plus size={13} strokeWidth={2.25} aria-hidden="true" />
-          <span>New work</span>
+          <span>New question</span>
         </Button>
       </div>
 
