@@ -155,7 +155,7 @@ func (a *API) runEventStream(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNotFound)
 		_, _ = w.Write([]byte("Not Found"))
 	}
-	if ok, err := a.runInThread(ctx, act, threadID, runID); err != nil || !ok {
+	if ok, err := a.runReadable(ctx, act, threadID, runID); err != nil || !ok {
 		if err != nil {
 			a.fail(w, r, err)
 		} else {

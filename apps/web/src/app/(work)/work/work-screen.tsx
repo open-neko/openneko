@@ -1675,7 +1675,7 @@ export default function WorkScreen() {
                         : undefined
                     }
                     onRetry={
-                      isPersistedUser && !sending
+                      isPersistedUser && !sending && !bundle?.readOnly
                         ? () =>
                             void retryOrEditUserMessage(
                               message.id,
@@ -1684,7 +1684,7 @@ export default function WorkScreen() {
                         : undefined
                     }
                     onEdit={
-                      isPersistedUser && !sending && !clarificationReply
+                      isPersistedUser && !sending && !clarificationReply && !bundle?.readOnly
                         ? (text) =>
                             void retryOrEditUserMessage(message.id, text)
                         : undefined
@@ -1807,6 +1807,11 @@ export default function WorkScreen() {
           />
         ) : null}
 
+        {bundle?.readOnly ? (
+          <p className="work-read-only" role="note">
+            Another person owns this thread. You can read it.
+          </p>
+        ) : (
         <WorkComposer
           textareaRef={textareaRef}
           draft={draft}
@@ -1827,6 +1832,7 @@ export default function WorkScreen() {
           onStop={() => void cancelRun()}
           onAttachError={setStreamError}
         />
+        )}
       </div>
     </div>
   );

@@ -27,6 +27,10 @@ type threadSummary struct {
 	CreatedAt     string `json:"createdAt"`
 	UpdatedAt     string `json:"updatedAt"`
 	LastMessageAt string `json:"lastMessageAt"`
+	// The three fields below are set only in the list of all threads.
+	StartedBy string `json:"startedBy,omitempty"`
+	Bot       string `json:"bot,omitempty"`
+	Mine      *bool  `json:"mine,omitempty"`
 }
 
 func untitled(title string) string {
@@ -41,6 +45,10 @@ func (a *API) workThreads(w http.ResponseWriter, r *http.Request) {
 	act, err := a.currentActor(ctx, r)
 	if err != nil {
 		a.fail(w, r, err)
+		return
+	}
+	if r.URL.Query().Get("all") == "1" && act.Admin {
+		a.allWorkThreads(w, r, act)
 		return
 	}
 	rows, err := a.DB.Query(ctx, `
@@ -58,6 +66,62 @@ func (a *API) workThreads(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sendJSON(w, http.StatusOK, map[string]any{"threads": threads})
+}
+
+const allThreadsMax = 200
+
+// allWorkThreads lists the server threads of every person for an admin.
+// A bot's own chat is personal, so it is not in the list.
+func (a *API) allWorkThreads(w http.ResponseWriter, r *http.Request, act actor) {
+	ctx := r.Context()
+	rows, err := a.DB.Query(ctx, `
+		select t.id::text, t.title, t.created_at, t.updated_at, t.last_message_at,
+			coalesce(nullif(u.name, ''), u.email, ''), coalesce(ob.name, ''), coalesce(t.created_by_user_id = $2, false)
+		from work_thread t
+		left join app_user u on u.org_id = t.org_id and u.id = t.created_by_user_id
+		left join bot ob on ob.id = t.origin_bot_id
+		where t.org_id = $1 and t.channel = 'web' and t.created_by_user_id is not null
+		  and not exists (select 1 from workflow_run wr where wr.thread_id = t.id)
+		  and not exists (select 1 from bot b where b.thread_id = t.id)
+		order by t.last_message_at desc, t.created_at desc limit $3`, act.OrgID, nullable(act.UserID), allThreadsMax)
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	threads, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (threadSummary, error) {
+		var s threadSummary
+		var created, updated, last time.Time
+		var mine bool
+		if err := row.Scan(&s.ID, &s.Title, &created, &updated, &last, &s.StartedBy, &s.Bot, &mine); err != nil {
+			return s, err
+		}
+		s.Title, s.Mine = untitled(s.Title), &mine
+		s.CreatedAt, s.UpdatedAt, s.LastMessageAt = jsTime(created), jsTime(updated), jsTime(last)
+		return s, nil
+	})
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	sendJSON(w, http.StatusOK, map[string]any{"threads": threads})
+}
+
+// workThreadReadable reports whether the person may read a thread: its
+// owner, or an admin when the thread is a server thread of the web app.
+// The second result is true for a reader who is not the owner.
+func (a *API) workThreadReadable(ctx context.Context, act actor, threadID string) (bool, bool, error) {
+	owned, err := a.workThreadOwned(ctx, act, threadID)
+	if err != nil || owned || !act.Admin || !isUUID(threadID) {
+		return owned, false, err
+	}
+	var server bool
+	err = a.DB.QueryRow(ctx, `select t.channel = 'web' and t.created_by_user_id is not null
+			and not exists (select 1 from bot b where b.thread_id = t.id)
+		from work_thread t where t.org_id = $1 and t.id = $2`, act.OrgID, threadID).Scan(&server)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, false, nil
+	}
+	return server, server, err
 }
 
 func scanThreadSummary(row pgx.CollectableRow) (threadSummary, error) {
@@ -563,6 +627,8 @@ type threadBundle struct {
 	Messages    []bundleMessage `json:"messages"`
 	EventsByRun orderedEvents   `json:"eventsByRun"`
 	HasOlder    *bool           `json:"hasOlder,omitempty"`
+	// ReadOnly marks a thread that an admin reads and another person owns.
+	ReadOnly bool `json:"readOnly,omitempty"`
 }
 
 type bundleRun struct {
@@ -620,7 +686,8 @@ func (a *API) workThread(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := r.PathValue("threadId")
-	if ok, err := a.workThreadOwned(ctx, act, id); err != nil || !ok {
+	ok, readOnly, err := a.workThreadReadable(ctx, act, id)
+	if err != nil || !ok {
 		if err != nil {
 			a.fail(w, r, err)
 		} else {
@@ -644,6 +711,7 @@ func (a *API) workThread(w http.ResponseWriter, r *http.Request) {
 	if legacyRunEventClient(r) {
 		legacyBundleEvents(bundle.EventsByRun.byRun)
 	}
+	bundle.ReadOnly = readOnly
 	sendJSON(w, http.StatusOK, bundle)
 }
 
@@ -1034,6 +1102,19 @@ func (a *API) runInThread(ctx context.Context, act actor, threadID, runID string
 	if ok, err := a.workThreadOwned(ctx, act, threadID); err != nil || !ok {
 		return false, err
 	}
+	return a.runOfThread(ctx, act, threadID, runID)
+}
+
+// runReadable is runInThread for a read: an admin also passes on a server
+// thread of another person.
+func (a *API) runReadable(ctx context.Context, act actor, threadID, runID string) (bool, error) {
+	if ok, _, err := a.workThreadReadable(ctx, act, threadID); err != nil || !ok {
+		return false, err
+	}
+	return a.runOfThread(ctx, act, threadID, runID)
+}
+
+func (a *API) runOfThread(ctx context.Context, act actor, threadID, runID string) (bool, error) {
 	if !isUUID(runID) {
 		return false, nil
 	}

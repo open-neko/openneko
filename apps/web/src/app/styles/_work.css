@@ -1359,3 +1359,11 @@ textarea.work-a2ui-input { resize: vertical; }
 .work-user-attachments span {
   opacity: 0.7;
 }
+
+.work-read-only {
+  margin: 0 auto;
+  padding: 12px 16px 20px;
+  color: var(--text2);
+  font-size: 0.875rem;
+  text-align: center;
+}

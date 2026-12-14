@@ -94,6 +94,20 @@ func TestWorkThreadList(t *testing.T) {
 	if w := call(f, "GET", "/api/work/threads", "", sessionCookie("admin")); w.Body.String() != `{"threads":[]}` {
 		t.Errorf("admin sees no one else's threads: %s", w.Body)
 	}
+	var all struct {
+		Threads []struct {
+			ID, StartedBy string
+			Mine          bool
+		}
+	}
+	w = call(f, "GET", "/api/v1/work/threads?all=1", "", sessionCookie("admin"))
+	if json.Unmarshal(w.Body.Bytes(), &all) != nil || len(all.Threads) != 3 || all.Threads[0].ID != thTheirs || all.Threads[1].ID != thB ||
+		all.Threads[1].StartedBy == "" || all.Threads[1].Mine {
+		t.Errorf("an admin lists the server threads of all people: %s", w.Body)
+	}
+	if w := call(f, "GET", "/api/v1/work/threads?all=1", "", sessionCookie("member")); w.Body.String() != want {
+		t.Errorf("a member asks for all threads: %s", w.Body)
+	}
 }
 
 func TestWorkThreadCreate(t *testing.T) {
@@ -174,7 +188,7 @@ func TestWorkThreadCreate(t *testing.T) {
 }
 
 func TestWorkThreadBundle(t *testing.T) {
-	f, _ := threadsFront(t)
+	f, db := threadsFront(t)
 	member := sessionCookie("member")
 	get := func(q string, who map[string]string) (int, map[string]json.RawMessage) {
 		w := call(f, "GET", "/api/v1/work/threads/"+thA+q, "", who)
@@ -271,8 +285,22 @@ func TestWorkThreadBundle(t *testing.T) {
 			t.Errorf("%s: %d %s", p, w.Code, w.Body)
 		}
 	}
-	if code, _ := get("", sessionCookie("admin")); code != 404 {
-		t.Errorf("admin reads a member's thread: %d", code)
+	admin := sessionCookie("admin")
+	if w := call(f, "GET", "/api/v1/work/threads/"+thA, "", admin); w.Code != 200 || !strings.Contains(w.Body.String(), `"readOnly":true`) {
+		t.Errorf("an admin reads a member's server thread: %d", w.Code)
+	}
+	if w := call(f, "GET", "/api/v1/work/threads/"+thA, "", member); strings.Contains(w.Body.String(), `"readOnly"`) {
+		t.Error("the owner's own thread is marked read-only")
+	}
+	if w := call(f, "DELETE", "/api/v1/work/threads/"+thA, "", admin); w.Code != 404 {
+		t.Errorf("an admin deletes a member's thread: %d", w.Code)
+	}
+	seed(t, db, `insert into bot (org_id, owner_user_id, name, coat, pattern, thread_id) values ('org', 'member', 'Desk', 'snow', 'solid', $1)`, thB)
+	if w := call(f, "GET", "/api/v1/work/threads/"+thB, "", admin); w.Code != 404 {
+		t.Errorf("an admin reads a member's bot chat: %d", w.Code)
+	}
+	if w := call(f, "GET", "/api/v1/work/threads/"+thChannel, "", admin); w.Code != 404 {
+		t.Errorf("an admin reads a channel thread: %d", w.Code)
 	}
 }
 
