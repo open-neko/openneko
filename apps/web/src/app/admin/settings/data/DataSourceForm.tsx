@@ -5,6 +5,7 @@ import AppHeader from "@/components/AppHeader";
 import PageHeading from "@/components/PageHeading";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Field, Input } from "@/components/ui/field";
 
 type DataSourcePayload = {
@@ -13,6 +14,8 @@ type DataSourcePayload = {
   graphqlUrl: string;
   mcpUrl: string;
   label: string;
+  /** Set when this install runs its own DeepORG. */
+  builtin?: { inUse: boolean };
 };
 
 const GRAPHQL_SUFFIX = "/api/v1/graphql";
@@ -36,25 +39,29 @@ function deriveRoot(input: string): string {
 
 export default function DataSourceForm({ initial }: { initial: DataSourcePayload }) {
   const [data, setData] = useState({
-    rootUrl: deriveRoot(initial.graphqlUrl),
+    rootUrl: initial.builtin?.inUse ? "" : deriveRoot(initial.graphqlUrl),
     label: initial.label || "primary",
   });
+  const hasBuiltin = Boolean(initial.builtin);
+  const [external, setExternal] = useState(!(initial.builtin?.inUse ?? false));
+  const body = () =>
+    hasBuiltin && !external ? { builtin: true, label: data.label } : { ...deriveEndpoints(data.rootUrl), label: data.label };
+  const ready = (hasBuiltin && !external) || Boolean(data.rootUrl.trim());
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
 
   async function test() {
     setTesting(true);
     try {
-      const { graphqlUrl, mcpUrl } = deriveEndpoints(data.rootUrl);
       const res = await fetch("/api/v1/settings/data-source/test", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ graphqlUrl, mcpUrl }),
+        body: JSON.stringify(body()),
       });
-      const body = await res.json();
-      if (!res.ok) throw new Error(body.error ?? "Test failed");
+      const tested = await res.json();
+      if (!res.ok) throw new Error(tested.error ?? "Test failed");
       toast.success(
-        body.mcpOk === false ? "GraphQL reachable. MCP unreachable." : "Connection looks good.",
+        tested.mcpOk === false ? "GraphQL reachable. MCP unreachable." : "Connection looks good.",
       );
     } catch (e) {
       toast.error(e instanceof Error ? e.message : String(e));
@@ -66,14 +73,13 @@ export default function DataSourceForm({ initial }: { initial: DataSourcePayload
   async function save() {
     setSaving(true);
     try {
-      const { graphqlUrl, mcpUrl } = deriveEndpoints(data.rootUrl);
       const res = await fetch("/api/v1/settings/data-source", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ graphqlUrl, mcpUrl, label: data.label }),
+        body: JSON.stringify(body()),
       });
-      const body = await res.json();
-      if (!res.ok) throw new Error(body.error ?? "Save failed");
+      const saved = await res.json();
+      if (!res.ok) throw new Error(saved.error ?? "Save failed");
       toast.success("Data source saved.");
     } catch (e) {
       toast.error(e instanceof Error ? e.message : String(e));
@@ -87,11 +93,27 @@ export default function DataSourceForm({ initial }: { initial: DataSourcePayload
       <AppHeader back={{ href: "/admin/settings", label: "Settings" }} />
       <PageHeading
         title="Data source"
-        description="Set the DeepORG endpoint OpenNeko uses for business queries and agent tools."
+        description="OpenNeko reads your company data through DeepORG, its data engine."
       />
 
       <section className="settings-card">
         <div className="grid gap-4">
+          {hasBuiltin ? (
+            <>
+              {external ? null : (
+                <p className="text-ui-body text-text2">
+                  This install runs its own DeepORG. Add your databases under Data config.
+                </p>
+              )}
+              <Checkbox
+                label="Use a DeepORG on another server"
+                checked={external}
+                onCheckedChange={(checked) => setExternal(checked === true)}
+              />
+            </>
+          ) : null}
+          {hasBuiltin && !external ? null : (
+          <>
           <Field
             label="DeepORG URL *"
             htmlFor="graphjin-url"
@@ -100,7 +122,7 @@ export default function DataSourceForm({ initial }: { initial: DataSourcePayload
             <Input
               id="graphjin-url"
               value={data.rootUrl}
-              placeholder="http://localhost:8080"
+              placeholder="https://deeporg.example.com"
               onChange={(e) => setData((p) => ({ ...p, rootUrl: e.target.value }))}
             />
           </Field>
@@ -112,12 +134,14 @@ export default function DataSourceForm({ initial }: { initial: DataSourcePayload
               onChange={(e) => setData((p) => ({ ...p, label: e.target.value }))}
             />
           </Field>
+          </>
+          )}
         </div>
         <div className="flex justify-end gap-2.5 mt-5 max-[720px]:flex-col max-[720px]:items-stretch [&>button]:max-[720px]:w-full">
-          <Button onClick={test} disabled={testing || !data.rootUrl.trim()}>
+          <Button onClick={test} disabled={testing || !ready}>
             {testing ? "Testing…" : "Test connection"}
           </Button>
-          <Button variant="primary" onClick={save} disabled={saving || !data.rootUrl.trim()}>
+          <Button variant="primary" onClick={save} disabled={saving || !ready}>
             {saving ? "Saving…" : "Save settings"}
           </Button>
         </div>

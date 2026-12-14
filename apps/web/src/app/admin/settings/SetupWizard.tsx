@@ -59,6 +59,8 @@ type DataSourcePayload = {
   graphqlUrl: string;
   mcpUrl: string;
   label: string;
+  /** Set when this install runs its own DeepORG. */
+  builtin?: { inUse: boolean };
 };
 
 type Initial = {
@@ -101,9 +103,14 @@ export default function SetupWizard({ initial }: { initial: Initial }) {
   // falls back to localhost and Docker installs can enter the Compose service URL.
   const [data, setData] = useState({
     rootUrl:
-      deriveRoot(initial.dataSource.graphqlUrl) || "http://localhost:8080",
+      initial.dataSource.builtin?.inUse ? "" : deriveRoot(initial.dataSource.graphqlUrl),
     label: initial.dataSource.label || "primary",
   });
+  const hasBuiltin = Boolean(initial.dataSource.builtin);
+  const [external, setExternal] = useState(!(initial.dataSource.builtin?.inUse ?? false));
+  const dataBody = () =>
+    hasBuiltin && !external ? { builtin: true, label: data.label } : { ...deriveEndpoints(data.rootUrl), label: data.label };
+  const dataReady = (hasBuiltin && !external) || Boolean(data.rootUrl.trim());
   const [savingData, setSavingData] = useState(false);
   const [testingData, setTestingData] = useState(false);
 
@@ -193,11 +200,10 @@ export default function SetupWizard({ initial }: { initial: Initial }) {
   async function testData() {
     setTestingData(true);
     try {
-      const { graphqlUrl, mcpUrl } = deriveEndpoints(data.rootUrl);
       const res = await fetch("/api/v1/settings/data-source/test", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ graphqlUrl, mcpUrl }),
+        body: JSON.stringify(dataBody()),
       });
       const body = await res.json();
       if (!res.ok) throw new Error(body.error ?? "Test failed");
@@ -217,7 +223,6 @@ export default function SetupWizard({ initial }: { initial: Initial }) {
     setSavingData(true);
     setDataError(null);
     try {
-      const { graphqlUrl, mcpUrl } = deriveEndpoints(data.rootUrl);
       // Gate: live connectivity test before save. Reuses the same endpoint
       // the explicit Test button uses; on failure we surface the error
       // inline and DO NOT save — the user shouldn't move past a step with
@@ -225,7 +230,7 @@ export default function SetupWizard({ initial }: { initial: Initial }) {
       const testRes = await fetch("/api/v1/settings/data-source/test", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ graphqlUrl, mcpUrl }),
+        body: JSON.stringify(dataBody()),
       });
       const testBody = await testRes.json().catch(() => ({}));
       if (!testRes.ok) {
@@ -234,7 +239,7 @@ export default function SetupWizard({ initial }: { initial: Initial }) {
       const res = await fetch("/api/v1/settings/data-source", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ graphqlUrl, mcpUrl, label: data.label }),
+        body: JSON.stringify(dataBody()),
       });
       const body = await res.json();
       if (!res.ok) throw new Error(body.error ?? "Save failed");
@@ -466,8 +471,27 @@ export default function SetupWizard({ initial }: { initial: Initial }) {
       {stepName === "data" && (
         <Step
           title="Connect your data"
-          description="Graphjin server endpoint OpenNeko should connect to."
+          description="OpenNeko reads your company data through DeepORG, its data engine."
         >
+          {hasBuiltin ? (
+            <div className="grid gap-3 mb-4">
+              {external ? null : (
+                <p className="text-ui-body text-text2">
+                  This install runs its own DeepORG. You add your databases after setup, in Company, under Data.
+                </p>
+              )}
+              <Checkbox
+                label="Use a DeepORG on another server"
+                checked={external}
+                onCheckedChange={(checked) => {
+                  setDataError(null);
+                  setExternal(checked === true);
+                }}
+              />
+            </div>
+          ) : null}
+          {hasBuiltin && !external ? null : (
+          <>
           <Field
             label="DeepORG URL *"
             htmlFor="setup-graphjin-url"
@@ -476,7 +500,7 @@ export default function SetupWizard({ initial }: { initial: Initial }) {
             <Input
               id="setup-graphjin-url"
               value={data.rootUrl}
-              placeholder="http://localhost:8080"
+              placeholder="https://deeporg.example.com"
               onChange={(e) => {
                 setDataError(null);
                 setData((p) => ({ ...p, rootUrl: e.target.value }));
@@ -493,18 +517,20 @@ export default function SetupWizard({ initial }: { initial: Initial }) {
               }
             />
           </Field>
+          </>
+          )}
           <InlineError message={dataError} />
           <div className="flex justify-end gap-2.5 mt-5 max-[720px]:flex-col max-[720px]:items-stretch [&>button]:max-[720px]:w-full">
             <Button
               onClick={testData}
-              disabled={testingData || !data.rootUrl.trim()}
+              disabled={testingData || !dataReady}
             >
               {testingData ? "Testing…" : "Test connection"}
             </Button>
             <Button
               variant="primary"
               onClick={saveDataAndAdvance}
-              disabled={savingData || !data.rootUrl.trim()}
+              disabled={savingData || !dataReady}
             >
               {savingData ? "Saving…" : "Continue"}
             </Button>

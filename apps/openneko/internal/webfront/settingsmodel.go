@@ -250,6 +250,36 @@ type publicDataSource struct {
 	GraphqlURL string `json:"graphqlUrl"`
 	McpURL     string `json:"mcpUrl"`
 	Label      string `json:"label"`
+	// Builtin is set when this install runs its own DeepORG.
+	Builtin *builtinData `json:"builtin,omitempty"`
+}
+
+type builtinData struct {
+	InUse bool `json:"inUse"`
+}
+
+// builtinDataRoot is the address at which the web process reaches the
+// DeepORG that openneko serve runs. It is empty when this install runs none.
+func builtinDataRoot() string {
+	if strings.TrimSpace(os.Getenv("OPENNEKO_GRAPHJIN_CONFIG")) == "" {
+		return ""
+	}
+	return strings.TrimRight(strings.TrimSpace(os.Getenv("OPENNEKO_GRAPHJIN_URL")), "/")
+}
+
+func sameDataRoot(graphqlURL, root string) bool {
+	u, err := url.Parse(strings.TrimSpace(graphqlURL))
+	r, err2 := url.Parse(root)
+	if err != nil || err2 != nil || root == "" {
+		return false
+	}
+	local := func(h string) string {
+		if h == "localhost" {
+			return "127.0.0.1"
+		}
+		return h
+	}
+	return u.Scheme == r.Scheme && local(u.Hostname()) == local(r.Hostname()) && u.Port() == r.Port()
 }
 
 type sourceSetting struct {
@@ -268,10 +298,18 @@ func (a *API) loadDataSource(ctx context.Context, orgID string) (*sourceSetting,
 }
 
 func publicSource(row *sourceSetting) publicDataSource {
+	root := builtinDataRoot()
 	if row == nil {
-		return publicDataSource{"unset", "graphjin", "", "", "primary"}
+		p := publicDataSource{Source: "unset", Kind: "graphjin", Label: "primary"}
+		if root != "" {
+			p.Builtin = &builtinData{InUse: true}
+		}
+		return p
 	}
-	p := publicDataSource{"org", row.kind, row.graphqlURL, "", "primary"}
+	p := publicDataSource{Source: "org", Kind: row.kind, GraphqlURL: row.graphqlURL, Label: "primary"}
+	if root != "" {
+		p.Builtin = &builtinData{InUse: sameDataRoot(row.graphqlURL, root)}
+	}
 	if row.mcpURL != nil {
 		p.McpURL = *row.mcpURL
 	}
@@ -312,6 +350,15 @@ func readDataSourceDraft(parsed any) dataSourceDraft {
 	}
 	if v := val("graphqlUrl"); v != nil {
 		d.graphqlURL = jsDisplay(v)
+	}
+	if root := builtinDataRoot(); root != "" && val("builtin") == true {
+		mcp := root + "/api/v1/mcp"
+		d.graphqlURL, d.mcpURL = root+"/api/v1/graphql", &mcp
+		if v := val("label"); v != nil {
+			s := jsDisplay(v)
+			d.label = &s
+		}
+		return d
 	}
 	for k, dst := range map[string]**string{"mcpUrl": &d.mcpURL, "label": &d.label} {
 		if v := val(k); v != nil {

@@ -223,6 +223,7 @@ func WebEnv(l Layout, o Options) map[string]string {
 		web["OPENNEKO_APP_URL"] = v
 	}
 	web["OPENNEKO_SERVE_URL"] = "http://" + ServeAddr
+	web["OPENNEKO_GRAPHJIN_URL"] = "http://" + GraphJinAddr
 	web["OPENNEKO_WEB_ADMIN_SOCKET"] = l.WebAdmin()
 	if !hasEnv(o.Env, "OPENNEKO_METRICS_REFRESH") {
 		web["OPENNEKO_METRICS_REFRESH"] = "off"
