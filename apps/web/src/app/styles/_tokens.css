@@ -1,17 +1,17 @@
 
 :root {
-  --bg: #FAFAF7;
+  --bg: #F7F7F3;
   --card: #FFFFFF;
-  --text: #2D2A24;
+  --text: #11120F;
   /* Both muted text roles meet WCAG AA against --bg. Disabled content
      gets reduced opacity instead of an unreadably pale base color. */
-  --text2: #6F6A60;
-  --text3: #756F65;
-  --border: #EEEBE4;
-  --neutral: #F2EFE8;
-  --neutral-soft: #F7F4ED;
-  --accent: #6B5CE7;
-  --accent-soft: #EDE9FE;
+  --text2: #5F6159;
+  --text3: #6B6E64;
+  --border: #D7D9D1;
+  --neutral: #ECECE5;
+  --neutral-soft: #F2F2EC;
+  --accent: #1F5B29;
+  --accent-soft: #E4EFE2;
   --success: #6CFF7F;
   --success-ink: #113719;
   --success-soft: #E2FBE6;
@@ -27,16 +27,16 @@
   /* Danger text for dark surfaces (heroes, inspector head), where the base
      --danger red drops below AA. Mirrors bright --success and --watch. */
   --danger-bright: #F58A8A;
-  --accent-hover: #5A4CD1;
+  --accent-hover: #113719;
   --danger-hover: #852626;
   --on-accent: #FFFFFF;
   /* Warm-paper text tones for the dark hero surfaces. Both meet AA on --text. */
   --on-dark-2: #CDCCC9;
   --on-dark-3: #B4B3AF;
-  --hover-wash: rgba(20,18,12,0.04);
-  --backdrop: rgba(20,18,12,0.45);
-  --radius: 20px;
-  --radius-inner: 12px;
+  --hover-wash: rgba(17,18,15,0.05);
+  --backdrop: rgba(17,18,15,0.45);
+  --radius: 13px;
+  --radius-inner: 10px;
   --radius-control: 10px;
   --control-sm: 32px;
   --control-md: 40px;
@@ -46,9 +46,9 @@
   --form-max: 760px;
   --panel-padding: 24px;
   --phone-dock-offset: 86px;
-  --shadow: 0 1px 3px rgba(20,18,12,0.04), 0 4px 16px rgba(20,18,12,0.03);
-  --shadow-h: 0 2px 8px rgba(20,18,12,0.06), 0 12px 36px -8px rgba(20,18,12,0.07);
-  --shadow-lift: 0 1px 2px rgba(20,18,12,0.04), 0 18px 48px -16px rgba(20,18,12,0.16);
+  --shadow: none;
+  --shadow-h: 0 1px 0 rgba(17,18,15,0.06);
+  --shadow-lift: 0 14px 36px -14px rgba(17,18,15,0.22);
 
   /* Canonical product type scale. Page families may change composition,
      never the semantic size assigned to a role. Display is reserved for

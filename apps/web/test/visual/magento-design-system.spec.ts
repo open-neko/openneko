@@ -87,7 +87,7 @@ test("Magento settings use the shared visual language and plain activity copy", 
 
   expect(sharedStyles.checkboxWidth).toBe(16);
   expect(sharedStyles.checkboxHeight).toBe(16);
-  expect(sharedStyles.checkboxAccent).toBe("rgb(107, 92, 231)");
+  expect(sharedStyles.checkboxAccent).toBe("rgb(31, 91, 41)");
   expect(sharedStyles.checkboxFont).toContain("Manrope");
   expect(sharedStyles.headingFont).toContain("Archivo");
   expect(sharedStyles.documentWidth).toBeLessThanOrEqual(sharedStyles.viewportWidth + 1);

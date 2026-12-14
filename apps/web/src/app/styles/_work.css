@@ -630,7 +630,7 @@
   cursor: default;
 }
 .work-tool-row-head:hover:not(:disabled) {
-  background: rgba(107,92,231,0.04);
+  background: color-mix(in srgb, var(--accent) 4%, transparent);
 }
 .work-tool-row-icon {
   display: inline-flex;
