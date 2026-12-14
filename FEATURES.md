@@ -22,7 +22,11 @@ profile menu.
 | Instructions the bot keeps current | The bot writes its own instructions from what you tell it and tunes them as you talk. | #449 |
 | Routines in the chat | Tell a bot when to act: on a schedule, on an event, or when a value changes. Results post to its chat. A watcher stays quiet while the value stays the same. | #449 |
 | Skills found by meaning | The bot finds the right skill among thousands by what the skill does, and you can edit a skill from the chat. | #449 |
-| Connectors | The profile menu lists the connectors you can use and the ones coming next. | #449 |
+| The You page | One page holds what is yours: your name and job, your connections, your sign-in and alerts, and how the app looks. Admins find "Company settings" there. | Bots 4 |
+| The bot's page | A bot's page shows its instructions, routines and rules as plain lists. To change one, tell the bot in the chat. | Bots 4 |
+| The Company layout for admins | Admins get one dark menu for the company side: Ask, Data, People, Knowledge, Workflows, Activity and Setup. "Back to chats" returns to the bots. | Bots 4 |
+| Admins read every server thread | The Ask history lists the server threads of all people, each with the person who owns it and the bot that started it. An admin can read a thread of another person and cannot write to it. A bot's own chat stays private. | Bots 4 |
+| Setup with the built-in DeepORG | A new install uses its own DeepORG with no URL to type. The data step adds your first database in one form, so OpenNeko has company data before it builds the business profile. A checkbox connects a DeepORG on another server. | Bots 4 |
 | Existing chats carry over | On upgrade, each earlier chat thread becomes a bot with a random neko, so your history stays in the list. | #449 |
 
 ## Ask anything, get real answers
