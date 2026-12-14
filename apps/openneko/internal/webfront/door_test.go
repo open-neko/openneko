@@ -178,9 +178,21 @@ func TestDoor(t *testing.T) {
 		if res, _ := doorCall(t, c, "continue_task", map[string]any{"message": "No task", "task_id": ""}); !res.IsError {
 			t.Fatalf("continue with no task: %s", doorText(res))
 		}
-		_, state := doorCall(t, c, "get_task_result", map[string]any{"task_id": threadID})
+		res, state := doorCall(t, c, "get_task_result", map[string]any{"task_id": threadID})
 		if state["status"] != "completed" || state["answer"] != out["answer"] || state["task_id"] != threadID {
 			t.Fatalf("get_task_result %v", state)
+		}
+
+		seed(t, db, `insert into action_request (org_id, work_run_id, scope, kind, summary, risk_level, status)
+			values ('org', $1, 'internal', 'group_admin', 'Create the group Planning', 'low', 'pending_approval')`, runID)
+		res, state = doorCall(t, c, "get_task_result", map[string]any{"task_id": threadID})
+		if state["waiting_approvals"] != float64(1) || !strings.HasSuffix(doorText(res), "\n[action: Create the group Planning; state: pending_approval]") {
+			t.Fatalf("a waiting action: %s %v", doorText(res), state)
+		}
+		seed(t, db, `update action_request set status = 'rejected', rejection_reason = 'Not this quarter' where work_run_id = $1`, runID)
+		res, state = doorCall(t, c, "get_task_result", map[string]any{"task_id": threadID})
+		if state["waiting_approvals"] != float64(0) || !strings.HasSuffix(doorText(res), "\n[action: Create the group Planning; state: rejected; reason: Not this quarter]") {
+			t.Fatalf("a rejected action: %s %v", doorText(res), state)
 		}
 
 		other := connectDoor(t, srv.URL, sessionCookie("other"))

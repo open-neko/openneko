@@ -5,7 +5,6 @@ import (
 	"errors"
 	"log"
 	"net/http"
-	"strconv"
 	"sync"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -37,6 +36,9 @@ type doorTask struct {
 	Answer           string `json:"answer,omitempty"`
 	Error            string `json:"error,omitempty"`
 	WaitingApprovals int    `json:"waiting_approvals"`
+	// Actions are the actions that the agent proposed in this task, each
+	// with its state under the company's rules.
+	Actions []doorAction `json:"actions,omitempty"`
 }
 
 type doorRunWorkflowInput struct {
@@ -82,7 +84,7 @@ func (a *API) doorServer(act actor, request context.Context) *mcp.Server {
 		Instructions: "OpenNeko runs the agent of this company. The agent reads the company's data sources and APIs, runs analysis and workflows, and proposes actions under the company's rules. Start new work with delegate_task. Send the next message of the same work with continue_task. Each call acts with the rights of the signed-in person.",
 	})
 	mcp.AddTool(s, &mcp.Tool{Name: "delegate_task",
-		Description: "Start a new task for the OpenNeko agent of this company and get its answer. The agent reads the company's data sources and APIs, runs analysis, and proposes actions; an action that needs approval waits for a person. A task can take several minutes. The result has a task_id. If the agent asks a question, reply with continue_task."},
+		Description: "Start a new task for the OpenNeko agent of this company and get its answer. The agent reads the company's data sources and APIs, runs analysis, and proposes actions; an action that needs approval under the company's rules waits for an approver in OpenNeko. A task can take several minutes. The result has a task_id and the state of each action. If the agent asks a question, reply with continue_task."},
 		func(ctx context.Context, req *mcp.CallToolRequest, in doorDelegateInput) (*mcp.CallToolResult, doorTask, error) {
 			ctx, stop := endWith(ctx, request)
 			defer stop()
@@ -105,7 +107,7 @@ func (a *API) doorServer(act actor, request context.Context) *mcp.Server {
 			return doorResult(out, true, err)
 		})
 	mcp.AddTool(s, &mcp.Tool{Name: "get_task_result",
-		Description: "Read the state and the latest answer of a task by its task_id."},
+		Description: "Read the state, the latest answer and the state of each action of a task by its task_id."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in doorTaskInput) (*mcp.CallToolResult, doorTask, error) {
 			out, err := a.doorTaskState(ctx, act, in.TaskID)
 			return doorResult(out, true, err)
@@ -139,7 +141,7 @@ func doorResult(run doorRun, task bool, err error) (*mcp.CallToolResult, doorTas
 	if err != nil {
 		return doorFailure[doorTask](err)
 	}
-	out := doorTask{Status: run.Status, Answer: run.Answer, Error: run.Error, WaitingApprovals: run.WaitingApprovals}
+	out := doorTask{Status: run.Status, Answer: run.Answer, Error: run.Error, WaitingApprovals: run.WaitingApprovals, Actions: run.Actions}
 	if task {
 		out.TaskID = run.ThreadID
 	}
@@ -154,10 +156,14 @@ func doorResult(run doorRun, task bool, err error) (*mcp.CallToolResult, doorTas
 	if out.TaskID != "" {
 		text += "; task_id: " + out.TaskID
 	}
-	if out.WaitingApprovals > 0 {
-		text += "; approvals that wait: " + strconv.Itoa(out.WaitingApprovals)
-	}
 	text += "]"
+	for _, act := range out.Actions {
+		text += "\n[action: " + act.Summary + "; state: " + act.Status
+		if act.Reason != "" {
+			text += "; reason: " + act.Reason
+		}
+		text += "]"
+	}
 	return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: text}}}, out, nil
 }
 

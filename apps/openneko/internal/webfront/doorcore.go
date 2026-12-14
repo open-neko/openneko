@@ -19,6 +19,15 @@ type doorRun struct {
 	Answer           string `json:"answer,omitempty"`
 	Error            string `json:"error,omitempty"`
 	WaitingApprovals int    `json:"waitingApprovals"`
+	// Actions are the actions that the runs of the thread proposed, oldest
+	// first, each with its state under the company's rules.
+	Actions []doorAction `json:"actions,omitempty"`
+}
+
+type doorAction struct {
+	Summary string `json:"summary"`
+	Status  string `json:"status"`
+	Reason  string `json:"reason,omitempty"`
 }
 
 type doorWorkflow struct {
@@ -181,12 +190,29 @@ func (a *API) doorTaskState(ctx context.Context, act actor, threadID string) (do
 
 func (a *API) doorRunRow(ctx context.Context, orgID, runID string) (doorRun, error) {
 	out := doorRun{RunID: runID}
-	err := a.DB.QueryRow(ctx, `select r.thread_id::text, r.status, coalesce(r.error, ''),
+	if err := a.DB.QueryRow(ctx, `select r.thread_id::text, r.status, coalesce(r.error, ''),
 		coalesce((select string_agg(m.content, E'\n\n' order by m.created_at, m.id) from work_message m
-			where m.run_id = r.id and m.role = 'assistant'), ''),
-		(select count(*)::int from action_request q where q.work_run_id = r.id and q.status = 'pending_approval')
+			where m.run_id = r.id and m.role = 'assistant'), '')
 		from work_run r where r.org_id = $1 and r.id = $2`, orgID, runID).
-		Scan(&out.ThreadID, &out.Status, &out.Error, &out.Answer, &out.WaitingApprovals)
+		Scan(&out.ThreadID, &out.Status, &out.Error, &out.Answer); err != nil {
+		return out, err
+	}
+	rows, err := a.DB.Query(ctx, `select coalesce(q.summary, ''), q.status, coalesce(nullif(q.rejection_reason, ''), q.failure_reason, '')
+		from action_request q join work_run r on r.id = q.work_run_id
+		where q.org_id = $1 and r.thread_id = $2 order by q.created_at, q.id`, orgID, out.ThreadID)
+	if err != nil {
+		return out, err
+	}
+	out.Actions, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (doorAction, error) {
+		var act doorAction
+		err := row.Scan(&act.Summary, &act.Status, &act.Reason)
+		return act, err
+	})
+	for _, act := range out.Actions {
+		if act.Status == "pending_approval" {
+			out.WaitingApprovals++
+		}
+	}
 	return out, err
 }
 
