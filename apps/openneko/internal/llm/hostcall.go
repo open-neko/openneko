@@ -232,7 +232,11 @@ func AxRoute(s Settings) (inference.Route, error) {
 	}
 	switch s.Provider {
 	case "openai", "anthropic", "google-gemini", "google-gemini-decisions", "openai-decisions", "typesafe":
-		return inference.Route{Provider: s.Provider, Model: rt.Model}, nil
+		route := inference.Route{Provider: s.Provider, Model: rt.Model}
+		if onVertex(s.Provider, s.Config) {
+			route.URL = rt.BaseURL
+		}
+		return route, nil
 	case "azure-openai":
 		resource, err := requiredConfig(s.Config, "resourceName", "Azure resource name")
 		if err != nil {

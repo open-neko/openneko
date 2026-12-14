@@ -121,6 +121,15 @@ func Fields(provider string) []Field {
 			{Key: "resourceName", Label: "Resource name", Kind: "text", Required: yes, Placeholder: "my-openai-resource"},
 			{Key: "deploymentName", Label: "Deployment name", Kind: "text", Required: yes, Placeholder: "gpt-4.1"},
 		}
+	case "google-gemini":
+		return []Field{
+			{Key: "apiKey", Label: "API key", Kind: "secret", Required: yes, Placeholder: "Paste your provider key"},
+			{
+				Key: "projectId", Label: "GCP project ID", Kind: "text", Required: no, Placeholder: "Leave empty for the Gemini API of AI Studio",
+				Help: "Set it to call Gemini on Vertex AI with an API key of that project.",
+			},
+			{Key: "region", Label: "Region", Kind: "text", Required: no, Placeholder: "global"},
+		}
 	case "vertex":
 		return []Field{
 			{
