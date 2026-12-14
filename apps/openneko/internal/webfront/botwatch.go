@@ -286,6 +286,15 @@ func (a *API) botOwnTools(in agentCoreInput) []toolDef {
 				if (kind != "go_ahead" && kind != "ask_first") || text == "" {
 					return botJSON(nil, doorRefusal("kind must be go_ahead or ask_first, and text must say the rule"))
 				}
+				var id string
+				err := a.DB.QueryRow(ctx, `select id::text from bot_rule where bot_id = $1::uuid and kind = $2 and lower(text) = lower($3) limit 1`,
+					botID, kind, text).Scan(&id)
+				if err == nil {
+					return botJSON(map[string]any{"rule_id": id}, nil)
+				}
+				if !errors.Is(err, pgx.ErrNoRows) {
+					return toolResult{}, err
+				}
 				var count int
 				if err := a.DB.QueryRow(ctx, `select count(*) from bot_rule where bot_id = $1::uuid`, botID).Scan(&count); err != nil {
 					return toolResult{}, err
@@ -293,8 +302,7 @@ func (a *API) botOwnTools(in agentCoreInput) []toolDef {
 				if count >= botMaxRules {
 					return botJSON(nil, doorRefusal("you hold the most rules that a bot can hold; remove one first"))
 				}
-				var id string
-				err := a.DB.QueryRow(ctx, `insert into bot_rule (org_id, bot_id, kind, text) values ($1, $2::uuid, $3, $4) returning id::text`,
+				err = a.DB.QueryRow(ctx, `insert into bot_rule (org_id, bot_id, kind, text) values ($1, $2::uuid, $3, $4) returning id::text`,
 					orgID, botID, kind, text).Scan(&id)
 				return botJSON(map[string]any{"rule_id": id}, err)
 			}},

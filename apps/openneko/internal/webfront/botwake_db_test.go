@@ -145,6 +145,10 @@ func TestBotActsOnAnEvent(t *testing.T) {
 
 	t.Run("a wake writes one chat message with no message from the person", func(t *testing.T) {
 		tool(in, "save_rule", "kind", "ask_first", "text", "Ask me before you cancel an order.")
+		tool(in, "save_rule", "kind", "ask_first", "text", "ask me before you cancel an order.")
+		if n := rowText(t, db, `select count(*)::text from bot_rule where kind = 'ask_first'`); n != "1" {
+			t.Fatalf("ask_first rules = %s", n)
+		}
 		before := rowText(t, db, `select count(*)::text from work_message where thread_id = $1 and role = 'user'`, threadMine)
 		if err := a.BotWake(ctx, wake); err != nil {
 			t.Fatal(err)
