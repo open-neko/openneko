@@ -2,30 +2,22 @@ import { createHash } from "node:crypto";
 import type { Dirent } from "node:fs";
 import {
   cp,
-  lstat,
   mkdir,
-  mkdtemp,
   readdir,
   readFile,
   readlink,
   rm,
-  symlink,
   writeFile,
 } from "node:fs/promises";
 import { constants as fsConstants, existsSync } from "node:fs";
 import { access } from "node:fs/promises";
-import { homedir, tmpdir } from "node:os";
+import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { AgentWorkspace } from "../agent-backend";
 import { skillRunnable } from "./sandbox-service";
-import {
-  composeSkillTree,
-  overlayAppliesToBase,
-  readLearnedOverlay,
-} from "./skill-overlay";
 
-export function resolveBuiltinSkillsRoot(
+function resolveBuiltinSkillsRoot(
   moduleUrl = import.meta.url,
   configuredRoot = process.env.OPENNEKO_BUILTIN_SKILLS_ROOT,
   pathExists: (candidate: string) => boolean = existsSync,
@@ -50,7 +42,7 @@ export function resolveBuiltinSkillsRoot(
   );
 }
 
-export function resolveSandboxSkillsRoot(
+function resolveSandboxSkillsRoot(
   moduleUrl = import.meta.url,
   configuredRoot = process.env.OPENNEKO_SANDBOX_SKILLS_ROOT,
   pathExists: (candidate: string) => boolean = existsSync,
@@ -65,9 +57,9 @@ export function resolveSandboxSkillsRoot(
   return candidates.find((candidate) => pathExists(candidate)) ?? candidates[0];
 }
 
-export const SKILL_ORIGIN_FILE = ".openneko-origin";
+const SKILL_ORIGIN_FILE = ".openneko-origin";
 
-export type SkillOriginRecord = {
+type SkillOriginRecord = {
   kind: "builtin";
   sourceHash: string;
 };
@@ -75,11 +67,7 @@ export type SkillOriginRecord = {
 const BUILTIN_SKILLS_ROOT = resolveBuiltinSkillsRoot();
 const SANDBOX_SKILLS_ROOT = resolveSandboxSkillsRoot();
 
-export function getBuiltinSkillsRoot(): string {
-  return BUILTIN_SKILLS_ROOT;
-}
-
-export function bundledSkillDir(name: string): string {
+function bundledSkillDir(name: string): string {
   const sandboxCopy = join(SANDBOX_SKILLS_ROOT, name);
   return existsSync(join(sandboxCopy, "SKILL.md")) ? sandboxCopy : join(BUILTIN_SKILLS_ROOT, name);
 }
@@ -127,7 +115,7 @@ export function getOrgAgentRoot(orgId: string): string {
   );
 }
 
-export type OrgWorkspaceRoots = Omit<
+type OrgWorkspaceRoots = Omit<
   AgentWorkspace,
   "threadUploadsRoot" | "runRoot" | "artifactRoot" | "binRoot"
 >;
@@ -166,140 +154,15 @@ export async function ensureOrgWorkspace(orgId: string): Promise<OrgWorkspaceRoo
   };
 }
 
-export async function ensureWorkWorkspace(
-  orgId: string,
-  threadId: string,
-  runId: string,
-): Promise<AgentWorkspace> {
-  const base = await ensureOrgWorkspace(orgId);
-  const threadUploadsRoot = join(base.uploadsRoot, safeSegment(threadId));
-  const runRoot = join(base.runsRoot, safeSegment(runId));
-  const artifactRoot = join(runRoot, "artifacts");
-  const binRoot = join(runRoot, "bin");
-
-  for (const dir of [threadUploadsRoot, runRoot, artifactRoot, binRoot]) {
-    await mkdir(dir, { recursive: true });
-  }
-
-  return {
-    ...base,
-    threadUploadsRoot,
-    runRoot,
-    artifactRoot,
-    binRoot,
-  };
-}
-
-/**
- * A throw-away workspace for non-interactive agent jobs.
- *
- * Job agents must never receive the durable org workspace: it can contain
- * member memories, uploads, prior run state, and client credentials from
- * unrelated turns. The launcher stages this empty tree instead,
- * then the caller exposes only the current run's explicit brokered
- * capabilities. Source endpoints and service credentials stay host-side.
- */
-export async function ensureIsolatedJobWorkspace(
-  label: string,
-): Promise<{ workspace: AgentWorkspace; cleanup: () => Promise<void> }> {
-  const safeLabel = safeSegment(label).slice(0, 48) || "job";
-  const orgRoot = await mkdtemp(
-    join(tmpdir(), `openneko-agent-${safeLabel}-`),
-  );
-  const skillsRoot = join(orgRoot, "skills");
-  const memoryRoot = join(orgRoot, "memory");
-  const knowledgeRoot = join(orgRoot, "knowledge");
-  const uploadsRoot = join(orgRoot, "uploads");
-  const runsRoot = join(orgRoot, "runs");
-  const threadUploadsRoot = join(uploadsRoot, "job");
-  const runRoot = join(runsRoot, "current");
-  const artifactRoot = join(runRoot, "artifacts");
-  const binRoot = join(runRoot, "bin");
-
-  for (const dir of [
-    skillsRoot,
-    memoryRoot,
-    knowledgeRoot,
-    uploadsRoot,
-    runsRoot,
-    threadUploadsRoot,
-    runRoot,
-    artifactRoot,
-    binRoot,
-  ]) {
-    await mkdir(dir, { recursive: true });
-  }
-
-  const workspace: AgentWorkspace = {
-    orgRoot,
-    skillsRoot,
-    memoryRoot,
-    knowledgeRoot,
-    uploadsRoot,
-    runsRoot,
-    threadUploadsRoot,
-    runRoot,
-    artifactRoot,
-    binRoot,
-  };
-
-  return {
-    workspace,
-    cleanup: async () => {
-      await rm(orgRoot, { recursive: true, force: true });
-    },
-  };
-}
-
-export async function listSkillNames(skillsRoot: string): Promise<string[]> {
-  try {
-    const entries = await readdir(skillsRoot, { withFileTypes: true });
-    return entries
-      .filter((entry) => entry.isDirectory())
-      .map((entry) => entry.name)
-      .sort();
-  } catch {
-    return [];
-  }
-}
-
-export type InstalledSkill = { name: string; description: string };
-
 // Parse SKILL.md frontmatter from each skill dir. Used to build a catalog for
 // the agent prompt and skill catalog.
-export async function listInstalledSkills(
-  skillsRoot: string,
-): Promise<InstalledSkill[]> {
-  let names: string[];
-  try {
-    const entries = await readdir(skillsRoot, { withFileTypes: true });
-    names = entries.filter((e) => e.isDirectory()).map((e) => e.name).sort();
-  } catch {
-    return [];
-  }
-  const out: InstalledSkill[] = [];
-  for (const name of names) {
-    try {
-      const md = await readFile(join(skillsRoot, name, "SKILL.md"), "utf8");
-      const match = md.match(/^---\s*\n([\s\S]*?)\n---/);
-      if (!match) continue;
-      const fm = match[1];
-      const descMatch = fm.match(/^description:\s*(.+)$/m);
-      const description = descMatch ? descMatch[1].trim() : "";
-      out.push({ name, description });
-    } catch {
-      // skill dir without readable SKILL.md — skip
-    }
-  }
-  return out;
-}
 
 /**
  * Make image-baked skills available at the workspace path agents see.
  * Existing directories win, so an organization-created skill or a modified
  * built-in skill can override the image copy by name.
  */
-export async function materializeBuiltinSkills(
+async function materializeBuiltinSkills(
   skillsRoot: string,
   allowedSkills?: readonly string[],
 ): Promise<void> {
@@ -401,79 +264,6 @@ function builtinFingerprint(name: string, root: string): Promise<string> {
   return pending;
 }
 
-/**
- * Copy only skills that the agent image cannot reconstruct itself: custom
- * organization skills and locally modified built-ins. Full skill bodies stay
- * off the per-turn transfer for the common, unmodified built-in case. A
- * security-required system skill is copied from the current bundled source,
- * so an old durable workspace cannot pin its behavior across upgrades.
- */
-export async function copySkillOverrides(
-  skillsRoot: string,
-  destinationRoot: string,
-  forceNames: readonly string[] = [],
-  allowedSkills?: readonly string[],
-  terminal?: boolean,
-): Promise<string[]> {
-  await mkdir(destinationRoot, { recursive: true });
-  const forced = new Set(forceNames);
-  const allowed = allowedSkills ? new Set([...allowedSkills, ...forceNames]) : null;
-  let entries: Dirent[];
-  try {
-    entries = await readdir(skillsRoot, { withFileTypes: true });
-  } catch {
-    return [];
-  }
-
-  const copied: string[] = [];
-  for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
-    if (!entry.isDirectory()) continue;
-    if (allowed && !allowed.has(entry.name)) continue;
-    if (!forced.has(entry.name) && !skillRunnable(entry.name, terminal)) continue;
-    const workspaceSource = join(skillsRoot, entry.name);
-    const bundled = bundledSkillDir(entry.name);
-    const source = forced.has(entry.name) ? bundled : workspaceSource;
-    let isUnmodifiedBuiltin = false;
-    let workspaceHash = "";
-    if (!forced.has(entry.name)) {
-      try {
-        workspaceHash = await fingerprintSkillTree(workspaceSource);
-        const imageHash = await builtinFingerprint(entry.name, bundled);
-        const origin = await readSkillOrigin(workspaceSource);
-        if (origin?.kind === "builtin" && origin.sourceHash === workspaceHash) {
-          // Unchanged since seed, including a stale image copy.
-          isUnmodifiedBuiltin = true;
-        } else if (!origin) {
-          isUnmodifiedBuiltin = workspaceHash === imageHash;
-        }
-      } catch {
-        // A missing bundled directory identifies an organization-created skill.
-      }
-    }
-    const orgRoot = dirname(skillsRoot);
-    const overlay = await readLearnedOverlay(orgRoot, entry.name);
-    const overlayLive = await overlayAppliesToBase(
-      overlay,
-      workspaceHash || (await fingerprintSkillTree(workspaceSource).catch(() => "")),
-    );
-    if (isUnmodifiedBuiltin && !overlayLive) continue;
-
-    const destination = join(destinationRoot, entry.name);
-    const composeBase = isUnmodifiedBuiltin ? bundled : source;
-    await composeSkillTree({
-      baseDir: composeBase,
-      destDir: destination,
-      overlay: overlayLive ? overlay : null,
-    });
-    copied.push(entry.name);
-  }
-  const missing = [...forced].filter((name) => !copied.includes(name));
-  if (missing.length > 0) {
-    throw new Error(`required sandbox skill is unavailable: ${missing.sort().join(", ")}`);
-  }
-  return copied;
-}
-
 async function seedBuiltinSkills(skillsRoot: string, allowedSkills?: readonly string[]): Promise<void> {
   const allowed = allowedSkills ? new Set(allowedSkills) : null;
   for (const name of await bundledSkillNames()) {
@@ -522,18 +312,4 @@ async function ensureKnowledgeFiles(root: string): Promise<void> {
       await writeFile(path, content, "utf8");
     }
   }
-}
-
-async function ensureLink(linkPath: string, target: string): Promise<void> {
-  await mkdir(dirname(linkPath), { recursive: true });
-
-  try {
-    const stat = await lstat(linkPath);
-    if (stat.isSymbolicLink()) return;
-    return;
-  } catch {
-    // create below
-  }
-
-  await symlink(target, linkPath, "dir");
 }

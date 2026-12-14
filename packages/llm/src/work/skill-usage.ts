@@ -17,15 +17,15 @@ const SKILL_NAME_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const SKILL_MD_PATH_RE =
   /(?:^|\/)skills\/([a-z0-9]+(?:-[a-z0-9]+)*)\/SKILL\.md(?:$|[?#])/i;
 
-export type SkillUseSource = "read";
-export type SkillOriginKind = "builtin" | "custom" | "pack";
+type SkillUseSource = "read";
+type SkillOriginKind = "builtin" | "custom" | "pack";
 
-export type DetectedSkillUse = {
+type DetectedSkillUse = {
   name: string;
   source: SkillUseSource;
 };
 
-export function detectSkillUse(event: AgentEvent): DetectedSkillUse | null {
+function detectSkillUse(event: AgentEvent): DetectedSkillUse | null {
   if (event.type !== "tool_start") return null;
 
   const fromPath = skillNameFromPaths(collectStrings(event.input));

@@ -48,33 +48,3 @@ pnpm --filter @neko/llm test
 ```
 
 The tests in `test/integration` skip unless their service answers.
-`ax-serve.integration.test.ts` needs its own environment.
-
-### Live DeepORG tests
-
-`test/integration/graphjin-mcp-live.test.ts` and `agentic-knowledge-live.test.ts`
-skip unless a sources-mode DeepORG answers at `OPENNEKO_TEST_GJ_SOURCES_URL`
-(default `http://127.0.0.1:8090`). This rig loads the shipped customer config
-with one `read_only` Postgres source, so the mutation case exercises the real
-database block:
-
-```sh
-export XDG_CONFIG_HOME=/tmp/neko-live-xdg   # fresh install key for the tests
-SECRET=$(packages/contract/node_modules/.bin/tsx -e 'import("./packages/llm/src/graphjin/token.ts").then(m => process.stdout.write(m.graphjinSigningSecretB64("org-gj4-live")))')
-docker network create neko-live
-docker run -d --name neko-live-pg --network neko-live -e POSTGRES_PASSWORD=pg -e POSTGRES_DB=app postgres:16-alpine
-sleep 5 && docker exec neko-live-pg psql -U postgres -d app -c "create table orders(id serial primary key, note text); insert into orders(note) values ('seed');"
-mkdir -p /tmp/neko-live-gj
-sed -e "s|REPLACE_WITH_PER_ORG_SECRET_B64|$SECRET|" \
-    -e "s|REPLACE_WITH_BASE64_32_BYTE_KEY|$(openssl rand -base64 32)|" \
-    -e 's|^sources: \[\]|sources:\n  - name: app\n    kind: database\n    type: postgres\n    host: neko-live-pg\n    port: 5432\n    dbname: app\n    user: postgres\n    password: pg\n    read_only: true\n    access:\n      read: authenticated|' \
-    db/graphjin/customer.sources.example.yml > /tmp/neko-live-gj/agentic.yml
-docker run -d --name neko-gj-live --network neko-live -p 127.0.0.1:8090:8080 -e GO_ENV=agentic \
-  -v /tmp/neko-live-gj:/config dosco/graphjin:3.28.24 serve --path /config
-pnpm --filter @neko/llm exec vitest run test/integration/graphjin-mcp-live.test.ts
-docker rm -f neko-gj-live neko-live-pg && docker network rm neko-live
-```
-
-A database source needs `access.read: authenticated` for the roles that `openneko web` mints to
-read it; OpenNeko sets that on every source it registers. `query_catalog` is
-absent from the tool list until a source is configured.

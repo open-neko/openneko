@@ -9,7 +9,7 @@
 // don't blow up on nested structures we don't recognise. If a key we
 // care about can't be parsed cleanly, it's treated as absent.
 
-export interface SkillFrontmatter {
+interface SkillFrontmatter {
   /** Required by spec. Empty string if missing. */
   name: string;
   /** Required by spec. Empty string if missing. */
@@ -37,7 +37,7 @@ const FRONTMATTER_DELIM = "---";
  * the file doesn't open with `---` (treated as a skill with no
  * frontmatter — invalid per spec but we degrade gracefully).
  */
-export function extractFrontmatterBlock(content: string): string | null {
+function extractFrontmatterBlock(content: string): string | null {
   const lines = content.split(/\r?\n/);
   if (lines[0]?.trim() !== FRONTMATTER_DELIM) return null;
   for (let i = 1; i < lines.length; i++) {

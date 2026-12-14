@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   normalizeRenderCardsInput,
-  RENDER_CARDS_INPUT_SCHEMA,
   validateRenderCardsInput,
 } from "../src/work/a2ui-contract";
 import { RENDER_CARDS_DESCRIPTION } from "../src/work/render-catalog";

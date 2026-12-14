@@ -1,6 +1,6 @@
-export type UpstreamProviderErrorKind = "5xx" | "auth";
+type UpstreamProviderErrorKind = "5xx" | "auth";
 
-export class UpstreamProviderError extends Error {
+class UpstreamProviderError extends Error {
   readonly kind: UpstreamProviderErrorKind;
   readonly provider?: string;
   readonly statusCode?: number;
@@ -13,13 +13,6 @@ export class UpstreamProviderError extends Error {
     this.kind = opts?.kind ?? "5xx";
     this.provider = opts?.provider;
     this.statusCode = opts?.statusCode;
-  }
-}
-
-export class DataSourceAuthorizationError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = "DataSourceAuthorizationError";
   }
 }
 
@@ -48,20 +41,6 @@ function headingFor(kind: UpstreamProviderErrorKind, provider?: string): string 
   return `Upstream provider unavailable${providerLabel}`;
 }
 
-export function detectDataSourceAuthorizationError(
-  stdout: string,
-): DataSourceAuthorizationError | null {
-  const head = stdout.slice(0, 1500).trim();
-  if (head.startsWith("{") || head.startsWith("```")) return null;
-  if (!/\b(?:blocked for role|graphjin\b[\s\S]*\bunauthorized)\b/i.test(head)) {
-    return null;
-  }
-  const detail = head.slice(0, 300).replace(/\s+/g, " ").trim();
-  return new DataSourceAuthorizationError(
-    `Data source authorization failed — verify the authentication mode in /admin/settings/data: ${detail}`,
-  );
-}
-
 export function detectUpstreamError(stdout: string): UpstreamProviderError | null {
   const head = stdout.slice(0, 1500).trim();
   if (head.startsWith("{") || head.startsWith("```")) return null;
@@ -78,8 +57,4 @@ export function detectUpstreamError(stdout: string): UpstreamProviderError | nul
     );
   }
   return null;
-}
-
-export function detectAgentExecutionError(stdout: string): Error | null {
-  return detectDataSourceAuthorizationError(stdout) ?? detectUpstreamError(stdout);
 }

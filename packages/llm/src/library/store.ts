@@ -1,9 +1,9 @@
 import { createHash } from "node:crypto";
 import { putFile } from "../files/client";
 
-export const LIBRARY_STORE_PREFIX = "files/";
+const LIBRARY_STORE_PREFIX = "files/";
 
-export function isLibraryStorePath(relativePath: string): boolean {
+function isLibraryStorePath(relativePath: string): boolean {
   return relativePath.startsWith(LIBRARY_STORE_PREFIX);
 }
 

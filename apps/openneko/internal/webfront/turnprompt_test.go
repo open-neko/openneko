@@ -97,15 +97,6 @@ func TestEveryPromptCopyHoldsTheFailedStepRule(t *testing.T) {
 	if !strings.Contains(buildWorkflowPrompt(workflowPromptInput{}), rule) {
 		t.Error("the workflow prompt lacks the rule")
 	}
-	for _, path := range []string{"../../../../packages/llm/src/work/prompt.ts"} {
-		raw, err := os.ReadFile(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if !strings.Contains(string(raw), "${GRAPHJIN_DATE_RULE}\n"+rule+"\n") {
-			t.Errorf("%s lacks the rule after the date rule", path)
-		}
-	}
 }
 
 func TestEveryPromptCopyNamesTheRunAndSkillsFolders(t *testing.T) {
@@ -119,17 +110,6 @@ func TestEveryPromptCopyNamesTheRunAndSkillsFolders(t *testing.T) {
 	}
 	if flow := buildWorkflowPrompt(workflowPromptInput{Workspace: ws}); !strings.Contains(flow, "The run folder is /w/runs/r-1. The skills folder is /w/skills.\nA path in a file tool or a terminal command may start with $RUN_DIR") {
 		t.Error("the workflow prompt does not name the run and skills folders")
-	}
-	for path, want := range map[string]string{
-		"../../../../packages/llm/src/work/prompt.ts": "- Skills ($SKILLS_DIR): ${workspace.skillsRoot}\n",
-	} {
-		raw, err := os.ReadFile(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if !strings.Contains(string(raw), want) {
-			t.Errorf("%s does not name the run and skills folders", path)
-		}
 	}
 }
 

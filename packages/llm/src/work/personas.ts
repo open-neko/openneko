@@ -1,4 +1,4 @@
-import { and, db, eq, operator_profile, work_run } from "@neko/db";
+import { db, operator_profile } from "@neko/db";
 
 /**
  * CV3 — personas. The agent reads a compiled, persona-shaped brief as an
@@ -7,7 +7,7 @@ import { and, db, eq, operator_profile, work_run } from "@neko/db";
  * the prompt (per CONTEXT_VERSIONING §13 — don't inject raw answers);
  * the brief is the curated compilation.
  */
-export type OperatorProfile = {
+type OperatorProfile = {
   id: string;
   orgId: string;
   /** '' = the org-default persona (solo profile / unlinked channels). */
@@ -31,37 +31,6 @@ function toProfile(row: typeof operator_profile.$inferSelect): OperatorProfile {
     answers: row.answers as Record<string, unknown>,
     briefMd: row.brief_md,
   };
-}
-
-/**
- * The actor's persona, falling back to the org-default ('') row. Null
- * when the org has configured no personas at all.
- */
-export async function getOperatorProfile(
-  orgId: string,
-  userId: string | null,
-): Promise<OperatorProfile | null> {
-  if (userId) {
-    const [own] = await db()
-      .select()
-      .from(operator_profile)
-      .where(
-        and(
-          eq(operator_profile.org_id, orgId),
-          eq(operator_profile.user_id, userId),
-        ),
-      )
-      .limit(1);
-    if (own) return toProfile(own);
-  }
-  const [fallback] = await db()
-    .select()
-    .from(operator_profile)
-    .where(
-      and(eq(operator_profile.org_id, orgId), eq(operator_profile.user_id, "")),
-    )
-    .limit(1);
-  return fallback ? toProfile(fallback) : null;
 }
 
 export async function upsertOperatorProfile(input: {
@@ -104,43 +73,4 @@ export async function upsertOperatorProfile(input: {
     })
     .returning();
   return toProfile(row);
-}
-
-/** The run's acting principal (K1 columns), for persona resolution. */
-export async function getWorkRunActor(
-  runId: string,
-  orgId?: string,
-): Promise<{ userId: string | null; role: string | null }> {
-  const [row] = await db()
-    .select({
-      userId: work_run.actor_user_id,
-      role: work_run.actor_role,
-    })
-    .from(work_run)
-    .where(
-      orgId
-        ? and(eq(work_run.id, runId), eq(work_run.org_id, orgId))
-        : eq(work_run.id, runId),
-    )
-    .limit(1);
-  return row ?? { userId: null, role: null };
-}
-
-/** Compiled prompt block. Empty string when there's nothing to say. */
-export function buildOperatorProfileSection(
-  profile: OperatorProfile | null,
-): string {
-  if (!profile) return "";
-  const lines: string[] = [];
-  if (profile.displayName) lines.push(`You are working for ${profile.displayName}.`);
-  if (profile.roleTemplate) lines.push(`Their role: ${profile.roleTemplate}.`);
-  if (profile.focusAreas.length > 0) {
-    lines.push(
-      "They care most about:",
-      ...profile.focusAreas.map((f) => `- ${f}`),
-    );
-  }
-  if (profile.briefMd.trim()) lines.push("", profile.briefMd.trim());
-  if (lines.length === 0) return "";
-  return `<operator-profile>\n${lines.join("\n")}\n</operator-profile>`;
 }

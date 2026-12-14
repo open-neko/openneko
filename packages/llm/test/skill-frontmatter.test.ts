@@ -1,35 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  extractFrontmatterBlock,
   parseSkillFrontmatter,
 } from "../src/work/skill-frontmatter";
-
-describe("extractFrontmatterBlock", () => {
-  it("returns the block between --- markers", () => {
-    const content = `---
-name: x
-description: y
----
-
-body content
-`;
-    expect(extractFrontmatterBlock(content)).toBe(`name: x\ndescription: y`);
-  });
-
-  it("returns null when no opening --- is present", () => {
-    expect(extractFrontmatterBlock("body without frontmatter")).toBeNull();
-  });
-
-  it("returns null when --- never closes", () => {
-    expect(extractFrontmatterBlock("---\nname: x")).toBeNull();
-  });
-
-  it("tolerates trailing whitespace on the delimiters", () => {
-    const content = `---  \nname: x\n---  \nbody`;
-    expect(extractFrontmatterBlock(content)).toBe("name: x");
-  });
-});
-
 describe("parseSkillFrontmatter — agentskills.io spec fields", () => {
   it("parses name + description", () => {
     const out = parseSkillFrontmatter(`---

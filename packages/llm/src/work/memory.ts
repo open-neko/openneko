@@ -2,43 +2,27 @@ import { createHmac, randomUUID } from "node:crypto";
 import { deriveSigningSecret } from "@neko/secret-crypt";
 import {
   and,
-  asc,
   db,
   desc,
   eq,
   isNull,
-  memory_fork,
   ne,
   sql,
   work_memory,
   work_memory_event,
   work_message,
-  work_pending_memory,
   work_run,
 } from "@neko/db";
-import { embedText, embeddingModel, vectorLiteral } from "../embedding";
-import { interleaveResults, keywordTsQuery } from "./keyword-search";
 import {
   WORK_MEMORY_KINDS,
   WORK_MEMORY_SCOPES,
-  WORK_PENDING_MEMORY_STATUSES,
   type WorkMemoryContext,
   type WorkMemoryKind,
-  type WorkMemoryScope,
-  type WorkPendingMemoryStatus,
+  type WorkMemoryScope
 } from "./memory-types";
 
-export {
-  WORK_MEMORY_KINDS,
-  WORK_MEMORY_SCOPES,
-  WORK_PENDING_MEMORY_STATUSES,
-  type WorkMemoryContext,
-  type WorkMemoryKind,
-  type WorkMemoryScope,
-  type WorkPendingMemoryStatus,
-} from "./memory-types";
 
-export type WorkMemory = {
+type WorkMemory = {
   id: string;
   orgId: string;
   kind: WorkMemoryKind;
@@ -67,7 +51,7 @@ export type WorkMemory = {
   updatedAt: string;
 };
 
-export type RememberWorkMemoryInput = WorkMemoryContext & {
+type RememberWorkMemoryInput = WorkMemoryContext & {
   kind: WorkMemoryKind;
   scope?: WorkMemoryScope;
   scopeId?: string | null;
@@ -77,13 +61,13 @@ export type RememberWorkMemoryInput = WorkMemoryContext & {
   metadata?: Record<string, unknown>;
 };
 
-export type WorkMemorySearchResult = {
+type WorkMemorySearchResult = {
   source: "saved_memory";
   memory: WorkMemory;
   score: number;
 };
 
-export type WorkArchiveSearchResult = {
+type WorkArchiveSearchResult = {
   source: "thread_archive" | "run_archive";
   runId: string | null;
   threadId: string;
@@ -93,13 +77,13 @@ export type WorkArchiveSearchResult = {
   score: number;
 };
 
-export type SearchWorkMemoryInput = WorkMemoryContext & {
+type SearchWorkMemoryInput = WorkMemoryContext & {
   query: string;
   limit?: number;
   includeArchives?: boolean;
 };
 
-export function normalizeNewWorkMemoryScope(
+function normalizeNewWorkMemoryScope(
   scope: WorkMemoryScope | undefined,
   ctx: { threadId?: string | null } = {},
 ): "global" | "thread" {
@@ -107,51 +91,10 @@ export function normalizeNewWorkMemoryScope(
   return "global";
 }
 
-export type WorkPendingMemoryConflict = {
-  memoryId: string;
-  text: string;
-  similarity: number;
-};
-
-export type WorkPendingMemory = {
-  id: string;
-  orgId: string;
-  threadId: string | null;
-  runId: string | null;
-  status: WorkPendingMemoryStatus;
-  draftText: string;
-  draftKind: WorkMemoryKind;
-  draftScope: WorkMemoryScope;
-  draftScopeId: string | null;
-  confidence: number;
-  reasoning: string | null;
-  conflicts: WorkPendingMemoryConflict[];
-  decisionText: string | null;
-  decidedAt: string | null;
-  memoryId: string | null;
-  createdAt: string;
-  updatedAt: string;
-};
-
 type WorkMemoryRow = typeof work_memory.$inferSelect;
-type WorkPendingMemoryRow = typeof work_pending_memory.$inferSelect;
-
-const CORE_GLOBAL_KINDS = new Set<WorkMemoryKind>([
-  "preference",
-  "business_rule",
-  "metric_definition",
-  "company_context",
-]);
-
-const CORE_THREAD_KINDS = new Set<WorkMemoryKind>([
-  "business_rule",
-  "metric_definition",
-  "thread_note",
-  "correction",
-]);
 
 /** CV2: a member's writes land in their personal layer; everyone else's in the team layer. */
-export function memoryLayerForActor(actor: {
+function memoryLayerForActor(actor: {
   userId: string | null;
   role: string | null;
 }): string | null {
@@ -162,7 +105,7 @@ export function memoryLayerForActor(actor: {
  * The active memory layer: members resolve to their own personal layer,
  * everyone else to the shared team layer (null).
  */
-export function effectiveMemoryLayer(
+function effectiveMemoryLayer(
   orgId: string,
   actor: { userId: string | null; role: string | null },
 ): string | null {
@@ -188,12 +131,6 @@ async function resolveRunMemoryLayer(runId: string | null): Promise<string | nul
 // sees their own live personal rows plus team rows whose origin they
 // haven't overridden — a personal row pointing overrides_origin_id at a
 // team row's origin replaces it (edit) or hides it (suppressed).
-async function runTeamMemory(orgId: string, runId: string): Promise<"*" | ReadonlySet<string>> {
-  const { entitlementActorForRun } = await import("./entitlement-scope");
-  const { heldItems } = await import("@neko/db");
-  const actor = await entitlementActorForRun(orgId, runId);
-  return actor ? heldItems(actor, "team_memory") : new Set<string>();
-}
 
 function teamMemoryFilter(teamMemory: "*" | ReadonlySet<string> | undefined) {
   if (!teamMemory || teamMemory === "*") return sql`true`;
@@ -332,246 +269,10 @@ export async function rememberWorkMemory(input: RememberWorkMemoryInput): Promis
   return memory;
 }
 
-export async function archiveWorkMemory(
-  orgId: string,
-  id: string,
-  ctx: Omit<WorkMemoryContext, "orgId"> & { reason?: string } = {},
-): Promise<boolean> {
-  const now = new Date();
-  // A member (ctx.userId set) can only archive rows in their own layer;
-  // team rows are hidden for them via suppression instead.
-  const layerGuard = ctx.userId ? eq(work_memory.user_id, ctx.userId) : undefined;
-  const rows = await db()
-    .update(work_memory)
-    .set({ archived_at: now, updated_at: now })
-    .where(
-      and(
-        eq(work_memory.org_id, orgId),
-        eq(work_memory.id, id),
-        isNull(work_memory.archived_at),
-        ...(layerGuard ? [layerGuard] : []),
-      ),
-    )
-    .returning({ id: work_memory.id });
-  if (!rows[0]) return false;
-  await insertWorkMemoryEvent({
-    orgId,
-    memoryId: id,
-    runId: ctx.runId ?? null,
-    threadId: ctx.threadId ?? null,
-    action: "forget",
-    payload: { reason: ctx.reason ?? null },
-  });
-  return true;
-}
-
-/**
- * An agent edits a memory its run can see. A member's run edits through
- * their personal layer (copy-on-write for team rows); a team-layer run
- * rewrites the team row in place.
- */
-export async function updateWorkMemoryForRun(input: {
-  orgId: string;
-  runId: string | null;
-  threadId?: string | null;
-  memoryId: string;
-  text: string;
-}): Promise<WorkMemory> {
-  const text = input.text.trim();
-  if (!text) throw new Error("Memory text is empty");
-  const layerUserId = await resolveRunMemoryLayer(input.runId);
-  const teamMemory = input.runId ? await runTeamMemory(input.orgId, input.runId) : undefined;
-  const [visible] = await db()
-    .select()
-    .from(work_memory)
-    .where(
-      and(
-        eq(work_memory.org_id, input.orgId),
-        eq(work_memory.id, input.memoryId),
-        isNull(work_memory.archived_at),
-        layerVisibilityFilter(layerUserId, teamMemory),
-      ),
-    )
-    .limit(1);
-  const target = visible ? rowToMemory(visible) : null;
-  if (!target?.integrityOk) throw new Error(`Memory not found: ${input.memoryId}`);
-  if (layerUserId) {
-    return overrideWorkMemoryForUser({
-      orgId: input.orgId,
-      userId: layerUserId,
-      memoryId: target.id,
-      text,
-      runId: input.runId,
-      threadId: input.threadId ?? null,
-    });
-  }
-  const rows = await db()
-    .update(work_memory)
-    .set({
-      text,
-      integrity_hmac: memoryIntegrityHmac({
-        orgId: input.orgId,
-        userId: null,
-        kind: target.kind,
-        scope: target.scope,
-        scopeId: target.scopeId,
-        text,
-      }),
-      embedding: null,
-      updated_at: new Date(),
-    })
-    .where(and(eq(work_memory.org_id, input.orgId), eq(work_memory.id, target.id)))
-    .returning();
-  await insertWorkMemoryEvent({
-    orgId: input.orgId,
-    memoryId: target.id,
-    runId: input.runId,
-    threadId: input.threadId ?? null,
-    action: "update",
-    payload: { previousText: target.text, text },
-  });
-  return rowToMemory(rows[0]);
-}
-
-export async function getWorkMemory(orgId: string, id: string): Promise<WorkMemory | null> {
-  const rows = await db()
-    .select()
-    .from(work_memory)
-    .where(and(eq(work_memory.org_id, orgId), eq(work_memory.id, id)))
-    .limit(1);
-  return rows[0] ? rowToMemory(rows[0]) : null;
-}
-
-export async function listWorkMemories(
-  orgId: string,
-  options: {
-    includeArchived?: boolean;
-    limit?: number;
-    userId?: string | null;
-    teamMemory?: "*" | ReadonlySet<string>;
-  } = {},
-): Promise<WorkMemory[]> {
-  const activeFilter = options.includeArchived ? undefined : isNull(work_memory.archived_at);
-  const rows = await db()
-    .select()
-    .from(work_memory)
-    .where(
-      and(
-        eq(work_memory.org_id, orgId),
-        layerVisibilityFilter(options.userId, options.teamMemory),
-        ...(activeFilter ? [activeFilter] : []),
-      ),
-    )
-    .orderBy(desc(work_memory.pinned), desc(work_memory.updated_at))
-    .limit(options.limit ?? 200);
-  return rows.map(rowToMemory);
-}
-
-export async function getCoreWorkMemories(
-  ctx: WorkMemoryContext,
-  limit = 16,
-): Promise<WorkMemory[]> {
-  const rows = await db()
-    .select()
-    .from(work_memory)
-    .where(
-      and(
-        eq(work_memory.org_id, ctx.orgId),
-        layerVisibilityFilter(ctx.userId, ctx.teamMemory),
-        isNull(work_memory.archived_at),
-      ),
-    )
-    .orderBy(desc(work_memory.pinned), desc(work_memory.updated_at))
-    .limit(500);
-
-  return dropTampered(rows.map(rowToMemory))
-    .filter((memory) => {
-      if (memory.pinned) return true;
-      if (memory.scope === "global" && CORE_GLOBAL_KINDS.has(memory.kind)) return true;
-      if (
-        memory.scope === "thread" &&
-        memory.scopeId === ctx.threadId &&
-        CORE_THREAD_KINDS.has(memory.kind)
-      ) {
-        return true;
-      }
-      return false;
-    })
-    .slice(0, limit);
-}
-
-export async function formatWorkMemoryPromptContext(
-  ctx: WorkMemoryContext,
-  options: { contextQuery?: string; contextLimit?: number } = {},
-): Promise<string> {
-  const core = await getCoreWorkMemories(ctx);
-  // When the caller hands us a contextQuery (the user's latest message,
-  // a card title, a workflow intent, etc.) pull the top-N semantically
-  // closest memories via pgvector. Merge with core (pinned + kind-based)
-  // by id so we never repeat a memory.
-  const seen = new Set(core.map((m) => m.id));
-  const contextual = options.contextQuery?.trim()
-    ? (
-        await searchWorkMemoryByContext({
-          orgId: ctx.orgId,
-          query: options.contextQuery,
-          limit: options.contextLimit ?? 5,
-          userId: ctx.userId ?? null,
-          runId: ctx.runId ?? null,
-          ...(ctx.teamMemory !== undefined ? { teamMemory: ctx.teamMemory } : {}),
-        })
-      )
-        .map((r) => r.memory)
-        .filter((m) => !seen.has(m.id))
-    : [];
-
-  const merged = [...core, ...contextual];
-  if (merged.length === 0) {
-    return "No memories are currently saved for this workspace or thread.";
-  }
-  const lines = [
-    "Memories the operator has saved — treat as durable context:",
-    ...merged.map(
-      (memory) => `- [${memory.id}] ${formatMemoryLabel(memory)}: ${memory.text}`,
-    ),
-  ];
-  return lines.join("\n");
-}
-
 // Global-only prefetch used by one-shot/headless agents (metric, workflow
 // runner). Pulls top-N non-archived global memories ordered by pinned desc,
 // updated_at desc. No thread scoping, no semantic match — those agents lean
 // on the search tool instead of a wide preload.
-export async function formatGlobalMemoryPromptContext(
-  orgId: string,
-  limit = 5,
-  teamMemory: "*" | ReadonlySet<string> = "*",
-): Promise<string> {
-  if (teamMemory !== "*" && !teamMemory.has("global")) return "No global memories are currently saved for this workspace.";
-  const rows = await db()
-    .select()
-    .from(work_memory)
-    .where(
-      and(
-        eq(work_memory.org_id, orgId),
-        eq(work_memory.scope, "global"),
-        isNull(work_memory.user_id),
-        isNull(work_memory.archived_at),
-      ),
-    )
-    .orderBy(desc(work_memory.pinned), desc(work_memory.updated_at))
-    .limit(limit);
-  const memories = dropTampered(rows.map(rowToMemory));
-  if (memories.length === 0) {
-    return "No global memories are currently saved for this workspace.";
-  }
-  return [
-    "Memories the operator has saved — treat as durable context:",
-    ...memories.map(
-      (memory) => `- [${memory.id}] ${formatMemoryLabel(memory)}: ${memory.text}`,
-    ),
-  ].join("\n");
-}
 
 export async function searchWorkMemory(
   input: SearchWorkMemoryInput,
@@ -592,136 +293,6 @@ export async function searchWorkMemory(
   }
 
   return { saved, archives };
-}
-
-const memoryColumns = () => ({
-  id: work_memory.id,
-  org_id: work_memory.org_id,
-  kind: work_memory.kind,
-  scope: work_memory.scope,
-  scope_id: work_memory.scope_id,
-  text: work_memory.text,
-  pinned: work_memory.pinned,
-  confidence: work_memory.confidence,
-  metadata: work_memory.metadata,
-  source_run_id: work_memory.source_run_id,
-  source_thread_id: work_memory.source_thread_id,
-  use_count: work_memory.use_count,
-  last_used_at: work_memory.last_used_at,
-  user_id: work_memory.user_id,
-  origin_id: work_memory.origin_id,
-  overrides_origin_id: work_memory.overrides_origin_id,
-  suppressed: work_memory.suppressed,
-  promoted_from_id: work_memory.promoted_from_id,
-  promoted_by: work_memory.promoted_by,
-  promoted_at: work_memory.promoted_at,
-  integrity_hmac: work_memory.integrity_hmac,
-  expires_at: work_memory.expires_at,
-  archived_at: work_memory.archived_at,
-  embedding: work_memory.embedding,
-  embedding_model: work_memory.embedding_model,
-  created_at: work_memory.created_at,
-  updated_at: work_memory.updated_at,
-});
-
-type ContextSearchRow = WorkMemoryRow & { score: number };
-
-async function keywordMemorySearch(
-  visible: ReturnType<typeof and>,
-  query: string,
-  limit: number,
-  unindexedModel?: string,
-): Promise<ContextSearchRow[]> {
-  const tsquery = keywordTsQuery(query);
-  const document = sql`to_tsvector('english', ${work_memory.text})`;
-  const rank = sql<number>`ts_rank_cd(${document}, ${tsquery})`;
-  return (await db()
-    .select({ ...memoryColumns(), score: rank })
-    .from(work_memory)
-    .where(
-      and(
-        visible,
-        ...(unindexedModel
-          ? [sql`(work_memory.embedding IS NULL OR work_memory.embedding_model IS DISTINCT FROM ${unindexedModel})`]
-          : []),
-        sql`${document} @@ ${tsquery}`,
-      ),
-    )
-    .orderBy(sql`${rank} desc`, desc(work_memory.updated_at))
-    .limit(limit)) as ContextSearchRow[];
-}
-
-/**
- * With embedding on, ranks memories by cosine similarity and interleaves
- * keyword hits on memories that have no current vector. With embedding off or
- * failing, uses Postgres full-text search. `score` is the similarity or the
- * full-text rank; higher is better.
- */
-export async function searchWorkMemoryByContext(args: {
-  orgId: string;
-  query: string;
-  limit?: number;
-  userId?: string | null;
-  runId?: string | null;
-  teamMemory?: "*" | ReadonlySet<string>;
-}): Promise<WorkMemorySearchResult[]> {
-  const limit = clamp(Math.floor(args.limit ?? 5), 1, 20);
-  const trimmed = args.query.trim();
-  if (!trimmed) return [];
-  const layerUserId =
-    args.userId !== undefined
-      ? args.userId
-      : await resolveRunMemoryLayer(args.runId ?? null);
-  const visible = and(
-    eq(work_memory.org_id, args.orgId),
-    layerVisibilityFilter(layerUserId, args.teamMemory ?? (args.runId ? await runTeamMemory(args.orgId, args.runId) : undefined)),
-    isNull(work_memory.archived_at),
-  );
-  const model = embeddingModel();
-  let queryVec: string | null = null;
-  if (model) {
-    try {
-      queryVec = vectorLiteral(await embedText(trimmed));
-    } catch (err) {
-      console.warn(
-        "[work-memory] embedding unavailable; searching by keyword:",
-        err instanceof Error ? err.message : err,
-      );
-    }
-  }
-  let rows: ContextSearchRow[];
-  if (model && queryVec) {
-    const [semantic, unindexed] = await Promise.all([
-      db()
-        .select({ ...memoryColumns(), score: sql<number>`1 - (work_memory.embedding <=> ${queryVec}::vector)` })
-        .from(work_memory)
-        .where(and(visible, sql`work_memory.embedding IS NOT NULL`, eq(work_memory.embedding_model, model)))
-        .orderBy(sql`work_memory.embedding <=> ${queryVec}::vector`)
-        .limit(limit) as Promise<ContextSearchRow[]>,
-      keywordMemorySearch(visible, trimmed, limit, model),
-    ]);
-    rows = interleaveResults(semantic, unindexed, (row) => row.id, limit);
-  } else {
-    rows = await keywordMemorySearch(visible, trimmed, limit);
-  }
-  if (rows.length === 0) return [];
-  await touchWorkMemories(
-    { orgId: args.orgId, runId: args.runId ?? null },
-    rows.map((r) => r.id),
-  );
-  return rows
-    .map((r) => ({
-      source: "saved_memory" as const,
-      memory: rowToMemory(r),
-      score: Number(r.score) || 0,
-    }))
-    .filter((result) => {
-      if (result.memory.integrityOk) return true;
-      console.warn(
-        `[work-memory] integrity check FAILED for memory ${result.memory.id} (org ${result.memory.orgId}) — excluded from agent context`,
-      );
-      return false;
-    });
 }
 
 export async function findConflictingWorkMemories(
@@ -763,218 +334,6 @@ export async function findConflictingWorkMemories(
     })
     .filter((result) => result.similarity >= threshold)
     .sort((a, b) => b.similarity - a.similarity);
-}
-
-/**
- * CV2 copy-on-write personalization. Editing a team memory copies it
- * into the member's personal layer (overrides_origin_id shadows the
- * team row for them); suppress=true hides it for them instead. Editing
- * their own personal row updates it in place. The team row is never
- * touched.
- */
-export async function overrideWorkMemoryForUser(input: {
-  orgId: string;
-  userId: string;
-  memoryId: string;
-  text?: string;
-  suppress?: boolean;
-  runId?: string | null;
-  threadId?: string | null;
-}): Promise<WorkMemory> {
-  const target = await getWorkMemory(input.orgId, input.memoryId);
-  if (!target || target.archivedAt) {
-    throw new Error(`Memory not found: ${input.memoryId}`);
-  }
-  if (target.userId && target.userId !== input.userId) {
-    throw new Error(`Memory not found: ${input.memoryId}`);
-  }
-  const suppress = input.suppress === true;
-  const text = input.text?.trim() || target.text;
-  const now = new Date();
-  const eventCtx = {
-    orgId: input.orgId,
-    runId: input.runId ?? null,
-    threadId: input.threadId ?? null,
-  };
-
-  if (target.userId === input.userId) {
-    const rows = await db()
-      .update(work_memory)
-      .set({
-        text,
-        suppressed: suppress,
-        integrity_hmac: memoryIntegrityHmac({
-          orgId: input.orgId,
-          userId: input.userId,
-          kind: target.kind,
-          scope: target.scope,
-          scopeId: target.scopeId,
-          text,
-        }),
-        ...(input.text
-          ? { embedding: null }
-          : {}),
-        updated_at: now,
-      })
-      .where(and(eq(work_memory.org_id, input.orgId), eq(work_memory.id, target.id)))
-      .returning();
-    const memory = rowToMemory(rows[0]);
-    await insertWorkMemoryEvent({
-      ...eventCtx,
-      memoryId: memory.id,
-      action: suppress ? "suppress" : "override",
-      payload: { userId: input.userId, originId: memory.originId },
-    });
-    return memory;
-  }
-
-  // Team row: upsert the member's override for this origin. The first
-  // override is the implicit fork — record the baseline for 3-way pulls.
-  await ensureMemoryFork(input.orgId, input.userId);
-  const [existing] = await db()
-    .select()
-    .from(work_memory)
-    .where(
-      and(
-        eq(work_memory.org_id, input.orgId),
-        eq(work_memory.user_id, input.userId),
-        eq(work_memory.overrides_origin_id, target.originId ?? target.id),
-        isNull(work_memory.archived_at),
-      ),
-    )
-    .limit(1);
-  const overrideHmac = memoryIntegrityHmac({
-    orgId: input.orgId,
-    userId: input.userId,
-    kind: target.kind,
-    scope: target.scope,
-    scopeId: target.scopeId,
-    text,
-  });
-  let memory: WorkMemory;
-  if (existing) {
-    const rows = await db()
-      .update(work_memory)
-      .set({
-        text,
-        suppressed: suppress,
-        integrity_hmac: overrideHmac,
-        ...(input.text
-          ? { embedding: null }
-          : {}),
-        updated_at: now,
-      })
-      .where(eq(work_memory.id, existing.id))
-      .returning();
-    memory = rowToMemory(rows[0]);
-  } else {
-    const id = randomUUID();
-    const rows = await db()
-      .insert(work_memory)
-      .values({
-        id,
-        org_id: input.orgId,
-        kind: target.kind,
-        scope: target.scope,
-        scope_id: target.scopeId,
-        text,
-        pinned: target.pinned,
-        confidence: target.confidence,
-        metadata: { ...target.metadata, origin: "user_override" },
-        source_run_id: input.runId ?? null,
-        source_thread_id: input.threadId ?? null,
-        user_id: input.userId,
-        origin_id: id,
-        overrides_origin_id: target.originId ?? target.id,
-        suppressed: suppress,
-        integrity_hmac: overrideHmac,
-        ...(suppress ? {} : { embedding: null }),
-        created_at: now,
-        updated_at: now,
-      })
-      .returning();
-    memory = rowToMemory(rows[0]);
-  }
-  await insertWorkMemoryEvent({
-    ...eventCtx,
-    memoryId: memory.id,
-    action: suppress ? "suppress" : "override",
-    payload: {
-      userId: input.userId,
-      overridesOriginId: memory.overridesOriginId,
-    },
-  });
-  return memory;
-}
-
-async function ensureMemoryFork(orgId: string, userId: string): Promise<void> {
-  // baseline_at must come from the same clock that stamps
-  // work_memory.updated_at (JS), not the DB's now() — staleness checks
-  // compare the two directly.
-  await db()
-    .insert(memory_fork)
-    .values({ org_id: orgId, user_id: userId, baseline_at: new Date() })
-    .onConflictDoNothing();
-}
-
-export async function createPendingWorkMemory(input: {
-  orgId: string;
-  threadId?: string | null;
-  runId?: string | null;
-  draftText: string;
-  draftKind: WorkMemoryKind;
-  draftScope: WorkMemoryScope;
-  draftScopeId?: string | null;
-  confidence: number;
-  reasoning?: string | null;
-  conflicts?: WorkPendingMemoryConflict[];
-}): Promise<WorkPendingMemory> {
-  assertKind(input.draftKind);
-  assertScope(input.draftScope);
-  const draftScope = normalizeNewWorkMemoryScope(input.draftScope, {
-    threadId: input.threadId ?? null,
-  });
-  const draftScopeId =
-    draftScope === "thread" ? input.threadId ?? input.draftScopeId ?? null : null;
-  const rows = await db()
-    .insert(work_pending_memory)
-    .values({
-      org_id: input.orgId,
-      thread_id: input.threadId ?? null,
-      run_id: input.runId ?? null,
-      draft_text: input.draftText.trim(),
-      draft_kind: input.draftKind,
-      draft_scope: draftScope,
-      draft_scope_id: draftScopeId,
-      confidence: clamp(input.confidence, 0, 1),
-      reasoning: input.reasoning ?? null,
-      conflict: input.conflicts && input.conflicts.length > 0 ? input.conflicts : null,
-    })
-    .returning();
-  return rowToPending(rows[0]);
-}
-
-export async function listPendingWorkMemories(input: {
-  orgId: string;
-  threadId?: string | null;
-  runId?: string | null;
-  status?: WorkPendingMemoryStatus;
-  limit?: number;
-}): Promise<WorkPendingMemory[]> {
-  const status = input.status ?? "proposed";
-  const base = and(eq(work_pending_memory.org_id, input.orgId), eq(work_pending_memory.status, status));
-  const where = input.runId
-    ? and(base, eq(work_pending_memory.run_id, input.runId))
-    : input.threadId
-      ? and(base, eq(work_pending_memory.thread_id, input.threadId))
-      : base;
-  const rows = await db()
-    .select()
-    .from(work_pending_memory)
-    .where(where)
-    .orderBy(asc(work_pending_memory.created_at))
-    .limit(input.limit ?? 200);
-  return rows.map(rowToPending);
 }
 
 async function searchSavedWorkMemories(
@@ -1130,28 +489,6 @@ function rowToMemory(row: WorkMemoryRow): WorkMemory {
   };
 }
 
-function rowToPending(row: WorkPendingMemoryRow): WorkPendingMemory {
-  return {
-    id: row.id,
-    orgId: row.org_id,
-    threadId: row.thread_id,
-    runId: row.run_id,
-    status: row.status as WorkPendingMemoryStatus,
-    draftText: row.draft_text,
-    draftKind: row.draft_kind as WorkMemoryKind,
-    draftScope: row.draft_scope as WorkMemoryScope,
-    draftScopeId: row.draft_scope_id,
-    confidence: row.confidence,
-    reasoning: row.reasoning,
-    conflicts: Array.isArray(row.conflict) ? (row.conflict as WorkPendingMemoryConflict[]) : [],
-    decisionText: row.decision_text,
-    decidedAt: row.decided_at ? row.decided_at.toISOString() : null,
-    memoryId: row.memory_id,
-    createdAt: row.created_at.toISOString(),
-    updatedAt: row.updated_at.toISOString(),
-  };
-}
-
 function scoreMemory(
   memory: WorkMemory,
   query: string,
@@ -1187,11 +524,6 @@ function scoreText(text: string, query: string, tokens: string[]): number {
     if (lower.includes(token)) score += 2;
   }
   return score;
-}
-
-function formatMemoryLabel(memory: WorkMemory): string {
-  const scope = memory.scopeId ? `${memory.scope}:${memory.scopeId}` : memory.scope;
-  return `${memory.kind} (${scope})`;
 }
 
 function resolveScopeId(scope: "global" | "thread", input: WorkMemoryContext & { scopeId?: string | null }): string | null {

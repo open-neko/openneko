@@ -2,9 +2,7 @@ import { traceContextHeaders } from "@neko/telemetry";
 import { packUserConnectionHeaders } from "./pack-user-connections";
 import {
   CallToolResultSchema,
-  ListToolsResultSchema,
-  type CallToolResult,
-  type Tool,
+  type CallToolResult
 } from "@modelcontextprotocol/sdk/types.js";
 
 type JsonRpcResponse = {
@@ -14,7 +12,7 @@ type JsonRpcResponse = {
   error?: { code?: number; message?: string; data?: unknown };
 };
 
-export type GraphjinMcpRequestOptions = {
+type GraphjinMcpRequestOptions = {
   baseUrl: string;
   headers?: Record<string, string>;
   signal?: AbortSignal;
@@ -23,107 +21,8 @@ export type GraphjinMcpRequestOptions = {
 let requestSequence = 0;
 
 /** DeepORG 3.20's stateless MCP era; avoids the legacy session/init path. */
-export const GRAPHJIN_MCP_PROTOCOL_VERSION = "2026-07-28" as const;
+const GRAPHJIN_MCP_PROTOCOL_VERSION = "2026-07-28" as const;
 const GRAPHJIN_MCP_CLIENT_VERSION = "1.0.0" as const;
-
-const SCHEMA_MAP_KEYWORDS = new Set([
-  "$defs",
-  "definitions",
-  "dependentSchemas",
-  "patternProperties",
-  "properties",
-]);
-const SCHEMA_ARRAY_KEYWORDS = new Set([
-  "allOf",
-  "anyOf",
-  "oneOf",
-  "prefixItems",
-]);
-const SCHEMA_SINGLE_KEYWORDS = new Set([
-  "additionalItems",
-  "additionalProperties",
-  "contains",
-  "contentSchema",
-  "else",
-  "if",
-  "items",
-  "not",
-  "propertyNames",
-  "then",
-  "unevaluatedItems",
-  "unevaluatedProperties",
-]);
-
-/**
- * JSON Schema permits boolean schemas at every schema position. The MCP SDK
- * version shipped by OpenNeko currently models those positions as objects and
- * rejects DeepORG's valid `true`/`false` subschemas while parsing tools/list.
- * Convert them to exactly equivalent object schemas at the protocol boundary:
- * `{}` accepts everything and `{ not: {} }` accepts nothing.
- */
-function normalizeBooleanJsonSchemas(schema: unknown): unknown {
-  if (schema === true) return {};
-  if (schema === false) return { not: {} };
-  if (!schema || typeof schema !== "object" || Array.isArray(schema)) {
-    return schema;
-  }
-
-  const normalized: Record<string, unknown> = {
-    ...(schema as Record<string, unknown>),
-  };
-  for (const [key, value] of Object.entries(normalized)) {
-    if (
-      SCHEMA_MAP_KEYWORDS.has(key) &&
-      value &&
-      typeof value === "object" &&
-      !Array.isArray(value)
-    ) {
-      normalized[key] = Object.fromEntries(
-        Object.entries(value as Record<string, unknown>).map(([name, child]) => [
-          name,
-          normalizeBooleanJsonSchemas(child),
-        ]),
-      );
-      continue;
-    }
-    if (SCHEMA_ARRAY_KEYWORDS.has(key) && Array.isArray(value)) {
-      normalized[key] = value.map(normalizeBooleanJsonSchemas);
-      continue;
-    }
-    if (SCHEMA_SINGLE_KEYWORDS.has(key)) {
-      normalized[key] = Array.isArray(value)
-        ? value.map(normalizeBooleanJsonSchemas)
-        : normalizeBooleanJsonSchemas(value);
-    }
-  }
-  return normalized;
-}
-
-function normalizeListedToolSchemas(result: unknown): unknown {
-  if (!result || typeof result !== "object" || Array.isArray(result)) {
-    return result;
-  }
-  const value = result as Record<string, unknown>;
-  if (!Array.isArray(value.tools)) return result;
-  return {
-    ...value,
-    tools: value.tools.map((tool) => {
-      if (!tool || typeof tool !== "object" || Array.isArray(tool)) return tool;
-      const normalized = { ...(tool as Record<string, unknown>) };
-      if ("inputSchema" in normalized) {
-        normalized.inputSchema = normalizeBooleanJsonSchemas(
-          normalized.inputSchema,
-        );
-      }
-      if ("outputSchema" in normalized) {
-        normalized.outputSchema = normalizeBooleanJsonSchemas(
-          normalized.outputSchema,
-        );
-      }
-      return normalized;
-    }),
-  };
-}
 
 function modernRequestMeta(): Record<string, unknown> {
   return {
@@ -227,33 +126,6 @@ async function graphjinMcpRequest(
     throw new Error(`DeepORG MCP ${method} returned no result`);
   }
   return body.result;
-}
-
-/**
- * List every caller-visible DeepORG tool, following MCP cursors. DeepORG's
- * current Streamable HTTP endpoint is stateless and accepts tools/list without
- * an initialize round-trip.
- */
-export async function listGraphjinMcpTools(
-  opts: GraphjinMcpRequestOptions,
-): Promise<Tool[]> {
-  const tools: Tool[] = [];
-  let cursor: string | undefined;
-  for (let page = 0; page < 100; page += 1) {
-    const result = ListToolsResultSchema.parse(
-      normalizeListedToolSchemas(
-        await graphjinMcpRequest(
-          opts,
-          "tools/list",
-          cursor ? { cursor } : {},
-        ),
-      ),
-    );
-    tools.push(...result.tools);
-    if (!result.nextCursor) return tools;
-    cursor = result.nextCursor;
-  }
-  throw new Error("DeepORG MCP tools/list exceeded 100 pages");
 }
 
 /** Call one tool exactly as advertised by the caller-visible DeepORG server. */
