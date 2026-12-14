@@ -145,16 +145,26 @@ func stepsInteractive(ctx context.Context, c *Client, out io.Writer, cfg Config)
 	if err != nil {
 		return passwordSet, err
 	}
-	next("Connect your data", "DeepORG base URL — OpenNeko adds the GraphQL & MCP paths.")
+	next("Connect your data", "OpenNeko reads your company data through DeepORG, its data engine.")
 	root := defaultDataURL(cfg, ds)
+	builtin := ds.UseBuiltin(cfg.DataURL)
 	for {
-		form := huh.NewForm(huh.NewGroup(
-			huh.NewInput().Title("DeepORG URL").Value(&root).Validate(nonEmpty),
-		))
-		if err := runForm(form); err != nil {
-			return passwordSet, err
+		if ds.Builtin != nil {
+			if err := runForm(huh.NewForm(huh.NewGroup(
+				huh.NewConfirm().Title("Use the DeepORG of this install?").Affirmative("Yes").Negative("No, another server").Value(&builtin),
+			))); err != nil {
+				return passwordSet, err
+			}
 		}
-		gql, mcp := DeriveEndpoints(root)
+		var gql, mcp string
+		if !builtin {
+			if err := runForm(huh.NewForm(huh.NewGroup(
+				huh.NewInput().Title("DeepORG URL").Value(&root).Validate(nonEmpty),
+			))); err != nil {
+				return passwordSet, err
+			}
+			gql, mcp = DeriveEndpoints(root)
+		}
 		var mcpOK bool
 		if err := ui.Spin("Testing connection", func() error {
 			var e error
@@ -354,7 +364,10 @@ func runHeadless(ctx context.Context, c *Client, cfg Config) (Outcome, error) {
 	if err != nil {
 		return Outcome{PasswordSet: passwordSet}, err
 	}
-	gql, mcp := DeriveEndpoints(defaultDataURL(cfg, ds))
+	var gql, mcp string
+	if !ds.UseBuiltin(cfg.DataURL) {
+		gql, mcp = DeriveEndpoints(defaultDataURL(cfg, ds))
+	}
 	if _, err := c.TestDataSource(ctx, gql, mcp); err != nil {
 		return Outcome{PasswordSet: passwordSet}, fmt.Errorf("data source test failed: %w", err)
 	}

@@ -105,3 +105,22 @@ func TestReadyCountsAuthGatedResponses(t *testing.T) {
 		}
 	}
 }
+
+func TestTheBuiltinDataSourceNeedsNoURL(t *testing.T) {
+	var unset, other, inUse DataSource
+	for raw, d := range map[string]*DataSource{
+		`{"source":"unset","builtin":{"inUse":true}}`: &unset,
+		`{"source":"org","builtin":{"inUse":false}}`:  &other,
+		`{"source":"org","builtin":{"inUse":true}}`:   &inUse,
+	} {
+		if err := json.Unmarshal([]byte(raw), d); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !unset.UseBuiltin("") || !inUse.UseBuiltin("") || other.UseBuiltin("") || unset.UseBuiltin("http://x") || (&DataSource{Source: "unset"}).UseBuiltin("") {
+		t.Error("the choice of the built-in DeepORG")
+	}
+	if b := dataSourceBody("", ""); b["builtin"] != true || len(b) != 1 {
+		t.Errorf("body: %v", b)
+	}
+}
