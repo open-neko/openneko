@@ -1,0 +1,178 @@
+package webfront
+
+import (
+	"context"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+)
+
+func TestBotTurn(t *testing.T) {
+	f, db := signedInChatFront(t)
+	a := f.API
+	a.turnResolve = fixedBackend("http://unused")
+	a.slots.setLimit(1)
+	const botID = "b0700000-0000-4000-8000-000000000001"
+	seed(t, db, `insert into bot (id, org_id, owner_user_id, name, coat, pattern, instructions, thread_id)
+		values ($1, 'org', 'member', 'Mochi', 'ginger', 'solid', 'Watch the open orders.', $2)`, botID, threadMine)
+
+	var mu sync.Mutex
+	var turns []agentCoreInput
+	var toolText string
+	plan := func(in agentCoreInput) string { return "" }
+	a.turnCore = func(ctx context.Context, in agentCoreInput) (axRunResult, error) {
+		mu.Lock()
+		turns = append(turns, in)
+		task := plan(in)
+		mu.Unlock()
+		if in.Bot == nil {
+			if in.UserMessage == "wait" {
+				<-ctx.Done()
+				return axRunResult{}, ctx.Err()
+			}
+			_ = in.Emit(ctx, statusEvent("Reading the orders"))
+			return axRunResult{Status: "completed", FinalText: "Five orders are open."}, nil
+		}
+		if task == "" {
+			return axRunResult{Status: "completed", FinalText: "Hello. How can I help?"}, nil
+		}
+		res, err := a.botDoorTools(in)[0].call(ctx, jsObjOf("task", task))
+		if err != nil {
+			return axRunResult{}, err
+		}
+		mu.Lock()
+		toolText = res.text
+		mu.Unlock()
+		return axRunResult{Status: "completed", FinalText: "You have five open orders."}, nil
+	}
+	send := func(thread, message string) string {
+		t.Helper()
+		w := call(f, "POST", "/api/v1/work/threads/"+thread+"/runs", `{"message":"`+message+`"}`, sessionCookie("member"))
+		runID, _ := decode(t, w)["runId"].(string)
+		if w.Code != 200 || runID == "" {
+			t.Fatalf("%d %s", w.Code, w.Body)
+		}
+		return runID
+	}
+	doorThreads := func() string {
+		return rowText(t, db, `select count(*)::text from work_thread where org_id = 'org' and channel = 'door'`)
+	}
+
+	t.Run("a small request gets an answer with no server run", func(t *testing.T) {
+		runID := send(threadMine, "hello")
+		if status := waitRun(t, db, runID); status != "completed" {
+			t.Fatalf("status %s", status)
+		}
+		mu.Lock()
+		in := turns[len(turns)-1]
+		mu.Unlock()
+		if in.Bot == nil || in.Bot.BotID != botID || in.Workflow != nil || in.Shell {
+			t.Fatalf("not a bot turn: %+v", in.Bot)
+		}
+		for _, want := range []string{"You are Mochi, the bot of", "Watch the open orders.", "mcp_neko_door_delegate_task", "hello"} {
+			if !strings.Contains(in.Prompt, want) {
+				t.Errorf("the prompt lacks %q", want)
+			}
+		}
+		if strings.Contains(in.Prompt, "<data_access>") || strings.Contains(in.Prompt, "terminal") {
+			t.Error("the prompt holds parts of the server agent's prompt")
+		}
+		if kind := rowText(t, db, `select kind from work_run where id = $1`, runID); kind != "bot" {
+			t.Fatalf("kind %s", kind)
+		}
+		if got := rowText(t, db, `select content from work_message where run_id = $1 and role = 'assistant'`, runID); got != "Hello. How can I help?" {
+			t.Fatalf("answer %q", got)
+		}
+		if n := doorThreads(); n != "0" {
+			t.Fatalf("%s server threads", n)
+		}
+	})
+
+	t.Run("a data request goes to the server agent with one slot", func(t *testing.T) {
+		plan = func(in agentCoreInput) string {
+			if in.Bot != nil {
+				return "Count the open orders."
+			}
+			return ""
+		}
+		runID := send(threadMine, "How many orders are open?")
+		if status := waitRun(t, db, runID); status != "completed" {
+			t.Fatalf("status %s", status)
+		}
+		mu.Lock()
+		text := toolText
+		mu.Unlock()
+		taskID := rowText(t, db, `select id::text from work_thread where org_id = 'org' and channel = 'door'
+			and origin_bot_id = $1 and origin_run_id = $2 and created_by_user_id = 'member'`, botID, runID)
+		if taskID == "" || !strings.Contains(text, "Five orders are open.") || !strings.Contains(text, `"task_id":"`+taskID+`"`) {
+			t.Fatalf("task %q, tool result %q", taskID, text)
+		}
+		if got := rowText(t, db, `select r.kind || ' ' || r.actor_user_id || ' ' || r.status from work_run r where r.thread_id = $1`, taskID); got != "agent member completed" {
+			t.Fatalf("server run: %s", got)
+		}
+		if got := rowText(t, db, `select content from work_message where run_id = $1 and role = 'assistant'`, runID); got != "You have five open orders." {
+			t.Fatalf("answer %q", got)
+		}
+		lines := rowText(t, db, `select string_agg(payload->>'message', '|' order by id) from work_run_event
+			where run_id = $1 and kind = 'status'`, runID)
+		at := strings.Index(lines, "Asked the company agent…")
+		if at < 0 || !strings.Contains(lines[at:], "Reading the orders") {
+			t.Fatalf("step lines: %s", lines)
+		}
+		if got := rowText(t, db, `select count(*)::text from work_message where thread_id = $1 and content = 'Five orders are open.'`, threadMine); got != "0" {
+			t.Fatal("the server agent's answer is in the bot chat")
+		}
+	})
+
+	t.Run("a chat with no bot starts a server agent run", func(t *testing.T) {
+		var plain string
+		if err := db.QueryRow(context.Background(), `insert into work_thread (org_id, title, channel, created_by_user_id, backend_state)
+			values ('org', 'Plain', 'web', 'member', '{}') returning id::text`).Scan(&plain); err != nil {
+			t.Fatal(err)
+		}
+		runID := send(plain, "How many orders are open?")
+		if status := waitRun(t, db, runID); status != "completed" {
+			t.Fatalf("status %s", status)
+		}
+		mu.Lock()
+		in := turns[len(turns)-1]
+		mu.Unlock()
+		if in.Bot != nil || in.RunID != runID {
+			t.Fatalf("a bot turn ran in a chat with no bot")
+		}
+		if kind := rowText(t, db, `select kind from work_run where id = $1`, runID); kind != "agent" {
+			t.Fatalf("kind %s", kind)
+		}
+	})
+
+	t.Run("a stop of the bot turn stops the server run", func(t *testing.T) {
+		plan = func(in agentCoreInput) string {
+			if in.Bot != nil {
+				return "wait"
+			}
+			return ""
+		}
+		runID := send(threadMine, "Start a long job")
+		var serverRun string
+		for i := 0; i < 400 && serverRun == ""; i++ {
+			serverRun = rowText(t, db, `select max(r.id::text) from work_run r join work_thread t on t.id = r.thread_id
+				where t.origin_run_id = $1 and r.status = 'running'`, runID)
+			if serverRun == "" {
+				time.Sleep(25 * time.Millisecond)
+			}
+		}
+		if serverRun == "" {
+			t.Fatal("no server run started")
+		}
+		if w := call(f, "POST", "/api/v1/work/runs/"+runID+"/cancel", `{}`, sessionCookie("member")); w.Code != 200 {
+			t.Fatalf("cancel: %d %s", w.Code, w.Body)
+		}
+		if status := waitRun(t, db, runID); status != "cancelled" {
+			t.Fatalf("bot turn %s", status)
+		}
+		if status := waitRun(t, db, serverRun); status == "completed" || status == "running" {
+			t.Fatalf("server run %s", status)
+		}
+	})
+}

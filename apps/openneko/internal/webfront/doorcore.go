@@ -51,9 +51,13 @@ type doorRefusal string
 
 func (e doorRefusal) Error() string { return string(e) }
 
+// doorOrigin names the bot and the bot turn that start a server thread. It
+// is empty for an outside client.
+type doorOrigin struct{ BotID, RunID string }
+
 // doorAsk gives one message to the server agent as act and returns when the
 // run ends. An empty threadID starts a new server thread.
-func (a *API) doorAsk(ctx context.Context, act actor, threadID, message string, progress doorProgress) (doorRun, error) {
+func (a *API) doorAsk(ctx context.Context, act actor, threadID, message string, origin doorOrigin, progress doorProgress) (doorRun, error) {
 	message = jsTrim(message)
 	if message == "" {
 		return doorRun{}, doorRefusal("the task text is required")
@@ -62,8 +66,9 @@ func (a *API) doorAsk(ctx context.Context, act actor, threadID, message string, 
 		return doorRun{}, doorRefusal("sign in first")
 	}
 	if threadID == "" {
-		if err := a.DB.QueryRow(ctx, `insert into work_thread (org_id, title, channel, created_by_user_id, backend_state)
-			values ($1, $2, $3, $4, '{}') returning id::text`, act.OrgID, suggestThreadTitle(message), doorChannel, act.UserID).Scan(&threadID); err != nil {
+		if err := a.DB.QueryRow(ctx, `insert into work_thread (org_id, title, channel, created_by_user_id, backend_state, origin_bot_id, origin_run_id)
+			values ($1, $2, $3, $4, '{}', nullif($5, '')::uuid, nullif($6, '')::uuid) returning id::text`,
+			act.OrgID, suggestThreadTitle(message), doorChannel, act.UserID, origin.BotID, origin.RunID).Scan(&threadID); err != nil {
 			return doorRun{}, err
 		}
 	} else if ok, err := a.doorThreadOwned(ctx, act, threadID); err != nil {

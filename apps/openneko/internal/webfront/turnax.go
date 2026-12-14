@@ -200,14 +200,16 @@ type axTurnOptions struct {
 	Tools                                     *toolServer
 	NetworkHosts, EgressHosts                 []string
 	Debug, NativeDelegationOff, Shell         bool
-	TimeoutMs, MaxToolIterations              int
-	MaxModelCalls                             int
-	ReasoningEffort, PythonPath               string
-	Keys                                      map[string]string
-	Door                                      *llm.KeyDoor
-	Socket                                    string
-	Emit                                      func(ctx context.Context, event any) error
-	RepairCards                               cardRepair
+	// NoFileTools leaves the harness's own file tools out of the turn.
+	NoFileTools                  bool
+	TimeoutMs, MaxToolIterations int
+	MaxModelCalls                int
+	ReasoningEffort, PythonPath  string
+	Keys                         map[string]string
+	Door                         *llm.KeyDoor
+	Socket                       string
+	Emit                         func(ctx context.Context, event any) error
+	RepairCards                  cardRepair
 }
 
 type axRunResult struct {
@@ -342,6 +344,9 @@ func axEnviron(cfg *llm.AxBackendConfig, o axTurnOptions, cwd string, limits age
 	add("OPENNEKO_MCP_ORG_ID", orDefault(o.OrgID, "local"))
 	add("OPENNEKO_MCP_THREAD_ID", orDefault(o.ThreadID, orDefault(o.Tag, "local")))
 	add("OPENNEKO_HARNESS_WORKSPACE_DIR", cwd)
+	if o.NoFileTools {
+		add("OPENNEKO_HARNESS_FILE_TOOLS", "off")
+	}
 	if o.Shell {
 		add("OPENNEKO_HARNESS_SHELL", "1")
 		if o.RunID != "" {

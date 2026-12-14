@@ -116,7 +116,7 @@ func RunTurn(ctx context.Context, turn Turn) (int, error) {
 		closers = append(closers, closeBridge)
 	}
 	workspace := getenv("OPENNEKO_HARNESS_WORKSPACE_DIR")
-	if workspace != "" {
+	if workspace != "" && getenv("OPENNEKO_HARNESS_FILE_TOOLS") != "off" {
 		files, err := localtool.OpenFiles(workspace)
 		if err != nil {
 			return failed(fmt.Errorf("file workspace unavailable: %w", err))

@@ -22,6 +22,7 @@ var errThreadGone = errors.New("Thread deleted before run start.")
 type turnOptions struct {
 	OrgID, ThreadID, RunID, Message string
 	Channel                         string
+	Bot                             bool
 	IncludeUxMetadata               bool
 	NativeDelegationOff             bool
 	Now                             func() time.Time
@@ -54,6 +55,7 @@ type turnContext struct {
 	BackendState  any
 	Messages      []transcriptMessage
 	Bot           *threadBot
+	BotTurn       bool
 	Terminal      bool
 	WantsCards    bool
 	RichCards     bool
@@ -83,7 +85,8 @@ func (a *API) loadTurnContext(ctx context.Context, o turnOptions) (*turnContext,
 	if err != nil {
 		return nil, err
 	}
-	if r := a.prefetchKnowledge(ctx, o.OrgID, ws.KnowledgeRoot, false); !r.OK {
+	if o.Bot {
+	} else if r := a.prefetchKnowledge(ctx, o.OrgID, ws.KnowledgeRoot, false); !r.OK {
 		log.Printf("[work-run] org=%s knowledge refresh failed (%s); proceeding with on-disk pack", o.OrgID, r.Error)
 	}
 	knowledge := readKnowledgePack(ws.KnowledgeRoot)
@@ -170,8 +173,20 @@ func (a *API) loadTurnContext(ctx context.Context, o turnOptions) (*turnContext,
 	for i, m := range kept {
 		prompt[i] = promptMessage{Role: m.Role, Content: m.Content}
 	}
-	wantsCards := channel == "web" || channel == "telegram"
 	backendState, _ := jsParse(state)
+	if o.Bot && bot != nil {
+		person, company, err := a.botPromptNames(ctx, o.OrgID, act.UserID)
+		if err != nil {
+			return nil, err
+		}
+		return &turnContext{
+			Prompt: buildBotPrompt(botPromptInput{Bot: *bot, Person: person, Company: company, Messages: prompt,
+				CurrentUserMessage: o.Message, PriorSummary: summary}),
+			Backend: "ax", Workspace: ws, Actor: act, AllowedSkills: []string{}, HeldActions: heldSet{IDs: map[string]bool{}},
+			Compaction: compaction, BackendState: backendState, Messages: messages, Bot: bot, BotTurn: true,
+		}, nil
+	}
+	wantsCards := channel == "web" || channel == "telegram"
 	return &turnContext{
 		Prompt: buildWorkPrompt(workPromptInput{
 			Backend:                   "ax",
@@ -247,8 +262,8 @@ func (a *API) turnTranscript(ctx context.Context, orgID, threadID string) ([]tra
 
 func (a *API) threadBotFor(ctx context.Context, orgID, threadID string) (*threadBot, error) {
 	var b threadBot
-	err := a.DB.QueryRow(ctx, `select name, instructions from bot where org_id = $1 and thread_id = $2 limit 1`,
-		orgID, threadID).Scan(&b.Name, &b.Instructions)
+	err := a.DB.QueryRow(ctx, `select id::text, name, instructions from bot where org_id = $1 and thread_id = $2
+		order by created_at limit 1`, orgID, threadID).Scan(&b.ID, &b.Name, &b.Instructions)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}

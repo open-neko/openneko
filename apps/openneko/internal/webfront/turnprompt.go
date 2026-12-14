@@ -94,6 +94,7 @@ type installedSkill struct {
 }
 
 type threadBot struct {
+	ID           string `json:"-"`
 	Name         string `json:"name"`
 	Instructions string `json:"instructions"`
 }

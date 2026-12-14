@@ -26,6 +26,7 @@ type agentCoreInput struct {
 	Socket                 string
 	Emit                   func(ctx context.Context, event any) error
 	Workflow               *workflowCoreInput
+	Bot                    *botCoreInput
 	FilesEnabled           func() bool
 	toolBackend            func(turnBinding) toolBackend
 	repairCards            cardRepair
@@ -85,6 +86,9 @@ func agentCoreServers(in agentCoreInput, packTools int) []string {
 // runAgentCore has the run's tool server answer serve's bridge stream in this process; the
 // harness runs skill script queries through it.
 func (a *API) runAgentCore(ctx context.Context, in agentCoreInput) (axRunResult, error) {
+	if in.Bot != nil {
+		return a.runBotCore(ctx, in)
+	}
 	b := in.binding()
 	var be toolBackend
 	if in.toolBackend != nil {

@@ -20,10 +20,12 @@ type chatTurnOptions struct {
 	Channel                         string
 	IncludeUxMetadata               bool
 	NativeDelegationOff             bool
-	GraphjinToolPolicy              string
-	PackActions                     []packActionDescriptor
-	Emit                            func(ctx context.Context, event any) error
-	Summarize                       func(ctx context.Context, orgID, prior, transcript string) (string, error)
+	// Bot marks a turn of a bot in its own chat. startChatRun sets it.
+	Bot                bool
+	GraphjinToolPolicy string
+	PackActions        []packActionDescriptor
+	Emit               func(ctx context.Context, event any) error
+	Summarize          func(ctx context.Context, orgID, prior, transcript string) (string, error)
 
 	resolve func(ctx context.Context, orgID string) (*llm.AxBackendConfig, map[string]string, error)
 	runCore func(ctx context.Context, in agentCoreInput) (axRunResult, error)
@@ -170,7 +172,7 @@ func (a *API) runChatTurn(ctx context.Context, o chatTurnOptions) (chatTurnResul
 		return t.fail(ctx, err)
 	}
 	tc, err := a.loadTurnContext(ctx, turnOptions{OrgID: o.OrgID, ThreadID: o.ThreadID, RunID: o.RunID, Message: o.Message,
-		Channel: o.Channel, IncludeUxMetadata: o.IncludeUxMetadata, NativeDelegationOff: o.NativeDelegationOff, Summarize: o.Summarize})
+		Channel: o.Channel, Bot: o.Bot, IncludeUxMetadata: o.IncludeUxMetadata, NativeDelegationOff: o.NativeDelegationOff, Summarize: o.Summarize})
 	if err != nil {
 		return t.fail(ctx, err)
 	}
@@ -211,7 +213,7 @@ func (a *API) runChatTurn(ctx context.Context, o chatTurnOptions) (chatTurnResul
 		UserMessage: o.Message, OrgID: o.OrgID, ThreadID: o.ThreadID, RunID: o.RunID, Workspace: stage.Workspace,
 		BackendState: tc.BackendState, PackActions: held, GraphjinToolPolicy: o.GraphjinToolPolicy,
 		NativeDelegationOff: o.NativeDelegationOff, CoreCards: !tc.RichCards, CardsOff: !tc.WantsCards, Shell: tc.Terminal,
-		Keys: keys, Socket: a.serveSocket(), Emit: st.wrapped})
+		Keys: keys, Socket: a.serveSocket(), Emit: st.wrapped, Bot: tc.botCore()})
 	bg := context.WithoutCancel(ctx)
 	var evidence *skillEvidence
 	if err == nil && res.Status == "completed" {

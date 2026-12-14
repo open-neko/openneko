@@ -89,7 +89,7 @@ func (a *API) doorServer(act actor, request context.Context) *mcp.Server {
 			ctx, stop := endWith(ctx, request)
 			defer stop()
 			progress, flush := doorProgressTo(ctx, req)
-			out, err := a.doorAsk(ctx, act, "", in.Task, progress)
+			out, err := a.doorAsk(ctx, act, "", in.Task, doorOrigin{}, progress)
 			flush()
 			return doorResult(out, true, err)
 		})
@@ -102,7 +102,7 @@ func (a *API) doorServer(act actor, request context.Context) *mcp.Server {
 			ctx, stop := endWith(ctx, request)
 			defer stop()
 			progress, flush := doorProgressTo(ctx, req)
-			out, err := a.doorAsk(ctx, act, in.TaskID, in.Message, progress)
+			out, err := a.doorAsk(ctx, act, in.TaskID, in.Message, doorOrigin{}, progress)
 			flush()
 			return doorResult(out, true, err)
 		})
@@ -145,6 +145,12 @@ func doorResult(run doorRun, task bool, err error) (*mcp.CallToolResult, doorTas
 	if task {
 		out.TaskID = run.ThreadID
 	}
+	text := doorTaskText(out)
+	return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: text}}}, out, nil
+}
+
+// doorTaskText is a task result as text for a model.
+func doorTaskText(out doorTask) string {
 	text := out.Answer
 	if text == "" {
 		text = out.Error
@@ -173,7 +179,7 @@ func doorResult(run doorRun, task bool, err error) (*mcp.CallToolResult, doorTas
 			text += "\n! " + flag
 		}
 	}
-	return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: text}}}, out, nil
+	return text
 }
 
 // doorFailure turns a refusal into a tool error that the caller's model can
