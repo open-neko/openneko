@@ -183,15 +183,16 @@ func TestDoor(t *testing.T) {
 			t.Fatalf("get_task_result %v", state)
 		}
 
-		seed(t, db, `insert into action_request (org_id, work_run_id, scope, kind, summary, risk_level, status)
-			values ('org', $1, 'internal', 'group_admin', 'Create the group Planning', 'low', 'pending_approval')`, runID)
+		seed(t, db, `insert into action_request (org_id, work_run_id, scope, kind, summary, risk_level, status, payload)
+			values ('org', $1, 'internal', 'group_admin', 'Create the group Planning', 'low', 'pending_approval',
+			'{"action":"create_group","name":"Planning"}')`, runID)
 		res, state = doorCall(t, c, "get_task_result", map[string]any{"task_id": threadID})
-		if state["waiting_approvals"] != float64(1) || !strings.HasSuffix(doorText(res), "\n[action: Create the group Planning; state: pending_approval]") {
+		if state["waiting_approvals"] != float64(1) || !strings.HasSuffix(doorText(res), "\n\n[action: Change a group; state: pending_approval]\nCreate the group Planning\n- name: Planning\n- action: create_group") {
 			t.Fatalf("a waiting action: %s %v", doorText(res), state)
 		}
 		seed(t, db, `update action_request set status = 'rejected', rejection_reason = 'Not this quarter' where work_run_id = $1`, runID)
 		res, state = doorCall(t, c, "get_task_result", map[string]any{"task_id": threadID})
-		if state["waiting_approvals"] != float64(0) || !strings.HasSuffix(doorText(res), "\n[action: Create the group Planning; state: rejected; reason: Not this quarter]") {
+		if state["waiting_approvals"] != float64(0) || !strings.Contains(doorText(res), "\n\n[action: Change a group; state: rejected; reason: Not this quarter]\nCreate the group Planning\n") {
 			t.Fatalf("a rejected action: %s %v", doorText(res), state)
 		}
 

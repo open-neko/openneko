@@ -24,10 +24,15 @@ type doorRun struct {
 	Actions []doorAction `json:"actions,omitempty"`
 }
 
+// doorAction is one action request as its requester sees it: what the
+// action is, the facts an approver reads, and its state.
 type doorAction struct {
-	Summary string `json:"summary"`
-	Status  string `json:"status"`
-	Reason  string `json:"reason,omitempty"`
+	Request string   `json:"request"`
+	Summary string   `json:"summary,omitempty"`
+	Details []string `json:"details,omitempty"`
+	Flags   []string `json:"flags,omitempty"`
+	Status  string   `json:"status"`
+	Reason  string   `json:"reason,omitempty"`
 }
 
 type doorWorkflow struct {
@@ -197,23 +202,41 @@ func (a *API) doorRunRow(ctx context.Context, orgID, runID string) (doorRun, err
 		Scan(&out.ThreadID, &out.Status, &out.Error, &out.Answer); err != nil {
 		return out, err
 	}
-	rows, err := a.DB.Query(ctx, `select coalesce(q.summary, ''), q.status, coalesce(nullif(q.rejection_reason, ''), q.failure_reason, '')
+	rows, err := a.DB.Query(ctx, `select q.kind, coalesce(q.payload, '{}'::jsonb), coalesce(q.summary, ''), q.status,
+		coalesce(nullif(q.rejection_reason, ''), q.failure_reason, '')
 		from action_request q join work_run r on r.id = q.work_run_id
 		where q.org_id = $1 and r.thread_id = $2 order by q.created_at, q.id`, orgID, out.ThreadID)
 	if err != nil {
 		return out, err
 	}
-	out.Actions, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (doorAction, error) {
-		var act doorAction
-		err := row.Scan(&act.Summary, &act.Status, &act.Reason)
-		return act, err
+	type actionRow struct {
+		doorAction
+		kind    string
+		payload []byte
+	}
+	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (actionRow, error) {
+		var r actionRow
+		err := row.Scan(&r.kind, &r.payload, &r.Summary, &r.Status, &r.Reason)
+		return r, err
 	})
+	if err != nil {
+		return out, err
+	}
+	if len(list) > 0 {
+		domains, known := a.orgEmailDomains(ctx, orgID), a.knownActionHost(ctx, orgID)
+		for _, r := range list {
+			payload, _ := jsParse(r.payload)
+			facts := buildApprovalFacts(r.kind, payload, domains, known)
+			r.Request, r.Details, r.Flags = facts.Headline, facts.Lines, facts.Flags
+			out.Actions = append(out.Actions, r.doorAction)
+		}
+	}
 	for _, act := range out.Actions {
 		if act.Status == "pending_approval" {
 			out.WaitingApprovals++
 		}
 	}
-	return out, err
+	return out, nil
 }
 
 // doorWorkflows lists the workflows that act can see.

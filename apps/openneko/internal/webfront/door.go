@@ -158,11 +158,20 @@ func doorResult(run doorRun, task bool, err error) (*mcp.CallToolResult, doorTas
 	}
 	text += "]"
 	for _, act := range out.Actions {
-		text += "\n[action: " + act.Summary + "; state: " + act.Status
+		text += "\n\n[action: " + act.Request + "; state: " + act.Status
 		if act.Reason != "" {
 			text += "; reason: " + act.Reason
 		}
 		text += "]"
+		if act.Summary != "" {
+			text += "\n" + act.Summary
+		}
+		for _, line := range act.Details {
+			text += "\n- " + line
+		}
+		for _, flag := range act.Flags {
+			text += "\n! " + flag
+		}
 	}
 	return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: text}}}, out, nil
 }
