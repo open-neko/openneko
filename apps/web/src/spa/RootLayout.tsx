@@ -2,7 +2,7 @@ import { Outlet, ScrollRestoration, useRouteLoaderData } from "react-router";
 import { DensityProvider } from "@/components/DensityProvider";
 import AppRail, { type RailIdentity } from "@/components/AppRail";
 import CommandDock from "@/components/CommandDock";
-import CommandBar from "@/components/CommandBar";
+import CompanyPages from "@/components/CompanyPages";
 import AppToaster from "@/components/AppToaster";
 import OfflineBanner from "./OfflineBanner";
 
@@ -21,10 +21,10 @@ export default function RootLayout() {
         <AppRail initial={identity} />
         <div id="main-content">
           <OfflineBanner />
+          <CompanyPages isAdmin={identity?.mode !== "member"} />
           <Outlet />
         </div>
         <CommandDock />
-        <CommandBar />
       </DensityProvider>
       <AppToaster />
       <ScrollRestoration />

@@ -3,8 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { ChevronRight, Ellipsis, LogOut, MessageCircle, UserRound, X } from "lucide-react";
-import DensityToggle from "@/components/DensityToggle";
+import { ChevronRight, Ellipsis, MessageCircle, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Sheet,
@@ -16,39 +15,29 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet";
 import {
-  PRIMARY_NAV,
-  SECONDARY_NAV,
+  companyItem,
+  companyNav,
   hideAppChrome,
-  isActive,
   useApprovalsCount,
   type NavDestination,
 } from "@/lib/nav";
-import { signOut as handleSignOut } from "@/lib/sign-out";
 
 type OpenSheet = "more" | null;
 
-const dockDestination = (href: string) => {
-  const destination = PRIMARY_NAV.find((item) => item.href === href);
-  if (!destination) throw new Error(`Missing dock destination: ${href}`);
-  return destination;
-};
-
-const CHATS: NavDestination = { href: "/chat", label: "Back to chats", shortLabel: "Chats", icon: MessageCircle };
-const WORKFLOWS = dockDestination("/workflows");
-const ACTIONS = dockDestination("/actions");
+const CHATS: NavDestination = { href: "/chat", label: "Back to chats", shortLabel: "Chats", icon: MessageCircle, pages: [] };
+const DOCK = ["/workflows", "/actions"];
 
 function DockLink({
   item,
-  pathname,
+  active,
   pending = 0,
   onNavigate,
 }: {
   item: NavDestination;
-  pathname: string;
+  active: boolean;
   pending?: number;
   onNavigate: () => void;
 }) {
-  const active = isActive(pathname, item.href);
   const Icon = item.icon;
 
   return (
@@ -115,11 +104,11 @@ export default function CommandDock() {
 
   if (hidden) return null;
 
-  const secondaryNav = SECONDARY_NAV.filter(
-    (item) =>
-      item.href !== "/admin" || (session.resolved && session.role !== "member"),
-  );
-  const moreActive = secondaryNav.some((item) => isActive(pathname, item.href));
+  const items = companyNav(session.resolved && session.role !== "member");
+  const current = companyItem(pathname, items);
+  const dockItems = items.filter((item) => DOCK.includes(item.href));
+  const secondaryNav = items.filter((item) => !DOCK.includes(item.href));
+  const moreActive = secondaryNav.some((item) => item.label === current?.label);
   return (
     <Sheet
       open={openSheet === "more"}
@@ -138,7 +127,7 @@ export default function CommandDock() {
             <div>
               <SheetTitle>More</SheetTitle>
               <SheetDescription>
-                Knowledge, connections, and workspace settings.
+                The other parts of the Company menu.
               </SheetDescription>
             </div>
             <SheetClose asChild>
@@ -156,7 +145,7 @@ export default function CommandDock() {
           <>
             <nav className="cdock-sheet-list" aria-label="More destinations">
               {secondaryNav.map((item) => {
-                const active = isActive(pathname, item.href);
+                const active = item.label === current?.label;
                 const Icon = item.icon;
                 return (
                   <Link
@@ -183,52 +172,20 @@ export default function CommandDock() {
                 );
               })}
             </nav>
-            {session.signedIn ? (
-              <Link
-                href="/profile"
-                onClick={closeSheet}
-                className="cdock-persona-link"
-              >
-                <UserRound aria-hidden="true" strokeWidth={1.9} />
-                <span>
-                  <strong>Your profile</strong>
-                  <small>Role and priorities</small>
-                </span>
-                <ChevronRight aria-hidden="true" />
-              </Link>
-            ) : null}
-            <div className="cdock-sheet-settings">
-              <span>Layout density</span>
-              <DensityToggle />
-            </div>
-            {session.signedIn ? (
-              <Button
-                variant="ghost"
-                type="button"
-                className="cdock-sheet-out"
-                onClick={handleSignOut}
-              >
-                <LogOut aria-hidden="true" strokeWidth={2} />
-                <span>Sign out</span>
-              </Button>
-            ) : null}
           </>
         </SheetContent>
 
         <nav className="cdock" aria-label="Primary navigation">
-          <DockLink item={CHATS} pathname={pathname} onNavigate={closeSheet} />
-          <DockLink
-            item={WORKFLOWS}
-            pathname={pathname}
-            onNavigate={closeSheet}
-          />
-
-          <DockLink
-            item={ACTIONS}
-            pathname={pathname}
-            pending={pending}
-            onNavigate={closeSheet}
-          />
+          <DockLink item={CHATS} active={false} onNavigate={closeSheet} />
+          {dockItems.map((item) => (
+            <DockLink
+              key={item.href}
+              item={item}
+              active={item.label === current?.label}
+              pending={item.href === "/actions" ? pending : 0}
+              onNavigate={closeSheet}
+            />
+          ))}
 
           <SheetTrigger asChild>
             <Button

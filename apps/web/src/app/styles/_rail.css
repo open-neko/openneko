@@ -891,3 +891,83 @@ body {
     color: var(--text2);
   }
 }
+
+/* The Company menu is dark: ink ground, paper text. */
+.app-rail-wrap {
+  background: var(--text);
+  border-right: 0;
+  box-shadow: none;
+  color: var(--bg);
+}
+
+.app-rail-wrap .app-rail-name {
+  color: var(--bg);
+}
+
+.app-rail-wrap .app-rail-logo {
+  filter: invert(1) grayscale(1) brightness(1.6);
+}
+
+.app-rail-wrap .app-rail-link {
+  color: var(--on-dark-2);
+}
+
+.app-rail-wrap .app-rail-link:hover {
+  background: color-mix(in srgb, var(--bg) 10%, transparent);
+  color: var(--bg);
+}
+
+.app-rail-wrap .app-rail-link:focus-visible {
+  outline-color: var(--success);
+}
+
+.app-rail-wrap .app-rail-link.is-active {
+  background: var(--bg);
+  color: var(--text);
+}
+
+.app-rail-wrap .app-rail-link.is-active::before {
+  display: none;
+}
+
+.app-rail-wrap .app-rail-badge {
+  background: var(--success);
+  color: var(--success-ink);
+  border-color: var(--text);
+}
+
+.app-rail-wrap .app-rail-foot {
+  border-top: 1px solid color-mix(in srgb, var(--bg) 16%, transparent);
+  padding-top: 10px;
+}
+
+.company-pages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  max-width: var(--content-max);
+  margin: 0 auto;
+  padding: 14px var(--page-gutter) 0;
+}
+
+.company-page {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-sm);
+  padding: 0 12px;
+  border-radius: 999px;
+  color: var(--text2);
+  font-size: var(--type-body-sm);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.company-page:hover {
+  background: var(--hover-wash);
+  color: var(--text);
+}
+
+.company-page.is-active {
+  background: var(--text);
+  color: var(--bg);
+}
