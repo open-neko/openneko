@@ -1,12 +1,16 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import EntryShell from "@/components/EntryShell";
 import { toast } from "sonner";
 import Select from "@/components/Select";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, Input } from "@/components/ui/field";
+import SourceSecretsPanel, { type SourceSecretSummary } from "./graphjin/SourceSecretsPanel";
+import SourcesPanel from "./graphjin/SourcesPanel";
+import FirstSourceForm from "./FirstSourceForm";
+import { Disclosure } from "@/components/ui/disclosure";
 
 type ProviderOption = { value: string; label: string; description: string };
 type ProviderField = {
@@ -63,6 +67,18 @@ type DataSourcePayload = {
   builtin?: { inUse: boolean };
 };
 
+async function readSourceNames(): Promise<string[]> {
+  const res = await fetch("/api/v1/admin/graphjin/sources").catch(() => null);
+  const body = res?.ok ? ((await res.json().catch(() => null)) as { sources?: { name: string }[] } | null) : null;
+  return (body?.sources ?? []).map((source) => source.name);
+}
+
+async function readSourceSecrets(): Promise<SourceSecretSummary[]> {
+  const res = await fetch("/api/v1/settings/source-secrets").catch(() => null);
+  const body = res?.ok ? ((await res.json().catch(() => null)) as { secrets?: SourceSecretSummary[] } | null) : null;
+  return body?.secrets ?? [];
+}
+
 type Initial = {
   dataSource: DataSourcePayload;
   providers: SettingsPayload;
@@ -110,7 +126,23 @@ export default function SetupWizard({ initial }: { initial: Initial }) {
   const [external, setExternal] = useState(!(initial.dataSource.builtin?.inUse ?? false));
   const dataBody = () =>
     hasBuiltin && !external ? { builtin: true, label: data.label } : { ...deriveEndpoints(data.rootUrl), label: data.label };
-  const dataReady = (hasBuiltin && !external) || Boolean(data.rootUrl.trim());
+  const useBuiltin = hasBuiltin && !external;
+  const [secrets, setSecrets] = useState<SourceSecretSummary[] | null>(null);
+  const [sourceNames, setSourceNames] = useState<string[] | null>(null);
+  const readSources = useCallback(() => readSourceNames().then(setSourceNames), []);
+  useEffect(() => {
+    if (!useBuiltin || stepName !== "data") return;
+    let live = true;
+    void Promise.all([readSourceNames(), readSourceSecrets()]).then(([names, saved]) => {
+      if (!live) return;
+      setSourceNames(names);
+      setSecrets(saved);
+    });
+    return () => {
+      live = false;
+    };
+  }, [useBuiltin, stepName]);
+  const dataReady = useBuiltin ? (sourceNames?.length ?? 0) > 0 : Boolean(data.rootUrl.trim());
   const [savingData, setSavingData] = useState(false);
   const [testingData, setTestingData] = useState(false);
 
@@ -477,7 +509,8 @@ export default function SetupWizard({ initial }: { initial: Initial }) {
             <div className="grid gap-3 mb-4">
               {external ? null : (
                 <p className="text-ui-body text-text2">
-                  This install runs its own DeepORG. You add your databases after setup, in Company, under Data.
+                  This install runs its own DeepORG. Connect one source of company data. OpenNeko reads it to learn
+                  your business in the next steps.
                 </p>
               )}
               <Checkbox
@@ -519,14 +552,30 @@ export default function SetupWizard({ initial }: { initial: Initial }) {
           </Field>
           </>
           )}
+          {useBuiltin && secrets && sourceNames ? (
+            <div className="grid gap-4">
+              {sourceNames.length > 0 ? (
+                <p className="m-0 text-ui-body text-text">
+                  Connected: {sourceNames.join(", ")}. You can add more sources after setup.
+                </p>
+              ) : (
+                <FirstSourceForm onAdded={() => void readSources()} />
+              )}
+              <Disclosure title="More options: an API, files, or a private key">
+                <div className="grid gap-4">
+                  <SourceSecretsPanel initialSecrets={secrets} onSecrets={setSecrets} />
+                  <SourcesPanel secrets={secrets} onChanged={() => void readSources()} />
+                </div>
+              </Disclosure>
+            </div>
+          ) : null}
           <InlineError message={dataError} />
           <div className="flex justify-end gap-2.5 mt-5 max-[720px]:flex-col max-[720px]:items-stretch [&>button]:max-[720px]:w-full">
-            <Button
-              onClick={testData}
-              disabled={testingData || !dataReady}
-            >
-              {testingData ? "Testing…" : "Test connection"}
-            </Button>
+            {useBuiltin ? null : (
+              <Button onClick={testData} disabled={testingData || !dataReady}>
+                {testingData ? "Testing…" : "Test connection"}
+              </Button>
+            )}
             <Button
               variant="primary"
               onClick={saveDataAndAdvance}
