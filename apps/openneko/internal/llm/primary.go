@@ -13,8 +13,7 @@ type Querier interface {
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
 }
 
-// DecryptSecrets is decryptSecrets() in packages/llm/src/llm.ts: a value that
-// is not a string, or is empty, is left out.
+// DecryptSecrets leaves out a value that is not a string, or is empty.
 func DecryptSecrets(secretsDir string, raw map[string]any) (map[string]string, error) {
 	out := map[string]string{}
 	for k, v := range raw {
@@ -76,8 +75,7 @@ func loadStored(ctx context.Context, db Querier, secretsDir, orgID, scope string
 	return &row, nil
 }
 
-// PrimarySettings is resolvePrimaryProviderConfig(orgId) in llm.ts. A stored
-// row that does not pass Validate is an error; no stored row gives the default.
+// PrimarySettings returns an error for a stored row that does not pass Validate; no stored row gives the default.
 func PrimarySettings(ctx context.Context, db Querier, secretsDir, orgID string) (Settings, error) {
 	row, err := loadStored(ctx, db, secretsDir, orgID, "primary")
 	if err != nil {

@@ -31,8 +31,7 @@ var runStopPoll = 5 * time.Second
 // workflow turn can run longer than that.
 var runHeartbeat = time.Minute
 
-// agentSlots is acquireAgentSlot() in packages/llm/src/work/agent-slots.ts:
-// a process-wide limit on running turns, first come first served.
+// agentSlots is a process-wide limit on running turns, first come first served.
 type agentSlots struct {
 	applyMu sync.Mutex
 	mu      sync.Mutex
@@ -143,7 +142,7 @@ type liveRun struct {
 	stoppedBy string
 }
 
-// runRegistry is lib/neko-run-registry.ts and agent-shutdown.ts: the turns
+// runRegistry holds the turns
 // that run in this process, their cancel and their live subscribers.
 type runRegistry struct {
 	mu   sync.Mutex
@@ -574,9 +573,8 @@ func (a *API) appendRunEvent(ctx context.Context, orgID, threadID, runID string,
 // row is written by the host call, so the run's store skips it.
 const cardRepairUsageSource = "card_repair"
 
-// runSpendGuard is createRunSpendGuard() in packages/llm/src/spend/run-guard.ts:
-// once the run's spend passes its reserved cap, the next event stops the
-// run. A tool call carries the running turn's cost so far.
+// runSpendGuard stops the run at the next event
+// once the run's spend passes its reserved cap. A tool call carries the running turn's cost so far.
 type runSpendGuard struct {
 	api   *API
 	runID string

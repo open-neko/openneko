@@ -7,8 +7,7 @@ import (
 	"time"
 )
 
-// workflowPromptInput holds the arguments of buildWorkflowRunnerPrompt() in
-// packages/llm/src/workflows/runner-prompt.ts. Steps is the stored steps
+// workflowPromptInput holds the arguments of buildWorkflowRunnerPrompt. Steps is the stored steps
 // array, parsed with jsParse.
 type workflowPromptInput struct {
 	Backend             string         `json:"backend"`

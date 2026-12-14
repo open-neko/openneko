@@ -114,8 +114,6 @@ func (a *API) actionPolicyGet(w http.ResponseWriter, r *http.Request) {
 
 const maxTargetPatterns = 200
 
-// parseTargetPatterns is parseTargetPatterns(input, "value") in
-// apps/web/src/lib/target-patterns.ts.
 func parseTargetPatterns(input any) ([]string, string) {
 	const listError = "patterns must be a list of strings"
 	var raw []any

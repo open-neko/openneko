@@ -1,6 +1,5 @@
 // Package setup drives OpenNeko's first-run admin onboarding from the terminal
-// by calling the same web endpoints the browser wizard uses
-// (apps/web/src/app/settings/SetupWizard.tsx). The web app is the single source
+// by calling the same web endpoints the browser wizard uses. The web app is the single source
 // of truth — this package adds no config-writing logic of its own, so the CLI
 // and browser paths can never drift. Choosing "finish in the browser" simply
 // skips the calls and prints the URL.

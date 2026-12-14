@@ -9,8 +9,6 @@ import (
 
 var publicModelHost = regexp.MustCompile(`(?i)(googleapis\.com|anthropic\.com|openai\.com|openrouter\.ai|x\.ai|mistral\.ai)$`)
 
-// DeploymentProfile is resolveDeploymentProfile() of
-// packages/llm/src/work/deployment-profile.ts.
 func DeploymentProfile() string {
 	profile := strings.ToLower(os.Getenv("OPENNEKO_PROFILE"))
 	if slices.Contains([]string{"solo", "team", "org", "hardened"}, profile) {

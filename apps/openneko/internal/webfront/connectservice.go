@@ -36,7 +36,7 @@ type connectComplete struct {
 	OAuthState   string
 }
 
-// mcpOAuthState matches OauthState in the worker's former mcp-oauth.ts, so a
+// mcpOAuthState keeps the shape the worker used before, so a
 // flow begun before an upgrade ends.
 type mcpOAuthState struct {
 	MCPURL                 string   `json:"mcpUrl"`
@@ -356,8 +356,7 @@ func mcpResourceMetadataURL(mcpURL string) (string, error) {
 	return u.String(), nil
 }
 
-// mcpAuthorizationURL matches buildAuthorizationUrl() of the worker's former
-// mcp-oauth.ts, with URLSearchParams order and encoding.
+// mcpAuthorizationURL uses URLSearchParams order and encoding.
 func mcpAuthorizationURL(endpoint, clientID, redirectURI, state, verifier string, scopes []string) (string, error) {
 	u, err := url.Parse(endpoint)
 	if err != nil || u.Scheme == "" || u.Host == "" {

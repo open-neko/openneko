@@ -56,7 +56,7 @@ func (a *API) runWorkflowFilter(ctx context.Context, orgID, runID string) (func(
 	return a.workflowVisibility(ctx, *act)
 }
 
-// botChatOwner is botChatOwner() in packages/llm/src/work/bot.ts: "" when the
+// botChatOwner gives "" when the
 // thread is not a bot chat.
 func (a *API) botChatOwner(ctx context.Context, orgID, threadID string) (string, error) {
 	if threadID == "" {

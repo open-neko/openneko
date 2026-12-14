@@ -104,7 +104,6 @@ func parseNumeric(s string) float64 {
 	return n
 }
 
-// spendSettingsFor is getSpendSettings() in packages/llm/src/spend/settings.ts.
 func (a *API) spendSettingsFor(ctx context.Context, orgID string, now time.Time) (*spendSettings, error) {
 	limits, err := spendLimits(ctx, a.DB, orgID, "")
 	if err != nil {
@@ -258,7 +257,7 @@ func (a *API) adminSpend(w http.ResponseWriter, r *http.Request) {
 	a.sendSpendSettings(w, r, act.OrgID)
 }
 
-// spendAmount is amount() in settings.ts: a positive dollar amount, as
+// spendAmount gives a positive dollar amount, as
 // micros, at most the ceiling.
 func spendAmount(v any, label string, ceiling float64) (float64, error) {
 	n, ok := v.(float64)
@@ -290,7 +289,6 @@ func spendAuditLimits(s *spendSettings) map[string]any {
 	}
 }
 
-// saveSpendLimits is saveSpendLimits() in settings.ts.
 func (a *API) saveSpendLimits(ctx context.Context, act actor, draft map[string]any) (*spendSettings, error) {
 	ceilings := spendCeilingMicros()
 	keys := [5]string{"runCapUsd", "orgHourlyUsd", "orgDailyUsd", "workflowHourlyUsd", "workflowDailyUsd"}
@@ -366,7 +364,7 @@ func (a *API) sendSpendResult(w http.ResponseWriter, r *http.Request, settings *
 	}
 }
 
-// readJSONObject is readJsonBody() in lib/groups-admin.ts: nil unless the
+// readJSONObject gives nil unless the
 // body is a JSON object.
 func readJSONObject(r *http.Request) map[string]any {
 	body, _ := readBody(r)
@@ -409,7 +407,6 @@ func (a *API) adminSpendAlertAck(w http.ResponseWriter, r *http.Request) {
 	sendError(w, http.StatusNotFound, "Alert not found or already acknowledged.")
 }
 
-// saveWorkflowSpendOverride is saveWorkflowSpendOverride() in settings.ts.
 func (a *API) saveWorkflowSpendOverride(ctx context.Context, act actor, workflowID string, hourlyUSD, dailyUSD any) (*spendSettings, error) {
 	ceilings := spendCeilingMicros()
 	var exists bool

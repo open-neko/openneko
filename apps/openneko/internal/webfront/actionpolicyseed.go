@@ -32,8 +32,7 @@ var defaultActionPolicies = []defaultActionPolicy{
 		[]string{"channel_admin"}, []string{"internal", "external"}, true, 95},
 }
 
-// SeedDefaultActionPolicies matches seedDefaultActionPolicies() in
-// packages/llm/src/workflows/policy-engine.ts for the instance org.
+// SeedDefaultActionPolicies seeds the default action policies for the instance org.
 func (a *API) SeedDefaultActionPolicies(ctx context.Context) error {
 	orgID, err := a.OrgID(ctx)
 	if err != nil {

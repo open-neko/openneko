@@ -15,7 +15,6 @@ import (
 	"github.com/open-neko/neko/apps/openneko/internal/llm"
 )
 
-// buildProfilerPrompt is buildProfilerPrompt() in packages/llm/src/profiler.ts.
 func buildProfilerPrompt(orgName, companyNote string, k knowledgePack) string {
 	tool := func(name string) string { return "mcp_neko_graphjin_" + name }
 	queryTool := graphjinExecuteTool
@@ -72,7 +71,6 @@ var (
 	profileFailure = regexp.MustCompile(`(?i)\b(i am sorry|unable to connect|restricted network|business_profile\.md|execute the graphql query yourself|graphjin server|could not access|couldn't access|cannot access|no direct access)\b`)
 )
 
-// validateBusinessProfile is validateBusinessProfile() in profiler.ts.
 func validateBusinessProfile(raw string) (string, error) {
 	profile := jsTrim(raw)
 	if m := markdownFence.FindStringSubmatch(profile); m != nil {

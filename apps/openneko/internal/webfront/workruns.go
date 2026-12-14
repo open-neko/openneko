@@ -25,8 +25,7 @@ var (
 	runStreamDoneGrace = 5 * time.Second
 )
 
-// hostProvision is ensureHostConfigProvisioned() in
-// packages/llm/src/host-provision.ts: provisioning runs again only when the
+// hostProvision runs provisioning again only when the
 // org's provider and data source rows change.
 type hostProvision struct {
 	mu      sync.Mutex

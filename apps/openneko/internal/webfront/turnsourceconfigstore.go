@@ -24,8 +24,7 @@ func cutUTF16(s string, n int) string {
 	return string(utf16.Decode(units[:n]))
 }
 
-// gjPost is graphjinQuery() in packages/llm/src/graphjin/client.ts for a
-// configuration query: data and the error messages, or an error when
+// gjPost sends a configuration query: it gives data and the error messages, or an error when
 // DeepORG does not answer 2xx.
 func gjPost(ctx context.Context, endpoint, token, query string) (any, []string, error) {
 	return gjPostVars(ctx, endpoint, token, query, &jsObj{})
@@ -117,8 +116,6 @@ func (a *API) selectGraphjinSource(ctx context.Context, orgID string, dataSource
 	return &src, view, nil, nil
 }
 
-// readSourceConfigView is readSourceConfigView() in
-// packages/llm/src/work/control-plane.ts.
 func (a *API) readSourceConfigView(ctx context.Context, orgID, userID string, dataSourceID *string) (any, error) {
 	src, source, early, err := a.selectGraphjinSource(ctx, orgID, dataSourceID,
 		"multiple enabled data sources exist; choose a dataSourceId with list_data_sources first")
@@ -206,8 +203,6 @@ var (
 	urlUserinfo         = regexp.MustCompile(`(?i)\b([a-z][a-z0-9+.-]*://)[^/\s@]*@`)
 )
 
-// isSensitiveConfigKey is isSensitiveConfigKey() in
-// packages/llm/src/graphjin/config-redact.ts.
 func isSensitiveConfigKey(key string) bool {
 	k := strings.ReplaceAll(strings.ToLower(key), "-", "_")
 	if containsString(sensitiveConfigKeys, k) {

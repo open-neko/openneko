@@ -131,7 +131,6 @@ func listLimit(args *jsObj) int {
 	return 50
 }
 
-// confirmationCard is confirmationCard() in packages/llm/src/workflows/builder-cards.ts.
 func confirmationCard(surfaceID, label, title, body string) any {
 	return []any{
 		jsObjOf("version", "v1.0", "createSurface", jsObjOf("surfaceId", surfaceID, "catalogId", "urn:app:catalog:briefing:v1")),

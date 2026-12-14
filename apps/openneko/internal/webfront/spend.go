@@ -14,7 +14,6 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// spendExceeded is SpendBudgetExceeded in packages/llm/src/spend/admission.ts.
 type spendExceeded struct {
 	budget                                string
 	limitMicros, committedMicros, reserve float64

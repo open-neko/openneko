@@ -211,7 +211,6 @@ func graphjinConfigTables(raw []byte) ([]any, error) {
 	return tables, nil
 }
 
-// verifyPackQueryTables is verifyPackQueryTables() of packages/llm/src/graphjin/pack-source.ts.
 func (a *API) verifyPackQueryTables(ctx context.Context, tables []any) error {
 	if len(tables) == 0 {
 		return nil

@@ -21,7 +21,6 @@ func (e *groupError) Error() string { return e.message }
 
 func groupErr(code, message string) error { return &groupError{code, message} }
 
-// groupFailure is groupErrorResponse() in apps/web/src/lib/groups-admin.ts.
 func (a *API) groupFailure(w http.ResponseWriter, r *http.Request, err error) {
 	var ge *groupError
 	if errors.As(err, &ge) {

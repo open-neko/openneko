@@ -159,7 +159,7 @@ func (a *API) completeSignIn(ctx context.Context, r *http.Request, code, state s
 	return userID, a.syncIdentityGroups(ctx, orgID, userID, id)
 }
 
-// appRedirect matches appRedirect() in apps/web/src/lib/public-url.ts: a
+// appRedirect sends a
 // relative Location, so the browser keeps its own origin.
 func appRedirect(w http.ResponseWriter, path string) {
 	if !strings.HasPrefix(path, "/") || strings.HasPrefix(path, "//") {
@@ -195,7 +195,6 @@ func macOf(secret, payload string) string {
 	return base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
 }
 
-// writeSession matches writeSessionCookie() in apps/web/src/lib/auth.ts.
 func (a *API) writeSession(w http.ResponseWriter, r *http.Request, userID string) error {
 	secret, err := a.signingSecret()
 	if err != nil {
@@ -314,8 +313,7 @@ func (a *API) provisioned(ctx context.Context, email string) (bool, error) {
 	return found, err
 }
 
-// upsertUser matches upsertUserFromIdentity() in apps/web/src/lib/auth.ts:
-// match by subject, then by an email with no subject yet, else insert.
+// upsertUser matches by subject, then by an email with no subject yet, else inserts.
 func (a *API) upsertUser(ctx context.Context, orgID string, id identity) (string, error) {
 	status := a.Gate.Status(ctx)
 	info := parseProvider(status.Provider)
@@ -385,8 +383,7 @@ func (a *API) upsertUser(ctx context.Context, orgID string, id identity) (string
 
 var errLockout = errors.New("refusing to remove the last active administrator")
 
-// syncIdentityGroups matches syncIdentityGroups() in apps/web/src/lib/auth.ts
-// and reconcileSignInGroups() in packages/db/src/groups.ts. A sync that would
+// syncIdentityGroups matches reconcileSignInGroups() in packages/db/src/groups.ts. A sync that would
 // remove the last administrator rolls back and keeps the previous groups.
 func (a *API) syncIdentityGroups(ctx context.Context, orgID, userID string, id identity) error {
 	provider := "oidc"

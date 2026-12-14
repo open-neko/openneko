@@ -24,7 +24,7 @@ import (
 	"github.com/open-neko/openneko/apps/ax-harness/keydoor"
 )
 
-// The Ax backend of packages/llm/src/agent-backends/ax.ts and harness-turn.ts:
+// The Ax backend of harness-turn.ts:
 // one ax-harness turn in openneko serve. The model keys stay in the key door;
 // the start frame carries a token for the turn and never a key.
 
@@ -55,7 +55,6 @@ func readLimitInt(name string, fallback, lo, hi int) int {
 	return n
 }
 
-// agentLimitsFor is agentLimits() in packages/llm/src/agent-limits.ts.
 func agentLimitsFor(kind string) agentLimits {
 	l := agentLimits{
 		MaxTurns:                readLimitInt("OPENNEKO_AGENT_MAX_TURNS", 25, 1, 500),
@@ -117,8 +116,7 @@ func (l agentLimits) axSpec(spec *jsObj) {
 
 var turnSectionOpeners = []string{"<operator-profile>", "<bot>", "<workspace>", "<long_term_memory>", "<conversation_so_far>", "<files>"}
 
-// splitStablePrompt is splitStablePrompt() in prompts/stable-prefix.ts: the
-// text before the first per-turn section is the same for every turn of the
+// splitStablePrompt splits off the text before the first per-turn section, which is the same for every turn of the
 // org, so providers can cache it.
 func splitStablePrompt(prompt string) (string, string) {
 	cut := -1

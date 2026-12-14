@@ -10,7 +10,6 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// AxModelRoute is AxModelRoute in packages/llm/src/provider-runtime.ts.
 type AxModelRoute struct {
 	Provider string
 	Model    string
@@ -20,7 +19,6 @@ type AxModelRoute struct {
 	Price    *Price
 }
 
-// AxBackendConfig is AxBackendConfig in packages/llm/src/agent-backends/ax.ts.
 type AxBackendConfig struct {
 	Route               AxModelRoute
 	Fallback            *AxModelRoute
@@ -61,7 +59,6 @@ func positiveInt(v any) int {
 	return int(f)
 }
 
-// IsReasoningEffort is isReasoningEffort() in packages/llm/src/agent-limits.ts.
 func IsReasoningEffort(v any) bool {
 	s, _ := v.(string)
 	return s == "low" || s == "medium" || s == "high"
@@ -86,9 +83,7 @@ func axBackendConfig(provider string, model *string, enabled bool, config map[st
 		MaxOutputTokens: positiveInt(config["max_output_tokens"]), ReasoningEffort: effort}, nil
 }
 
-// ResolveAgentBackend is resolveAgentBackend() in
-// packages/llm/src/agent-backend-resolver.ts: the "turn" task's model record
-// wins over the primary provider row, and its fallback record joins it. Nil
+// ResolveAgentBackend uses the "turn" task's model record over the primary provider row, and its fallback record joins it. Nil
 // means no model is configured. Keys never travel with it.
 func ResolveAgentBackend(ctx context.Context, db DB, orgID string) (*AxBackendConfig, error) {
 	var (

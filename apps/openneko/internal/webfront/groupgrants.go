@@ -128,7 +128,6 @@ func toPlainFilterValue(v any) any {
 	}
 }
 
-// compileRowFilter is compileRowFilter() in packages/llm/src/graphjin/row-filter.ts.
 func compileRowFilter(filter any) string {
 	obj, ok := filter.(map[string]any)
 	if !ok {
@@ -168,7 +167,6 @@ func compileRowFilter(filter any) string {
 	return fmt.Sprintf("{ %s: { %s: %s } }", column, op, operand)
 }
 
-// buildGroupGrantsModel is buildGroupGrantsModel() in packages/llm/src/graphjin/group-grants.ts.
 func buildGroupGrantsModel(groups []groupGrantGroup, rules []dataAccessRuleInput, apiOperationHolders map[string][]string) (groupGrantsModel, error) {
 	grants := map[string]map[string][]groupTableGrant{}
 	roleNames := map[string]string{}
@@ -322,7 +320,6 @@ func sameYAMLStructure(a, b string) bool {
 	return jsStringify(av, false) == jsStringify(bv, false)
 }
 
-// applyGroupGrantsToConfig is applyGroupGrantsToConfig() in packages/llm/src/graphjin/group-grants.ts.
 func applyGroupGrantsToConfig(raw string, model groupGrantsModel, previousReadModes map[string]string) (groupGrantsConfigResult, error) {
 	doc, err := parseGroupGrantsYAML(raw)
 	if err != nil {
@@ -502,7 +499,6 @@ func applyGroupGrantsToConfig(raw string, model groupGrantsModel, previousReadMo
 	return groupGrantsConfigResult{Content: content, Changed: true}, nil
 }
 
-// listConfigAPIOperations is listConfigApiOperations() in packages/llm/src/graphjin/group-grants.ts.
 func listConfigAPIOperations(raw string) []string {
 	doc, err := parseGroupGrantsYAML(raw)
 	if err != nil {
@@ -550,7 +546,6 @@ func (a *API) graphjinAPIOperations(ctx context.Context) []string {
 	return listConfigAPIOperations(string(doc))
 }
 
-// readDatabaseSourceReadModes is readDatabaseSourceReadModes() in packages/llm/src/graphjin/group-grants.ts.
 func readDatabaseSourceReadModes(raw string) map[string]string {
 	modes := map[string]string{}
 	doc, err := parseGroupGrantsYAML(raw)
@@ -582,7 +577,6 @@ func readDatabaseSourceReadModes(raw string) map[string]string {
 	return modes
 }
 
-// removeGroupGrantsFromConfig is removeGroupGrantsFromConfig() in packages/llm/src/graphjin/group-grants.ts.
 func removeGroupGrantsFromConfig(raw string, previousReadModes map[string]string) (groupGrantsConfigResult, error) {
 	cleared, err := applyGroupGrantsToConfig(raw, groupGrantsModel{
 		Roles:         []groupGrantsRole{},
@@ -659,8 +653,6 @@ func (a *API) defaultGraphjinEndpoint(ctx context.Context, orgID string) (string
 	return clean, nil
 }
 
-// fetchGraphjinColumnCatalog is fetchGraphjinColumnCatalog() in
-// apps/worker/src/graphjin/group-grants-service.ts.
 func (a *API) fetchGraphjinColumnCatalog(ctx context.Context, orgID, endpoint string, sources []string) (map[string][]catalogTableColumns, error) {
 	wanted := map[string]bool{}
 	for _, s := range sources {

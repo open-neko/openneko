@@ -506,7 +506,6 @@ func (a *API) workUpload(w http.ResponseWriter, r *http.Request) {
 	}{name, len(file.data), "uploads/" + threadID + "/" + name, absolute}})
 }
 
-// safeFileName is safeFileName() in apps/web/src/lib/work-files.ts.
 func safeFileName(name string) string {
 	base := strings.TrimRight(name, "/")
 	if base != "" {

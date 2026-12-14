@@ -16,9 +16,6 @@ import (
 	"github.com/open-neko/neko/apps/openneko/internal/sourcecheck"
 )
 
-// This file is packages/llm/src/graphjin/config-change.ts, with the file
-// source checks of file-source.ts and file-source-assets.ts.
-
 const passwordRequiredMessage = "OpenNeko needs a login with a password. Save the password for this login first."
 
 var errPasswordRequired = errors.New(passwordRequiredMessage)

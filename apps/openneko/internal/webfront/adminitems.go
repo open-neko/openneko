@@ -102,7 +102,6 @@ func (a *API) queryOptions(ctx context.Context, sql string, args ...any) ([]item
 	})
 }
 
-// listItemOptions is listItemOptions() in apps/web/src/lib/groups-admin.ts.
 func (a *API) listItemOptions(ctx context.Context, orgID, typ string) ([]itemOption, error) {
 	out := []itemOption{}
 	switch typ {
@@ -267,8 +266,7 @@ func catalogWhere(kind string, databaseName *string) string {
 	return fmt.Sprintf("{ and: [%s, { database_name: { eq: %s } }] }", byKind, jsStringify(*databaseName, false))
 }
 
-// graphjinCatalog is graphjinCatalog() in apps/web/src/lib/groups-admin.ts:
-// DeepORG that does not answer gives the rows read so far.
+// graphjinCatalog gives the rows read so far when DeepORG does not answer.
 func (a *API) graphjinCatalog(ctx context.Context, orgID, kind string, databaseName *string) ([]catalogRow, error) {
 	var graphqlURL *string
 	err := a.DB.QueryRow(ctx, `select graphql_url from data_source where org_id = $1 and enabled = true
@@ -814,8 +812,7 @@ func isRowFilterLiteral(v any) bool {
 	return false
 }
 
-// parseRowFilter is parseRowFilter() in packages/llm/src/graphjin/row-filter.ts
-// without the column list.
+// parseRowFilter parses a row filter without the column list.
 func parseRowFilter(input any) (any, error) {
 	nodes := 0
 	var visit func(value any, depth int, path string) (any, error)

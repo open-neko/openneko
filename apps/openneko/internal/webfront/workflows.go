@@ -100,8 +100,7 @@ func (a *API) workflows(w http.ResponseWriter, r *http.Request) {
 	sendJSON(w, http.StatusOK, map[string]any{"workflows": out})
 }
 
-// workflowHidden is requireWorkflow() in apps/web/src/lib/entitlements.ts: a
-// workflow that does not exist is not hidden.
+// workflowHidden does not hide a workflow that does not exist.
 func (a *API) workflowHidden(ctx context.Context, act actor, workflowID string) (bool, error) {
 	if !isUUID(workflowID) {
 		return false, nil

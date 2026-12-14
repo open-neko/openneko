@@ -14,7 +14,6 @@ type Endpoint struct {
 	Port int    `json:"port,omitempty"`
 }
 
-// Runtime is resolveProviderRuntime() in packages/llm/src/provider-runtime.ts.
 type Runtime struct {
 	Model            string
 	BaseURL          string
@@ -205,7 +204,6 @@ func ResolveRuntime(provider, model string, config map[string]any) (Runtime, err
 	return Runtime{}, fmt.Errorf("unknown provider %q", provider)
 }
 
-// Settings is a ResolvedPrimaryProviderConfig in packages/llm/src/llm.ts.
 type Settings struct {
 	Source   string
 	Provider string

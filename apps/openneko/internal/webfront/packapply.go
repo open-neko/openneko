@@ -881,7 +881,6 @@ func packPolicyChoice(policy map[string]any, inputs map[string]any) any {
 	return policy["mode"]
 }
 
-// packPolicyControlsWrite is packPolicyControlsWrite() of declarative.ts.
 func packPolicyControlsWrite(bundle *packs.Bundle, policy map[string]any) bool {
 	kinds := stringList(policy["appliesToKinds"])
 	for _, art := range bundle.Artifacts {

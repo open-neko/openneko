@@ -56,8 +56,7 @@ type packInstall struct {
 	connections    []packConnection
 }
 
-// personalPackAccount matches the POST and DELETE handlers in
-// apps/web/src/app/api/v1/my/pack-accounts/[packId]/[connectionKey]/route.ts.
+// personalPackAccount handles the POST and DELETE methods.
 func (a *API) personalPackAccount(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	orgID, err := a.OrgID(ctx)
@@ -150,7 +149,6 @@ func (a *API) packFailed(w http.ResponseWriter, r *http.Request, err error) bool
 	return true
 }
 
-// holdsPack matches holdsItem("pack", id) in apps/web/src/lib/entitlements.ts.
 func (a *API) holdsPack(ctx context.Context, orgID, userID, packID string) (bool, error) {
 	role, err := a.role(ctx, orgID, userID)
 	if err != nil {
@@ -160,7 +158,6 @@ func (a *API) holdsPack(ctx context.Context, orgID, userID, packID string) (bool
 	return held.has(packID), err
 }
 
-// packCallbackURI matches packOAuthCallbackUri() of the former apps/web/src/lib/pack-oauth.ts.
 func (a *API) packCallbackURI(r *http.Request, packID, key string) string {
 	base := a.PublicURL
 	if base == "" {
@@ -200,7 +197,7 @@ func originOf(u *url.URL) string {
 	return scheme + "://" + host + ":" + port
 }
 
-// packStateCookie matches writePackOAuthState() of the former apps/web/src/lib/pack-oauth.ts,
+// packStateCookie keeps the earlier format,
 // so a flow that Node began before an upgrade ends in Go.
 func (a *API) packStateCookie(value map[string]any) (string, error) {
 	secret := a.Gate.sessionSecret()

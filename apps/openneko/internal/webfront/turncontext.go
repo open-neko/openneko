@@ -39,8 +39,7 @@ type runActorRow struct {
 	UserID, Role string
 }
 
-// turnContext is what runChatTurn() in packages/llm/src/work/run-chat-turn.ts
-// holds before it starts the agent. AllowedSkills is nil when the run may
+// turnContext is what runChatTurn holds before it starts the agent. AllowedSkills is nil when the run may
 // load every skill. Compaction is set only when this turn folded the
 // transcript.
 type turnContext struct {
@@ -357,8 +356,7 @@ func turnWorkspace(orgID, threadID, runID string) (agentWorkspace, error) {
 
 var knowledgeSnapshotFiles = []string{"tables.json", "namespaces.json", "insights.json", "syntax.json", "INDEX.md", "mode.json"}
 
-// readKnowledgePack is readKnowledgePack() in packages/llm/src/knowledge-pack.ts:
-// the snapshot when it is whole, else the loose files.
+// readKnowledgePack reads the snapshot when it is whole, else the loose files.
 func readKnowledgePack(root string) knowledgePack {
 	files := map[string]string{}
 	if snap := readKnowledgeSnapshot(root); snap != nil {
@@ -432,8 +430,6 @@ func envCount(name string, fallback int) int {
 	return int(n)
 }
 
-// compactTranscript is compactIfNeeded() in
-// packages/llm/src/work/compact-transcript.ts.
 func compactTranscript(ctx context.Context, orgID string, messages []transcriptMessage, prior *threadCompaction, now string,
 	summarize func(ctx context.Context, orgID, prior, transcript string) (string, error)) (string, []transcriptMessage, *threadCompaction, error) {
 	found := -1

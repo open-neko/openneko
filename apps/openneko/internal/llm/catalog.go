@@ -193,7 +193,6 @@ func ResearchFields(provider string) []Field {
 	return []Field{}
 }
 
-// FormErrors is validateConfig() in apps/web/src/lib/provider-settings.ts.
 func FormErrors(scope, provider, model string, enabled bool, config map[string]any, secrets map[string]string) []string {
 	if scope == "research" && (!enabled || provider == "disabled") {
 		return nil

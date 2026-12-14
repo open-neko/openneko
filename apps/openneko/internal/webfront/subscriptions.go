@@ -283,7 +283,6 @@ func (a *API) mutationLoop(r *http.Request, orgID, workflowID, table string) (st
 	return keyword, reason, nil
 }
 
-// mutationLoopText is detectMutationLoop() in packages/llm/src/workflows/cycle-detection.ts.
 func mutationLoopText(table, goal, description string, steps []byte) (string, string) {
 	parts := []string{goal, description}
 	var list []any
@@ -604,8 +603,7 @@ var graphjinClient = &http.Client{
 	},
 }
 
-// graphjinQuery is graphjinQuery() in packages/llm/src/graphjin/client.ts
-// with no token: it gives the data and the errors in Node's shape.
+// graphjinQuery sends the query with no token: it gives the data and the errors in Node's shape.
 func graphjinQuery(r *http.Request, endpoint, query string) (json.RawMessage, []json.RawMessage, error) {
 	payload, _ := json.Marshal(map[string]any{"query": query, "variables": map[string]any{}})
 	req, err := http.NewRequestWithContext(r.Context(), http.MethodPost, endpoint, bytes.NewReader(payload))

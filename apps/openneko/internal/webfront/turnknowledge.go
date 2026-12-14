@@ -48,7 +48,6 @@ type knowledgeFile struct {
 	Bytes int    `json:"bytes"`
 }
 
-// knowledgeResult is PrefetchKnowledgeResult in packages/llm/src/knowledge-pack.ts.
 type knowledgeResult struct {
 	OK    bool            `json:"ok"`
 	Files []knowledgeFile `json:"files"`
@@ -70,7 +69,6 @@ type knowledgeRefreshCall struct {
 	result knowledgeResult
 }
 
-// readKnowledgeSnapshot is readKnowledgeSnapshot() in packages/llm/src/knowledge-cache.ts.
 func readKnowledgeSnapshot(root string) *knowledgeSnapshot {
 	raw, err := os.ReadFile(filepath.Join(root, knowledgeSnapshotName))
 	if err != nil {
@@ -155,8 +153,7 @@ func snapshotResult(s *knowledgeSnapshot) knowledgeResult {
 	return r
 }
 
-// refreshKnowledgeSnapshot is refreshKnowledgeSnapshot() in
-// packages/llm/src/knowledge-cache.ts: one whole snapshot, replaced only
+// refreshKnowledgeSnapshot keeps one whole snapshot, replaced only
 // after the same catalog revision is read before and after the build.
 func refreshKnowledgeSnapshot(root, source, mode string, refresh bool,
 	revision func() (string, error), build func() (map[string]string, error)) knowledgeResult {
@@ -233,9 +230,8 @@ func refreshKnowledgeOnce(root, source, mode string, cached *knowledgeSnapshot,
 	return knowledgeFailed(errors.New("DeepORG catalog changed during knowledge refresh; retrying on the next sweep"))
 }
 
-// prefetchKnowledge is prefetchKnowledgeForOrg() in
-// packages/llm/src/knowledge-pack.ts: auth_mode jwt builds the slim catalog
-// pack with a service token; any other mode keeps the discovery dumps.
+// prefetchKnowledge builds the slim catalog
+// pack with a service token for auth_mode jwt; any other mode keeps the discovery dumps.
 func (a *API) prefetchKnowledge(ctx context.Context, orgID, destDir string, refresh bool) knowledgeResult {
 	var id, authMode, graphqlURL string
 	var mcpURL *string
@@ -354,7 +350,6 @@ func knowledgePost(ctx context.Context, endpoint, token, query string) (int, []b
 	return resp.StatusCode, raw, err
 }
 
-// prefetchLegacyKnowledge is prefetchKnowledgePack() in packages/llm/src/knowledge-pack.ts.
 func prefetchLegacyKnowledge(ctx context.Context, discoveryURL, destDir string) knowledgeResult {
 	if err := os.MkdirAll(destDir, 0o755); err != nil {
 		return knowledgeFailed(err)
@@ -560,8 +555,7 @@ func (s *orderedScores) add(k string, n int) {
 	s.vals[k] += n
 }
 
-// buildAgenticKnowledge is prefetchAgenticKnowledgePack() in
-// packages/llm/src/knowledge-pack.ts. It returns the six pack files and the
+// buildAgenticKnowledge returns the six pack files and the
 // result's file list.
 func buildAgenticKnowledge(ctx context.Context, endpoint, token string) (map[string]string, []knowledgeFile, error) {
 	queries := []string{
@@ -772,9 +766,8 @@ func buildAgenticKnowledge(ctx context.Context, endpoint, token string) (map[str
 	return files, written, nil
 }
 
-// syncSkillIndex is syncSkillIndex() in packages/llm/src/work/skill-index.ts:
-// a new or changed description clears the vector, and the embedding job
-// indexes it later.
+// syncSkillIndex clears the vector for a new or changed description,
+// and the embedding job indexes it later.
 func (a *API) syncSkillIndex(ctx context.Context, orgID string, skills []installedSkill) error {
 	rows, err := a.DB.Query(ctx, `select skill_name, document from skill_embedding where org_id = $1`, orgID)
 	if err != nil {

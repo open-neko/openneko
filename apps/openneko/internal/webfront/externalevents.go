@@ -45,8 +45,6 @@ type externalEventDispatchResult struct {
 	Decisions []externalEventDecision `json:"decisions"`
 }
 
-// externalEventFilterMatches is externalEventFilterMatches() in
-// packages/llm/src/workflows/external-events.ts.
 func externalEventFilterMatches(filter any, event externalEventMatch) bool {
 	var name, source any
 	switch f := filter.(type) {
@@ -199,8 +197,6 @@ func (a *API) handleExternalEventMatch(ctx context.Context, sub externalEventSub
 	}, nil
 }
 
-// dispatchExternalEvent is dispatchExternalEvent() in
-// packages/llm/src/workflows/external-events.ts.
 func (a *API) dispatchExternalEvent(ctx context.Context, orgID string, event externalEventMatch) (externalEventDispatchResult, error) {
 	if a == nil || a.DB == nil {
 		return externalEventDispatchResult{Decisions: []externalEventDecision{}}, nil

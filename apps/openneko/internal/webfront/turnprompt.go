@@ -381,8 +381,6 @@ func jsArrayHead(v any, n int) []any {
 	return nil
 }
 
-// compactInsightsDigest is compactInsightsDigest() in
-// packages/llm/src/prompts/sections.ts.
 func compactInsightsDigest(raw string) string {
 	field, ok := parsedField(raw, "hub_tables")
 	hubs, _ := field.([]any)

@@ -140,7 +140,6 @@ func orTruthy(v any, fallback any) any {
 	return fallback
 }
 
-// hudProjection is projectEvent() in packages/channels/src/hud/projection.ts.
 func hudProjection(event, recipient any) *jsObj {
 	e := hudRecord(event)
 	id := e.vals["id"]
@@ -194,7 +193,6 @@ func hudProjection(event, recipient any) *jsObj {
 	return out
 }
 
-// deliverHUD is deliverHud() in packages/channels/src/hud/channel.ts.
 func deliverHUD(ctx context.Context, recipient any, events []any, env map[string]string) (channelDeliverResult, error) {
 	if len(events) == 0 {
 		return channelDeliverResult{}, nil

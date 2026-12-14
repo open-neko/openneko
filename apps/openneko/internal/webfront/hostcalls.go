@@ -107,7 +107,6 @@ func (a *API) recordHostSpend(ctx context.Context, orgID, task string, served ll
 	}
 }
 
-// checkSpendWarnings is checkSpendWarnings() in packages/llm/src/spend/alerts.ts.
 func (a *API) checkSpendWarnings(ctx context.Context, orgID, workflowID string, now time.Time) error {
 	limits, err := spendLimits(ctx, a.DB, orgID, workflowID)
 	if err != nil {
@@ -257,7 +256,6 @@ type externalService struct {
 	check              func(ctx context.Context, orgID string, s *serviceSettings) (detail, where string, err error)
 }
 
-// serviceWhere is serviceWhere() in packages/llm/src/external-services.ts.
 func serviceWhere(raw string) string {
 	u, err := url.Parse(raw)
 	if err != nil || u.Scheme == "" || (u.Scheme != "unix" && u.Host == "" && u.Opaque == "") {

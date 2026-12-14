@@ -58,8 +58,7 @@ func (a *API) serveSourceCheck(w http.ResponseWriter, r *http.Request, act actor
 	sendJSON(w, http.StatusOK, map[string]any{"check": check})
 }
 
-// checkSourceForOrg is checkSourceForOrg() in
-// packages/llm/src/graphjin/source-check.ts: the password comes from the
+// checkSourceForOrg takes the password from the
 // request body or from the stored secret that secretRef names.
 func (a *API) checkSourceForOrg(ctx context.Context, orgID string, body any) (sourcecheck.Result, error) {
 	in := sourcecheck.Input{

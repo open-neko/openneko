@@ -114,7 +114,6 @@ func (a *API) publicModel(m modelRow) (publicModel, error) {
 	return publicModel{m.ID, m.Name, m.Provider, m.Model, m.Enabled, m.Config, status, m.price(), decision}, nil
 }
 
-// modelSettingsFor is getModelSettings() in packages/llm/src/model-routes.ts.
 func (a *API) modelSettingsFor(ctx context.Context, orgID string) (*modelSettings, error) {
 	out := &modelSettings{Models: []publicModel{}}
 	rows, err := a.DB.Query(ctx, `select `+modelColumns+` from llm_model where org_id = $1 order by name`, orgID)
@@ -216,8 +215,7 @@ func draftString(body map[string]any, key string) string {
 	return jsTrim(jsStringOf(v))
 }
 
-// saveModel is saveModel() in model-routes.ts. A secret left out keeps its
-// stored value; null removes it.
+// saveModel keeps the stored value of a secret that is left out; null removes it.
 func (a *API) saveModel(ctx context.Context, act actor, id string, body map[string]any) (publicModel, error) {
 	var existing *modelRow
 	if id != "" {
@@ -426,8 +424,7 @@ func readRouteModelID(body map[string]any, key string) (*string, error) {
 	return &s, nil
 }
 
-// saveRoute is saveRoute() in model-routes.ts. A route with no model and no
-// fallback is removed, so the task follows the default route again.
+// saveModelRoute removes a route with no model and no fallback, so the task follows the default route again.
 func (a *API) saveModelRoute(ctx context.Context, act actor, body map[string]any) error {
 	task, _ := body["task"].(string)
 	if task != "default" && !llm.IsTask(task) {

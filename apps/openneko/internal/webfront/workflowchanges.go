@@ -441,7 +441,6 @@ func (l apiLimits) MarshalJSON() ([]byte, error) {
 	return []byte(b.String()), nil
 }
 
-// envInt is readInt() in packages/llm/src/agent-limits.ts.
 func envInt(name string, fallback, min int64) int64 {
 	raw := strings.TrimSpace(os.Getenv(name))
 	if raw == "" {

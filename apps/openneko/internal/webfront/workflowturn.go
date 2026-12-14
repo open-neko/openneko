@@ -422,8 +422,7 @@ func (a *API) runWorkflowGather(ctx context.Context, o workflowTurnOptions, st *
 	return formatGathered(out, in.Workspace.OrgRoot, in.Workspace.RunRoot, summary), nil
 }
 
-// actionTrail is ActionTrail in packages/llm/src/workflows/agent-core.ts:
-// the last 15 tool calls and the last 1,000 characters of answer text.
+// actionTrail holds the last 15 tool calls and the last 1,000 characters of answer text.
 type actionTrail struct {
 	mu      sync.Mutex
 	actions []string
@@ -631,8 +630,7 @@ func (a *API) finishWorkflowRun(ctx context.Context, workflowRunID, status strin
 	return nil
 }
 
-// postRunToBotChat is postWorkflowRunToBotChat() in
-// packages/llm/src/work/bot.ts: a bot's chat hears how each of its routine
+// postRunToBotChat tells a bot's chat how each of its routine
 // runs ended.
 func (a *API) postRunToBotChat(ctx context.Context, workflowRunID, status, summary, runErr string) error {
 	var orgID, threadID, routine string

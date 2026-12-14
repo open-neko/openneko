@@ -15,8 +15,7 @@ import (
 	"github.com/open-neko/openneko/apps/ax-harness/sandbox"
 )
 
-// scriptStepResult is ScriptStepResult in
-// packages/llm/src/workflows/script-steps.ts. ExitCode is nil for null.
+// scriptStepResult's ExitCode is nil for null.
 type scriptStepResult struct {
 	ID          string `json:"id"`
 	Description string `json:"description"`

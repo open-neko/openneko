@@ -7,8 +7,6 @@ import (
 	"strings"
 )
 
-// This file is packages/llm/src/graphjin/config-problems.ts.
-
 type configProblem struct {
 	Field   *string `json:"field"`
 	Message string  `json:"message"`

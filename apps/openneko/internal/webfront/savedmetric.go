@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-// The saved-query metric of apps/worker/src/jobs/deterministic-metric.ts: a
+// The saved-query metric: a
 // reviewed DeepORG query whose result maps to a card with no model.
 
 func recordOf(v any, label string) (*jsObj, error) {

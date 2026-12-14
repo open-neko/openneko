@@ -8,7 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// actor matches getCurrentActor() in apps/web/src/lib/actor.ts. UserID is
+// actor's UserID is
 // empty when no user is signed in.
 type actor struct {
 	OrgID  string
@@ -40,7 +40,6 @@ type heldSet struct {
 
 func (h heldSet) has(id string) bool { return h.All || h.IDs[id] }
 
-// heldItems matches heldItemIds() in apps/web/src/lib/entitlements.ts.
 func (a *API) heldItems(ctx context.Context, act actor, itemType string) (heldSet, error) {
 	if act.Admin {
 		return heldSet{All: true}, nil
@@ -126,8 +125,6 @@ func collectStrings(ctx context.Context, a *API, sql string, args ...any) ([]str
 	return pgx.CollectRows(rows, pgx.RowTo[string])
 }
 
-// workflowVisibility matches workflowVisibility() in
-// apps/web/src/lib/entitlements.ts.
 func (a *API) workflowVisibility(ctx context.Context, act actor) (func(id, owner string) bool, error) {
 	if act.Admin {
 		return func(string, string) bool { return true }, nil
@@ -164,8 +161,7 @@ func (a *API) workflowOwners(ctx context.Context, orgID string) (map[string]stri
 	return owners, rows.Err()
 }
 
-// actionRequestVisibility matches actionRequestVisibility() in
-// apps/web/src/lib/entitlements.ts. An empty workflowID means none.
+// actionRequestVisibility treats an empty workflowID as none.
 func (a *API) actionRequestVisibility(ctx context.Context, act actor) (func(kind, scope, workflowID string) bool, error) {
 	visible, err := a.workflowVisibility(ctx, act)
 	if err != nil {

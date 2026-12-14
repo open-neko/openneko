@@ -569,7 +569,6 @@ func (a *API) settingsProviderGet(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// mergeProviderDraft is mergeDraft() in apps/web/src/lib/provider-settings.ts.
 func mergeProviderDraft(existing providerForm, body *jsObj, scope string) (providerForm, error) {
 	provider, _ := body.vals["provider"].(string)
 	if !validForScope(scope, provider) {
