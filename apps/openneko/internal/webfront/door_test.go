@@ -108,7 +108,7 @@ func TestDoor(t *testing.T) {
 		header["Content-Type"] = "application/json"
 		header["Accept"] = "application/json, text/event-stream"
 		w := call(f, "POST", doorPath, `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`, header)
-		if w.Code != 200 || !strings.Contains(w.Body.String(), `"name":"ask"`) {
+		if w.Code != 200 || !strings.Contains(w.Body.String(), `"name":"delegate_task"`) {
 			t.Fatalf("%d %s", w.Code, w.Body)
 		}
 		delete(header, "Accept")
@@ -147,52 +147,55 @@ func TestDoor(t *testing.T) {
 		for _, tool := range tools.Tools {
 			names = append(names, tool.Name)
 		}
-		if strings.Join(names, ",") != "ask,get_run,list_workflows,run_workflow" {
+		if strings.Join(names, ",") != "continue_task,delegate_task,get_task_result,list_workflows,run_workflow" {
 			t.Fatalf("tools %v", names)
 		}
 
-		res, out := doorCall(t, c, "ask", map[string]any{"message": "Which orders are open?"})
-		runID, _ := out["runId"].(string)
-		threadID, _ := out["threadId"].(string)
-		if res.IsError || out["status"] != "completed" || out["answer"] != "Five orders are open.\nThe largest is order 7." || !isUUID(runID) {
+		res, out := doorCall(t, c, "delegate_task", map[string]any{"task": "Which orders are open?"})
+		threadID, _ := out["task_id"].(string)
+		if res.IsError || out["status"] != "completed" || out["answer"] != "Five orders are open.\nThe largest is order 7." || !isUUID(threadID) {
 			t.Fatalf("%s %v", doorText(res), out)
 		}
-		if !strings.HasPrefix(doorText(res), "Five orders are open.\nThe largest is order 7.\n\n[status: completed; thread_id: "+threadID) {
+		if doorText(res) != ("Five orders are open.\nThe largest is order 7.\n\n[status: completed; task_id: " + threadID + "]") {
 			t.Fatalf("text %q", doorText(res))
 		}
 		if lines := strings.Join(c.lines(), "|"); !strings.HasSuffix(lines, "|Reading the orders|Five orders are open.|The largest is order 7.") {
 			t.Fatalf("progress %q", lines)
 		}
-		if got.RunID != runID || !strings.Contains(got.UserMessage, "Which orders are open?") {
-			t.Fatalf("core input %s %q", got.RunID, got.UserMessage)
+		runID := got.RunID
+		if !strings.Contains(got.UserMessage, "Which orders are open?") {
+			t.Fatalf("core input %q", got.UserMessage)
 		}
 		if row := rowText(t, db, `select t.channel || ':' || t.created_by_user_id || ':' || r.actor_user_id || ':' || r.actor_role
 			from work_run r join work_thread t on t.id = r.thread_id where r.id = $1`, runID); row != "door:member:member:member" {
 			t.Fatalf("row %s", row)
 		}
 
-		_, again := doorCall(t, c, "ask", map[string]any{"message": "And the smallest?", "thread_id": threadID})
-		if again["threadId"] != threadID || again["runId"] == runID || again["status"] != "completed" {
+		_, again := doorCall(t, c, "continue_task", map[string]any{"message": "And the smallest?", "task_id": threadID})
+		if again["task_id"] != threadID || got.RunID == runID || got.ThreadID != threadID || again["status"] != "completed" {
 			t.Fatalf("continue %v", again)
 		}
-		_, state := doorCall(t, c, "get_run", map[string]any{"run_id": runID})
-		if state["status"] != "completed" || state["answer"] != out["answer"] || state["threadId"] != threadID {
-			t.Fatalf("get_run %v", state)
+		if res, _ := doorCall(t, c, "continue_task", map[string]any{"message": "No task", "task_id": ""}); !res.IsError {
+			t.Fatalf("continue with no task: %s", doorText(res))
+		}
+		_, state := doorCall(t, c, "get_task_result", map[string]any{"task_id": threadID})
+		if state["status"] != "completed" || state["answer"] != out["answer"] || state["task_id"] != threadID {
+			t.Fatalf("get_task_result %v", state)
 		}
 
 		other := connectDoor(t, srv.URL, sessionCookie("other"))
 		for tool, args := range map[string]map[string]any{
-			"get_run": {"run_id": runID},
-			"ask":     {"message": "Mine now", "thread_id": threadID},
+			"get_task_result": {"task_id": threadID},
+			"continue_task":   {"message": "Mine now", "task_id": threadID},
 		} {
 			if res, _ := doorCall(t, other, tool, args); !res.IsError || !strings.Contains(doorText(res), "not found") {
 				t.Fatalf("%s as another person: %s", tool, doorText(res))
 			}
 		}
-		if res, _ := doorCall(t, c, "ask", map[string]any{"message": "Into a web chat", "thread_id": threadMine}); !res.IsError {
+		if res, _ := doorCall(t, c, "continue_task", map[string]any{"message": "Into a web chat", "task_id": threadMine}); !res.IsError {
 			t.Fatalf("the door wrote into a web thread: %s", doorText(res))
 		}
-		if res, _ := doorCall(t, c, "ask", map[string]any{"message": "  "}); !res.IsError || doorText(res) != "message is required" {
+		if res, _ := doorCall(t, c, "delegate_task", map[string]any{"task": "  "}); !res.IsError || doorText(res) != "the task text is required" {
 			t.Fatalf("empty message: %s", doorText(res))
 		}
 
@@ -218,7 +221,7 @@ func TestDoor(t *testing.T) {
 			return axRunResult{Status: "failed", Error: "The model did not answer."}, nil
 		}
 		c := connectDoor(t, srv.URL, sessionCookie("member"))
-		res, out := doorCall(t, c, "ask", map[string]any{"message": "Try"})
+		res, out := doorCall(t, c, "delegate_task", map[string]any{"task": "Try"})
 		if out["status"] != "failed" || !strings.Contains(doorText(res), "status: failed") {
 			t.Fatalf("%s %v", doorText(res), out)
 		}
@@ -235,7 +238,7 @@ func TestDoor(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
 		failed := make(chan error, 1)
 		go func() {
-			_, err := c.CallTool(ctx, &mcp.CallToolParams{Name: "ask", Arguments: map[string]any{"message": "A long job"}})
+			_, err := c.CallTool(ctx, &mcp.CallToolParams{Name: "delegate_task", Arguments: map[string]any{"task": "A long job"}})
 			failed <- err
 		}()
 		runID := <-started

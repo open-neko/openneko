@@ -42,7 +42,7 @@ func (e doorRefusal) Error() string { return string(e) }
 func (a *API) doorAsk(ctx context.Context, act actor, threadID, message string, progress doorProgress) (doorRun, error) {
 	message = jsTrim(message)
 	if message == "" {
-		return doorRun{}, doorRefusal("message is required")
+		return doorRun{}, doorRefusal("the task text is required")
 	}
 	if act.UserID == "" {
 		return doorRun{}, doorRefusal("sign in first")
@@ -55,7 +55,7 @@ func (a *API) doorAsk(ctx context.Context, act actor, threadID, message string, 
 	} else if ok, err := a.doorThreadOwned(ctx, act, threadID); err != nil {
 		return doorRun{}, err
 	} else if !ok {
-		return doorRun{}, doorRefusal("thread not found")
+		return doorRun{}, doorRefusal("task not found")
 	}
 	if err := a.ensureHostConfigProvisioned(ctx, act.OrgID); err != nil {
 		return doorRun{}, err
@@ -72,7 +72,7 @@ func (a *API) doorAsk(ctx context.Context, act actor, threadID, message string, 
 	if err != nil {
 		var live *runInFlight
 		if errors.As(err, &live) {
-			return doorRun{}, doorRefusal("a question is still running in this thread; wait for its answer")
+			return doorRun{}, doorRefusal("this task is still running; wait for its answer")
 		}
 		var over *spendExceeded
 		if errors.As(err, &over) {
@@ -156,6 +156,25 @@ func (a *API) doorRunState(ctx context.Context, act actor, runID string) (doorRu
 		return doorRun{}, err
 	} else if !ok {
 		return doorRun{}, doorRefusal("run not found")
+	}
+	return a.doorRunRow(ctx, act.OrgID, runID)
+}
+
+// doorTaskState reads the latest run of a door thread that act owns.
+func (a *API) doorTaskState(ctx context.Context, act actor, threadID string) (doorRun, error) {
+	if ok, err := a.doorThreadOwned(ctx, act, threadID); err != nil {
+		return doorRun{}, err
+	} else if !ok {
+		return doorRun{}, doorRefusal("task not found")
+	}
+	var runID string
+	err := a.DB.QueryRow(ctx, `select id::text from work_run where org_id = $1 and thread_id = $2
+		order by created_at desc, id desc limit 1`, act.OrgID, threadID).Scan(&runID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return doorRun{}, doorRefusal("task not found")
+	}
+	if err != nil {
+		return doorRun{}, err
 	}
 	return a.doorRunRow(ctx, act.OrgID, runID)
 }
