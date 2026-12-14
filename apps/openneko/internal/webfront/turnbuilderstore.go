@@ -40,7 +40,8 @@ func jsStrings(v any) []string {
 	return out
 }
 
-// runWorkflowFilter is runWorkflowFilter() in packages/llm/src/work/entitlement-scope.ts.
+// runWorkflowFilter gives the workflows a run may use: the same ones its
+// person can run in the web app.
 func (a *API) runWorkflowFilter(ctx context.Context, orgID, runID string) (func(id, owner string) bool, error) {
 	if runID == "" {
 		return func(string, string) bool { return true }, nil
@@ -56,13 +57,12 @@ func (a *API) runWorkflowFilter(ctx context.Context, orgID, runID string) (func(
 	if err != nil {
 		return nil, err
 	}
-	service := act.Admin && act.UserID == "" && act.PackID == ""
 	return func(id, owner string) bool {
 		if act.UserID != "" && owner == act.UserID {
 			return true
 		}
 		if owner != "" {
-			return service || held.All
+			return act.Admin
 		}
 		return held.has(id)
 	}, nil

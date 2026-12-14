@@ -153,6 +153,13 @@ func TestTurnBuildersDatabase(t *testing.T) {
 	if len(traced) != 1 || !strings.Contains(traced[0], `"operation":"workflow.list","evidence":{"requestedLimit":50,"total":1,"returnedCount":1`) {
 		t.Fatalf("trace: %v", traced)
 	}
+	seed(t, db, `insert into item_grant (org_id, group_id, item_type, item_id)
+		select 'org', id, 'workflow', '*' from user_group where org_id = 'org' and slug = 'everyone' on conflict do nothing`)
+	if out := call(member, "workflow_builder_list_workflows", map[string]any{}); !strings.Contains(out, `\"total\":2`) ||
+		!strings.Contains(out, "Hidden") || strings.Contains(out, "Theirs") {
+		t.Fatalf("member list with every team workflow held: %s", out)
+	}
+	seed(t, db, `delete from item_grant where org_id = 'org' and item_type = 'workflow' and item_id = '*'`)
 	if out := call(admin, "workflow_builder_list_workflows", map[string]any{"limit": 2}); !strings.Contains(out, `\"total\":3,\"returned\":2,\"workflows\":[{\"id\":`) ||
 		!strings.Contains(out, `\"name\":\"Hidden\"`) || !strings.Contains(out, `\"when\":null`) {
 		t.Fatalf("admin list: %s", out)
