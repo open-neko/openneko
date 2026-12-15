@@ -75,7 +75,8 @@ func TestPrepareRefusesASocketPathTooLongToListenOn(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(base) })
 	longest := ""
-	for _, p := range (Layout{Root: "R"}).sockets() {
+	short := Layout{Root: "R"}
+	for _, p := range append(short.sockets(), short.serveSocket()) {
 		if rel := strings.TrimPrefix(p, "R"+string(filepath.Separator)); len(rel) > len(longest) {
 			longest = rel
 		}

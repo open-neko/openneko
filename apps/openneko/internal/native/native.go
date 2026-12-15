@@ -99,8 +99,14 @@ func (l Layout) sockets() []string {
 	return paths
 }
 
+// serveSocket is the longest path of a socket that serve makes in its
+// temporary folder. The folder name ends in at most ten digits.
+func (l Layout) serveSocket() string {
+	return filepath.Join(l.Tmp(), "openneko-serve-0000000000", "sockets", "gj.sock")
+}
+
 func (l Layout) Prepare() error {
-	for _, path := range l.sockets() {
+	for _, path := range append(l.sockets(), l.serveSocket()) {
 		if err := CheckSocketPath(path); err != nil {
 			return err
 		}
