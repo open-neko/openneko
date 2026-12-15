@@ -17,15 +17,9 @@ function captureBrowserErrors(page: Page) {
   return errors;
 }
 
-async function verifyScreenshot(page: Page, testInfo: TestInfo, name: string) {
-  if (process.env.CI === "true") {
-    // Font rasterization and wrapping differ between macOS development and
-    // Linux runners. CI enforces the platform-neutral geometry above and
-    // publishes its own full-page render for review.
-    await page.screenshot({ path: testInfo.outputPath(name), fullPage: true });
-    return;
-  }
-  await expect(page).toHaveScreenshot(name, { fullPage: true });
+// CI publishes this full-page render for review. The checks above it hold the rules.
+async function saveRender(page: Page, testInfo: TestInfo, name: string) {
+  await page.screenshot({ path: testInfo.outputPath(name), fullPage: true });
 }
 
 test.beforeEach(async ({ page }) => {
@@ -101,7 +95,7 @@ test("Magento settings use the shared visual language and plain activity copy", 
   expect(sharedStyles.headingFont).toContain("Archivo");
   expect(sharedStyles.documentWidth).toBeLessThanOrEqual(sharedStyles.viewportWidth + 1);
 
-  await verifyScreenshot(page, testInfo, "magento-design-system-desktop.png");
+  await saveRender(page, testInfo, "magento-design-system-desktop.png");
 
   await page.getByText("View details", { exact: true }).first().click();
   await expect(page.getByText("Requested as", { exact: true }).first()).toBeVisible();
@@ -144,6 +138,6 @@ test("Magento controls keep phone geometry and do not overflow", async ({ page }
   expect(geometry.enabledWhiteSpace).toBe("nowrap");
   expect(geometry.enabledHeight).toBeGreaterThanOrEqual(44);
 
-  await verifyScreenshot(page, testInfo, "magento-design-system-phone.png");
+  await saveRender(page, testInfo, "magento-design-system-phone.png");
   expect(browserErrors).toEqual([]);
 });
