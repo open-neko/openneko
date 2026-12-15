@@ -14,8 +14,10 @@ import (
 
 const botEventBodyChars = 4000
 
-func botWakeMessage(event, routine string) string {
+func botWakeMessage(event, routine string, named bool) string {
 	switch {
+	case named:
+		return "The latest message of this group chat names you. Answer it."
 	case routine != "":
 		return "It is time for one of your routines. Read it in <routine>."
 	case event != "":
@@ -91,7 +93,7 @@ func (a *API) BotWake(ctx context.Context, job jobs.BotWakeArgs) error {
 	var owner string
 	err := a.DB.QueryRow(ctx, `select thread_id::text, owner_user_id from bot where org_id = $1 and id = $2::uuid`,
 		job.OrgID, job.BotID).Scan(&threadID, &owner)
-	if errors.Is(err, pgx.ErrNoRows) || (err == nil && threadID == nil) {
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && threadID == nil && job.MessageID == "") {
 		log.Printf("[bot-wake] bot %s has no chat; skipping the wake", job.BotID)
 		return nil
 	}
@@ -99,7 +101,20 @@ func (a *API) BotWake(ctx context.Context, job jobs.BotWakeArgs) error {
 		return err
 	}
 	var event, routine, request string
+	named := false
 	switch {
+	case job.MessageID != "":
+		request = "named-" + job.MessageID + "-" + job.BotID
+		var member bool
+		err = a.DB.QueryRow(ctx, `select exists (select 1 from chat_member m join work_thread t on t.id = m.thread_id
+			join work_message w on w.thread_id = t.id and w.id::text = $3
+			where m.thread_id::text = $1 and m.bot_id = $2::uuid and t.channel = 'group' and t.created_by_user_id = $4)`,
+			job.GroupThreadID, job.BotID, job.MessageID, owner).Scan(&member)
+		if err == nil && !member {
+			log.Printf("[bot-wake] bot %s is no member of group chat %s; skipping", job.BotID, job.GroupThreadID)
+			return nil
+		}
+		threadID, named = &job.GroupThreadID, true
 	case job.RoutineID != "":
 		request = "routine-" + job.RoutineID + "-" + job.FireAt
 		err = a.DB.QueryRow(ctx, `select instruction from bot_routine where bot_id = $1::uuid and id = $2::uuid and enabled`,
@@ -111,7 +126,7 @@ func (a *API) BotWake(ctx context.Context, job jobs.BotWakeArgs) error {
 		request = "wake-" + job.ObservationID
 		event, err = a.botEvent(ctx, job.OrgID, job.ObservationID)
 	}
-	if errors.Is(err, pgx.ErrNoRows) || (err == nil && event == "" && routine == "") {
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && event == "" && routine == "" && !named) {
 		log.Printf("[bot-wake] the cause of %s has no content; skipping", request)
 		return nil
 	}
@@ -152,7 +167,10 @@ func (a *API) BotWake(ctx context.Context, job jobs.BotWakeArgs) error {
 		if live {
 			return jobs.ErrBotBusy
 		}
-		runID, _, err = insertWorkRun(ctx, tx, job.OrgID, *threadID, owner, role, "chat", "", request, "")
+		if runID, _, err = insertWorkRun(ctx, tx, job.OrgID, *threadID, owner, role, "chat", "", request, ""); err != nil || !named {
+			return err
+		}
+		_, err = tx.Exec(ctx, `update work_run set bot_id = $2::uuid where id = $1::uuid`, runID, job.BotID)
 		return err
 	})
 	if errors.Is(err, jobs.ErrBotBusy) {
@@ -169,7 +187,7 @@ func (a *API) BotWake(ctx context.Context, job jobs.BotWakeArgs) error {
 	if existing && status != "queued" {
 		return nil
 	}
-	o := chatTurnOptions{OrgID: job.OrgID, ThreadID: *threadID, RunID: runID, Event: event, Routine: routine, Channel: "web",
+	o := chatTurnOptions{OrgID: job.OrgID, ThreadID: *threadID, RunID: runID, Event: event, Routine: routine, Named: named, Channel: "web",
 		IncludeUxMetadata: true, PackActions: packActions, resolve: a.turnResolve, runCore: a.turnCore}
 	done, err := a.startChatRun(ctx, o)
 	if errors.Is(err, errRunStarted) {

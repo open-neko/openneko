@@ -215,6 +215,16 @@ func (a *API) startRun(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
+	members, err := a.chatMembers(ctx, threadID)
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	named := namedBots(message, members)
+	if len(members) > 0 && len(named) == 0 {
+		sendJSON(w, http.StatusConflict, obj("error", "Name a bot with @ and its name to get an answer.", "code", "no_bot_named"))
+		return
+	}
 	if err := a.ensureHostConfigProvisioned(ctx, act.OrgID); err != nil {
 		a.fail(w, r, err)
 		return
@@ -250,6 +260,12 @@ func (a *API) startRun(w http.ResponseWriter, r *http.Request) {
 		}
 		a.fail(w, r, err)
 		return
+	}
+	if len(named) > 0 {
+		if err := a.startGroupRun(ctx, act.OrgID, threadID, runID, named, !existing); err != nil {
+			a.fail(w, r, err)
+			return
+		}
 	}
 	if existing {
 		stored, resume, err := a.unstartedRun(ctx, runID)

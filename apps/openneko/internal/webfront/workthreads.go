@@ -642,6 +642,8 @@ type bundleRun struct {
 	AnalysisMinutesBasis *string `json:"analysisMinutesBasis"`
 	ActorRole            *string `json:"actorRole"`
 	RoutineName          *string `json:"routineName"`
+	// BotID names the bot that speaks in a run of a group chat.
+	BotID *string `json:"botId,omitempty"`
 }
 
 type bundleMessage struct {
@@ -650,6 +652,8 @@ type bundleMessage struct {
 	Role      string  `json:"role"`
 	Content   string  `json:"content"`
 	CreatedAt string  `json:"createdAt"`
+	// AuthorBotID names the bot that wrote a message of a group chat.
+	AuthorBotID *string `json:"authorBotId,omitempty"`
 }
 
 type orderedEvents struct {
@@ -715,14 +719,14 @@ func (a *API) workThread(w http.ResponseWriter, r *http.Request) {
 	sendJSON(w, http.StatusOK, bundle)
 }
 
-const runColumns = `id::text, backend, status, error, created_at, finished_at, analysis_minutes_saved, analysis_minutes_basis, actor_role`
+const runColumns = `id::text, backend, status, error, created_at, finished_at, analysis_minutes_saved, analysis_minutes_basis, actor_role, bot_id::text`
 
 func scanBundleRun(row pgx.CollectableRow) (bundleRun, error) {
 	var out bundleRun
 	var created time.Time
 	var finished *time.Time
 	if err := row.Scan(&out.ID, &out.Backend, &out.Status, &out.Error, &created, &finished,
-		&out.AnalysisMinutesSaved, &out.AnalysisMinutesBasis, &out.ActorRole); err != nil {
+		&out.AnalysisMinutesSaved, &out.AnalysisMinutesBasis, &out.ActorRole, &out.BotID); err != nil {
 		return out, err
 	}
 	out.CreatedAt, out.FinishedAt = jsTime(created), jsTimePtr(finished)
@@ -766,7 +770,7 @@ func (a *API) threadBundle(ctx context.Context, orgID, threadID string, page boo
 		b.Thread.BackendState = storedJSON("{}")
 	}
 
-	messageSQL := `select id::text, run_id::text, role, content, created_at from work_message where org_id = $1 and thread_id = $2`
+	messageSQL := `select id::text, run_id::text, role, content, created_at, author_bot_id::text from work_message where org_id = $1 and thread_id = $2`
 	messageArgs := []any{orgID, threadID}
 	eventFilter := ""
 	var runIDs []string
@@ -828,7 +832,7 @@ func (a *API) threadBundle(ctx context.Context, orgID, threadID string, page boo
 	b.Messages, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (bundleMessage, error) {
 		var m bundleMessage
 		var at time.Time
-		err := row.Scan(&m.ID, &m.RunID, &m.Role, &m.Content, &at)
+		err := row.Scan(&m.ID, &m.RunID, &m.Role, &m.Content, &at, &m.AuthorBotID)
 		m.CreatedAt = jsTime(at)
 		return m, err
 	})

@@ -86,6 +86,8 @@ type knowledgePack struct {
 type promptMessage struct {
 	Role    string `json:"role"`
 	Content string `json:"content"`
+	// Name is the speaker in a group chat.
+	Name string `json:"-"`
 }
 
 type installedSkill struct {
@@ -203,7 +205,7 @@ func formatTranscript(messages []promptMessage) string {
 	}
 	lines := make([]string, len(messages))
 	for i, m := range messages {
-		lines[i] = strconv.Itoa(i+1) + ". " + pick(m.Role == "user", "User", "Assistant") + ": " + m.Content
+		lines[i] = strconv.Itoa(i+1) + ". " + orDefault(m.Name, pick(m.Role == "user", "User", "Assistant")) + ": " + m.Content
 	}
 	return strings.Join(lines, "\n\n")
 }

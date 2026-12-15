@@ -82,6 +82,7 @@ export const ACCESS_POLICIES: AccessPolicy[] = [
   { prefix: "/profile", rule: "signed-in" },
   { prefix: "/api/v1/subscriptions", rule: "signed-in" },
   { prefix: "/api/v1/bots", rule: "signed-in" },
+  { prefix: "/api/v1/group-chats", rule: "signed-in" },
   { prefix: "/api/v1/decide", rule: "signed-in" },
   { prefix: "/api/v1/worlds", rule: "signed-in" },
   { prefix: "/api/v1/work", rule: "signed-in" },

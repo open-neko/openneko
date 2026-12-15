@@ -25,6 +25,8 @@ export function useWorkMentions(
   draft: string,
   setDraft: (value: string) => void,
   textareaRef: RefObject<HTMLTextAreaElement | null>,
+  // The bots of a group chat. When set, a mention names one of them.
+  bots: WorkMention[] | null = null,
 ) {
   // Unified skill/workflow autocomplete. Draft selections retain their exact
   // ranges so colliding @names still serialize the selected kind and id.
@@ -43,32 +45,35 @@ export function useWorkMentions(
 
   const mentionMatches = useMemo(() => {
     if (!mention) return [] as WorkMention[];
-    return filterWorkMentions(mentionOptions, mention.query);
-  }, [mention, mentionOptions]);
+    return filterWorkMentions(bots ?? mentionOptions, mention.query);
+  }, [mention, mentionOptions, bots]);
   // Once the query holds a space, the menu stays only while something matches.
   const mentionOpen =
-    mention !== null && (!/\s/.test(mention.query) || mentionMatches.length > 0 ||
+    mention !== null && (bots ? mentionMatches.length > 0 : !/\s/.test(mention.query) || mentionMatches.length > 0 ||
       [mentionSourceState.skills, mentionSourceState.workflows].some((state) => state !== "ready" && state !== "error"));
   const mentionActiveIndex = mention
     ? Math.min(Math.max(mention.activeIndex, 0), mentionMatches.length - 1)
     : 0;
   const mentionActiveOption = mentionMatches[mentionActiveIndex] ?? null;
   const mentionLoading =
-    mentionSourceState.skills === "loading" ||
-    mentionSourceState.workflows === "loading";
-  const mentionErrorCount = [
-    mentionSourceState.skills,
-    mentionSourceState.workflows,
-  ].filter((state) => state === "error").length;
-  const mentionSettled = [
-    mentionSourceState.skills,
-    mentionSourceState.workflows,
-  ].every((state) => state === "ready" || state === "error");
+    !bots &&
+    (mentionSourceState.skills === "loading" ||
+      mentionSourceState.workflows === "loading");
+  const mentionErrorCount = bots
+    ? 0
+    : [mentionSourceState.skills, mentionSourceState.workflows].filter(
+        (state) => state === "error",
+      ).length;
+  const mentionSettled =
+    bots !== null ||
+    [mentionSourceState.skills, mentionSourceState.workflows].every(
+      (state) => state === "ready" || state === "error",
+    );
 
   // Lazily fetch both catalogs. Promise.allSettled keeps one healthy source
   // visible when the other endpoint fails.
   async function loadMentionOptions() {
-    if (mentionOptionsLoadedRef.current) return;
+    if (bots || mentionOptionsLoadedRef.current) return;
     mentionOptionsLoadedRef.current = true;
     setMentionSourceState({ skills: "loading", workflows: "loading" });
 
@@ -168,12 +173,16 @@ export function useWorkMentions(
     const nextCaret = before.length + token.length + sep.length;
     setDraft(nextDraft);
     setMention(null);
-    setDraftMentions((previous) => [
-      ...updateDraftWorkMentions(previous, {
+    const shifted = (previous: DraftWorkMention[]) =>
+      updateDraftWorkMentions(previous, {
         start: anchor,
         oldEnd: caret,
         newEnd: anchor + token.length,
-      }),
+      });
+    // A bot name stays plain text: the server reads @name from the message.
+    if (option.kind === "bot") setDraftMentions(shifted);
+    else setDraftMentions((previous) => [
+      ...shifted(previous),
       {
         kind: option.kind,
         id: option.id,
@@ -192,6 +201,7 @@ export function useWorkMentions(
   }
 
   return {
+    forBots: bots !== null,
     mention,
     setMention,
     draftMentions,
@@ -259,7 +269,7 @@ export function WorkComposer({
         {mentionOpen ? (
           <div
             className="work-mention-picker"
-            aria-label="Skills and workflows"
+            aria-label={mentions.forBots ? "Bots of this group" : "Skills and workflows"}
           >
             <div className="work-mention-heading" aria-hidden="true">
               <span>Skills and workflows</span>
@@ -272,7 +282,7 @@ export function WorkComposer({
                 id="work-capability-listbox"
                 className="work-mention-list"
                 role="listbox"
-                aria-label="Skills and workflows"
+                aria-label={mentions.forBots ? "Bots of this group" : "Skills and workflows"}
                 aria-busy={mentionLoading}
               >
                 {mentionMatches.map((option, index) => (
@@ -301,7 +311,7 @@ export function WorkComposer({
                         className="work-mention-kind"
                         variant={option.kind === "skill" ? "success" : "muted"}
                       >
-                        {option.kind === "skill" ? "Skill" : "Workflow"}
+                        {option.kind === "skill" ? "Skill" : option.kind === "bot" ? "Bot" : "Workflow"}
                       </Badge>
                       <span className="work-mention-name">@{option.name}</span>
                     </span>
@@ -341,7 +351,9 @@ export function WorkComposer({
                   >
                     {mentionActiveOption.kind === "skill"
                       ? "Skill"
-                      : "Workflow"}
+                      : mentionActiveOption.kind === "bot"
+                        ? "Bot"
+                        : "Workflow"}
                   </Badge>
                   <strong>@{mentionActiveOption.name}</strong>
                   <p>{mentionActiveOption.description}</p>

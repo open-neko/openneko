@@ -16,6 +16,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 var botCoats = map[string]bool{"snow": true, "ginger": true, "smoke": true, "ink": true, "cream": true, "cocoa": true,
@@ -199,6 +200,10 @@ func (a *API) botCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	created, err := a.createBot(r.Context(), act, name, coat, pattern, false)
+	if errors.Is(err, errBotExists) {
+		sendError(w, http.StatusConflict, "You have a bot with that name. Choose another name.")
+		return
+	}
 	if err != nil {
 		a.fail(w, r, err)
 		return
@@ -472,6 +477,11 @@ func (a *API) botPatch(w http.ResponseWriter, r *http.Request) {
 		returning `+botColumns, args...))
 	if errors.Is(err, pgx.ErrNoRows) {
 		sendError(w, http.StatusNotFound, "not found")
+		return
+	}
+	var taken *pgconn.PgError
+	if errors.As(err, &taken) && taken.Code == "23505" {
+		sendError(w, http.StatusConflict, "You have a bot with that name. Choose another name.")
 		return
 	}
 	if err != nil {

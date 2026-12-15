@@ -1060,6 +1060,25 @@ in <routine> is the instruction that ${person} gave you for this time. Do
 that work now, within your rules, and then write the result to ${person}:
 what you found, what you did, and what waits for them.
 </wake>
+@@ bot_group
+<group_chat>
+This is a group chat of ${person} with these bots: ${members}. You are
+@${name}. Each line of the conversation starts with the name of its
+speaker. A message reaches a bot only when it names the bot with @ and its
+name. To give a part of the work to another bot of this chat, name it in
+your answer and say what you need from it. Name a bot only for work that
+you need.
+</group_chat>
+@@ bot_named
+<conversation_so_far>
+${summaryBlock}${transcript_lines}
+</conversation_so_far>
+
+<wake>
+The latest message of this group chat names you. Read the conversation,
+do what that message asks of you, within your rules, and write your answer
+to the chat.
+</wake>
 @@ bot_wake
 <conversation_so_far>
 ${summaryBlock}${transcript_lines}

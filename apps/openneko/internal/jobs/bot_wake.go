@@ -21,7 +21,8 @@ const (
 var ErrBotBusy = errors.New("the bot has a turn in progress")
 
 // BotWakeArgs wakes one bot for one cause: an observation, a fire of one of
-// its routines, or the end of a workflow run that wrote no output.
+// its routines, the end of a workflow run that wrote no output, or a
+// message of a group chat that names it.
 type BotWakeArgs struct {
 	OrgID         string `json:"orgId"`
 	BotID         string `json:"botId"`
@@ -29,6 +30,10 @@ type BotWakeArgs struct {
 	RoutineID     string `json:"routineId,omitempty"`
 	FireAt        string `json:"fireAt,omitempty"`
 	WorkflowRunID string `json:"workflowRunId,omitempty"`
+	// GroupThreadID and MessageID name the message of a group chat that
+	// names the bot.
+	GroupThreadID string `json:"groupThreadId,omitempty"`
+	MessageID     string `json:"messageId,omitempty"`
 }
 
 func (BotWakeArgs) Kind() string { return KindBotWake }
@@ -47,7 +52,7 @@ func (w *botWake) Work(ctx context.Context, job *river.Job[BotWakeArgs]) error {
 		return errors.New("the bot wake has no runner")
 	}
 	a := job.Args
-	if a.OrgID == "" || a.BotID == "" || (a.ObservationID == "" && a.RoutineID == "" && a.WorkflowRunID == "") {
+	if a.OrgID == "" || a.BotID == "" || (a.ObservationID == "" && a.RoutineID == "" && a.WorkflowRunID == "" && a.MessageID == "") {
 		return river.JobCancel(errors.New("the job names no org, bot or cause"))
 	}
 	err := w.run(ctx, a)

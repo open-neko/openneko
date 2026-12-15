@@ -14,6 +14,7 @@ type OverflowMenuProps = {
   label?: string;
   size?: "icon-sm" | "icon";
   align?: "start" | "end";
+  icon?: ReactNode;
   children: ReactNode;
   className?: string;
 };
@@ -22,6 +23,7 @@ export function OverflowMenu({
   label = "More actions",
   size = "icon-sm",
   align = "end",
+  icon,
   children,
   className,
 }: OverflowMenuProps) {
@@ -35,7 +37,7 @@ export function OverflowMenu({
           className={className}
           data-ui-menu-trigger=""
         >
-          <MoreHorizontal aria-hidden="true" />
+          {icon ?? <MoreHorizontal aria-hidden="true" />}
         </IconButton>
       </DropdownMenuTrigger>
       <DropdownMenuContent

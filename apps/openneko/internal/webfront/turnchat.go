@@ -23,8 +23,10 @@ type chatTurnOptions struct {
 	// Bot marks a turn of a bot in its own chat. startChatRun sets it.
 	Bot bool
 	// Event is the output that woke a bot. The turn then has no message.
-	Event              string
-	Routine            string
+	Event   string
+	Routine string
+	// Named marks a turn that a message of a group chat started by @name.
+	Named              bool
 	GraphjinToolPolicy string
 	PackActions        []packActionDescriptor
 	Emit               func(ctx context.Context, event any) error
@@ -175,7 +177,7 @@ func (a *API) runChatTurn(ctx context.Context, o chatTurnOptions) (chatTurnResul
 		return t.fail(ctx, err)
 	}
 	tc, err := a.loadTurnContext(ctx, turnOptions{OrgID: o.OrgID, ThreadID: o.ThreadID, RunID: o.RunID, Message: o.Message,
-		Channel: o.Channel, Bot: o.Bot, Event: o.Event, Routine: o.Routine, IncludeUxMetadata: o.IncludeUxMetadata, NativeDelegationOff: o.NativeDelegationOff, Summarize: o.Summarize})
+		Channel: o.Channel, Bot: o.Bot, Event: o.Event, Routine: o.Routine, Named: o.Named, IncludeUxMetadata: o.IncludeUxMetadata, NativeDelegationOff: o.NativeDelegationOff, Summarize: o.Summarize})
 	if err != nil {
 		return t.fail(ctx, err)
 	}
@@ -213,7 +215,7 @@ func (a *API) runChatTurn(ctx context.Context, o chatTurnOptions) (chatTurnResul
 		runCore = a.runAgentCore
 	}
 	res, err := runCore(ctx, agentCoreInput{Backend: backend, Prompt: strings.ReplaceAll(tc.Prompt, tc.Workspace.OrgRoot, stage.Workspace.OrgRoot),
-		UserMessage: orDefault(o.Message, botWakeMessage(o.Event, o.Routine)), OrgID: o.OrgID, ThreadID: o.ThreadID, RunID: o.RunID, Workspace: stage.Workspace,
+		UserMessage: orDefault(o.Message, botWakeMessage(o.Event, o.Routine, o.Named)), OrgID: o.OrgID, ThreadID: o.ThreadID, RunID: o.RunID, Workspace: stage.Workspace,
 		BackendState: tc.BackendState, PackActions: held, GraphjinToolPolicy: o.GraphjinToolPolicy,
 		NativeDelegationOff: o.NativeDelegationOff, CoreCards: !tc.RichCards, CardsOff: !tc.WantsCards, Shell: tc.Terminal,
 		Keys: keys, Socket: a.serveSocket(), Emit: st.wrapped, Bot: tc.botCore()})
@@ -436,7 +438,12 @@ func (t *chatTurn) finish(ctx context.Context, res axRunResult) (chatTurnResult,
 	if err := a.finishWorkRun(ctx, o.RunID, res.Status, runErr); err != nil {
 		return t.fail(ctx, err)
 	}
-	if tc.Bot != nil && res.Status == "completed" && o.Event == "" && o.Routine == "" {
+	if tc.Group != nil && tc.Bot != nil && res.Status == "completed" {
+		if err := a.afterGroupAnswer(ctx, o.OrgID, o.ThreadID, o.RunID, tc.Bot.ID, text, tc.Group); err != nil {
+			log.Printf("[group-chat] the bots that run %s names did not wake: %v", o.RunID, err)
+		}
+	}
+	if tc.Bot != nil && tc.Group == nil && res.Status == "completed" && o.Event == "" && o.Routine == "" {
 		var earlier []string
 		for _, m := range tc.Messages {
 			if m.Role == "user" && deref(m.RunID) != o.RunID {
@@ -638,7 +645,8 @@ func (a *API) saveAssistantMessage(ctx context.Context, orgID, threadID, runID, 
 		return err
 	}
 	if tag.RowsAffected() == 0 {
-		if _, err := a.DB.Exec(ctx, `insert into work_message (org_id, thread_id, run_id, role, content) values ($1, $2, $3, 'assistant', $4)`,
+		if _, err := a.DB.Exec(ctx, `insert into work_message (org_id, thread_id, run_id, role, content, author_bot_id)
+			values ($1, $2, $3, 'assistant', $4, (select bot_id from work_run where id = $3))`,
 			orgID, threadID, runID, content); err != nil {
 			return err
 		}

@@ -651,7 +651,7 @@ func (g *runSpendGuard) emit(ctx context.Context, event any) error {
 // closes when the run is over and its events are stored.
 func (a *API) startChatRun(ctx context.Context, o chatTurnOptions) (<-chan struct{}, error) {
 	if o.Channel == "web" {
-		bot, err := a.threadBotFor(ctx, o.OrgID, o.ThreadID)
+		bot, err := a.runBotFor(ctx, o.OrgID, o.ThreadID, o.RunID)
 		if err != nil {
 			return nil, err
 		}

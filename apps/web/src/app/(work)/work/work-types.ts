@@ -15,6 +15,7 @@ export type MessageRecord = {
   role: "user" | "assistant";
   content: string;
   createdAt: string;
+  authorBotId?: string | null;
 };
 
 export type RunRecord = {
@@ -28,6 +29,7 @@ export type RunRecord = {
   analysisMinutesBasis?: string | null;
   actorRole?: "admin" | "member" | "service" | null;
   routineName?: string | null;
+  botId?: string | null;
 };
 
 export type WorkEvent =

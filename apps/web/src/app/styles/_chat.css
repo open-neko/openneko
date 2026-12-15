@@ -719,3 +719,42 @@ a.chat-bot-chip:hover {
     min-height: calc(100svh - 56px);
   }
 }
+
+.chat-group-faces {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+}
+
+.chat-group-faces > * + * {
+  margin-left: -8px;
+}
+
+.chat-group-pick {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.chat-group-option {
+  align-items: center;
+  min-height: var(--control-touch);
+}
+
+.chat-group-option-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--text);
+  font-weight: 500;
+}
+
+.chat-author-label {
+  margin: 0;
+  color: var(--text2);
+  font-size: var(--type-body-sm);
+  font-weight: 600;
+}

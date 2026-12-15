@@ -9,7 +9,7 @@ export const WORKFLOW_MENTION_SENTINEL = "::neko-workflow-mentions::";
 export const WORK_MENTION_SENTINEL = "::neko-work-mentions::";
 
 export type WorkflowMention = { id: string; name: string };
-export type WorkMentionKind = "skill" | "workflow";
+export type WorkMentionKind = "skill" | "workflow" | "bot";
 export type WorkMention = {
   kind: WorkMentionKind;
   id: string;

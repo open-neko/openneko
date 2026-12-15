@@ -49,6 +49,10 @@ type botPromptInput struct {
 	Routines []botTimed
 	JobTitle string
 	Now      string
+	// Group holds the bots of the group chat. Named marks a turn that a
+	// message started by @name with no message to this bot alone.
+	Group []chatBot
+	Named bool
 }
 
 func buildBotPrompt(in botPromptInput) string {
@@ -81,12 +85,22 @@ func buildBotPrompt(in botPromptInput) string {
 	if len(in.Notes) > 0 {
 		job += "\n\n" + section("bot_memory", "person", person, "lines", botNoteLines(in.Notes))
 	}
+	if len(in.Group) > 0 {
+		names := make([]string, len(in.Group))
+		for i, m := range in.Group {
+			names[i] = "@" + m.Name
+		}
+		job = section("bot_group", "person", person, "name", in.Bot.Name, "members", strings.Join(names, ", ")) + "\n\n" + job
+	}
 	if title := jsTrim(in.JobTitle); title != "" {
 		job = section("bot_person", "person", person, "title", title) + "\n\n" + job
 	}
 	head := section("bot_turn", "name", in.Bot.Name, "person", person,
 		"company", orDefault(in.Company, "the company"), "job", jsTrim(job), "now", in.Now)
 	head = strings.ReplaceAll(head, "\n\n\n\n", "\n\n") + "\n\n"
+	if in.Named {
+		return head + section("bot_named", "summaryBlock", summary, "transcript_lines", formatTranscript(in.Messages), "person", person)
+	}
 	if in.Routine != "" {
 		return head + section("bot_routine_wake", "summaryBlock", summary, "transcript_lines", formatTranscript(in.Messages),
 			"routine", in.Routine, "person", person)

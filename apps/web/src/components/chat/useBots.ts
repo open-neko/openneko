@@ -2,9 +2,9 @@
 
 import { createContext, createElement, useCallback, useContext, useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
-import type { BotSummary } from "@/lib/bots";
+import type { BotSummary, GroupChat } from "@/lib/bots";
 
-type BotsState = { bots: BotSummary[] | null; failed: boolean };
+type BotsState = { bots: BotSummary[] | null; groups: GroupChat[]; failed: boolean };
 
 type BotsContextValue = BotsState & {
   reload: () => void;
@@ -14,6 +14,7 @@ type BotsContextValue = BotsState & {
 
 const BotsContext = createContext<BotsContextValue>({
   bots: null,
+  groups: [],
   failed: false,
   reload: () => {},
   markSeen: () => {},
@@ -25,18 +26,23 @@ const RUNNING_REFRESH_MS = 10_000;
 
 export function BotsProvider({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const [state, setState] = useState<BotsState>({ bots: null, failed: false });
+  const [state, setState] = useState<BotsState>({ bots: null, groups: [], failed: false });
   const [version, setVersion] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
+    const groups = fetch("/api/v1/group-chats")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { groups?: GroupChat[] } | null) => data?.groups ?? null)
+      .catch(() => null);
     fetch("/api/v1/bots")
       .then((res) => (res.ok ? res.json() : Promise.reject(res)))
-      .then((data: { bots?: BotSummary[] }) => {
-        if (!cancelled) setState({ bots: data.bots ?? [], failed: false });
+      .then(async (data: { bots?: BotSummary[] }) => {
+        const loaded = await groups;
+        if (!cancelled) setState((prev) => ({ bots: data.bots ?? [], groups: loaded ?? prev.groups, failed: false }));
       })
       .catch(() => {
-        if (!cancelled) setState((prev) => (prev.bots ? prev : { bots: null, failed: true }));
+        if (!cancelled) setState((prev) => (prev.bots ? prev : { bots: null, groups: [], failed: true }));
       });
     return () => {
       cancelled = true;
@@ -45,7 +51,7 @@ export function BotsProvider({ children }: { children: React.ReactNode }) {
 
   // A routine can reply while the user is elsewhere: refresh the list now and then,
   // and more often while a run is in progress so its neko stops when the run ends.
-  const anyRunning = state.bots?.some((b) => b.running) ?? false;
+  const anyRunning = (state.bots?.some((b) => b.running) ?? false) || state.groups.some((g) => g.running);
   useEffect(() => {
     const refresh = () => {
       if (document.visibilityState === "visible") setVersion((v) => v + 1);

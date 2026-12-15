@@ -85,7 +85,9 @@ func (a *API) nameBackfilledBots(ctx context.Context, name func(context.Context,
 			log.Printf("[bot-names] bot %s keeps its chat title: %v", p.id, err)
 		}
 		var updated bool
-		if err := a.DB.QueryRow(ctx, `with u as (update bot set name = case when $2 <> '' then $2 else name end,
+		if err := a.DB.QueryRow(ctx, `with u as (update bot b set name = case when $2 <> '' and not exists (select 1 from bot o
+				where o.org_id = b.org_id and o.owner_user_id = b.owner_user_id and o.id <> b.id and lower(o.name) = lower($2))
+				then $2 else name end,
 			updated_at = case when $2 <> '' then now() else updated_at end, name_pending = false
 			where id = $1::uuid and name_pending = true returning 1) select count(*) > 0 from u`, p.id, next).Scan(&updated); err != nil {
 			return named, failed, err

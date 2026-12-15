@@ -33,7 +33,9 @@ import {
   activeWorkMentions,
   appendWorkMentionBlock,
   stripWorkMentionBlock,
+  type WorkMention,
 } from "@/lib/workflow-mention";
+import { namedMembers } from "@/lib/bots";
 import { SkeletonList } from "@/components/ui/skeleton";
 import { printThread } from "@/lib/print-thread";
 import { confirmSessionUser, useSession } from "@/lib/session-client";
@@ -131,7 +133,17 @@ export default function WorkScreen() {
   const routeThreadId =
     typeof params?.threadId === "string" ? params.threadId : null;
   const { bot: threadBot } = useThreadBot(routeThreadId, inBotChat);
-  const assistantName = threadBot?.name ?? "OpenNeko";
+  const { groups, markSeen } = useBots();
+  const group = (inBotChat && groups.find((g) => g.threadId === routeThreadId)) || null;
+  const inGroup = group !== null;
+  const groupBots = useMemo(
+    () =>
+      group
+        ? group.members.map((m): WorkMention => ({ kind: "bot", id: m.id, name: m.name, description: "Bot of this group" }))
+        : null,
+    [group],
+  );
+  const assistantName = group?.name ?? threadBot?.name ?? "OpenNeko";
   const {
     setActiveRunId,
     insertComposerRef,
@@ -180,7 +192,7 @@ export default function WorkScreen() {
     });
   };
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
-  const mentions = useWorkMentions(draft, setDraft, textareaRef);
+  const mentions = useWorkMentions(draft, setDraft, textareaRef, groupBots);
   const { setMention, draftMentions, setDraftMentions } = mentions;
   const activeRunStreamRef = useRef<ActiveRunStream | null>(null);
   const activeThreadIdRef = useRef<string | null>(null);
@@ -324,7 +336,6 @@ export default function WorkScreen() {
   }, [gateChecked, gateError, routeThreadId]);
 
   // A bot chat in front of the reader is a read chat: clear its marker in the chat list.
-  const { markSeen } = useBots();
   useEffect(() => {
     if (!inBotChat || !activeThreadId || !bundle) return;
     const threadId = activeThreadId;
@@ -365,14 +376,15 @@ export default function WorkScreen() {
     };
     const onVisible = () => void refresh();
     document.addEventListener("visibilitychange", onVisible);
-    const timer = window.setInterval(onVisible, 60_000);
+    // A bot of a group answers a message that named it some time after the message.
+    const timer = window.setInterval(onVisible, inGroup ? 5_000 : 60_000);
     return () => {
       document.removeEventListener("visibilitychange", onVisible);
       window.clearInterval(timer);
     };
     // resumeLatestInFlightRun is a stable closure over component state.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [inBotChat, routeThreadId]);
+  }, [inBotChat, routeThreadId, inGroup]);
 
   // Follow new output only while the reader is at the bottom of a running
   // thread. Opening a thread, scrolling up, or clicking into the transcript
@@ -696,6 +708,29 @@ export default function WorkScreen() {
     const selectedMentions = activeWorkMentions(draft, draftMentions);
     const initialThreadId = activeThreadId ?? routeThreadId ?? null;
     if (sending && (isBrowserOnline() || files.length > 0)) return;
+
+    // In a group chat a message that names no bot is a note: no bot answers it.
+    if (group && namedMembers(trimmed, group.members).length === 0) {
+      if (files.length > 0) {
+        setStreamError("Name a bot with @ and its name to send a file.");
+        return;
+      }
+      setStreamError(null);
+      const res = await fetch(`/api/v1/group-chats/${group.threadId}/messages`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: trimmed }),
+      }).catch(() => null);
+      if (!res?.ok) {
+        setStreamError("The message was not sent. Try again.");
+        return;
+      }
+      setDraft("");
+      setDraftMentions([]);
+      setMention(null);
+      await loadThread(group.threadId);
+      return;
+    }
 
     if (!isBrowserOnline() && files.length === 0) {
       const offlineMessage = appendWorkMentionBlock(trimmed, selectedMentions);
@@ -1589,8 +1624,20 @@ export default function WorkScreen() {
               const isPending =
                 (run ? isRunInFlight(run) : false) ||
                 (sending && activeRunId === message.runId);
+              const authorId =
+                message.authorBotId ??
+                run?.botId ??
+                (group
+                  ? namedMembers(
+                      bundle.messages.slice(0, index).findLast((m) => m.role === "user")?.content ?? "",
+                      group.members,
+                    )[0]?.id
+                  : undefined);
+              const author = group?.members.find((m) => m.id === authorId) ?? null;
+              const face = author ?? threadBot;
               return (
                 <div key={`${message.id}-${index}`} className="flex flex-col gap-2.5">
+                  {author ? <p className="chat-author-label">{author.name}</p> : null}
                   {run?.routineName ? (
                     <p className="chat-routine-label">Routine · {run.routineName}</p>
                   ) : null}
@@ -1602,10 +1649,10 @@ export default function WorkScreen() {
                     fallbackContent={message.content}
                     reasoningExpanded={reasoningExpanded}
                     avatar={
-                      threadBot ? (
+                      face ? (
                         <BotAvatar
-                          coat={threadBot.coat}
-                          pattern={threadBot.pattern}
+                          coat={face.coat}
+                          pattern={face.pattern}
                           size={26}
                           state={botStateForRun(events, isPending, run?.status === "failed")}
                           animated={isPending}
@@ -1823,7 +1870,9 @@ export default function WorkScreen() {
           placeholder={
             sending
               ? `${assistantName} is working…`
-              : threadBot
+              : group
+                ? "Write to the group. Name a bot with @…"
+                : threadBot
                 ? `Ask ${threadBot.name}…`
                 : "Ask a question or describe a task…"
           }

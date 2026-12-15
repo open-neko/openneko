@@ -6655,6 +6655,219 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /group-chats:
+    get:
+      operationId: getGroupChats
+      tags:
+      - bots
+      summary: List the group chats of the person
+      x-access: signed-in
+      security:
+      - session: []
+      - deviceToken: []
+      responses:
+        '200':
+          description: The group chats
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  groups:
+                    type: array
+        '401':
+          description: No signed-in user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    post:
+      operationId: postGroupChats
+      tags:
+      - bots
+      summary: Make a group chat with two to eight of the person's bots
+      x-access: signed-in
+      security:
+      - session: []
+      - deviceToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                botIds:
+                  type: array
+              required:
+              - name
+              - botIds
+      responses:
+        '201':
+          description: The new group chat
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  group:
+                    type: object
+        '400':
+          description: No name, or the bots are not two to eight bots of the person
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: No signed-in user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /group-chats/{threadId}:
+    get:
+      operationId: getGroupChatsByThreadId
+      tags:
+      - bots
+      summary: Get a group chat; group is null for a thread that is no group chat of the person
+      x-access: signed-in
+      security:
+      - session: []
+      - deviceToken: []
+      parameters:
+      - name: threadId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The group chat
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  group:
+                    type: object
+                    nullable: true
+        '401':
+          description: No signed-in user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    delete:
+      operationId: deleteGroupChatsByThreadId
+      tags:
+      - bots
+      summary: Delete a group chat; its bots stay
+      x-access: signed-in
+      security:
+      - session: []
+      - deviceToken: []
+      parameters:
+      - name: threadId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  ok:
+                    type: boolean
+        '401':
+          description: No signed-in user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: A bot has a run in progress in the group chat
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /group-chats/{threadId}/messages:
+    post:
+      operationId: postGroupChatsByThreadIdMessages
+      tags:
+      - bots
+      summary: Write a message that names no bot into a group chat
+      x-access: signed-in
+      security:
+      - session: []
+      - deviceToken: []
+      parameters:
+      - name: threadId
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                message:
+                  type: string
+              required:
+              - message
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  ok:
+                    type: boolean
+        '400':
+          description: No message
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: No signed-in user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: The message names a bot
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /channels/{channelId}/inbound:
     post:
       operationId: postChannelsByChannelIdInbound
