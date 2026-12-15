@@ -18,6 +18,7 @@ import {
   unsubscribeDeviceFromWebPush,
 } from "@/lib/web-push";
 import { McpClients } from "./McpClients";
+import { SavedLogins } from "./SavedLogins";
 
 type Profile = {
   displayName: string | null;
@@ -371,6 +372,7 @@ export function ProfileClient({
         ) : null}
       </div>
 
+      <SavedLogins />
       <McpClients signInEnabled={signInEnabled} />
     </section>
     </>

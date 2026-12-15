@@ -7904,6 +7904,183 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /my/vault:
+    get:
+      operationId: getMyVault
+      tags:
+      - my
+      summary: List the signed-in user's saved site logins, with no password
+      x-access: signed-in
+      security:
+      - session: []
+      description: The route needs a browser session. A request with a device token gets 403.
+      responses:
+        '200':
+          description: The saved logins
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - items
+                additionalProperties: false
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                      - id
+                      - site
+                      - login
+                      - createdAt
+                      additionalProperties: false
+                      properties:
+                        id:
+                          type: string
+                        site:
+                          type: string
+                        login:
+                          type: string
+                        createdAt:
+                          type: string
+        '401':
+          description: The session or device token is not valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The request came with a device token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    post:
+      operationId: postMyVault
+      tags:
+      - my
+      summary: Save a site login for the signed-in user's bots; no route returns the password
+      x-access: signed-in
+      security:
+      - session: []
+      description: The route needs a browser session. A second save for one site and login replaces the password.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - site
+              - login
+              - password
+              properties:
+                site:
+                  type: string
+                login:
+                  type: string
+                password:
+                  type: string
+      responses:
+        '200':
+          description: The saved login
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - item
+                additionalProperties: false
+                properties:
+                  item:
+                    type: object
+                    required:
+                    - id
+                    - site
+                    - login
+                    - createdAt
+                    additionalProperties: false
+                    properties:
+                      id:
+                        type: string
+                      site:
+                        type: string
+                      login:
+                        type: string
+                      createdAt:
+                        type: string
+        '400':
+          description: The site, the login name or the password is missing
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: The session or device token is not valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The request came with a device token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: The vault is full
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /my/vault/{itemId}:
+    delete:
+      operationId: deleteMyVaultByItemId
+      tags:
+      - my
+      summary: Remove one of the signed-in user's saved site logins
+      x-access: signed-in
+      security:
+      - session: []
+      description: The route needs a browser session. A request with a device token gets 403.
+      parameters:
+      - name: itemId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Login removed
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - ok
+                additionalProperties: false
+                properties:
+                  ok:
+                    type: boolean
+        '401':
+          description: The session or device token is not valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The request came with a device token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such login
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /my/pack-accounts:
     get:
       operationId: getMyPackAccounts
