@@ -1,5 +1,9 @@
 name: CLA Assistant
 
+# This workflow starts on pull_request_target, so it holds a write token on a
+# pull request from a fork. It must never check out or run code of the pull
+# request. The Actions policy of the repository allows the event for this
+# file only.
 on:
   issue_comment:
     types: [created]
@@ -21,7 +25,7 @@ jobs:
           (github.event.comment.body == 'recheck' ||
            github.event.comment.body == 'I have read the CLA Document and I hereby sign the CLA') ||
           github.event_name == 'pull_request_target'
-        uses: contributor-assistant/github-action@v2.6.1
+        uses: contributor-assistant/github-action@ca4a40a7d1004f18d9960b404b97e5f30a505a08 # v2.6.1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PERSONAL_ACCESS_TOKEN: ${{ secrets.CLA_SIGNATURES_TOKEN }}
