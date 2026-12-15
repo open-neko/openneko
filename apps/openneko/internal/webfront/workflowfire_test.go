@@ -43,9 +43,9 @@ func TestWorkflowRunFireCron(t *testing.T) {
 		t.Errorf("firing %s", g)
 	}
 	for sql, want := range map[string]string{
-		`select trigger_kind || ':' || status || ':' || chain_depth || ':' || thread_id || ':' || summary || ':' || (telemetry_summary is not null) from workflow_run where id = $1`: "cron:completed:0:" + threadMine + ":Stock is fine.:true",
-		`select trigger_payload->>'scheduleFiringId' from workflow_run where id = $1`:                                                                                                wfFiring,
-		`select w.status || ':' || s.source from work_run w join workflow_run r on r.work_run_id = w.id join spend_reservation s on s.work_run_id = w.id where r.id = $1`:            "completed:cron",
+		`select trigger_kind || ':' || status || ':' || chain_depth || ':' || (select channel from work_thread where id = thread_id) || ':' || summary || ':' || (telemetry_summary is not null) from workflow_run where id = $1`: "cron:completed:0:workflow:Stock is fine.:true",
+		`select trigger_payload->>'scheduleFiringId' from workflow_run where id = $1`:                                                                                     wfFiring,
+		`select w.status || ':' || s.source from work_run w join workflow_run r on r.work_run_id = w.id join spend_reservation s on s.work_run_id = w.id where r.id = $1`: "completed:cron",
 	} {
 		if g := rowText(t, db, sql, wfRunID); g != want {
 			t.Errorf("%s\n got %q want %q", sql, g, want)
@@ -158,8 +158,8 @@ func TestWorkflowRunFireSubscription(t *testing.T) {
 	if err := a.WorkflowRunFire(ctx, watcher, 1); err != nil {
 		t.Fatal(err)
 	}
-	if g := rowText(t, db, `select trigger_kind || ':' || status || ':' || chain_depth || ':' || (trigger_payload->>'watcherName') || ':' || thread_id
-		from workflow_run where trigger_kind = 'watcher'`); g != "watcher:completed:0:stock:"+threadMine {
+	if g := rowText(t, db, `select trigger_kind || ':' || status || ':' || chain_depth || ':' || (trigger_payload->>'watcherName') || ':' || (select channel from work_thread where id = thread_id)
+		from workflow_run where trigger_kind = 'watcher'`); g != "watcher:completed:0:stock:workflow" {
 		t.Errorf("watcher run %s", g)
 	}
 	if !strings.Contains(got.UserMessage, `"watcherName": "stock"`) {

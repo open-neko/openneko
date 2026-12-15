@@ -25,6 +25,16 @@ export type BotRule = { id: string; kind: "go_ahead" | "ask_first"; text: string
 
 export type BotWatch = { workflowId: string; workflow: string };
 
+export type BotSchedule = {
+  id: string;
+  schedule: string;
+  instruction: string;
+  enabled: boolean;
+  nextAt: string | null;
+};
+
+export type BotMemory = { id: string; text: string; updatedAt: string };
+
 export type BotRoutine = {
   id: string;
   name: string;

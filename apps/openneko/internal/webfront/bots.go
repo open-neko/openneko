@@ -262,7 +262,7 @@ func (a *API) botDetail(w http.ResponseWriter, r *http.Request) {
 	}
 	routines := []botRoutine{}
 	if b.threadID != nil {
-		if routines, err = a.botRoutines(ctx, act.OrgID, *b.threadID); err != nil {
+		if routines, err = a.botRoutines(ctx, act.OrgID, b.id); err != nil {
 			a.fail(w, r, err)
 			return
 		}
@@ -277,14 +277,31 @@ func (a *API) botDetail(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, r, err)
 		return
 	}
-	sendJSON(w, http.StatusOK, map[string]any{"bot": b.summary(nil, nil, nil), "routines": routines, "rules": rules, "watches": watches})
+	schedules, err := a.botTimedList(ctx, b.id)
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	memories, err := a.botNotes(ctx, b.id)
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	sendJSON(w, http.StatusOK, map[string]any{"bot": b.summary(nil, nil, nil), "routines": routines, "rules": rules, "watches": watches,
+		"schedules": schedules, "memories": memories})
 }
 
-func (a *API) botRoutines(ctx context.Context, orgID, threadID string) ([]botRoutine, error) {
+// botMadeWorkflow is true for a workflow w that the chat of bot b made, or
+// that a task of the bot made.
+const botMadeWorkflow = `(w.created_by_thread_id = b.thread_id
+	or w.created_by_thread_id in (select id from work_thread where origin_bot_id = b.id))`
+
+func (a *API) botRoutines(ctx context.Context, orgID, botID string) ([]botRoutine, error) {
 	rows, err := a.DB.Query(ctx, `select w.id::text, w.name, w.description, w.goal, w.steps, w.cron, w.cron_timezone, w.cron_enabled, w.enabled,
 			(select cadence_seconds from watcher where org_id = w.org_id and workflow_id = w.id limit 1),
 			(select source_kind from subscription where org_id = w.org_id and workflow_id = w.id limit 1)
-		from workflow_definition w where w.org_id = $1 and w.created_by_thread_id = $2 order by w.created_at asc`, orgID, threadID)
+		from workflow_definition w join bot b on b.org_id = w.org_id and b.id = $2::uuid
+		where w.org_id = $1 and `+botMadeWorkflow+` order by w.created_at asc`, orgID, botID)
 	if err != nil {
 		return nil, err
 	}
@@ -615,8 +632,8 @@ func (a *API) botRoutineRunsPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var owned bool
-	if err := a.DB.QueryRow(ctx, `select exists (select 1 from workflow_definition w join bot b on b.thread_id = w.created_by_thread_id
-		where b.id = $1 and b.org_id = $2 and b.owner_user_id = $3 and w.org_id = $2 and w.id = $4)`,
+	if err := a.DB.QueryRow(ctx, `select exists (select 1 from workflow_definition w join bot b on b.org_id = w.org_id
+		where b.id = $1 and b.org_id = $2 and b.owner_user_id = $3 and w.id = $4 and `+botMadeWorkflow+`)`,
 		botID, act.OrgID, act.UserID, workflowID).Scan(&owned); err != nil {
 		a.fail(w, r, err)
 		return
@@ -678,9 +695,9 @@ func (a *API) botRoutineEnable(w http.ResponseWriter, r *http.Request) {
 	}
 	found := false
 	err = pgx.BeginFunc(ctx, a.DB, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, `update workflow_definition set enabled = $1,
+		tag, err := tx.Exec(ctx, `update workflow_definition w set enabled = $1,
 			paused_until = null, updated_at = now()
-			where org_id = $2 and id = $3 and created_by_thread_id = $4`, enabled, act.OrgID, workflowID, *b.threadID)
+			from bot b where b.id = $4::uuid and w.org_id = $2 and w.id = $3 and `+botMadeWorkflow, enabled, act.OrgID, workflowID, b.id)
 		if err != nil || tag.RowsAffected() == 0 {
 			return err
 		}

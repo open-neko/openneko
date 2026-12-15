@@ -548,14 +548,6 @@ func (a *API) prepareWorkflowRun(ctx context.Context, orgID, workflowID, trigger
 	}
 	userID, role := owner.userID, owner.role
 	threadID := from.threadID
-	if threadID == "" && wf.CreatedByThreadID != nil {
-		err := a.DB.QueryRow(ctx, `select b.thread_id::text from bot b join work_thread t on t.id = b.thread_id
-			where b.org_id = $1 and b.thread_id = $2 and ($3 = '' or t.created_by_user_id = $3) limit 1`,
-			orgID, *wf.CreatedByThreadID, wf.OwnerUserID).Scan(&threadID)
-		if err := noRows(err); err != nil {
-			return p, err
-		}
-	}
 	if threadID == "" {
 		if err := a.DB.QueryRow(ctx, `insert into work_thread (org_id, title, channel, backend_state) values ($1, $2, 'workflow', '{}')
 			returning id::text`, orgID, wf.Name).Scan(&threadID); err != nil {

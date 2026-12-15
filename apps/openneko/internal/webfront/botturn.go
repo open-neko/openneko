@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log"
+	"slices"
 	"strings"
 	"sync"
 )
@@ -39,9 +40,15 @@ type botPromptInput struct {
 	Messages                         []promptMessage
 	CurrentUserMessage, PriorSummary string
 	// Event is the output that woke the bot. It is data, with no message.
-	Event   string
-	Rules   []botRule
-	Watches []botWatched
+	Event string
+	// Routine is the instruction of the routine that woke the bot.
+	Routine  string
+	Rules    []botRule
+	Watches  []botWatched
+	Notes    []botNote
+	Routines []botTimed
+	JobTitle string
+	Now      string
 }
 
 func buildBotPrompt(in botPromptInput) string {
@@ -68,9 +75,22 @@ func buildBotPrompt(in botPromptInput) string {
 		}
 		job += "\n\n" + section("bot_watches", "lines", strings.Join(lines, "\n"))
 	}
+	if len(in.Routines) > 0 {
+		job += "\n\n" + section("bot_routines", "lines", botTimedLines(in.Routines))
+	}
+	if len(in.Notes) > 0 {
+		job += "\n\n" + section("bot_memory", "person", person, "lines", botNoteLines(in.Notes))
+	}
+	if title := jsTrim(in.JobTitle); title != "" {
+		job = section("bot_person", "person", person, "title", title) + "\n\n" + job
+	}
 	head := section("bot_turn", "name", in.Bot.Name, "person", person,
-		"company", orDefault(in.Company, "the company"), "job", jsTrim(job))
+		"company", orDefault(in.Company, "the company"), "job", jsTrim(job), "now", in.Now)
 	head = strings.ReplaceAll(head, "\n\n\n\n", "\n\n") + "\n\n"
+	if in.Routine != "" {
+		return head + section("bot_routine_wake", "summaryBlock", summary, "transcript_lines", formatTranscript(in.Messages),
+			"routine", in.Routine, "person", person)
+	}
 	if in.Event != "" {
 		return head + section("bot_wake", "summaryBlock", summary, "transcript_lines", formatTranscript(in.Messages),
 			"event", in.Event, "person", person)
@@ -88,7 +108,7 @@ func (a *API) botPromptNames(ctx context.Context, orgID, userID string) (person,
 // runBotCore runs the model loop of a bot turn with the door as its only
 // tool server.
 func (a *API) runBotCore(ctx context.Context, in agentCoreInput) (axRunResult, error) {
-	tools := newToolServer(toolGroup{static: append(a.botDoorTools(in), a.botOwnTools(in)...)})
+	tools := newToolServer(toolGroup{static: slices.Concat(a.botDoorTools(in), a.botOwnTools(in), a.botMemoryTools(in), a.botRoutineTools(in))})
 	if in.afterTools != nil {
 		in.afterTools(tools)
 	}

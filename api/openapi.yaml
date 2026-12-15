@@ -6312,6 +6312,14 @@ paths:
                     type: object
                   routines:
                     type: array
+                  rules:
+                    type: array
+                  watches:
+                    type: array
+                  schedules:
+                    type: array
+                  memories:
+                    type: array
         '401':
           description: No signed-in user
           content:
@@ -6487,6 +6495,154 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+        '401':
+          description: No signed-in user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /bots/{botId}/schedules/{routineId}:
+    patch:
+      operationId: patchBotsByBotIdSchedulesByRoutineId
+      tags:
+      - bots
+      summary: Pause or resume a timed routine of a bot
+      x-access: signed-in
+      security:
+      - session: []
+      - deviceToken: []
+      parameters:
+      - name: botId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: routineId
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                enabled:
+                  type: boolean
+              required:
+              - enabled
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  ok:
+                    type: boolean
+        '400':
+          description: enabled is not a boolean
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: No signed-in user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    delete:
+      operationId: deleteBotsByBotIdSchedulesByRoutineId
+      tags:
+      - bots
+      summary: Remove a timed routine of a bot
+      x-access: signed-in
+      security:
+      - session: []
+      - deviceToken: []
+      parameters:
+      - name: botId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: routineId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  ok:
+                    type: boolean
+        '401':
+          description: No signed-in user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /bots/{botId}/memories/{memoryId}:
+    delete:
+      operationId: deleteBotsByBotIdMemoriesByMemoryId
+      tags:
+      - bots
+      summary: Delete a note of a bot
+      x-access: signed-in
+      security:
+      - session: []
+      - deviceToken: []
+      parameters:
+      - name: botId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: memoryId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  ok:
+                    type: boolean
         '401':
           description: No signed-in user
           content:

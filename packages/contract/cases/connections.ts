@@ -27,6 +27,18 @@ export const connectionCases: Case[] = [
     op: "PATCH /bots/{botId}/routines/{workflowId}", name: "needs a boolean", status: 400,
     request: (c) => ({ params: { botId: c.ids.botId, workflowId: c.ids.adminWorkflowId }, body: {} }),
   },
+  {
+    op: "PATCH /bots/{botId}/schedules/{routineId}", name: "refuses an unknown routine", status: 404,
+    request: (c) => ({ params: { botId: c.ids.botId, routineId: c.ids.unknownId }, body: { enabled: false } }),
+  },
+  {
+    op: "DELETE /bots/{botId}/schedules/{routineId}", name: "refuses an unknown routine", status: 404,
+    request: (c) => ({ params: { botId: c.ids.botId, routineId: c.ids.unknownId } }),
+  },
+  {
+    op: "DELETE /bots/{botId}/memories/{memoryId}", name: "refuses an unknown note", status: 404,
+    request: (c) => ({ params: { botId: c.ids.botId, memoryId: c.ids.unknownId } }),
+  },
   { op: "GET /bots/thread/{threadId}", name: "reports a thread with no bot", status: 200, request: (c) => ({ params: { threadId: c.ids.adminThreadId } }) },
   { op: "POST /bots/thread/{threadId}/seen", name: "refuses an unknown thread", status: 404, request: (c) => ({ params: { threadId: c.ids.unknownId } }) },
   { op: "DELETE /bots/{botId}", name: "removes the bot", status: 200, request: (c) => ({ params: { botId: c.ids.botId } }) },

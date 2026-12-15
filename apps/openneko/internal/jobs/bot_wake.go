@@ -20,11 +20,15 @@ const (
 // job runs again after BotWakeBusyDelay and uses no attempt.
 var ErrBotBusy = errors.New("the bot has a turn in progress")
 
-// BotWakeArgs wakes one bot for one observation.
+// BotWakeArgs wakes one bot for one cause: an observation, a fire of one of
+// its routines, or the end of a workflow run that wrote no output.
 type BotWakeArgs struct {
 	OrgID         string `json:"orgId"`
 	BotID         string `json:"botId"`
-	ObservationID string `json:"observationId"`
+	ObservationID string `json:"observationId,omitempty"`
+	RoutineID     string `json:"routineId,omitempty"`
+	FireAt        string `json:"fireAt,omitempty"`
+	WorkflowRunID string `json:"workflowRunId,omitempty"`
 }
 
 func (BotWakeArgs) Kind() string { return KindBotWake }
@@ -43,8 +47,8 @@ func (w *botWake) Work(ctx context.Context, job *river.Job[BotWakeArgs]) error {
 		return errors.New("the bot wake has no runner")
 	}
 	a := job.Args
-	if a.OrgID == "" || a.BotID == "" || a.ObservationID == "" {
-		return river.JobCancel(errors.New("the job names no org, bot or observation"))
+	if a.OrgID == "" || a.BotID == "" || (a.ObservationID == "" && a.RoutineID == "" && a.WorkflowRunID == "") {
+		return river.JobCancel(errors.New("the job names no org, bot or cause"))
 	}
 	err := w.run(ctx, a)
 	if errors.Is(err, ErrBotBusy) {

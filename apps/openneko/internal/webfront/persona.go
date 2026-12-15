@@ -132,6 +132,14 @@ func (a *API) personaPut(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if name, ok := vals["name"].(string); ok && jsTrim(name) != "" && target == act.UserID {
+		if _, err := a.DB.Exec(r.Context(), `update app_user set name = $3, updated_at = now() where org_id = $1 and id = $2`,
+			act.OrgID, target, jsSlice(jsTrim(name), 120)); err != nil {
+			a.fail(w, r, err)
+			return
+		}
+	}
+
 	var sets []string
 	args := []any{act.OrgID, target, nil, "", []string{}, "{}", ""}
 	if dn, present := vals["displayName"]; present {

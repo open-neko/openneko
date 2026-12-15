@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 
 import type { NekoPattern } from "@neko/avatars/react";
-import type { BotRoutine, BotRoutineRun, BotRule, BotWatch } from "@/lib/bots";
+import type { BotMemory, BotRoutine, BotRoutineRun, BotRule, BotSchedule, BotWatch } from "@/lib/bots";
 import type { BotSummary } from "@/lib/bots";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Disclosure } from "@/components/ui/disclosure";
@@ -18,7 +18,14 @@ import { BotAvatar } from "./BotAvatar";
 import { BotLookFields, type BotLook } from "./BotLookFields";
 import { useBots } from "./useBots";
 
-type Detail = { bot: BotSummary; routines: BotRoutine[]; rules?: BotRule[]; watches?: BotWatch[] };
+type Detail = {
+  bot: BotSummary;
+  routines: BotRoutine[];
+  rules?: BotRule[];
+  watches?: BotWatch[];
+  schedules?: BotSchedule[];
+  memories?: BotMemory[];
+};
 
 const RUN_STATUS: Record<string, string> = {
   completed: "Finished",
@@ -94,7 +101,9 @@ export default function BotInfo({ botId }: { botId: string }) {
 
   const { bot, routines } = detail;
   const rules = detail.rules ?? [];
-  const watches = detail.watches ?? [];
+  const schedules = detail.schedules ?? [];
+  const memories = detail.memories ?? [];
+  const watches = (detail.watches ?? []).filter((watch) => !routines.some((r) => r.id === watch.workflowId));
   const chatHref = bot.threadId ? `/chat/t/${bot.threadId}` : "/chat";
   const saved = lookOf(bot);
   const lookChanged = look.coat !== saved.coat || look.pattern !== saved.pattern;
@@ -119,8 +128,9 @@ export default function BotInfo({ botId }: { botId: string }) {
   }
 
   async function removeBot() {
-    const parts = routines.length
-      ? `the bot, its whole chat history and its ${routines.length === 1 ? "routine" : `${routines.length} routines`}`
+    const count = routines.length + schedules.length;
+    const parts = count
+      ? `the bot, its whole chat history and its ${count === 1 ? "routine" : `${count} routines`}`
       : "the bot and its whole chat history";
     const ok = await confirmDialog({
       title: `Delete ${bot.name}?`,
@@ -140,6 +150,57 @@ export default function BotInfo({ botId }: { botId: string }) {
     } catch (err) {
       setDeleteError(err instanceof Error ? err.message : "The bot was not deleted. Try again.");
       setDeleting(false);
+    }
+  }
+
+  async function toggleSchedule(schedule: BotSchedule) {
+    setRoutineBusy(schedule.id);
+    try {
+      const res = await fetch(`/api/v1/bots/${botId}/schedules/${schedule.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ enabled: !schedule.enabled }),
+      });
+      if (res.ok) {
+        setDetail((prev) =>
+          prev
+            ? {
+                ...prev,
+                schedules: (prev.schedules ?? []).map((s) => (s.id === schedule.id ? { ...s, enabled: !s.enabled } : s)),
+              }
+            : prev,
+        );
+      }
+    } finally {
+      setRoutineBusy(null);
+    }
+  }
+
+  async function removeSchedule(schedule: BotSchedule) {
+    const ok = await confirmDialog({
+      title: "Remove this routine?",
+      description: `${bot.name} stops this work: ${schedule.instruction}`,
+      confirmLabel: "Remove routine",
+      destructive: true,
+    });
+    if (!ok) return;
+    const res = await fetch(`/api/v1/bots/${botId}/schedules/${schedule.id}`, { method: "DELETE" });
+    if (res.ok) {
+      setDetail((prev) => (prev ? { ...prev, schedules: (prev.schedules ?? []).filter((s) => s.id !== schedule.id) } : prev));
+    }
+  }
+
+  async function forgetMemory(memory: BotMemory) {
+    const ok = await confirmDialog({
+      title: "Forget this note?",
+      description: `${bot.name} loses this note: ${memory.text}`,
+      confirmLabel: "Forget note",
+      destructive: true,
+    });
+    if (!ok) return;
+    const res = await fetch(`/api/v1/bots/${botId}/memories/${memory.id}`, { method: "DELETE" });
+    if (res.ok) {
+      setDetail((prev) => (prev ? { ...prev, memories: (prev.memories ?? []).filter((m) => m.id !== memory.id) } : prev));
     }
   }
 
@@ -272,12 +333,28 @@ export default function BotInfo({ botId }: { botId: string }) {
 
       <section className="bot-info-section" aria-labelledby="bot-routines-title">
         <h2 id="bot-routines-title" className="bot-info-title">Routines</h2>
-        {routines.length === 0 && watches.length === 0 ? (
+        {routines.length === 0 && watches.length === 0 && schedules.length === 0 ? (
           <p className="bot-info-copy">
             No routines yet. Ask the bot to do something on a schedule, or to watch a workflow.
           </p>
         ) : (
           <ul className="bot-rows">
+            {schedules.map((schedule) => (
+              <li key={schedule.id} className="bot-row is-plain">
+                <span>{schedule.instruction}</span>
+                <span className="bot-row-side bot-row-menu">
+                  {schedule.enabled ? schedule.schedule : "Paused"}
+                  <OverflowMenu label={`More actions for the routine: ${schedule.instruction}`}>
+                    <MenuItem disabled={routineBusy === schedule.id} onSelect={() => void toggleSchedule(schedule)}>
+                      {schedule.enabled ? "Pause" : "Resume"}
+                    </MenuItem>
+                    <MenuItem danger onSelect={() => void removeSchedule(schedule)}>
+                      Remove
+                    </MenuItem>
+                  </OverflowMenu>
+                </span>
+              </li>
+            ))}
             {routines.map((routine) => (
               <li key={routine.id}>
                 <Disclosure
@@ -362,6 +439,28 @@ export default function BotInfo({ botId }: { botId: string }) {
                 <span>{rule.text}</span>
                 <span className={`bot-row-side${rule.kind === "ask_first" ? " is-ask" : " is-go"}`}>
                   {rule.kind === "go_ahead" ? "Go ahead" : "Ask first"}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section className="bot-info-section" aria-labelledby="bot-memory-title">
+        <h2 id="bot-memory-title" className="bot-info-title">Memory</h2>
+        {memories.length === 0 ? (
+          <p className="bot-info-copy">No notes yet. Tell the bot what it must remember.</p>
+        ) : (
+          <ul className="bot-rows">
+            {memories.map((memory) => (
+              <li key={memory.id} className="bot-row is-plain">
+                <span>{memory.text}</span>
+                <span className="bot-row-side bot-row-menu">
+                  <OverflowMenu label={`More actions for the note: ${memory.text}`}>
+                    <MenuItem danger onSelect={() => void forgetMemory(memory)}>
+                      Forget
+                    </MenuItem>
+                  </OverflowMenu>
                 </span>
               </li>
             ))}

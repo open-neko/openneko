@@ -115,8 +115,8 @@ func TestWorkflowTurnThroughServe(t *testing.T) {
 	if got := rowText(t, db, `select content from work_message where thread_id = $1 and run_id = $2 and role = 'assistant'`, wfTurnThread, wfTurnWorkRun); got != res.FinalText {
 		t.Fatalf("assistant message %q", got)
 	}
-	if got := rowText(t, db, `select content from work_message where thread_id = $1 and run_id is null`, threadMine); got != "**Low stock**\n\nTwo SKUs are below the floor." {
-		t.Fatalf("bot chat post %q", got)
+	if n := rowText(t, db, `select count(*)::text from work_message where thread_id = $1 and run_id is null`, threadMine); n != "0" {
+		t.Fatalf("the run wrote %s messages into the bot chat", n)
 	}
 	ws, err := turnWorkspace("org", wfTurnThread, wfTurnWorkRun)
 	if err != nil {
@@ -187,8 +187,8 @@ func TestWorkflowTurnOutcomes(t *testing.T) {
 		if n := rowText(t, db, `select count(*)::text from work_message where run_id = $1`, wfTurnWorkRun); n != "0" {
 			t.Fatalf("%s assistant rows", n)
 		}
-		if got := rowText(t, db, `select content from work_message where thread_id = $1 and run_id is null`, threadMine); got != "**Stock report**\n\nThree SKUs low." {
-			t.Fatalf("bot chat post %q", got)
+		if n := rowText(t, db, `select count(*)::text from work_message where thread_id = $1 and run_id is null`, threadMine); n != "0" {
+			t.Fatalf("the run wrote %s messages into the bot chat", n)
 		}
 	})
 
@@ -212,8 +212,8 @@ func TestWorkflowTurnOutcomes(t *testing.T) {
 		if events := log.all(); events[len(events)-1] != `{"type":"done","result":{"status":"needs_input"}}` {
 			t.Fatalf("events %s", strings.Join(events, "\n"))
 		}
-		if got := rowText(t, db, `select content from work_message where thread_id = $1 and run_id is null`, threadMine); got != "**Low stock is waiting for input.**\n\nWhich store?" {
-			t.Fatalf("bot chat post %q", got)
+		if n := rowText(t, db, `select count(*)::text from work_message where thread_id = $1 and run_id is null`, threadMine); n != "0" {
+			t.Fatalf("the run wrote %s messages into the bot chat", n)
 		}
 	})
 
@@ -234,8 +234,8 @@ func TestWorkflowTurnOutcomes(t *testing.T) {
 		if events[len(events)-2] != `{"type":"error","message":"tool server would not start"}` || events[len(events)-1] != `{"type":"done","result":{"status":"failed"}}` {
 			t.Fatalf("events %s", strings.Join(events, "\n"))
 		}
-		if got := rowText(t, db, `select content from work_message where thread_id = $1 and run_id is null`, threadMine); got != "**Low stock failed.**\n\ntool server would not start" {
-			t.Fatalf("bot chat post %q", got)
+		if n := rowText(t, db, `select count(*)::text from work_message where thread_id = $1 and run_id is null`, threadMine); n != "0" {
+			t.Fatalf("the run wrote %s messages into the bot chat", n)
 		}
 	})
 
@@ -260,8 +260,8 @@ func TestWorkflowTurnOutcomes(t *testing.T) {
 		if !strings.Contains(strings.Join(log.all(), "\n"), `{"type":"error","message":"Cancelled by user."}`) {
 			t.Fatalf("events %s", strings.Join(log.all(), "\n"))
 		}
-		if got := rowText(t, db, `select content from work_message where thread_id = $1 and run_id is null`, threadMine); got != "**Low stock stopped.**" {
-			t.Fatalf("bot chat post %q", got)
+		if n := rowText(t, db, `select count(*)::text from work_message where thread_id = $1 and run_id is null`, threadMine); n != "0" {
+			t.Fatalf("the run wrote %s messages into the bot chat", n)
 		}
 	})
 

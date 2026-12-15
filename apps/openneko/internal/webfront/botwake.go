@@ -14,11 +14,14 @@ import (
 
 const botEventBodyChars = 4000
 
-func botWakeMessage(event string) string {
-	if event == "" {
-		return ""
+func botWakeMessage(event, routine string) string {
+	switch {
+	case routine != "":
+		return "It is time for one of your routines. Read it in <routine>."
+	case event != "":
+		return "A workflow that you watch has news. Read it in <event>."
 	}
-	return "A workflow that you watch wrote a new output. Read it in <event>."
+	return ""
 }
 
 // botEvent is the text of the output that an observation points at, as the
@@ -57,24 +60,59 @@ func (a *API) botEvent(ctx context.Context, orgID, observationID string) (string
 	return jsTrim(b.String()), nil
 }
 
-// BotWake is the bot_wake job: one turn of a bot that an observation
-// started. The bot reads the event and writes to its chat. After the turn
-// starts the job returns no error, so River never repeats a paid turn.
+// botRunEvent is the text of a workflow run that ended with no output, as
+// the bot reads it.
+func (a *API) botRunEvent(ctx context.Context, orgID, workflowRunID string) (string, error) {
+	var workflow, status string
+	var summary, runErr *string
+	err := a.DB.QueryRow(ctx, `select d.name, r.status, r.summary, r.error from workflow_run r
+		join workflow_definition d on d.id = r.workflow_id where r.org_id = $1 and r.id = $2::uuid`,
+		orgID, workflowRunID).Scan(&workflow, &status, &summary, &runErr)
+	if err != nil {
+		return "", err
+	}
+	state := map[string]string{"completed": "finished", "failed": "failed", "cancelled": "stopped", "needs_input": "waits for input"}[status]
+	var b strings.Builder
+	fmt.Fprintf(&b, "Workflow: %s\nRun state: %s\n", workflow, orDefault(state, status))
+	for _, text := range []string{deref(summary), deref(runErr)} {
+		if text = jsTrim(text); text != "" {
+			b.WriteString("\n" + truncateUTF16Units(text, botEventBodyChars) + "\n")
+		}
+	}
+	return jsTrim(b.String()), nil
+}
+
+// BotWake is the bot_wake job: one turn of a bot that an observation, a
+// routine or the end of a workflow run started. The bot writes to its chat.
+// After the turn starts the job returns no error, so River never repeats a
+// paid turn.
 func (a *API) BotWake(ctx context.Context, job jobs.BotWakeArgs) error {
 	var threadID *string
 	var owner string
 	err := a.DB.QueryRow(ctx, `select thread_id::text, owner_user_id from bot where org_id = $1 and id = $2::uuid`,
 		job.OrgID, job.BotID).Scan(&threadID, &owner)
 	if errors.Is(err, pgx.ErrNoRows) || (err == nil && threadID == nil) {
-		log.Printf("[bot-wake] bot %s has no chat; skipping observation %s", job.BotID, job.ObservationID)
+		log.Printf("[bot-wake] bot %s has no chat; skipping the wake", job.BotID)
 		return nil
 	}
 	if err != nil {
 		return err
 	}
-	event, err := a.botEvent(ctx, job.OrgID, job.ObservationID)
-	if errors.Is(err, pgx.ErrNoRows) || (err == nil && event == "") {
-		log.Printf("[bot-wake] observation %s has no content; skipping", job.ObservationID)
+	var event, routine, request string
+	switch {
+	case job.RoutineID != "":
+		request = "routine-" + job.RoutineID + "-" + job.FireAt
+		err = a.DB.QueryRow(ctx, `select instruction from bot_routine where bot_id = $1::uuid and id = $2::uuid and enabled`,
+			job.BotID, job.RoutineID).Scan(&routine)
+	case job.WorkflowRunID != "":
+		request = "run-" + job.WorkflowRunID
+		event, err = a.botRunEvent(ctx, job.OrgID, job.WorkflowRunID)
+	default:
+		request = "wake-" + job.ObservationID
+		event, err = a.botEvent(ctx, job.OrgID, job.ObservationID)
+	}
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && event == "" && routine == "") {
+		log.Printf("[bot-wake] the cause of %s has no content; skipping", request)
 		return nil
 	}
 	if err != nil {
@@ -91,7 +129,6 @@ func (a *API) BotWake(ctx context.Context, job jobs.BotWakeArgs) error {
 	if err != nil {
 		return err
 	}
-	request := "wake-" + job.ObservationID
 	var runID, status string
 	var existing bool
 	err = pgx.BeginFunc(ctx, a.DB, func(tx pgx.Tx) error {
@@ -124,7 +161,7 @@ func (a *API) BotWake(ctx context.Context, job jobs.BotWakeArgs) error {
 	if runID, _, err = a.workRunCreated(ctx, job.OrgID, runID, existing, owner, role, err); err != nil {
 		var over *spendExceeded
 		if errors.As(err, &over) {
-			log.Printf("[bot-wake] bot %s: the spend budget refused the wake for observation %s", job.BotID, job.ObservationID)
+			log.Printf("[bot-wake] bot %s: the spend budget refused %s", job.BotID, request)
 			return nil
 		}
 		return err
@@ -132,7 +169,7 @@ func (a *API) BotWake(ctx context.Context, job jobs.BotWakeArgs) error {
 	if existing && status != "queued" {
 		return nil
 	}
-	o := chatTurnOptions{OrgID: job.OrgID, ThreadID: *threadID, RunID: runID, Event: event, Channel: "web",
+	o := chatTurnOptions{OrgID: job.OrgID, ThreadID: *threadID, RunID: runID, Event: event, Routine: routine, Channel: "web",
 		IncludeUxMetadata: true, PackActions: packActions, resolve: a.turnResolve, runCore: a.turnCore}
 	done, err := a.startChatRun(ctx, o)
 	if errors.Is(err, errRunStarted) {

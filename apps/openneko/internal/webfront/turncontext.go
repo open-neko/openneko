@@ -23,7 +23,7 @@ type turnOptions struct {
 	OrgID, ThreadID, RunID, Message string
 	Channel                         string
 	Bot                             bool
-	Event                           string
+	Event, Routine                  string
 	IncludeUxMetadata               bool
 	NativeDelegationOff             bool
 	Now                             func() time.Time
@@ -189,10 +189,24 @@ func (a *API) loadTurnContext(ctx context.Context, o turnOptions) (*turnContext,
 		if err != nil {
 			return nil, err
 		}
+		notes, err := a.botPromptNotes(ctx, bot.ID, o.Message+" "+o.Event+" "+o.Routine)
+		if err != nil {
+			return nil, err
+		}
+		routines, err := a.botTimedList(ctx, bot.ID)
+		if err != nil {
+			return nil, err
+		}
+		var title string
+		if err := noRows(a.DB.QueryRow(ctx, `select role_template from operator_profile where org_id = $1 and user_id = $2 limit 1`,
+			o.OrgID, act.UserID).Scan(&title)); err != nil {
+			return nil, err
+		}
 		return &turnContext{
 			Prompt: buildBotPrompt(botPromptInput{Bot: *bot, Person: person, Company: company, Messages: prompt,
-				CurrentUserMessage: o.Message, PriorSummary: summary, Event: o.Event, Rules: rules, Watches: watches}),
-			BotWake: o.Event != "",
+				CurrentUserMessage: o.Message, PriorSummary: summary, Event: o.Event, Routine: o.Routine, Rules: rules, Watches: watches,
+				Notes: notes, Routines: routines, JobTitle: title, Now: time.Now().UTC().Format("Monday 2 January 2006, 15:04 UTC")}),
+			BotWake: o.Event != "" || o.Routine != "",
 			Backend: "ax", Workspace: ws, Actor: act, AllowedSkills: []string{}, HeldActions: heldSet{IDs: map[string]bool{}},
 			Compaction: compaction, BackendState: backendState, Messages: messages, Bot: bot, BotTurn: true,
 		}, nil

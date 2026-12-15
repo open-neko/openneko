@@ -330,7 +330,7 @@ func (a *API) upsertUser(ctx context.Context, orgID string, id identity) (string
 			return err
 		}
 		err := tx.QueryRow(ctx, `
-			update app_user set email = $3, name = $4, last_login_at = now(), updated_at = now()
+			update app_user set email = $3, name = coalesce(nullif($4, ''), name), last_login_at = now(), updated_at = now()
 			where id = (select id from app_user where org_id = $1 and sub = $2 limit 1)
 			returning id`, orgID, id.Sub, id.Email, id.Name).Scan(&userID)
 		if err == nil || !errors.Is(err, pgx.ErrNoRows) {

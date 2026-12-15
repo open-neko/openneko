@@ -964,11 +964,12 @@ test.describe("Phase 4 gate check (G4)", () => {
 
       await expect(page).toHaveURL(/\/onboarding$/);
       await expect(
-        page.getByRole("heading", { name: "Define your working context" }),
+        page.getByRole("heading", { name: "Your name and your work" }),
       ).toBeVisible();
       await assertNoHorizontalOverflow(page, "/onboarding (persona)");
 
-      await page.getByLabel("Your role").fill("VP of Operations");
+      await page.getByLabel("Your name").fill("Ada Okafor");
+      await page.getByLabel("Your job title").fill("VP of Operations");
       await page
         .getByLabel("What needs your attention?")
         .fill(["Warehouse stock-outs", "Supplier payment holds"].join(NL));

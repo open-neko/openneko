@@ -176,6 +176,14 @@ func (a *API) saveWorkflowDefinition(ctx context.Context, in *jsObj, owner strin
 	}
 	saved, err := scanWorkflowRecord(a.DB.QueryRow(ctx, `update workflow_definition set origin_id = id where id = $1
 		returning `+workflowRecordColumns, newID))
+	if err != nil {
+		return saved, "", err
+	}
+	// A bot watches each workflow that a task of the bot made.
+	_, err = a.DB.Exec(ctx, `insert into subscription (org_id, bot_id, source_kind, filter)
+		select $1, t.origin_bot_id, 'workflow_output', jsonb_build_object('workflow_id', $2::text, 'after', $3::text)
+		from work_thread t where t.org_id = $1 and t.id::text = $4 and t.origin_bot_id is not null`,
+		orgID, newID, time.Now().UTC().Format(time.RFC3339Nano), deref(jsText(in.vals["createdByThreadId"])))
 	return saved, "created", err
 }
 

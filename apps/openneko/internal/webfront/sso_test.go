@@ -314,8 +314,16 @@ func TestAuthCallbackSignsIn(t *testing.T) {
 	signIn(t, f, wk, `{"sub":"sub-bo","email":"bo2@example.com","name":null,"orgId":"tenant-1","groups":[]}`)
 	var email string
 	_ = db.QueryRow(ctx, `select email, name from app_user where id = 'old'`).Scan(&email, &name)
-	if email != "bo2@example.com" || name != nil || inGroup("old", "finance") {
+	if email != "bo2@example.com" || inGroup("old", "finance") {
 		t.Errorf("subject match: %q %v, finance %v", email, name, inGroup("old", "finance"))
+	}
+	_, _ = db.Exec(ctx, `update app_user set name = 'Bo' where id = 'old'`)
+	for _, noName := range []string{`null`, `""`} {
+		signIn(t, f, wk, `{"sub":"sub-bo","email":"bo2@example.com","name":`+noName+`,"orgId":"tenant-1","groups":[]}`)
+		_ = db.QueryRow(ctx, `select name from app_user where id = 'old'`).Scan(&name)
+		if name == nil || *name != "Bo" {
+			t.Errorf("a sign-in with name %s removed the stored name: %v", noName, name)
+		}
 	}
 
 	w = signIn(t, f, wk, `{"sub":"sub-other","email":"ADA@example.com"}`)
