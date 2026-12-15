@@ -152,13 +152,10 @@ export function hideAppChrome(pathname: string) {
 }
 
 export function useApprovalsCount(enabled = true) {
-  const visualTest =
-    process.env.NODE_ENV !== "production" &&
-    process.env.NEXT_PUBLIC_VISUAL_TEST === "true";
-  const [pending, setPending] = useState(visualTest ? 3 : 0);
+  const [pending, setPending] = useState(0);
 
   useEffect(() => {
-    if (!enabled || visualTest) return;
+    if (!enabled) return;
     let cancelled = false;
     const tick = async () => {
       try {
@@ -179,7 +176,7 @@ export function useApprovalsCount(enabled = true) {
       cancelled = true;
       clearInterval(id);
     };
-  }, [enabled, visualTest]);
+  }, [enabled]);
 
   return pending;
 }

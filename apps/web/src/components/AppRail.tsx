@@ -16,10 +16,6 @@ import {
 
 const APP_VERSION = process.env.NEXT_PUBLIC_APP_VERSION ?? "0.0.0";
 const VERSION_POLL_MS = 60_000;
-const VISUAL_TEST =
-  process.env.NODE_ENV !== "production" &&
-  process.env.NEXT_PUBLIC_VISUAL_TEST === "true";
-
 type SessionUser = {
   email: string;
   name: string | null;
@@ -78,14 +74,14 @@ export default function AppRail({ initial }: { initial?: RailIdentity }) {
   const navRef = useRef<HTMLElement>(null);
   const [sessionMode, setSessionMode] = useState<
     "loading" | "solo" | "admin" | "member"
-  >(VISUAL_TEST ? "member" : (initial?.mode ?? "loading"));
+  >(initial?.mode ?? "loading");
   const [latestVersion, setLatestVersion] = useState<string | null>(null);
 
   const items = useMemo(() => companyNav(sessionMode === "solo" || sessionMode === "admin"), [sessionMode]);
   const current = companyItem(pathname, items);
 
   useEffect(() => {
-    if (hidden || VISUAL_TEST) return;
+    if (hidden) return;
     let cancelled = false;
     const load = async () => {
       try {
@@ -127,7 +123,7 @@ export default function AppRail({ initial }: { initial?: RailIdentity }) {
   }, [pathname, sessionMode]);
 
   useEffect(() => {
-    if (hidden || VISUAL_TEST) return;
+    if (hidden) return;
     let cancelled = false;
     const check = async () => {
       try {
@@ -174,7 +170,7 @@ export default function AppRail({ initial }: { initial?: RailIdentity }) {
           />
           <span className="app-rail-name">Company</span>
         </a>
-        {!VISUAL_TEST && updateAvailable ? (
+        {updateAvailable ? (
           <Button
             variant="ghost"
             type="button"

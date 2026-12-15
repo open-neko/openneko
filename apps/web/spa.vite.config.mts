@@ -73,9 +73,6 @@ export default defineConfig(({ mode }) => ({
   define: {
     "process.env.NODE_ENV": JSON.stringify(mode === "production" ? "production" : "development"),
     "process.env.NEXT_PUBLIC_APP_VERSION": JSON.stringify(pkg.version),
-    "process.env.NEXT_PUBLIC_VISUAL_TEST": JSON.stringify(process.env.NEXT_PUBLIC_VISUAL_TEST ?? ""),
-    "process.env.OPENNEKO_VISUAL_TEST": JSON.stringify(process.env.OPENNEKO_VISUAL_TEST ?? ""),
-    "process.env.OPENNEKO_MAGENTO_VISUAL_TEST": JSON.stringify(process.env.OPENNEKO_MAGENTO_VISUAL_TEST ?? ""),
   },
   resolve: {
     alias: [

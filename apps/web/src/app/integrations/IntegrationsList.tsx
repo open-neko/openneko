@@ -43,7 +43,7 @@ function ConnectorTitle({ label, icon }: { label: string; icon: string | null })
   );
 }
 
-export default function IntegrationsList({ initial, isAdmin = true, preview = false, variant = "page", canSetUp = false }: { initial: InitialState; isAdmin?: boolean; preview?: boolean; variant?: "page" | "chat"; canSetUp?: boolean }) {
+export default function IntegrationsList({ initial, isAdmin = true, variant = "page", canSetUp = false }: { initial: InitialState; isAdmin?: boolean; variant?: "page" | "chat"; canSetUp?: boolean }) {
   const returnQuery = variant === "chat" ? "?returnTo=/profile" : "";
   const [personal, setPersonal] = useState(initial.personal ?? []);
   const [workspace, setWorkspace] = useState<Row[]>(initial.workspace);
@@ -83,7 +83,7 @@ export default function IntegrationsList({ initial, isAdmin = true, preview = fa
   }, [params]);
 
   async function disconnect(row: Row, isDeployment: boolean) {
-    if (preview || busy !== null || (isDeployment && !isAdmin)) return;
+    if (busy !== null || (isDeployment && !isAdmin)) return;
     if (!await confirmDialog({
       title: `Disconnect ${row.providerLabel}?`,
       description: isDeployment
@@ -122,7 +122,6 @@ export default function IntegrationsList({ initial, isAdmin = true, preview = fa
   }
 
   async function managePersonal(row: PackUserConnectionStatus, disconnect = false) {
-    if (preview) return;
     if (disconnect && !await confirmDialog({ title: `Disconnect ${row.providerLabel}?`, description: "Your automations will lose access. Pending approvals using this connection will need to be requested again.", confirmLabel: "Disconnect", destructive: true })) return;
     setBusy(`${row.packId}:${row.key}`);
     try {
@@ -150,7 +149,7 @@ export default function IntegrationsList({ initial, isAdmin = true, preview = fa
     : [];
 
   function renderPluginConnection(row: Row, isDeployment: boolean) {
-    const disabled = preview || busy !== null || (isDeployment && !isAdmin);
+    const disabled = busy !== null || (isDeployment && !isAdmin);
     return (
       <Card as="li"
         key={row.pluginName}
@@ -171,7 +170,7 @@ export default function IntegrationsList({ initial, isAdmin = true, preview = fa
         </CardHeader>
         <CardFooter>
           <ActionGroup align="start">
-            {isAdmin && !preview && "pluginName" in row ? (
+            {isAdmin && "pluginName" in row ? (
               <ButtonLink href={`/admin/access?type=integration&id=${encodeURIComponent(String(row.pluginName))}`}>Access</ButtonLink>
             ) : null}
             {row.connected ? (
@@ -211,8 +210,6 @@ export default function IntegrationsList({ initial, isAdmin = true, preview = fa
         </>
       )}
 
-      {preview && <p role="status" className="mt-4 text-ui-body-sm text-text2">Visual preview. Account actions are disabled.</p>}
-
       {variant !== "chat" && workspace.length + connectors.length + personal.length > 0 ? (
         <div className="mt-6 max-w-[520px]">
           <SearchInput
@@ -242,8 +239,8 @@ export default function IntegrationsList({ initial, isAdmin = true, preview = fa
           {row.experience?.description && <CardContent><p className="text-ui-body-sm text-text2">{row.experience.description}</p></CardContent>}
           <CardFooter>
             <ActionGroup align="start">
-              <Button size="md" variant={row.connected ? "secondary" : "primary"} disabled={preview || busy !== null || !row.configured} onClick={() => void managePersonal(row)}>{busy === `${row.packId}:${row.key}` ? "Working…" : row.connected ? "Reconnect" : "Connect account"}</Button>
-              {row.connected && <OverflowMenu size="icon" label={`More actions for ${row.providerLabel}`} align="start"><MenuItem danger disabled={preview || busy !== null} onSelect={() => void managePersonal(row, true)}>Disconnect</MenuItem></OverflowMenu>}
+              <Button size="md" variant={row.connected ? "secondary" : "primary"} disabled={busy !== null || !row.configured} onClick={() => void managePersonal(row)}>{busy === `${row.packId}:${row.key}` ? "Working…" : row.connected ? "Reconnect" : "Connect account"}</Button>
+              {row.connected && <OverflowMenu size="icon" label={`More actions for ${row.providerLabel}`} align="start"><MenuItem danger disabled={busy !== null} onSelect={() => void managePersonal(row, true)}>Disconnect</MenuItem></OverflowMenu>}
             </ActionGroup>
           </CardFooter>
           <Disclosure title="Permissions and help"><div className="grid min-w-0 gap-4"><ul className="min-w-0 text-ui-caption text-text2 break-all">{row.scopes.map(scope => <li key={scope}>{scope}</li>)}</ul>{row.experience?.helpUrl && <ButtonLink size="md" className="justify-self-start" href={row.experience.helpUrl} target="_blank" rel="noreferrer">Connection help</ButtonLink>}</div></Disclosure>

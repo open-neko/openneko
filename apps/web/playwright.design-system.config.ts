@@ -39,9 +39,6 @@ export default defineConfig({
       command: `pnpm dev --host 127.0.0.1 --port ${port}`,
       env: {
         OPENNEKO_SPA_API: `http://127.0.0.1:${apiPort}`,
-        OPENNEKO_MAGENTO_VISUAL_TEST: "true",
-        NEXT_PUBLIC_VISUAL_TEST: "true",
-        OPENNEKO_VISUAL_TEST: "true",
       },
       url: `http://127.0.0.1:${port}/admin/settings/packs`,
       reuseExistingServer: false,

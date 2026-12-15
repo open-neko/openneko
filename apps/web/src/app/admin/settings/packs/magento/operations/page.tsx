@@ -3,16 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import AdminOnly from "@/app/admin/AdminOnly";
-import { MAGENTO_VISUAL_FIXTURE } from "../../magento-visual-fixture";
 import MagentoPackAdmin from "../../MagentoPackAdmin";
-
-function magentoVisualFixtureEnabled(): boolean {
-  return (
-    process.env.NODE_ENV !== "production" &&
-    (process.env.OPENNEKO_MAGENTO_VISUAL_TEST === "true" ||
-      process.env.NEXT_PUBLIC_VISUAL_TEST === "true")
-  );
-}
 
 function MagentoOperationsGate() {
   const router = useRouter();
@@ -44,9 +35,6 @@ function MagentoOperationsGate() {
 }
 
 export default function MagentoOperationsPage() {
-  if (magentoVisualFixtureEnabled()) {
-    return <MagentoPackAdmin fixture={MAGENTO_VISUAL_FIXTURE} />;
-  }
   return (
     <AdminOnly>
       <MagentoOperationsGate />

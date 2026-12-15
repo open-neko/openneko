@@ -1,12 +1,10 @@
-import type { MagentoPackAdminFixture } from "./MagentoPackAdmin";
-
 const defaultCaps = {
   maxRowsPerChangeset: 25,
   maxDailyAutoActions: 5,
   skuCooldownSeconds: 3600,
 };
 
-export const MAGENTO_VISUAL_FIXTURE: MagentoPackAdminFixture = {
+export const MAGENTO_VISUAL_FIXTURE = {
   status: {
     packId: "magento",
     version: "2.0.0",
