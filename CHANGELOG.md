@@ -1,5 +1,40 @@
 # Changelog
 
+## [7.1.0](https://github.com/open-neko/openneko/compare/v7.0.1...v7.1.0) (2026-12-15)
+
+
+### Features
+
+* bots, the UX refresh and setup with the built-in DeepORG ([537a35c](https://github.com/open-neko/openneko/commit/537a35c34c4588c0feaf96681f5e103806be5b98))
+* **llm:** Gemini on Vertex AI with an API key ([2947617](https://github.com/open-neko/openneko/commit/2947617e86d5ea0fed6cb80b4f36884e4f0c16f7))
+* **web:** an admin reads the server threads of all people ([9009f2f](https://github.com/open-neko/openneko/commit/9009f2f63d2a807f7651797dc1c80df0d0591225))
+* **webfront:** a bot acts on an event ([3d0fa11](https://github.com/open-neko/openneko/commit/3d0fa11601d96a50a0a884377e2dbc67107d276c))
+* **webfront:** a bot answers in its own chat ([e89414e](https://github.com/open-neko/openneko/commit/e89414ed7852cb6e6796c7ac559ac3bd00aa4f96))
+* **webfront:** add the MCP endpoint of the server ([b78648c](https://github.com/open-neko/openneko/commit/b78648caba849ff8db3a68d151530ec13ae423f1))
+* **webfront:** show the request of each action in an MCP task result ([3eb421b](https://github.com/open-neko/openneko/commit/3eb421bbb24e316947475ccdc0950bcb33aaf1e6))
+* **webfront:** show the state of each action in an MCP task result ([2381044](https://github.com/open-neko/openneko/commit/23810440e22ac5214bcffb0633389a7f1d855b2b))
+* **webfront:** split the MCP task tools into delegate and continue ([7207f10](https://github.com/open-neko/openneko/commit/7207f10e9b72ded02e70c72ce40a91c2c2eb243c))
+* **web:** one name for one thing ([fc809f7](https://github.com/open-neko/openneko/commit/fc809f7bed6453fc2daf539baa0b289dc6b2a3e4))
+* **web:** the bot's page as plain lists ([daf5733](https://github.com/open-neko/openneko/commit/daf5733d0d2db1ba14c332360f67ad77988fd6a1))
+* **web:** the brand look ([d6774a9](https://github.com/open-neko/openneko/commit/d6774a94342697bd60365355cfd275eefcf55357))
+* **web:** the chat layout and the You page ([2933eec](https://github.com/open-neko/openneko/commit/2933eec05e16daacdb932c67dce7d9943716d1b1))
+* **web:** the Company layout ([cf6ce3c](https://github.com/open-neko/openneko/commit/cf6ce3c5408a92a0096b6f1096ba6d940478634b))
+
+
+### Bug Fixes
+
+* **bots:** a person decides an action on the card in a bot chat ([d5863b6](https://github.com/open-neko/openneko/commit/d5863b634d8b10071dc61ae87dd116e4dd7a205e))
+* **native:** the start check covers the DeepORG socket of serve ([d1b9dfb](https://github.com/open-neko/openneko/commit/d1b9dfb150bd4f8f169870784fb4abfa684fbae8))
+* **setup:** the address of the built-in DeepORG has its own env name ([3d57321](https://github.com/open-neko/openneko/commit/3d57321dd560d7dd45ed24bf904f0acc47aee1f9))
+* **setup:** the built-in DeepORG is the default data engine ([62b1a53](https://github.com/open-neko/openneko/commit/62b1a53d83664abdb82a9304304b345bc60b0ef0))
+* **setup:** the data step adds the first database ([83c21b4](https://github.com/open-neko/openneko/commit/83c21b474296357ef6a16c04342e50e430b00d51))
+* **setup:** the terminal setup uses the built-in DeepORG ([8cb492a](https://github.com/open-neko/openneko/commit/8cb492ab6f60496872ed60bd94199f8e37f9e884))
+* **web:** cut unused styles and the empty space under a chat ([267ed95](https://github.com/open-neko/openneko/commit/267ed95d33c678843f1299c01ccf4d6ee94ba0c6))
+* **webfront:** a bot saves the same rule once ([35b58b8](https://github.com/open-neko/openneko/commit/35b58b8e87f98805549e29ce40bad29161c0dc15))
+* **webfront:** a member's run sees only the workflows the member can run ([4497a1b](https://github.com/open-neko/openneko/commit/4497a1b802b4ed2de09dd76a32122e01e034d56e))
+* **webfront:** shorten the MCP tool descriptions ([d1d9a72](https://github.com/open-neko/openneko/commit/d1d9a7260f0499f9d2f165a523b0db3b62fb101f))
+* **web:** the priorities step of onboarding shows number 02 ([828295f](https://github.com/open-neko/openneko/commit/828295fefa028757ea28852b1270698415c6d135))
+
 ## [7.0.1](https://github.com/open-neko/openneko/compare/v7.0.0...v7.0.1) (2026-12-09)
 
 
