@@ -460,6 +460,9 @@ func TestApproveRunAction(t *testing.T) {
 			select $1, 'org', $2, 'internal', $3, $4, '{}', t.created_by_user_id from work_run r join work_thread t on t.id = r.thread_id
 			where r.id = $2`, a.id, a.run, a.kind, a.status)
 	}
+	const arShown = "e3000000-0000-4000-8000-000000000006"
+	seed(t, db, `insert into action_request (id, org_id, scope, kind, status, payload, actor_user_id) values ($1, 'org', 'internal', 'note', 'pending_approval', '{}', 'member')`, arShown)
+	seed(t, db, `insert into work_run_event (org_id, thread_id, run_id, kind, payload) values ('org', $1, $2, 'action_request_emit', jsonb_build_object('action_request_id', $3::text))`, thA, ru2, arShown)
 	member := sessionCookie("member")
 	post := func(thread, run, body string, who map[string]string) (int, string) {
 		w := call(f, "POST", "/api/v1/work/threads/"+thread+"/runs/"+run+"/approve-action", body, who)
@@ -477,6 +480,8 @@ func TestApproveRunAction(t *testing.T) {
 		{thA, ru1, `{"actionRequestId":"x","decision":"approve"}`, member, 404, `{"error":"action_request not found"}`},
 		{thA, ru1, `{"actionRequestId":"` + arAdmin + `","decision":"approve"}`, member, 404, `{"error":"action_request not found"}`},
 		{thA, ru2, `{"actionRequestId":"` + arChat + `","decision":"approve"}`, member, 403, `{"error":"action_request does not belong to this run"}`},
+		{thA, ru1, `{"actionRequestId":"` + arShown + `","decision":"reject"}`, member, 403, `{"error":"action_request does not belong to this run"}`},
+		{thA, ru2, `{"actionRequestId":"` + arShown + `","decision":"reject"}`, member, 200, `{"ok":true,"decision":"rejected","action_request_id":"` + arShown + `"}`},
 		{thA, ruTheirs, `{"actionRequestId":"` + arTheirs + `","decision":"approve"}`, member, 404, `{"error":"action_request not found"}`},
 		{thA, ru1, `{"actionRequestId":"` + arDraft + `","decision":"approve"}`, member, 409, `{"error":"action_request status is \"draft\"; only pending_approval can be approved or rejected"}`},
 		{thA, ru1, `{"actionRequestId":"` + arChat + `","decision":"approve"}`, member, 200, `{"ok":true,"decision":"approved","action_request_id":"` + arChat + `","status":"queued_for_execution"}`},

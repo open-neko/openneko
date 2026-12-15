@@ -2,6 +2,7 @@
 
 import { Check, Loader2, ShieldCheck, X } from "lucide-react";
 import { useEffect, useState } from "react";
+import { useBots } from "@/components/chat/useBots";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/field";
@@ -185,6 +186,8 @@ export function ActionApprovalRow({
     tool.end?.result !== undefined ||
     tool.end?.error !== undefined;
 
+  const { reload: reloadBots } = useBots();
+
   async function decide(decision: "approve" | "reject", withPasskey = false) {
     if (!runId) {
       setLocalError("Run not ready yet — try again in a moment.");
@@ -241,6 +244,7 @@ export function ActionApprovalRow({
       );
       setLocalDecision(decision);
       setRejectMode(false);
+      reloadBots();
     } catch (e) {
       setLocalError(e instanceof Error ? e.message : String(e));
     } finally {

@@ -1247,6 +1247,21 @@ func timingValues(r *http.Request) ([]timingValue, bool) {
 	return values, len(values) > 0
 }
 
+// actionShownInRun reports whether the run put the approval card of an action
+// of another run into its thread, as a bot does, and act may see that action.
+func (a *API) actionShownInRun(ctx context.Context, act actor, runID, id string) (bool, error) {
+	var shown bool
+	if err := a.DB.QueryRow(ctx, `select exists (select 1 from work_run_event where run_id = $1 and kind = 'action_request_emit'
+		and payload->>'action_request_id' = $2)`, runID, id).Scan(&shown); err != nil || !shown {
+		return false, err
+	}
+	q, err := scanActionRequest(a.DB.QueryRow(ctx, `select `+actionRequestColumns+` from action_request where org_id = $1 and id = $2`, act.OrgID, id))
+	if err != nil {
+		return false, err
+	}
+	return a.visibleActionRequest(ctx, act, q)
+}
+
 func (a *API) approveRunAction(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	body, _ := readBody(r)
@@ -1300,8 +1315,15 @@ func (a *API) approveRunAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if workRunID == nil || *workRunID != runID {
-		sendError(w, http.StatusForbidden, "action_request does not belong to this run")
-		return
+		shown, err := a.actionShownInRun(ctx, act, runID, id)
+		if err != nil {
+			a.fail(w, r, err)
+			return
+		}
+		if !shown {
+			sendError(w, http.StatusForbidden, "action_request does not belong to this run")
+			return
+		}
 	}
 	if inThread, err := a.runInThread(ctx, act, threadID, runID); err != nil || !inThread {
 		if err != nil {
