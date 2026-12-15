@@ -201,7 +201,7 @@ export default function OnboardingWizard({
         <>
           <div className="entry-section-head">
             <p className="entry-section-kicker">
-              {teamMode ? "02 · Priorities" : "03 · Priorities"}
+              02 · Priorities
             </p>
             <h2>Set the first watchlist</h2>
             <p>
