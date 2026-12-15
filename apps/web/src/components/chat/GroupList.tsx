@@ -15,7 +15,7 @@ export function GroupList({
   compact?: boolean;
 }) {
   if (groups.length === 0) return null;
-  const size = compact ? 24 : 28;
+  const size = compact ? 22 : 26;
   return (
     <ul className={`chat-list${compact ? " is-compact" : ""}`} aria-label="Groups">
       {groups.map((group) => {

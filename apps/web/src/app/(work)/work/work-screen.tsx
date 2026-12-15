@@ -37,6 +37,7 @@ import {
 } from "@/lib/workflow-mention";
 import { namedMembers } from "@/lib/bots";
 import { SkeletonList } from "@/components/ui/skeleton";
+import { EmptyState } from "@/components/ui/empty";
 import { printThread } from "@/lib/print-thread";
 import { confirmSessionUser, useSession } from "@/lib/session-client";
 import { Button } from "@/components/ui/button";
@@ -133,7 +134,7 @@ export default function WorkScreen() {
   const routeThreadId =
     typeof params?.threadId === "string" ? params.threadId : null;
   const { bot: threadBot } = useThreadBot(routeThreadId, inBotChat);
-  const { groups, markSeen } = useBots();
+  const { groups, markSeen, reload: reloadBots } = useBots();
   const group = (inBotChat && groups.find((g) => g.threadId === routeThreadId)) || null;
   const inGroup = group !== null;
   const groupBots = useMemo(
@@ -729,6 +730,7 @@ export default function WorkScreen() {
       setDraftMentions([]);
       setMention(null);
       await loadThread(group.threadId);
+      reloadBots();
       return;
     }
 
@@ -1589,6 +1591,11 @@ export default function WorkScreen() {
             <span />
             Loading the work trace
           </div>
+        ) : !bundle?.messages.length && waitingQuestions.length === 0 && group ? (
+          <EmptyState
+            title={group.name}
+            body={`${group.members.map((m) => m.name).join(", ")} are in this group. A bot answers when you write @ and its name.`}
+          />
         ) : !bundle?.messages.length &&
           waitingQuestions.length === 0 &&
           threadBase !== "/work" ? (

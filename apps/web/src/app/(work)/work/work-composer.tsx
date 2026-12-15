@@ -272,7 +272,7 @@ export function WorkComposer({
             aria-label={mentions.forBots ? "Bots of this group" : "Skills and workflows"}
           >
             <div className="work-mention-heading" aria-hidden="true">
-              <span>Skills and workflows</span>
+              <span>{mentions.forBots ? "Bots of this group" : "Skills and workflows"}</span>
               {mentionMatches.length > 0 ? (
                 <span className="tabular-nums">{mentionMatches.length}</span>
               ) : null}
