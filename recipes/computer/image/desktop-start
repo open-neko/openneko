@@ -1,0 +1,43 @@
+#!/bin/bash
+# desktop-start <uid>: start the desktop of one person. Run as root.
+set -euo pipefail
+uid=${1:?usage: desktop-start <uid>}
+[[ $uid =~ ^2[0-9]{4}$ ]] || { echo "uid must be 20000-29999" >&2; exit 2; }
+n=$((uid - 19900))
+home=${OPENNEKO_COMPUTER_HOMES:-/data/homes}/$uid
+rundir=/run/desktop/$uid
+xdg=/run/user/$uid
+if [ -s "$rundir/session.pid" ] && kill -0 "$(cat "$rundir/session.pid")" 2>/dev/null; then
+  exit 0
+fi
+getent passwd "$uid" >/dev/null || useradd -U -u "$uid" -M -d "$home" -s /bin/bash "u$uid"
+[ -d "$home" ] || install -d -m 0700 -o "$uid" -g "$uid" "$home"
+pkill -KILL -u "$uid" 2>/dev/null || true
+rm -rf "$rundir" "$xdg" "/tmp/.X${n}-lock" "/tmp/.X11-unix/X${n}"
+rm -f "$home/.browser/lock" "$home/.browser/.parentlock"
+install -d -m 0700 -o "$uid" -g "$uid" "$rundir" "$xdg"
+cat > "$rundir/env" <<EOT
+export HOME=$home
+export USER=u$uid
+export XDG_RUNTIME_DIR=$xdg
+export DISPLAY=:$n
+export XAUTHORITY=$rundir/xauth
+export DBUS_SESSION_BUS_ADDRESS=unix:path=$xdg/bus
+export PATH=/usr/local/bin:/usr/bin:/bin
+export GNOME_ACCESSIBILITY=1
+export NO_AT_BRIDGE=0
+export MOZ_ENABLE_WAYLAND=0
+EOT
+chown "$uid:$uid" "$rundir/env"
+as_user() { setpriv --reuid="$uid" --regid="$uid" --init-groups --bounding-set=-all --no-new-privs /usr/bin/env -i /bin/bash -c "$1"; }
+as_user "chmod 0700 $home"
+as_user ". $rundir/env; umask 077; xauth -q -f $rundir/xauth add :$n . \$(mcookie)"
+setsid setpriv --reuid="$uid" --regid="$uid" --init-groups --bounding-set=-all --no-new-privs \
+  /usr/bin/env -i /bin/bash -c ". $rundir/env; exec /usr/local/bin/desktop-session $n $rundir" \
+  >"$rundir/session.log" 2>&1 </dev/null &
+echo $! > "$rundir/session.pid"
+for _ in $(seq 1 150); do
+  [ -e "$rundir/ready" ] && [ -S "$xdg/bus" ] && as_user ". $rundir/env; xdpyinfo >/dev/null 2>&1" && exit 0
+  /bin/sleep 0.2
+done
+echo "desktop $uid did not start" >&2; tail -n 20 "$rundir/session.log" >&2; exit 1

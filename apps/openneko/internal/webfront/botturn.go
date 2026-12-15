@@ -53,6 +53,8 @@ type botPromptInput struct {
 	// message started by @name with no message to this bot alone.
 	Group []chatBot
 	Named bool
+	// Computer is true when the bot has a computer.
+	Computer bool
 }
 
 func buildBotPrompt(in botPromptInput) string {
@@ -84,6 +86,9 @@ func buildBotPrompt(in botPromptInput) string {
 	}
 	if len(in.Notes) > 0 {
 		job += "\n\n" + section("bot_memory", "person", person, "lines", botNoteLines(in.Notes))
+	}
+	if in.Computer {
+		job += "\n\n" + section("bot_computer", "person", person)
 	}
 	if len(in.Group) > 0 {
 		names := make([]string, len(in.Group))
@@ -122,7 +127,7 @@ func (a *API) botPromptNames(ctx context.Context, orgID, userID string) (person,
 // runBotCore runs the model loop of a bot turn with the door as its only
 // tool server.
 func (a *API) runBotCore(ctx context.Context, in agentCoreInput) (axRunResult, error) {
-	tools := newToolServer(toolGroup{static: slices.Concat(a.botDoorTools(in), a.botOwnTools(in), a.botMemoryTools(in), a.botRoutineTools(in))})
+	tools := newToolServer(toolGroup{static: slices.Concat(a.botDoorTools(in), a.botOwnTools(in), a.botMemoryTools(in), a.botRoutineTools(in), a.botComputerTools(in))})
 	if in.afterTools != nil {
 		in.afterTools(tools)
 	}

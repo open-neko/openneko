@@ -1,0 +1,32 @@
+#!/bin/bash
+# net-limit: the desktop users (uid 20000-29999) reach public sites only.
+# They get no private address, no address of the Docker host and no
+# loopback. Run as root with NET_ADMIN.
+set -euo pipefail
+gw=$(ip route show default 2>/dev/null | awk '/default/{print $3; exit}' || true)
+hostip=$(getent ahostsv4 host.docker.internal 2>/dev/null | awk 'NR==1{print $1}' || true)
+dns=$(awk '/^nameserver/{print $2}' /etc/resolv.conf | grep -E '^[0-9.]+$' || true)
+extra=""; for a in $gw $hostip; do extra="$extra, $a"; done
+dnsrules=""; for d in $dns; do case $d in
+  # Docker answers DNS on a loopback address and moves the port.
+  127.*) dnsrules="$dnsrules
+    ip daddr $d counter accept";;
+  *) dnsrules="$dnsrules
+    ip daddr $d udp dport 53 counter accept
+    ip daddr $d tcp dport 53 counter accept";;
+esac; done
+nft -f - <<EOT
+table inet desktop_guard
+delete table inet desktop_guard
+table inet desktop_guard {
+  chain users {
+    $dnsrules
+    ip daddr { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16, 198.18.0.0/15, 224.0.0.0/4$extra } counter reject
+    ip6 daddr { ::1, fc00::/7, fe80::/10, ff00::/8 } counter reject
+  }
+  chain out {
+    type filter hook output priority 0; policy accept;
+    meta skuid 20000-29999 jump users
+  }
+}
+EOT

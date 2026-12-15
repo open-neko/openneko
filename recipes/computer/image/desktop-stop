@@ -1,0 +1,15 @@
+#!/bin/bash
+# desktop-stop <uid>: stop the desktop of one person. The home stays. Run as root.
+set -uo pipefail
+uid=${1:?usage: desktop-stop <uid>}
+[[ $uid =~ ^2[0-9]{4}$ ]] || { echo "uid must be 20000-29999" >&2; exit 2; }
+n=$((uid - 19900)); rundir=/run/desktop/$uid
+if [ -s "$rundir/session.pid" ]; then
+  pid=$(cat "$rundir/session.pid")
+  kill -TERM "$pid" 2>/dev/null
+  for _ in $(seq 1 150); do kill -0 "$pid" 2>/dev/null || break; /bin/sleep 0.1; done
+fi
+pkill -TERM -u "$uid" 2>/dev/null; /bin/sleep 0.3
+pkill -KILL -u "$uid" 2>/dev/null
+rm -rf "$rundir" "/run/user/$uid" "/tmp/.X${n}-lock" "/tmp/.X11-unix/X${n}"
+exit 0

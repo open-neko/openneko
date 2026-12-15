@@ -41,6 +41,9 @@ type API struct {
 	AgentConcurrencyRefresh time.Duration
 	// SecretsDir overrides the config folder that holds secrets.json.
 	SecretsDir string
+	// ComputerURL names the computer service for the bots; empty means no
+	// bot has a computer. ComputerKey is its bearer key.
+	ComputerURL, ComputerKey string
 	// SignInClient overrides the HTTP client for outbound sign-in and SSO
 	// setup calls; tests set it.
 	SignInClient *http.Client
@@ -144,6 +147,9 @@ var GoRoutes = map[string][]string{
 	"/api/v1/profile":                                             {"GET", "PATCH"},
 	"/api/v1/my/door-tokens":                                      {"GET", "POST"},
 	"/api/v1/my/door-tokens/{deviceId}":                           {"DELETE"},
+	"/api/v1/my/computer":                                         {"GET", "PATCH"},
+	"/api/v1/my/computer/screen":                                  {"GET"},
+	"/api/v1/my/computer/input":                                   {"POST"},
 	"/api/v1/my/vault":                                            {"GET", "POST"},
 	"/api/v1/my/vault/{itemId}":                                   {"DELETE"},
 	"/api/v1/my/pack-accounts":                                    {"GET"},
@@ -328,6 +334,9 @@ func (a *API) table() map[string]map[string]http.HandlerFunc {
 			"/api/v1/profile":                                             {"GET": a.profileGet, "PATCH": a.profilePatch},
 			"/api/v1/my/door-tokens":                                      {"GET": a.doorTokens, "POST": a.doorTokenCreate},
 			"/api/v1/my/door-tokens/{deviceId}":                           {"DELETE": a.doorTokenDelete},
+			"/api/v1/my/computer":                                         {"GET": a.computerInfo, "PATCH": a.computerSet},
+			"/api/v1/my/computer/screen":                                  {"GET": a.computerScreen},
+			"/api/v1/my/computer/input":                                   {"POST": a.computerInput},
 			"/api/v1/my/vault":                                            {"GET": a.vaultItems, "POST": a.vaultItemCreate},
 			"/api/v1/my/vault/{itemId}":                                   {"DELETE": a.vaultItemDelete},
 			"/api/v1/my/pack-accounts":                                    {"GET": a.personalPackAccounts},

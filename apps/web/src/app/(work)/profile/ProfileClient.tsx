@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
-import { Button } from "@/components/ui/button";
+import { Button, ButtonLink } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -370,6 +370,16 @@ export function ProfileClient({
             ))}
           </ul>
         ) : null}
+      </div>
+
+      <div className="mt-6 border-t border-border pt-5" data-testid="your-computer">
+        <h3 className="text-ui-body font-semibold text-text">Your computer</h3>
+        <p className="mt-1 text-ui-body-sm text-text2">
+          Your bots use a browser of their own for you. Watch them work, or take over.
+        </p>
+        <ButtonLink href="/chat/computer" variant="secondary" className="mt-3">
+          Open the computer
+        </ButtonLink>
       </div>
 
       <SavedLogins />

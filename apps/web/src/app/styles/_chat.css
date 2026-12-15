@@ -758,3 +758,48 @@ a.chat-bot-chip:hover {
   font-size: var(--type-body-sm);
   font-weight: 600;
 }
+
+.chat-computer {
+  max-width: none;
+}
+
+.chat-computer-status {
+  margin: 0;
+  color: var(--text2);
+  font-size: var(--type-body-sm);
+}
+
+.chat-computer-screen {
+  display: block;
+  width: 100%;
+  max-width: 1280px;
+  aspect-ratio: 16 / 10;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-inner);
+  background: var(--card);
+  cursor: default;
+}
+
+.chat-computer-screen.is-held {
+  border-color: var(--accent);
+  cursor: pointer;
+}
+
+.chat-computer-screen:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.chat-computer-screen img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+}
+
+.chat-computer-wait {
+  color: var(--text2);
+  font-size: var(--type-body-sm);
+}

@@ -1,0 +1,37 @@
+{
+  "policies": {
+    "DisableTelemetry": true,
+    "DisableFirefoxStudies": true,
+    "DisableAppUpdate": true,
+    "DisablePocket": true,
+    "DontCheckDefaultBrowser": true,
+    "OfferToSaveLogins": false,
+    "PasswordManagerEnabled": false,
+    "OverrideFirstRunPage": "",
+    "OverridePostUpdatePage": "",
+    "NoDefaultBookmarks": true,
+    "Homepage": { "URL": "about:blank", "StartPage": "homepage" },
+    "UserMessaging": {
+      "WhatsNew": false,
+      "ExtensionRecommendations": false,
+      "FeatureRecommendations": false,
+      "UrlbarInterventions": false,
+      "SkipOnboarding": true,
+      "MoreFromMozilla": false
+    },
+    "Preferences": {
+      "browser.sessionstore.resume_from_crash": { "Value": false, "Status": "locked" },
+      "browser.shell.checkDefaultBrowser": { "Value": false, "Status": "locked" },
+      "browser.tabs.warnOnClose": { "Value": false, "Status": "locked" },
+      "browser.aboutwelcome.enabled": { "Value": false, "Status": "locked" },
+      "accessibility.force_disabled": { "Value": 0, "Status": "locked" },
+      "browser.newtab.preload": { "Value": false, "Status": "locked" },
+      "browser.newtabpage.enabled": { "Value": false, "Status": "locked" },
+      "browser.urlbar.trimURLs": { "Value": false, "Status": "locked" },
+      "browser.urlbar.trimHttps": { "Value": false, "Status": "locked" },
+      "browser.link.open_newwindow": { "Value": 1, "Status": "locked" },
+      "browser.link.open_newwindow.restriction": { "Value": 0, "Status": "locked" },
+      "signon.rememberSignons": { "Value": false, "Status": "locked" }
+    }
+  }
+}

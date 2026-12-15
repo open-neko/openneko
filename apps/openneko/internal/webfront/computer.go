@@ -1,0 +1,526 @@
+package webfront
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"math/big"
+	"net/http"
+	"net/url"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+)
+
+// The computer is a service beside OpenNeko: one Linux desktop with a
+// browser for each person. recipes/computer is its first implementation.
+// A bot works on the computer of its person. The server agent has no
+// computer. The computer gets no secret of OpenNeko.
+
+const (
+	computerPageMaxChars = 12000
+	computerFileMaxChars = 200000
+	computerHoldFor      = 20 * time.Second
+)
+
+type computerPage struct {
+	URL   string `json:"url"`
+	Title string `json:"title"`
+	// Page is the accessibility tree of the window as text. Each element
+	// that a bot can use has a ref.
+	Page string `json:"page"`
+}
+
+type computerState struct {
+	State string `json:"state"`
+	URL   string `json:"url"`
+	Title string `json:"title"`
+}
+
+// computerOn is true when the install names a computer service.
+func (a *API) computerOn() bool { return strings.TrimSpace(a.ComputerURL) != "" }
+
+// computerID names the computer of one person to the service.
+func computerID(orgID, userID string) string {
+	sum := sha256.Sum256([]byte(orgID + "\x00" + userID))
+	return hex.EncodeToString(sum[:16])
+}
+
+var computerHTTP = &http.Client{Timeout: 90 * time.Second}
+
+// computerCall sends one request to the computer of a person. A refusal of
+// the service comes back as a doorRefusal, so a bot reads it as a tool error.
+func (a *API) computerCall(ctx context.Context, method, id, path string, body any) (*http.Response, error) {
+	var in io.Reader
+	if body != nil {
+		raw, err := json.Marshal(body)
+		if err != nil {
+			return nil, err
+		}
+		in = bytes.NewReader(raw)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, strings.TrimRight(a.ComputerURL, "/")+"/v1/computers/"+id+path, in)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Authorization", "Bearer "+a.ComputerKey)
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	res, err := computerHTTP.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("computer service: %w", err)
+	}
+	if res.StatusCode < 300 {
+		return res, nil
+	}
+	defer res.Body.Close()
+	var fail struct {
+		Error string `json:"error"`
+	}
+	raw, _ := io.ReadAll(io.LimitReader(res.Body, 4096))
+	_ = json.Unmarshal(raw, &fail)
+	if res.StatusCode >= 400 && res.StatusCode < 500 && res.StatusCode != http.StatusUnauthorized && fail.Error != "" {
+		return nil, doorRefusal(fail.Error)
+	}
+	return nil, fmt.Errorf("computer service: %s %s: %d %s", method, path, res.StatusCode, fail.Error)
+}
+
+func (a *API) computerJSON(ctx context.Context, method, id, path string, body, out any) error {
+	res, err := a.computerCall(ctx, method, id, path, body)
+	if err != nil {
+		return err
+	}
+	defer res.Body.Close()
+	if out == nil {
+		return nil
+	}
+	return json.NewDecoder(io.LimitReader(res.Body, 8<<20)).Decode(out)
+}
+
+// A person who takes over holds the computer: the tools of their bots wait.
+// The live view renews the hold while it is open.
+var computerHolds sync.Map
+
+func computerHeld(id string) bool {
+	until, ok := computerHolds.Load(id)
+	return ok && time.Now().Before(until.(time.Time))
+}
+
+func (a *API) computerAct(ctx context.Context, id string, act map[string]any) (computerPage, error) {
+	var page computerPage
+	if computerHeld(id) {
+		return page, doorRefusal("your person holds the computer now; tell them that you wait, and end the turn")
+	}
+	err := a.computerJSON(ctx, http.MethodPost, id, "/act", act, &page)
+	if len(page.Page) > computerPageMaxChars {
+		page.Page = page.Page[:computerPageMaxChars] + "\n(the page goes on; scroll to read more)"
+	}
+	return page, err
+}
+
+func computerPassword() (string, error) {
+	const letters = "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+	out := make([]byte, 20)
+	for i := range out {
+		n, err := rand.Int(rand.Reader, big.NewInt(int64(len(letters))))
+		if err != nil {
+			return "", err
+		}
+		out[i] = letters[n.Int64()]
+	}
+	return string(out[:5]) + "-" + string(out[5:10]) + "-" + string(out[10:15]) + "-" + string(out[15:]) + "!7", nil
+}
+
+// botComputerTools are the tools of a bot for the computer of its person and
+// for the person's saved logins. A bot gets them only when the install has a
+// computer service.
+func (a *API) botComputerTools(in agentCoreInput) []toolDef {
+	if !a.computerOn() {
+		return nil
+	}
+	orgID := in.OrgID
+	const result = " The result's content[0] is JSON text; read it with JSON.parse."
+	const pageResult = " The result holds the url, the title and the page as text; each element that you can use has a ref." + result
+	person := func(ctx context.Context) (userID, id string, err error) {
+		act, err := a.runEntitlement(ctx, orgID, in.Bot.Actor, "")
+		if err != nil {
+			return "", "", err
+		}
+		if act.UserID == "" {
+			return "", "", doorRefusal("this bot has no person")
+		}
+		return act.UserID, computerID(orgID, act.UserID), nil
+	}
+	act := func(build func(args *jsObj) (map[string]any, error)) func(ctx context.Context, args *jsObj) (toolResult, error) {
+		return func(ctx context.Context, args *jsObj) (toolResult, error) {
+			_, id, err := person(ctx)
+			if err != nil {
+				return botJSON(nil, err)
+			}
+			body, err := build(args)
+			if err != nil {
+				return botJSON(nil, err)
+			}
+			return botJSON(a.computerAct(ctx, id, body))
+		}
+	}
+	file := func(ctx context.Context, method, path string, body io.Reader) (*http.Response, error) {
+		_, id, err := person(ctx)
+		if err != nil {
+			return nil, err
+		}
+		path = strings.TrimLeft(strings.TrimSpace(path), "/")
+		if path == "" || strings.Contains(path, "..") || len(path) > 300 {
+			return nil, doorRefusal("path names a file in your workspace folder, for example trackers/orders.md")
+		}
+		req, err := http.NewRequestWithContext(ctx, method, strings.TrimRight(a.ComputerURL, "/")+"/v1/computers/"+id+"/files/"+
+			(&url.URL{Path: path}).EscapedPath(), body)
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("Authorization", "Bearer "+a.ComputerKey)
+		res, err := computerHTTP.Do(req)
+		if err != nil {
+			return nil, fmt.Errorf("computer service: %w", err)
+		}
+		if res.StatusCode == http.StatusNotFound {
+			res.Body.Close()
+			return nil, doorRefusal("no such file")
+		}
+		if res.StatusCode >= 300 {
+			res.Body.Close()
+			return nil, fmt.Errorf("computer service: file %s: %d", method, res.StatusCode)
+		}
+		return res, nil
+	}
+	return []toolDef{
+		{server: "neko_bot", name: "open_page",
+			description: "Open a web address in the browser of your computer." + pageResult,
+			props:       []toolProp{strProp("url", 1, 2000, true)},
+			call: act(func(args *jsObj) (map[string]any, error) {
+				u, err := url.Parse(jsTrim(stringArg(args, "url")))
+				if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+					return nil, doorRefusal("url must start with https:// or http://")
+				}
+				return map[string]any{"kind": "open", "url": u.String()}, nil
+			})},
+		{server: "neko_bot", name: "look_at_page",
+			description: "Read the page that the browser of your computer shows now." + pageResult,
+			call:        act(func(*jsObj) (map[string]any, error) { return map[string]any{"kind": "look"}, nil })},
+		{server: "neko_bot", name: "click_element",
+			description: "Click one element of the page, by its ref." + pageResult,
+			props:       []toolProp{strProp("ref", 1, 64, true)},
+			call: act(func(args *jsObj) (map[string]any, error) {
+				return map[string]any{"kind": "click", "ref": jsTrim(stringArg(args, "ref"))}, nil
+			})},
+		{server: "neko_bot", name: "type_text",
+			description: "Type text into one field of the page, by its ref. The text replaces what the field holds." + pageResult,
+			props:       []toolProp{strProp("ref", 1, 64, true), strProp("text", 0, 4000, true)},
+			call: act(func(args *jsObj) (map[string]any, error) {
+				return map[string]any{"kind": "type", "ref": jsTrim(stringArg(args, "ref")), "text": stringArg(args, "text")}, nil
+			})},
+		{server: "neko_bot", name: "press_key",
+			description: "Press one key in the browser, for example Enter, Tab, Escape, PageDown, PageUp or BackSpace." + pageResult,
+			props:       []toolProp{strProp("key", 1, 32, true)},
+			call: act(func(args *jsObj) (map[string]any, error) {
+				return map[string]any{"kind": "key", "key": jsTrim(stringArg(args, "key"))}, nil
+			})},
+		{server: "neko_bot", name: "list_files",
+			description: "List the files of your workspace folder on your computer." + result,
+			call: func(ctx context.Context, _ *jsObj) (toolResult, error) {
+				_, id, err := person(ctx)
+				if err != nil {
+					return botJSON(nil, err)
+				}
+				var out struct {
+					Files []map[string]any `json:"files"`
+				}
+				err = a.computerJSON(ctx, http.MethodGet, id, "/files", nil, &out)
+				return botJSON(map[string]any{"files": out.Files}, err)
+			}},
+		{server: "neko_bot", name: "read_file",
+			description: "Read one text file of your workspace folder." + result,
+			props:       []toolProp{strProp("path", 1, 300, true)},
+			call: func(ctx context.Context, args *jsObj) (toolResult, error) {
+				res, err := file(ctx, http.MethodGet, stringArg(args, "path"), nil)
+				if err != nil {
+					return botJSON(nil, err)
+				}
+				defer res.Body.Close()
+				raw, err := io.ReadAll(io.LimitReader(res.Body, computerFileMaxChars+1))
+				out := map[string]any{"content": strings.ToValidUTF8(string(raw[:min(len(raw), computerFileMaxChars)]), "")}
+				if len(raw) > computerFileMaxChars {
+					out["cut"] = true
+				}
+				return botJSON(out, err)
+			}},
+		{server: "neko_bot", name: "write_file",
+			description: "Write one text file of your workspace folder. The content replaces the file. Set add to end to add the content to the end of the file." + result,
+			props: []toolProp{strProp("path", 1, 300, true), strProp("content", 0, computerFileMaxChars, true),
+				{name: "add", typ: "string", enum: []string{"replace", "end"}}},
+			call: func(ctx context.Context, args *jsObj) (toolResult, error) {
+				method := http.MethodPut
+				if stringArg(args, "add") == "end" {
+					method = http.MethodPost
+				}
+				res, err := file(ctx, method, stringArg(args, "path"), strings.NewReader(stringArg(args, "content")))
+				if err != nil {
+					return botJSON(nil, err)
+				}
+				res.Body.Close()
+				return botJSON(map[string]any{"saved": true}, nil)
+			}},
+		{server: "neko_bot", name: "list_logins",
+			description: "List the site logins that your person saved for you: each has a login_id, a site and a login name. No tool shows a password." + result,
+			call: func(ctx context.Context, _ *jsObj) (toolResult, error) {
+				userID, _, err := person(ctx)
+				if err != nil {
+					return botJSON(nil, err)
+				}
+				list, err := a.vaultList(ctx, orgID, userID)
+				out := make([]map[string]string, len(list))
+				for i, it := range list {
+					out[i] = map[string]string{"login_id": it.ID, "site": it.Site, "login": it.Login}
+				}
+				return botJSON(map[string]any{"logins": out}, err)
+			}},
+		{server: "neko_bot", name: "fill_login",
+			description: "Fill a saved login into the page that the browser shows: the login name into the field name_ref and the password into the field password_ref. Send only the refs that the page has." + pageResult,
+			props:       []toolProp{strProp("login_id", 1, 64, true), strProp("name_ref", 0, 64, false), strProp("password_ref", 0, 64, false)},
+			call: func(ctx context.Context, args *jsObj) (toolResult, error) {
+				userID, id, err := person(ctx)
+				if err != nil {
+					return botJSON(nil, err)
+				}
+				itemID, nameRef, passRef := jsTrim(stringArg(args, "login_id")), jsTrim(stringArg(args, "name_ref")), jsTrim(stringArg(args, "password_ref"))
+				if !isUUID(itemID) || (nameRef == "" && passRef == "") {
+					return botJSON(nil, doorRefusal("send a login_id from list_logins and name_ref or password_ref"))
+				}
+				site, login, secret, err := a.vaultSecret(ctx, orgID, userID, itemID)
+				if errors.Is(err, pgx.ErrNoRows) {
+					return botJSON(nil, doorRefusal("no such login; read the list with list_logins"))
+				}
+				if err != nil {
+					return toolResult{}, err
+				}
+				now, err := a.computerAct(ctx, id, map[string]any{"kind": "look"})
+				if err != nil {
+					return botJSON(nil, err)
+				}
+				at, _ := url.Parse(now.URL)
+				if at == nil || at.Scheme != "https" && !isLoopbackHost(at.Hostname()) || !vaultSiteCovers(site, at.Hostname()) {
+					return botJSON(nil, doorRefusal("the browser shows another site than "+site+"; open the sign-in page of "+site+" first"))
+				}
+				page := now
+				if nameRef != "" {
+					if page, err = a.computerAct(ctx, id, map[string]any{"kind": "type", "ref": nameRef, "text": login}); err != nil {
+						return botJSON(nil, err)
+					}
+				}
+				if passRef != "" {
+					if page, err = a.computerAct(ctx, id, map[string]any{"kind": "type", "ref": passRef, "text": secret, "secret": true}); err != nil {
+						return botJSON(nil, err)
+					}
+				}
+				page.Page = strings.ReplaceAll(page.Page, secret, "••••••••")
+				return botJSON(page, nil)
+			}},
+		{server: "neko_bot", name: "make_login",
+			description: "Make a new login for a site where your person asked you to open an account: the server makes a strong password and saves it. Then fill it into the sign-up page with fill_login." + result,
+			props:       []toolProp{strProp("site", 1, 253, true), strProp("login", 1, vaultMaxLoginChars, true)},
+			call: func(ctx context.Context, args *jsObj) (toolResult, error) {
+				userID, _, err := person(ctx)
+				if err != nil {
+					return botJSON(nil, err)
+				}
+				site, login := vaultSite(stringArg(args, "site")), jsTrim(stringArg(args, "login"))
+				if site == "" || login == "" {
+					return botJSON(nil, doorRefusal("site is the address of the site and login is the login name"))
+				}
+				var taken bool
+				if err := a.DB.QueryRow(ctx, `select exists (select 1 from user_vault_item where org_id = $1 and user_id = $2 and site = $3
+					and lower(login) = lower($4))`, orgID, userID, site, login).Scan(&taken); err != nil {
+					return toolResult{}, err
+				}
+				if taken {
+					return botJSON(nil, doorRefusal("your person has a saved login with that name for "+site+"; use it with fill_login"))
+				}
+				secret, err := computerPassword()
+				if err != nil {
+					return toolResult{}, err
+				}
+				it, err := a.vaultSave(ctx, orgID, userID, site, login, secret)
+				if errors.Is(err, errVaultFull) {
+					return botJSON(nil, doorRefusal("the vault of your person is full"))
+				}
+				return botJSON(map[string]any{"login_id": it.ID, "site": it.Site, "login": it.Login}, err)
+			}},
+	}
+}
+
+func isLoopbackHost(host string) bool {
+	return host == "localhost" || host == "127.0.0.1" || host == "::1"
+}
+
+// computerInfo is GET /api/v1/my/computer.
+func (a *API) computerInfo(w http.ResponseWriter, r *http.Request) {
+	orgID, userID, ok := a.browserUser(w, r)
+	if !ok {
+		return
+	}
+	if !a.computerOn() {
+		sendJSON(w, http.StatusOK, map[string]any{"available": false, "state": "none", "url": "", "title": "", "held": false})
+		return
+	}
+	id := computerID(orgID, userID)
+	var st computerState
+	if err := a.computerJSON(r.Context(), http.MethodGet, id, "", nil, &st); err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	sendJSON(w, http.StatusOK, map[string]any{"available": true, "state": st.State, "url": st.URL, "title": st.Title, "held": computerHeld(id)})
+}
+
+// computerSet is PATCH /api/v1/my/computer: wake it or let it sleep, and
+// take it over or give it back.
+func (a *API) computerSet(w http.ResponseWriter, r *http.Request) {
+	orgID, userID, ok := a.browserUser(w, r)
+	if !ok {
+		return
+	}
+	if !a.computerOn() {
+		sendError(w, http.StatusNotFound, "This install has no computer.")
+		return
+	}
+	id := computerID(orgID, userID)
+	body, _ := readBody(r)
+	if v, has := field(body, "awake"); has {
+		awake, isBool := v.(bool)
+		if !isBool {
+			sendError(w, http.StatusBadRequest, "Send awake as true or false.")
+			return
+		}
+		if err := a.computerJSON(r.Context(), http.MethodPost, id, pick(awake, "/wake", "/sleep"), nil, nil); err != nil {
+			a.fail(w, r, err)
+			return
+		}
+	}
+	if v, has := field(body, "held"); has {
+		held, isBool := v.(bool)
+		if !isBool {
+			sendError(w, http.StatusBadRequest, "Send held as true or false.")
+			return
+		}
+		if held {
+			computerHolds.Store(id, time.Now().Add(computerHoldFor))
+		} else {
+			computerHolds.Delete(id)
+		}
+	}
+	a.computerInfo(w, r)
+}
+
+// computerScreen is GET /api/v1/my/computer/screen: one picture of the
+// screen. A view that holds the computer renews the hold with each picture.
+func (a *API) computerScreen(w http.ResponseWriter, r *http.Request) {
+	orgID, userID, ok := a.browserUser(w, r)
+	if !ok {
+		return
+	}
+	if !a.computerOn() {
+		sendError(w, http.StatusNotFound, "This install has no computer.")
+		return
+	}
+	id := computerID(orgID, userID)
+	res, err := a.computerCall(r.Context(), http.MethodGet, id, "/screen", nil)
+	var refusal doorRefusal
+	if errors.As(err, &refusal) {
+		sendError(w, http.StatusConflict, string(refusal))
+		return
+	}
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	defer res.Body.Close()
+	if computerHeld(id) {
+		computerHolds.Store(id, time.Now().Add(computerHoldFor))
+	}
+	w.Header().Set("Content-Type", "image/jpeg")
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = io.Copy(w, io.LimitReader(res.Body, 8<<20))
+}
+
+// computerInput is POST /api/v1/my/computer/input: one click, text or key of
+// a person who holds the computer.
+func (a *API) computerInput(w http.ResponseWriter, r *http.Request) {
+	orgID, userID, ok := a.browserUser(w, r)
+	if !ok {
+		return
+	}
+	if !a.computerOn() {
+		sendError(w, http.StatusNotFound, "This install has no computer.")
+		return
+	}
+	id := computerID(orgID, userID)
+	if !computerHeld(id) {
+		sendError(w, http.StatusConflict, "Take over the computer first.")
+		return
+	}
+	body, _ := readBody(r)
+	in, _ := body.(map[string]any)
+	kind, _ := in["kind"].(string)
+	out := map[string]any{"kind": kind}
+	switch kind {
+	case "click", "scroll":
+		x, okX := in["x"].(float64)
+		y, okY := in["y"].(float64)
+		if !okX || !okY || x < 0 || y < 0 || x > 1 || y > 1 {
+			sendError(w, http.StatusBadRequest, "Send x and y as parts of the screen, from 0 to 1.")
+			return
+		}
+		out["x"], out["y"] = x, y
+		if kind == "scroll" {
+			dy, _ := in["dy"].(float64)
+			out["dy"] = dy
+		}
+	case "text":
+		text, _ := in["text"].(string)
+		if text == "" || len(text) > 2000 {
+			sendError(w, http.StatusBadRequest, "Send the text.")
+			return
+		}
+		out["text"] = text
+	case "key":
+		key, _ := in["key"].(string)
+		if key == "" || len(key) > 32 {
+			sendError(w, http.StatusBadRequest, "Send the key.")
+			return
+		}
+		out["key"] = key
+	default:
+		sendError(w, http.StatusBadRequest, "kind is click, scroll, text or key.")
+		return
+	}
+	err := a.computerJSON(r.Context(), http.MethodPost, id, "/input", out, nil)
+	var refusal doorRefusal
+	if errors.As(err, &refusal) {
+		sendError(w, http.StatusConflict, string(refusal))
+		return
+	}
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	computerHolds.Store(id, time.Now().Add(computerHoldFor))
+	sendJSON(w, http.StatusOK, map[string]any{"ok": true})
+}

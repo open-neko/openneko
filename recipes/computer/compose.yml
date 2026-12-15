@@ -1,0 +1,41 @@
+# Runs the computer service for the bots of one OpenNeko install.
+#   OPENNEKO_COMPUTER_KEY=$(openssl rand -hex 32) docker compose -f compose.yml up -d --build
+# OpenNeko then uses OPENNEKO_COMPUTER_URL=http://127.0.0.1:8092 and the same key.
+name: openneko-computer
+
+services:
+  openneko-computer:
+    image: ${OPENNEKO_COMPUTER_IMAGE:-openneko-computer}
+    build: .
+    restart: unless-stopped
+    environment:
+      OPENNEKO_COMPUTER_KEY: ${OPENNEKO_COMPUTER_KEY:?set a computer key of at least 32 characters}
+      OPENNEKO_COMPUTER_IDLE: ${OPENNEKO_COMPUTER_IDLE:-15m}
+      OPENNEKO_COMPUTER_MAX_AWAKE: ${OPENNEKO_COMPUTER_MAX_AWAKE:-4}
+    volumes:
+      - openneko-computer-homes:/data/homes
+    ports:
+      - "127.0.0.1:8092:8092"
+    networks:
+      - openneko-computer
+    cap_drop:
+      - ALL
+    cap_add:
+      # NET_ADMIN sets the network limit of the desktops at start. The
+      # others give each person their own Linux user with no capability.
+      - NET_ADMIN
+      - SETUID
+      - SETGID
+      - SETPCAP
+      - CHOWN
+      - DAC_OVERRIDE
+      - KILL
+    shm_size: 512mb
+
+networks:
+  # A network of its own: the desktops share no network with OpenNeko, its
+  # database or the sandbox.
+  openneko-computer:
+
+volumes:
+  openneko-computer-homes:

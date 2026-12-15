@@ -3,7 +3,8 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { ChevronLeft } from "lucide-react";
+import { useEffect, useState } from "react";
+import { ChevronLeft, Monitor } from "lucide-react";
 import type { RailIdentity } from "@/components/AppRail";
 import { ButtonLink } from "@/components/ui/button";
 import { MenuItem, OverflowMenu } from "@/components/ui/overflow-menu";
@@ -70,6 +71,28 @@ function BotChip({ threadId }: { threadId: string }) {
   );
 }
 
+function ComputerLink() {
+  const [available, setAvailable] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    void fetch("/api/v1/my/computer", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { available?: boolean } | null) => {
+        if (!cancelled) setAvailable(data?.available === true);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  if (!available) return null;
+  return (
+    <ButtonLink href="/chat/computer" variant="ghost" size="icon" aria-label="Your computer" title="Your computer">
+      <Monitor aria-hidden="true" strokeWidth={2} />
+    </ButtonLink>
+  );
+}
+
 function YouLink({ identity }: { identity?: RailIdentity }) {
   const label = identity?.user?.name || identity?.user?.email || "You";
   return (
@@ -89,7 +112,7 @@ export default function ChatShell({
   const pathname = usePathname() ?? "/chat";
   const inThread = pathname.startsWith("/chat/t");
   const onYou = pathname.startsWith("/profile");
-  const inSubpage = inThread || onYou || pathname.startsWith("/chat/bots") || pathname.startsWith("/chat/groups");
+  const inSubpage = inThread || onYou || pathname.startsWith("/chat/bots") || pathname.startsWith("/chat/groups") || pathname.startsWith("/chat/computer");
   const threadId = pathname.match(/^\/chat\/t\/([^/]+)/)?.[1] ?? null;
 
   return (
@@ -118,6 +141,7 @@ export default function ChatShell({
                 </Link>
               )}
               {threadId ? <BotChip threadId={threadId} /> : null}
+              {threadId ? <ComputerLink /> : null}
               {onYou ? null : <YouLink identity={identity} />}
             </header>
             <div className="chat-shell">{children}</div>

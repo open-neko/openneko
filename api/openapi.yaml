@@ -7904,6 +7904,251 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /my/computer:
+    get:
+      operationId: getMyComputer
+      summary: Report the state of the signed-in user's computer for their bots
+      tags:
+      - my
+      x-access: signed-in
+      security:
+      - session: []
+      description: The route needs a browser session. A request with a device token gets 403.
+      responses:
+        '200':
+          description: The state of the computer
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - available
+                - state
+                - url
+                - title
+                - held
+                additionalProperties: false
+                properties:
+                  available:
+                    type: boolean
+                  state:
+                    type: string
+                    enum:
+                    - awake
+                    - asleep
+                    - none
+                  url:
+                    type: string
+                  title:
+                    type: string
+                  held:
+                    type: boolean
+        '401':
+          description: The session or device token is not valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The request came with a device token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    patch:
+      operationId: patchMyComputer
+      summary: Wake the computer or let it sleep, and take it over or give it back
+      tags:
+      - my
+      x-access: signed-in
+      security:
+      - session: []
+      description: The route needs a browser session. A request with a device token gets 403.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                awake:
+                  type: boolean
+                held:
+                  type: boolean
+      responses:
+        '200':
+          description: The state of the computer
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - available
+                - state
+                - url
+                - title
+                - held
+                additionalProperties: false
+                properties:
+                  available:
+                    type: boolean
+                  state:
+                    type: string
+                    enum:
+                    - awake
+                    - asleep
+                    - none
+                  url:
+                    type: string
+                  title:
+                    type: string
+                  held:
+                    type: boolean
+        '400':
+          description: A field is no boolean
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: The session or device token is not valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The request came with a device token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: The install has no computer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /my/computer/screen:
+    get:
+      operationId: getMyComputerScreen
+      summary: Get one picture of the screen of the signed-in user's computer
+      tags:
+      - my
+      x-access: signed-in
+      security:
+      - session: []
+      description: The route needs a browser session. A request with a device token gets 403.
+      responses:
+        '200':
+          description: The picture
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+        '401':
+          description: The session or device token is not valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The request came with a device token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: The install has no computer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: The computer sleeps
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /my/computer/input:
+    post:
+      operationId: postMyComputerInput
+      summary: Send one click, scroll, text or key to the computer that the signed-in user holds
+      tags:
+      - my
+      x-access: signed-in
+      security:
+      - session: []
+      description: The route needs a browser session. A request with a device token gets 403.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - kind
+              properties:
+                kind:
+                  type: string
+                  enum:
+                  - click
+                  - scroll
+                  - text
+                  - key
+                x:
+                  type: number
+                y:
+                  type: number
+                dy:
+                  type: number
+                text:
+                  type: string
+                key:
+                  type: string
+      responses:
+        '200':
+          description: Input sent
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - ok
+                additionalProperties: false
+                properties:
+                  ok:
+                    type: boolean
+        '400':
+          description: The input is not valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: The session or device token is not valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The request came with a device token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: The install has no computer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: The user does not hold the computer, or it sleeps
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /my/vault:
     get:
       operationId: getMyVault

@@ -84,6 +84,7 @@ const workShell: RouteObject = {
         },
         { path: "bots/new", ...page(() => import("@/components/chat/CreateBot")) },
         { path: "groups/new", ...page(() => import("@/components/chat/CreateGroup")) },
+        { path: "computer", ...page(() => import("@/components/chat/ComputerView")) },
         {
           path: "bots/:botId",
           lazy: async () => {
