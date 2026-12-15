@@ -283,7 +283,6 @@ func (a *API) mutationLoop(r *http.Request, orgID, workflowID, table string) (st
 	return keyword, reason, nil
 }
 
-// mutationLoopText is detectMutationLoop() in packages/llm/src/workflows/cycle-detection.ts.
 func mutationLoopText(table, goal, description string, steps []byte) (string, string) {
 	parts := []string{goal, description}
 	var list []any
@@ -604,8 +603,7 @@ var graphjinClient = &http.Client{
 	},
 }
 
-// graphjinQuery is graphjinQuery() in packages/llm/src/graphjin/client.ts
-// with no token: it gives the data and the errors in Node's shape.
+// graphjinQuery sends the query with no token: it gives the data and the errors in Node's shape.
 func graphjinQuery(r *http.Request, endpoint, query string) (json.RawMessage, []json.RawMessage, error) {
 	payload, _ := json.Marshal(map[string]any{"query": query, "variables": map[string]any{}})
 	req, err := http.NewRequestWithContext(r.Context(), http.MethodPost, endpoint, bytes.NewReader(payload))
@@ -711,7 +709,7 @@ func (a *API) ownedSubscription(w http.ResponseWriter, r *http.Request) (string,
 		return "", false
 	}
 	var workflowID string
-	err = a.DB.QueryRow(r.Context(), `select workflow_id::text from subscription where org_id = $1 and id = $2`, act.OrgID, id).Scan(&workflowID)
+	err = a.DB.QueryRow(r.Context(), `select workflow_id::text from subscription where org_id = $1 and id = $2 and workflow_id is not null`, act.OrgID, id).Scan(&workflowID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		sendError(w, http.StatusNotFound, "not found")
 		return "", false

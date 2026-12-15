@@ -81,7 +81,6 @@ func agentExecutionError(stdout string) error {
 
 var jsonFence = jsRe("^\\s*```(?:json)?\\s*((?s:.*?))\\s*```\\s*$")
 
-// parseAgentJSON is parseJsonFromOutput() in agent-backends/output.ts.
 func parseAgentJSON(raw string) (any, error) {
 	candidate := jsTrim(raw)
 	if m := jsonFence.FindStringSubmatch(candidate); m != nil {

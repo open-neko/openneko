@@ -26,7 +26,6 @@ var bootstrapRoleFocus = map[string]string{
 	"CPO": "product adoption, feature usage, activation and retention of their actual product lines, roadmap signal quality.",
 }
 
-// buildBootstrapPrompt is buildPrompt() in packages/llm/src/bootstrap-metrics-writer.ts.
 func buildBootstrapPrompt(orgName, businessProfile, industryInsights string, seats []string) string {
 	total := strconv.Itoa(len(seats) * 4)
 	perRole := make([]string, len(seats))
@@ -95,8 +94,7 @@ func jsTypeof(v any) string {
 	return "object"
 }
 
-// validateBootstrapMetrics is validate() in bootstrap-metrics-writer.ts:
-// exactly four valid cards for each seat, with no slug twice in a role.
+// validateBootstrapMetrics needs exactly four valid cards for each seat, with no slug twice in a role.
 func validateBootstrapMetrics(raw any, seats []string) ([]bootstrapMetric, error) {
 	list, ok := raw.([]any)
 	if !ok {

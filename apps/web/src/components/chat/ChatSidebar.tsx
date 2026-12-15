@@ -3,15 +3,26 @@
 import Image from "next/image";
 import Link from "next/link";
 import { Plus } from "lucide-react";
+import type { RailIdentity } from "@/components/AppRail";
 import { ButtonLink } from "@/components/ui/button";
 import { SkeletonList } from "@/components/ui/skeleton";
+import { initials } from "@/lib/initials";
 import { BotList } from "./BotList";
 import { useBots } from "./useBots";
 
 export const CHAT_DESKTOP_QUERY = "(min-width: 1025px)";
 
-export function ChatSidebar({ activeThreadId }: { activeThreadId: string | null }) {
+export function ChatSidebar({
+  activeThreadId,
+  identity,
+  onYou = false,
+}: {
+  activeThreadId: string | null;
+  identity?: RailIdentity;
+  onYou?: boolean;
+}) {
   const { bots } = useBots();
+  const name = identity?.user?.name || identity?.user?.email || "You";
 
   return (
     <aside className="chat-sidebar" aria-label="Chats">
@@ -29,6 +40,10 @@ export function ChatSidebar({ activeThreadId }: { activeThreadId: string | null 
       ) : (
         <BotList bots={bots} activeThreadId={activeThreadId} compact />
       )}
+      <Link href="/profile" className={`chat-you-row${onYou ? " is-active" : ""}`} aria-current={onYou ? "page" : undefined}>
+        <span className="chat-you-avatar" aria-hidden="true">{initials(name)}</span>
+        <span className="chat-you-name">{name}</span>
+      </Link>
     </aside>
   );
 }

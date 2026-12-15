@@ -45,8 +45,6 @@ type externalEventDispatchResult struct {
 	Decisions []externalEventDecision `json:"decisions"`
 }
 
-// externalEventFilterMatches is externalEventFilterMatches() in
-// packages/llm/src/workflows/external-events.ts.
 func externalEventFilterMatches(filter any, event externalEventMatch) bool {
 	var name, source any
 	switch f := filter.(type) {
@@ -199,8 +197,6 @@ func (a *API) handleExternalEventMatch(ctx context.Context, sub externalEventSub
 	}, nil
 }
 
-// dispatchExternalEvent is dispatchExternalEvent() in
-// packages/llm/src/workflows/external-events.ts.
 func (a *API) dispatchExternalEvent(ctx context.Context, orgID string, event externalEventMatch) (externalEventDispatchResult, error) {
 	if a == nil || a.DB == nil {
 		return externalEventDispatchResult{Decisions: []externalEventDecision{}}, nil
@@ -208,7 +204,7 @@ func (a *API) dispatchExternalEvent(ctx context.Context, orgID string, event ext
 	rows, err := a.DB.Query(ctx, `
 		select id::text, org_id, workflow_id::text, filter::text, max_concurrent_runs, idempotency_key_template
 		from subscription
-		where enabled = true and source_kind = 'external_event' and org_id = $1
+		where enabled = true and source_kind = 'external_event' and org_id = $1 and workflow_id is not null
 		order by created_at asc, id asc`, orgID)
 	if err != nil {
 		return externalEventDispatchResult{}, err

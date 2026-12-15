@@ -147,7 +147,7 @@ func (a *API) workflowTurnBody(ctx context.Context, o workflowTurnOptions, st *w
 	if err != nil {
 		return workflowTurnResult{}, err
 	}
-	ent, err := a.workflowEntitlement(ctx, wf.OrgID, wf.ID, act)
+	ent, err := a.runEntitlement(ctx, wf.OrgID, act, wf.ID)
 	if err != nil {
 		return workflowTurnResult{}, err
 	}
@@ -422,8 +422,7 @@ func (a *API) runWorkflowGather(ctx context.Context, o workflowTurnOptions, st *
 	return formatGathered(out, in.Workspace.OrgRoot, in.Workspace.RunRoot, summary), nil
 }
 
-// actionTrail is ActionTrail in packages/llm/src/workflows/agent-core.ts:
-// the last 15 tool calls and the last 1,000 characters of answer text.
+// actionTrail holds the last 15 tool calls and the last 1,000 characters of answer text.
 type actionTrail struct {
 	mu      sync.Mutex
 	actions []string
@@ -589,20 +588,6 @@ func (a *API) failWorkflowTurn(ctx context.Context, o workflowTurnOptions, st *w
 	return out, nil
 }
 
-// workflowEntitlement is runEntitlementActor() with the workflow: a service
-// run of a pack's workflow holds only that pack's items.
-func (a *API) workflowEntitlement(ctx context.Context, orgID, workflowID string, act runActorRow) (actor, error) {
-	ent, err := a.runEntitlement(ctx, orgID, act)
-	if err != nil || act.UserID != "" || !ent.Admin {
-		return ent, err
-	}
-	packs, err := a.packsContaining(ctx, orgID, "workflow", workflowID)
-	if err != nil || len(packs) == 0 {
-		return ent, err
-	}
-	return actor{OrgID: orgID, PackID: packs[0]}, nil
-}
-
 // globalMemoryContext is formatGlobalMemoryPromptContext() in
 // packages/llm/src/work/memory.ts.
 func (a *API) globalMemoryContext(ctx context.Context, orgID string, limit int, team heldSet) (string, error) {
@@ -645,8 +630,7 @@ func (a *API) finishWorkflowRun(ctx context.Context, workflowRunID, status strin
 	return nil
 }
 
-// postRunToBotChat is postWorkflowRunToBotChat() in
-// packages/llm/src/work/bot.ts: a bot's chat hears how each of its routine
+// postRunToBotChat tells a bot's chat how each of its routine
 // runs ended.
 func (a *API) postRunToBotChat(ctx context.Context, workflowRunID, status, summary, runErr string) error {
 	var orgID, threadID, routine string

@@ -7327,6 +7327,214 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /mcp:
+    post:
+      operationId: postMcp
+      tags:
+      - work
+      summary: Send one MCP message to the door
+      x-access: signed-in
+      security:
+      - session: []
+      - deviceToken: []
+      description: The MCP endpoint of the server (streamable HTTP, stateless). Each tool call acts with the rights of the signed-in person. A tool call that starts a run answers with an event stream and sends each step and each part of the answer as an MCP progress message.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: A JSON-RPC answer, as JSON or as an event stream
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  jsonrpc:
+                    type: string
+                  id: {}
+                  result:
+                    type: object
+                  error:
+                    type: object
+            text/event-stream:
+              schema:
+                type: string
+        '400':
+          description: The request is not a valid MCP message, or its Accept header does not name both application/json and text/event-stream
+          content:
+            text/plain:
+              schema:
+                type: string
+        '403':
+          description: A page of another site sent the request
+          content:
+            text/plain:
+              schema:
+                type: string
+        '401':
+          description: The session or device token is not valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /my/door-tokens:
+    get:
+      operationId: getMyDoorTokens
+      tags:
+      - my
+      summary: List the signed-in user's live tokens and the address of the MCP endpoint
+      x-access: signed-in
+      security:
+      - session: []
+      description: The route needs a browser session. A request with a device token gets 403.
+      responses:
+        '200':
+          description: Tokens and the endpoint address
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - tokens
+                - endpoint
+                additionalProperties: false
+                properties:
+                  endpoint:
+                    type: string
+                  tokens:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                      - id
+                      - name
+                      - createdAt
+                      - lastUsedAt
+                      additionalProperties: false
+                      properties:
+                        id:
+                          type: string
+                        name:
+                          type: string
+                        createdAt:
+                          type: string
+                        lastUsedAt:
+                          type: string
+        '401':
+          description: The session or device token is not valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The request came with a device token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    post:
+      operationId: postMyDoorTokens
+      tags:
+      - my
+      summary: Make a token for an MCP client; the answer holds the token once
+      x-access: signed-in
+      security:
+      - session: []
+      description: The route needs a browser session. A request with a device token gets 403.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+      responses:
+        '200':
+          description: The new token
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - id
+                - name
+                - token
+                - endpoint
+                additionalProperties: false
+                properties:
+                  id:
+                    type: string
+                  name:
+                    type: string
+                  token:
+                    type: string
+                  endpoint:
+                    type: string
+        '401':
+          description: The session or device token is not valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The request came with a device token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /my/door-tokens/{deviceId}:
+    delete:
+      operationId: deleteMyDoorTokensByDeviceId
+      tags:
+      - my
+      summary: Remove one of the signed-in user's tokens
+      x-access: signed-in
+      security:
+      - session: []
+      description: The route needs a browser session. A request with a device token gets 403.
+      parameters:
+      - name: deviceId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Token removed
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - ok
+                additionalProperties: false
+                properties:
+                  ok:
+                    type: boolean
+        '401':
+          description: The session or device token is not valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The request came with a device token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Token not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /my/pack-accounts:
     get:
       operationId: getMyPackAccounts

@@ -1,2 +1,2 @@
 /** Resolved `--bg` for browser chrome. `<meta name="theme-color">` cannot use CSS variables. */
-export const THEME_COLOR = "#FAFAF7";
+export const THEME_COLOR = "#F7F7F3";

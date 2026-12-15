@@ -52,8 +52,7 @@ type outputSubject struct {
 	Key   string `json:"key"`
 }
 
-// packActionDescriptor is PackActionDescriptor in packages/llm/src/work/tools.ts.
-// DefaultMode is absent, a mode, or a map from scope to mode.
+// packActionDescriptor's DefaultMode is absent, a mode, or a map from scope to mode.
 type packActionDescriptor struct {
 	Kind        string `json:"kind"`
 	Description string `json:"description"`
@@ -182,7 +181,6 @@ func jsOr(v any, present bool, fallback any) any {
 	return v
 }
 
-// clampActionMinutes is clampActionMinutes() in packages/llm/src/workflows/value.ts.
 func clampActionMinutes(v any, present bool) any {
 	f, ok := v.(float64)
 	if !present || !ok || math.IsNaN(f) || math.IsInf(f, 0) {

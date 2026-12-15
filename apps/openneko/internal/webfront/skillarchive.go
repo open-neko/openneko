@@ -45,8 +45,7 @@ func invalidArchive(msg string) error { return &skillArchiveError{msg: msg, stat
 
 func jsLength(s string) int { return len(utf16.Encode([]rune(s))) }
 
-// importSkillArchive is importWorkSkillArchive() in
-// apps/web/src/lib/skill-archive.ts: one Agent Skills folder from a .skill
+// importSkillArchive imports one Agent Skills folder from a .skill
 // or ZIP archive, checked in a staging folder before it moves into place.
 func importSkillArchive(roots orgRoots, data []byte) (string, error) {
 	if len(data) == 0 || len(data) > skillArchiveMax {

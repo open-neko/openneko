@@ -1,4 +1,3 @@
-export { RENDER_CARDS_INPUT_SCHEMA } from "./a2ui-contract";
 
 /** Tool description. The prompt's cards section has worked examples. */
 export const RENDER_CARDS_DESCRIPTION = [

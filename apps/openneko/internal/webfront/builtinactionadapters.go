@@ -40,8 +40,6 @@ var (
 	openAPISourceClean    = regexp.MustCompile(`[^a-z0-9_-]+`)
 )
 
-// executeSendWebhook matches webhookAdapter in
-// packages/llm/src/workflows/adapters/webhook.ts.
 func (a *API) executeSendWebhook(ctx context.Context, req *actionRequestRecord) (*actionExecutionOutcome, error) {
 	payload := req.Payload
 	if payload == nil {
@@ -188,8 +186,6 @@ func hasHeaderFold(headers map[string]string, target string) bool {
 	return false
 }
 
-// executeCodeCreateIssue matches makeCreateIssueAdapter in
-// packages/llm/src/workflows/adapters/code.ts.
 func (a *API) executeCodeCreateIssue(ctx context.Context, req *actionRequestRecord) (*actionExecutionOutcome, error) {
 	payload := req.Payload
 	if payload == nil {
@@ -270,8 +266,6 @@ func (a *API) executeCodeCreateIssue(ctx context.Context, req *actionRequestReco
 	}, nil
 }
 
-// executeCodeDraftPatch matches draftPatchAdapter in
-// packages/llm/src/workflows/adapters/code.ts.
 func (a *API) executeCodeDraftPatch(_ context.Context, req *actionRequestRecord) (*actionExecutionOutcome, error) {
 	payload := req.Payload
 	if payload == nil {
@@ -329,8 +323,6 @@ func (a *API) executeCodeDraftPatch(_ context.Context, req *actionRequestRecord)
 	}, nil
 }
 
-// executeGroupAdmin matches registerGroupAdminAdapter in
-// apps/worker/src/admin-actions/adapters.ts.
 func (a *API) executeGroupAdmin(ctx context.Context, req *actionRequestRecord) (*actionExecutionOutcome, error) {
 	payload := req.Payload
 	if payload == nil {
@@ -719,8 +711,6 @@ func (a *API) removeLocalMemberAction(ctx context.Context, orgID, groupID, userI
 	return stillMember, err
 }
 
-// executeUserAdmin matches registerUserAdminAdapter in
-// apps/worker/src/admin-actions/adapters.ts.
 func (a *API) executeUserAdmin(ctx context.Context, req *actionRequestRecord) (*actionExecutionOutcome, error) {
 	payload := req.Payload
 	if payload == nil {
@@ -821,8 +811,6 @@ func (a *API) setLocalAdministratorAction(ctx context.Context, orgID, userID str
 	return nil
 }
 
-// executeChannelAdmin matches registerChannelAdminAdapter in
-// apps/worker/src/admin-actions/adapters.ts.
 func (a *API) executeChannelAdmin(ctx context.Context, req *actionRequestRecord) (*actionExecutionOutcome, error) {
 	payload := req.Payload
 	if payload == nil {
@@ -881,8 +869,6 @@ func (a *API) executeChannelAdmin(ctx context.Context, req *actionRequestRecord)
 	return nil, fmt.Errorf("channel_admin: unknown action \"%s\"", action)
 }
 
-// executeDataSourceAdmin matches registerDataSourceAdminAdapter in
-// apps/worker/src/admin-actions/adapters.ts.
 func (a *API) executeDataSourceAdmin(ctx context.Context, req *actionRequestRecord) (*actionExecutionOutcome, error) {
 	payload := req.Payload
 	if payload == nil {

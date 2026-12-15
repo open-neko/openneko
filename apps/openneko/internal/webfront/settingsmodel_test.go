@@ -187,6 +187,42 @@ func TestDataSourceSettings(t *testing.T) {
 	}
 }
 
+func TestBuiltinDataSource(t *testing.T) {
+	f, db := modelSettingsFront(t)
+	admin := sessionCookie("admin")
+	if _, err := db.Exec(t.Context(), `delete from data_source where org_id = 'org'`); err != nil {
+		t.Fatal(err)
+	}
+	if got := decode(t, call(f, "GET", "/api/v1/settings/data-source", "", admin)); got["builtin"] != nil {
+		t.Fatalf("an install with no DeepORG of its own offers one: %v", got)
+	}
+	t.Setenv("OPENNEKO_GRAPHJIN_CONFIG", "/srv/on/graphjin/agentic.yml")
+	t.Setenv("OPENNEKO_BUILTIN_GRAPHJIN_URL", "http://127.0.0.1:8085/")
+	inUse := func() any {
+		got := decode(t, call(f, "GET", "/api/v1/settings/data-source", "", admin))
+		b, _ := got["builtin"].(map[string]any)
+		return b["inUse"]
+	}
+	if inUse() != true {
+		t.Error("the built-in DeepORG is the default before a choice")
+	}
+	w := call(f, "PUT", "/api/v1/settings/data-source", `{"builtin":true,"graphqlUrl":"http://other.example/x"}`, admin)
+	if got := decode(t, w); w.Code != 200 || got["graphqlUrl"] != "http://127.0.0.1:8085/api/v1/graphql" || got["mcpUrl"] != "http://127.0.0.1:8085/api/v1/mcp" {
+		t.Fatalf("built-in: %d %s", w.Code, w.Body)
+	}
+	if inUse() != true {
+		t.Error("built-in in use after the save")
+	}
+	w = call(f, "PUT", "/api/v1/settings/data-source", `{"graphqlUrl":"https://gj.example/api/v1/graphql"}`, admin)
+	if w.Code != 200 || inUse() != false {
+		t.Errorf("external: %d %s", w.Code, w.Body)
+	}
+	w = call(f, "PUT", "/api/v1/settings/data-source", `{"graphqlUrl":"http://localhost:8085/api/v1/graphql"}`, admin)
+	if w.Code != 200 || inUse() != true {
+		t.Errorf("the built-in address by hand: %d %s", w.Code, w.Body)
+	}
+}
+
 func TestDataSourceTest(t *testing.T) {
 	f, _ := modelSettingsFront(t)
 	admin := sessionCookie("admin")
@@ -218,6 +254,15 @@ func TestDataSourceTest(t *testing.T) {
 	if code, got := probe(`{"graphqlUrl":"` + srv.URL + `/graphql","mcpUrl":"` + srv.URL + `/mcp"}`); code != 200 || got != `{"graphqlOk":true,"mcpOk":true}` || gotAccept != "application/json, text/event-stream" {
 		t.Errorf("with MCP: %d %s %q", code, got, gotAccept)
 	}
+	if code, got := probe(`{"builtin":true}`); code != 400 || got != `{"error":"GraphQL URL is required."}` {
+		t.Errorf("built-in on an install that runs no DeepORG: %d %s", code, got)
+	}
+	t.Setenv("OPENNEKO_GRAPHJIN_CONFIG", "/srv/on/graphjin/agentic.yml")
+	t.Setenv("OPENNEKO_BUILTIN_GRAPHJIN_URL", srv.URL)
+	if code, got := probe(`{"builtin":true}`); code != 200 || !strings.Contains(got, `"graphqlOk":true`) {
+		t.Errorf("built-in: %d %s", code, got)
+	}
+	t.Setenv("OPENNEKO_GRAPHJIN_CONFIG", "")
 	mcpStatus = 500
 	if code, got := probe(`{"graphqlUrl":"` + srv.URL + `/graphql","mcpUrl":"` + srv.URL + `/mcp"}`); code != 200 || got != `{"graphqlOk":true,"mcpOk":false}` {
 		t.Errorf("MCP fails: %d %s", code, got)

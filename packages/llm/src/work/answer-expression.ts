@@ -29,9 +29,6 @@ type FunctionName = keyof typeof FUNCTIONS;
 const ARITY: Record<FunctionName, [number, number]> = {
   min: [1, 8], max: [1, 8], abs: [1, 1], floor: [1, 1], ceil: [1, 1], round: [1, 2],
 };
-
-export const NAME_PATTERN = /^[a-z_][a-z0-9_]*$/;
-
 type Token = { type: "number"; value: number } | { type: "name"; value: string } | { type: "op"; value: string };
 
 function tokenize(source: string): Token[] {

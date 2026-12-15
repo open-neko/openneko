@@ -1,34 +1,4 @@
 import type { HarnessRunSummary, NormalizedUsage } from "@neko/telemetry";
-import {
-  agentLimits,
-  type AgentReasoningEffort,
-} from "./agent-limits";
-
-export const AGENT_BACKEND_IDS = ["ax"] as const;
-export type AgentBackendId = (typeof AGENT_BACKEND_IDS)[number];
-
-/** The backend every org runs. */
-export const DEFAULT_AGENT_BACKEND: AgentBackendId = "ax";
-
-export { AGENT_DEFAULT_GLOBAL_CAP } from "./agent-limits";
-
-export const AGENT_BACKEND_OPTIONS = [
-  {
-    value: "ax",
-    label: "Ax",
-    description: "OpenNeko's Go agent. Calls tools from code, so one model step can run many tools.",
-  },
-] as const;
-
-export function isAgentBackendId(value: string): value is AgentBackendId {
-  return (AGENT_BACKEND_IDS as readonly string[]).includes(value);
-}
-
-export function shellToolName(backendId: AgentBackendId): string {
-  void backendId;
-  return "terminal";
-}
-
 export type AgentSurfaceMessage = {
   version: "v0.9" | "v1.0";
   [key: string]: unknown;
@@ -51,9 +21,6 @@ export type AgentInputQuestion = {
     description?: string;
   }>;
 };
-
-export type OutputMood = "good" | "watch" | "act";
-
 export type AgentVital = {
   label: string;
   value: string;
@@ -75,7 +42,7 @@ export type AgentTokenUsage = NormalizedUsage;
  * event: that event describes what the backend process reported for the live
  * session, so callers can compare configured and observed identity.
  */
-export type AgentModelIdentity = {
+type AgentModelIdentity = {
   provider: string;
   model: string;
 };
@@ -246,112 +213,7 @@ export type AgentWorkspace = {
   artifactRoot: string;
   binRoot: string;
 };
-
-/** Wall clock for one chat turn, from the shared agent limits. */
-export function agentTurnTimeoutMs(): number {
-  return agentLimits("chat").timeoutMs;
-}
-
-/** Budget for one workflow turn, from the shared agent limits. */
-export function workflowTurnBudget(): Required<
-  Pick<AgentRunOptions, "timeoutMs" | "reasoningEffort" | "maxToolIterations">
-> & {
-  maxContinuations: number;
-} {
-  const limits = agentLimits("workflow");
-  return {
-    timeoutMs: limits.timeoutMs,
-    reasoningEffort: limits.reasoningEffort ?? "medium",
-    maxToolIterations: limits.maxToolCalls ?? limits.maxTurns,
-    maxContinuations: limits.maxContinuations,
-  };
-}
-
-export type { AgentReasoningEffort } from "./agent-limits";
-
-/** Per-run policy for a backend's own sub-agent primitive. */
-export type AgentNativeDelegationPolicy = "enabled" | "disabled";
-
-export type AgentRunOptions = {
-  prompt: string;
-  userMessage?: string;
-  timeoutMs?: number;
-  retries?: number;
-  debug?: boolean;
-  tag?: string;
-  orgId?: string;
-  workspace?: AgentWorkspace;
-  skills?: string[];
-  signal?: AbortSignal;
-  onEvent?: (event: AgentEvent) => Promise<void> | void;
-  backendState?: Record<string, unknown>;
-  mcpServers?: Record<string, unknown>;
-  /** Per-run context for backends that mount MCP servers as stdio child
-   *  processes instead of in-process SDK instances. The bridge
-   *  entry (OPENNEKO_MCP_BRIDGE) rebuilds each named server from this env;
-   *  broker coords are copied into the clean bridge-child env only. */
-  mcpBridgeEnv?: Record<string, string>;
-  /**
-   * Whether the backend may expose its own sub-agent primitive for this run.
-   * Omitted means the production default (`enabled`). Backends without native
-   * delegation ignore this setting.
-   */
-  nativeDelegation?: AgentNativeDelegationPolicy;
-  /** Web turn ⇒ the agent renders a2ui cards. Backends that can't take the
-   *  in-process SDK card server wire their own render tool when set.
-   *  See docs/PER_CHANNEL_RENDERING.md. */
-  wantsCards?: boolean;
-  /** Overrides the configured reasoning effort for this run. */
-  reasoningEffort?: AgentReasoningEffort;
-  /** Caps tool-calling iterations; the agent then stops and summarizes. */
-  maxToolIterations?: number;
-  /** Workflow hosts the run may reach. Backends with a web tool allow only these. */
-  networkHosts?: string[];
-};
-
-export type AgentRunResult = {
-  finalText: string;
-  /**
-   * Unprocessed agent output, for out-of-band fence parsing by the runtime
-   * (action/workflow/rule/memory fences). finalText is the cleaned display
-   * text — the backend strips its hidden builder fences from it AND from the
-   * message stream, so neither carries the fence bodies. rawText preserves
-   * them. Omit when finalText already carries any fences (the runtime falls
-   * back to finalText).
-   */
-  rawText?: string;
-  status: "completed" | "failed" | "cancelled";
-  backendState?: Record<string, unknown>;
-  error?: string;
-  /** The turn hit its wall-clock budget; work in the run directory survives. */
-  timedOut?: boolean;
-  /** The backend's own failure code, e.g. "timeout" or "model_http_429". */
-  errorCode?: string;
-  /** Completed with a fallback answer; errorCode names the trigger. */
-  degraded?: boolean;
-};
-
-export type AgentNativeDelegation = "ax-worker";
-
 // Per-backend feature flags so shared runtime code (runChatTurn, prompt
 // builder, auto-memory dispatch) never branches on backend.id. Adding a new
 // backend (Codex etc.) requires only declaring its capabilities; no edits to
 // shared call sites.
-export interface AgentBackendCapabilities {
-  /** Accepts in-process SDK MCP servers via run().mcpServers. */
-  readonly mcpTools: boolean;
-  /** Honors resume: sessionId in AgentRunOptions to reload prior turns out-of-band. */
-  readonly sessionResume: boolean;
-  /** Native backend subagent/delegation primitive, when available. */
-  readonly nativeDelegation?: AgentNativeDelegation;
-}
-
-export interface AgentBackend {
-  readonly id: AgentBackendId;
-  readonly capabilities: AgentBackendCapabilities;
-  /** Trusted runtime configuration, before the backend process is launched. */
-  readonly configuredIdentity?: AgentModelIdentity;
-  /** Compatibility accessor for configuredIdentity.model. */
-  readonly model?: string;
-  run(opts: AgentRunOptions): Promise<AgentRunResult>;
-}

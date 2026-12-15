@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@neko/secret-crypt", () => ({ deriveSigningSecret: () => Buffer.alloc(32, 1) }));
 
-import { isLibraryStorePath, libraryStoreFilePath, storeLibraryFile } from "../src/library/store";
+import { libraryStoreFilePath, storeLibraryFile } from "../src/library/store";
 
 describe("Library store", () => {
   afterEach(() => {
@@ -22,15 +22,6 @@ describe("Library store", () => {
     expect(stored).toEqual({ relativePath: `files/library/${hash}/a.md`, contentHash: hash, size: 5 });
     expect(calls).toEqual([{ url: `http://serve.test/v1/files/content?path=${encodeURIComponent(`library/${hash}/a.md`)}`, method: "PUT" }]);
   });
-
-  it("tells moved paths from older workspace paths", () => {
-    expect(isLibraryStorePath("files/library/h/a.md")).toBe(true);
-    expect(isLibraryStorePath("library/uploads/u/h/a.md")).toBe(false);
-    expect(isLibraryStorePath("uploads/t/a.md")).toBe(false);
-    expect(libraryStoreFilePath("files/library/h/a.md")).toBe("library/h/a.md");
-    expect(() => libraryStoreFilePath("uploads/t/a.md")).toThrow();
-  });
-
   it("fails when openneko serve is off", async () => {
     vi.stubEnv("OPENNEKO_SERVE_URL", "");
     await expect(storeLibraryFile({ orgId: "o", userId: "u", filename: "a.md", data: Buffer.from("x") })).rejects.toThrow(/off/);

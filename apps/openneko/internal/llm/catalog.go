@@ -121,6 +121,15 @@ func Fields(provider string) []Field {
 			{Key: "resourceName", Label: "Resource name", Kind: "text", Required: yes, Placeholder: "my-openai-resource"},
 			{Key: "deploymentName", Label: "Deployment name", Kind: "text", Required: yes, Placeholder: "gpt-4.1"},
 		}
+	case "google-gemini":
+		return []Field{
+			{Key: "apiKey", Label: "API key", Kind: "secret", Required: yes, Placeholder: "Paste your provider key"},
+			{
+				Key: "projectId", Label: "GCP project ID", Kind: "text", Required: no, Placeholder: "Leave empty for the Gemini API of AI Studio",
+				Help: "Set it to call Gemini on Vertex AI with an API key of that project.",
+			},
+			{Key: "region", Label: "Region", Kind: "text", Required: no, Placeholder: "global"},
+		}
 	case "vertex":
 		return []Field{
 			{
@@ -193,7 +202,6 @@ func ResearchFields(provider string) []Field {
 	return []Field{}
 }
 
-// FormErrors is validateConfig() in apps/web/src/lib/provider-settings.ts.
 func FormErrors(scope, provider, model string, enabled bool, config map[string]any, secrets map[string]string) []string {
 	if scope == "research" && (!enabled || provider == "disabled") {
 		return nil

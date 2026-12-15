@@ -8,8 +8,7 @@ import (
 	"github.com/open-neko/neko/apps/openneko/internal/llm"
 )
 
-// agentCoreInput is RunAgentBackendInput in packages/llm/src/work/agent-core.ts,
-// with what the runner process held: the model keys, the serve socket and
+// agentCoreInput holds what the runner process held: the model keys, the serve socket and
 // whether the org's terminal reaches a sandbox.
 type agentCoreInput struct {
 	Backend                *llm.AxBackendConfig
@@ -27,6 +26,7 @@ type agentCoreInput struct {
 	Socket                 string
 	Emit                   func(ctx context.Context, event any) error
 	Workflow               *workflowCoreInput
+	Bot                    *botCoreInput
 	FilesEnabled           func() bool
 	toolBackend            func(turnBinding) toolBackend
 	repairCards            cardRepair
@@ -83,10 +83,12 @@ func agentCoreServers(in agentCoreInput, packTools int) []string {
 	return servers
 }
 
-// runAgentCore is runAgentBackend() with the runner's part of entry.ts: the
-// run's tool server answers serve's bridge stream in this process, and the
+// runAgentCore has the run's tool server answer serve's bridge stream in this process; the
 // harness runs skill script queries through it.
 func (a *API) runAgentCore(ctx context.Context, in agentCoreInput) (axRunResult, error) {
+	if in.Bot != nil {
+		return a.runBotCore(ctx, in)
+	}
 	b := in.binding()
 	var be toolBackend
 	if in.toolBackend != nil {

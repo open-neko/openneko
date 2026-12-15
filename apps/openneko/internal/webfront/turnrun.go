@@ -31,8 +31,7 @@ var runStopPoll = 5 * time.Second
 // workflow turn can run longer than that.
 var runHeartbeat = time.Minute
 
-// agentSlots is acquireAgentSlot() in packages/llm/src/work/agent-slots.ts:
-// a process-wide limit on running turns, first come first served.
+// agentSlots is a process-wide limit on running turns, first come first served.
 type agentSlots struct {
 	applyMu sync.Mutex
 	mu      sync.Mutex
@@ -143,7 +142,7 @@ type liveRun struct {
 	stoppedBy string
 }
 
-// runRegistry is lib/neko-run-registry.ts and agent-shutdown.ts: the turns
+// runRegistry holds the turns
 // that run in this process, their cancel and their live subscribers.
 type runRegistry struct {
 	mu   sync.Mutex
@@ -574,9 +573,8 @@ func (a *API) appendRunEvent(ctx context.Context, orgID, threadID, runID string,
 // row is written by the host call, so the run's store skips it.
 const cardRepairUsageSource = "card_repair"
 
-// runSpendGuard is createRunSpendGuard() in packages/llm/src/spend/run-guard.ts:
-// once the run's spend passes its reserved cap, the next event stops the
-// run. A tool call carries the running turn's cost so far.
+// runSpendGuard stops the run at the next event
+// once the run's spend passes its reserved cap. A tool call carries the running turn's cost so far.
 type runSpendGuard struct {
 	api   *API
 	runID string
@@ -652,7 +650,14 @@ func (g *runSpendGuard) emit(ctx context.Context, event any) error {
 // events, guards its spend and runs the turn in the background. The channel
 // closes when the run is over and its events are stored.
 func (a *API) startChatRun(ctx context.Context, o chatTurnOptions) (<-chan struct{}, error) {
-	if err := a.claimQueuedRun(ctx, o.RunID); err != nil {
+	if o.Channel == "web" {
+		bot, err := a.threadBotFor(ctx, o.OrgID, o.ThreadID)
+		if err != nil {
+			return nil, err
+		}
+		o.Bot = bot != nil
+	}
+	if err := a.claimQueuedRun(ctx, o.RunID, o.Bot); err != nil {
 		return nil, err
 	}
 	base, cancel := context.WithCancelCause(context.WithoutCancel(ctx))
@@ -675,6 +680,9 @@ func (a *API) startChatRun(ctx context.Context, o chatTurnOptions) (<-chan struc
 		core = a.runAgentCore
 	}
 	o.runCore = func(ctx context.Context, in agentCoreInput) (axRunResult, error) {
+		if in.Bot != nil {
+			return core(ctx, in)
+		}
 		release, err := a.slots.acquire(ctx,
 			func() error { return in.Emit(ctx, statusEvent("Waiting for another question to finish…")) },
 			func() { a.touchAgentRun(context.WithoutCancel(ctx), in.RunID) })
@@ -711,10 +719,10 @@ var errRunStarted = errors.New("another request already started this run")
 
 // claimQueuedRun moves a queued run to running. Only one caller wins, so two
 // web processes cannot start two turns for one run.
-func (a *API) claimQueuedRun(ctx context.Context, runID string) error {
+func (a *API) claimQueuedRun(ctx context.Context, runID string, bot bool) error {
 	var id string
-	err := a.DB.QueryRow(ctx, `update work_run set status = 'running', updated_at = now()
-		where id::text = $1 and status = 'queued' returning id::text`, runID).Scan(&id)
+	err := a.DB.QueryRow(ctx, `update work_run set status = 'running', kind = $2, updated_at = now()
+		where id::text = $1 and status = 'queued' returning id::text`, runID, pick(bot, "bot", "agent")).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return errRunStarted
 	}

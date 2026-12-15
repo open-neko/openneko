@@ -2,25 +2,23 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { MessageCircle, Pencil, Plus, Trash2 } from "lucide-react";
+
 import type { NekoPattern } from "@neko/avatars/react";
-import type { BotRoutine, BotRoutineRun } from "@/lib/bots";
+import type { BotRoutine, BotRoutineRun, BotRule, BotWatch } from "@/lib/bots";
 import type { BotSummary } from "@/lib/bots";
-import { Badge } from "@/components/ui/badge";
-import { Button, ButtonLink, IconButton } from "@/components/ui/button";
+import { Button, ButtonLink } from "@/components/ui/button";
 import { Disclosure } from "@/components/ui/disclosure";
 import { EmptyState } from "@/components/ui/empty";
 import { LocalDateTime } from "@/components/ui/local-date-time";
-import { Field, FieldInput, Textarea } from "@/components/ui/field";
+import { FieldInput } from "@/components/ui/field";
+import { MenuItem, OverflowMenu } from "@/components/ui/overflow-menu";
 import { SkeletonList } from "@/components/ui/skeleton";
 import { confirmDialog } from "@/components/ConfirmModal";
 import { BotAvatar } from "./BotAvatar";
 import { BotLookFields, type BotLook } from "./BotLookFields";
 import { useBots } from "./useBots";
 
-type Detail = { bot: BotSummary; routines: BotRoutine[] };
-
-const ADD_ROUTINE_SEED = "Add a routine: ";
+type Detail = { bot: BotSummary; routines: BotRoutine[]; rules?: BotRule[]; watches?: BotWatch[] };
 
 const RUN_STATUS: Record<string, string> = {
   completed: "Finished",
@@ -30,7 +28,7 @@ const RUN_STATUS: Record<string, string> = {
   queued: "Waiting to run",
 };
 
-type Part = "name" | "instructions" | "look";
+type Part = "name" | "look";
 
 async function patchBot(botId: string, body: Record<string, unknown>): Promise<BotSummary> {
   const res = await fetch(`/api/v1/bots/${botId}`, {
@@ -50,7 +48,6 @@ function lookOf(bot: BotSummary): BotLook {
 export default function BotInfo({ botId }: { botId: string }) {
   const [detail, setDetail] = useState<Detail | null>(null);
   const [failed, setFailed] = useState(false);
-  const [instructions, setInstructions] = useState("");
   const [look, setLook] = useState<BotLook | null>(null);
   const [saving, setSaving] = useState<Part | null>(null);
   const [notice, setNotice] = useState<{ part: Part; text: string; error?: boolean } | null>(null);
@@ -70,7 +67,6 @@ export default function BotInfo({ botId }: { botId: string }) {
       .then((data: Detail) => {
         if (cancelled) return;
         setDetail(data);
-        setInstructions(data.bot.instructions);
         setLook(lookOf(data.bot));
       })
       .catch(() => {
@@ -97,8 +93,9 @@ export default function BotInfo({ botId }: { botId: string }) {
   }
 
   const { bot, routines } = detail;
+  const rules = detail.rules ?? [];
+  const watches = detail.watches ?? [];
   const chatHref = bot.threadId ? `/chat/t/${bot.threadId}` : "/chat";
-  const instructionsChanged = instructions.trim() !== bot.instructions.trim();
   const saved = lookOf(bot);
   const lookChanged = look.coat !== saved.coat || look.pattern !== saved.pattern;
   const nameChanged = name.trim() !== "" && name.trim() !== bot.name;
@@ -107,18 +104,12 @@ export default function BotInfo({ botId }: { botId: string }) {
     setSaving(part);
     setNotice(null);
     try {
-      const body =
-        part === "instructions"
-          ? { instructions }
-          : part === "name"
-            ? { name: name.trim() }
-            : { coat: look!.coat, pattern: look!.pattern };
+      const body = part === "name" ? { name: name.trim() } : { coat: look!.coat, pattern: look!.pattern };
       const updated = await patchBot(botId, body);
       setDetail((prev) => (prev ? { ...prev, bot: { ...updated, threadId: prev.bot.threadId, lastMessageAt: prev.bot.lastMessageAt } } : prev));
-      if (part === "instructions") setInstructions(updated.instructions);
-      else setLook(lookOf(updated));
+      setLook(lookOf(updated));
       if (part === "name") setRenaming(false);
-      if (part !== "instructions") reloadBots();
+      reloadBots();
       setNotice({ part, text: "Saved." });
     } catch (err) {
       setNotice({ part, text: err instanceof Error ? err.message : "The change was not saved.", error: true });
@@ -199,8 +190,33 @@ export default function BotInfo({ botId }: { botId: string }) {
   return (
     <main className="bot-info">
       <header className="bot-info-head">
-        <BotAvatar coat={look.coat} pattern={look.pattern} size={120} />
-        {renaming ? (
+        <div className="bot-info-name">
+          <BotAvatar coat={look.coat} pattern={look.pattern} size={56} />
+          <h1 className="chat-home-title">{bot.name}</h1>
+        </div>
+        <div className="bot-info-actions">
+          <ButtonLink href={chatHref} variant="secondary">Chat</ButtonLink>
+          <OverflowMenu size="icon" label={`More actions for ${bot.name}`}>
+            <MenuItem
+              onSelect={() => {
+                setName(bot.name);
+                setNotice(null);
+                setRenaming(true);
+              }}
+            >
+              Change the name or the look
+            </MenuItem>
+            <MenuItem danger disabled={deleting} onSelect={() => void removeBot()}>
+              Delete bot
+            </MenuItem>
+          </OverflowMenu>
+        </div>
+      </header>
+      {deleteError ? <p className="bot-info-copy" role="alert">{deleteError}</p> : null}
+
+      {renaming ? (
+        <section className="bot-info-section" aria-labelledby="bot-look-title">
+          <h2 id="bot-look-title" className="bot-info-title">Name and look</h2>
           <form
             className="bot-info-rename"
             onSubmit={(event) => {
@@ -212,7 +228,6 @@ export default function BotInfo({ botId }: { botId: string }) {
               label="Bot name"
               value={name}
               maxLength={40}
-              autoFocus
               onChange={(event) => setName(event.target.value)}
               error={notice?.part === "name" && notice.error ? notice.text : undefined}
             />
@@ -220,89 +235,58 @@ export default function BotInfo({ botId }: { botId: string }) {
               <Button type="submit" variant="primary" disabled={!nameChanged || saving !== null}>
                 {saving === "name" ? "Saving…" : "Save name"}
               </Button>
-              <Button type="button" variant="ghost" onClick={() => setRenaming(false)}>
-                Cancel
-              </Button>
             </div>
           </form>
-        ) : (
-          <div className="bot-info-name">
-            <h1 className="chat-home-title">{bot.name}</h1>
-            <IconButton
-              label="Rename bot"
-              variant="ghost"
-              onClick={() => {
-                setName(bot.name);
-                setNotice(null);
-                setRenaming(true);
-              }}
-            >
-              <Pencil aria-hidden="true" strokeWidth={2} />
-            </IconButton>
-          </div>
-        )}
-        <ButtonLink href={chatHref} variant="secondary">
-          <MessageCircle aria-hidden="true" strokeWidth={2} />
-          Open chat
-        </ButtonLink>
-      </header>
+          <form
+            className="chat-create-form"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (lookChanged && saving === null) void save("look");
+            }}
+          >
+            <BotLookFields
+              look={look}
+              onChange={setLook}
+              error={notice?.part === "look" && notice.error ? notice.text : null}
+              showName={false}
+            />
+            <div className="bot-info-actions">
+              <Button type="submit" variant="primary" disabled={!lookChanged || saving !== null}>
+                {saving === "look" ? "Saving…" : "Save look"}
+              </Button>
+              <Button type="button" variant="ghost" onClick={() => setRenaming(false)}>
+                Close
+              </Button>
+              {notice && !notice.error ? <span className="bot-info-copy">{notice.text}</span> : null}
+            </div>
+          </form>
+        </section>
+      ) : null}
 
       <section className="bot-info-section" aria-labelledby="bot-instructions-title">
         <h2 id="bot-instructions-title" className="bot-info-title">Instructions</h2>
-        <Field
-          label="What this bot does for you"
-          htmlFor="bot-instructions"
-          hint={
-            notice?.part === "instructions" && !notice.error
-              ? notice.text
-              : "The bot keeps this up to date as you talk. You can edit it at any time."
-          }
-          error={notice?.part === "instructions" && notice.error ? notice.text : undefined}
-        >
-          <Textarea
-            id="bot-instructions"
-            rows={5}
-            maxLength={2000}
-            value={instructions}
-            placeholder="Nothing yet. Tell the bot in chat what you want, or write it here."
-            onChange={(event) => setInstructions(event.target.value)}
-          />
-        </Field>
-        <div className="bot-info-actions">
-          <Button
-            variant="primary"
-            disabled={!instructionsChanged || saving !== null}
-            onClick={() => void save("instructions")}
-          >
-            {saving === "instructions" ? "Saving…" : "Save instructions"}
-          </Button>
-        </div>
+        <p className={bot.instructions.trim() ? "bot-info-text" : "bot-info-copy"}>
+          {bot.instructions.trim() || "Nothing yet. Tell the bot in the chat what you want from it."}
+        </p>
       </section>
 
       <section className="bot-info-section" aria-labelledby="bot-routines-title">
-        <div className="bot-info-row-head">
-          <h2 id="bot-routines-title" className="bot-info-title">Routines</h2>
-          <ButtonLink href={`${chatHref}?seed=${encodeURIComponent(ADD_ROUTINE_SEED)}`} variant="secondary">
-            <Plus aria-hidden="true" strokeWidth={2} />
-            Add routine
-          </ButtonLink>
-        </div>
-        {routines.length === 0 ? (
+        <h2 id="bot-routines-title" className="bot-info-title">Routines</h2>
+        {routines.length === 0 && watches.length === 0 ? (
           <p className="bot-info-copy">
-            No routines yet. Ask the bot to do something on a schedule or when a number changes.
+            No routines yet. Ask the bot to do something on a schedule, or to watch a workflow.
           </p>
         ) : (
-          <ul className="bot-routines">
+          <ul className="bot-rows">
             {routines.map((routine) => (
               <li key={routine.id}>
                 <Disclosure
                   title={
-                    <span className="bot-routine-copy">
-                      <span className="chat-row-title">{routine.name}</span>
-                      <span className="chat-row-time">{routine.schedule}</span>
+                    <span className="bot-row">
+                      <span>{routine.name}</span>
+                      <span className="bot-row-side">{routine.enabled ? routine.schedule : "Paused"}</span>
                     </span>
                   }
-                  meta={<Badge variant={routine.enabled ? "live" : "muted"}>{routine.enabled ? "On" : "Paused"}</Badge>}
                 >
                   <div className="bot-routine-body">
                     <div className="bot-routine-top">
@@ -355,45 +339,37 @@ export default function BotInfo({ botId }: { botId: string }) {
                 </Disclosure>
               </li>
             ))}
+            {watches.map((watch) => (
+              <li key={watch.workflowId} className="bot-row is-plain">
+                <span>Watch {watch.workflow}</span>
+                <span className="bot-row-side">On each new result</span>
+              </li>
+            ))}
           </ul>
         )}
       </section>
 
-      <section className="bot-info-section" aria-labelledby="bot-look-title">
-        <h2 id="bot-look-title" className="bot-info-title">Look</h2>
-        <form
-          className="chat-create-form"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (lookChanged && saving === null) void save("look");
-          }}
-        >
-          <BotLookFields
-            look={look}
-            onChange={setLook}
-            error={notice?.part === "look" && notice.error ? notice.text : null}
-            showName={false}
-          />
-          <div className="bot-info-actions">
-            <Button type="submit" variant="primary" disabled={!lookChanged || saving !== null}>
-              {saving === "look" ? "Saving…" : "Save look"}
-            </Button>
-            {notice?.part === "look" && !notice.error ? <span className="bot-info-copy">{notice.text}</span> : null}
-          </div>
-        </form>
+      <section className="bot-info-section" aria-labelledby="bot-rules-title">
+        <h2 id="bot-rules-title" className="bot-info-title">Rules</h2>
+        {rules.length === 0 ? (
+          <p className="bot-info-copy">
+            No rules yet. Tell the bot what it may do without asking, and what it must ask you first.
+          </p>
+        ) : (
+          <ul className="bot-rows">
+            {rules.map((rule) => (
+              <li key={rule.id} className="bot-row is-plain">
+                <span>{rule.text}</span>
+                <span className={`bot-row-side${rule.kind === "ask_first" ? " is-ask" : " is-go"}`}>
+                  {rule.kind === "go_ahead" ? "Go ahead" : "Ask first"}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
 
-      <section className="bot-info-section" aria-labelledby="bot-delete-title">
-        <h2 id="bot-delete-title" className="bot-info-title">Delete bot</h2>
-        <p className="bot-info-copy">Delete this bot, its whole chat history and its routines.</p>
-        <div className="bot-info-actions">
-          <Button variant="danger" disabled={deleting} onClick={() => void removeBot()}>
-            <Trash2 aria-hidden="true" strokeWidth={2} />
-            {deleting ? "Deleting…" : "Delete bot"}
-          </Button>
-          {deleteError ? <span className="bot-info-copy" role="alert">{deleteError}</span> : null}
-        </div>
-      </section>
+      <p className="bot-info-copy">To change anything here, tell the bot in the chat.</p>
     </main>
   );
 }

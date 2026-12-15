@@ -10,8 +10,7 @@ import (
 	"time"
 )
 
-// turnUsagePrice is priceUsage() in packages/llm/src/spend/ledger.ts: the
-// billed cost, then the estimate; a usage with no price costs the run cap.
+// turnUsagePrice gives the billed cost, then the estimate; a usage with no price costs the run cap.
 func turnUsagePrice(usage any, capMicros float64) (float64, string) {
 	if jsGet(usage, "costStatus") != "unknown" {
 		if billed, ok := jsGet(usage, "billedCostUsd").(float64); ok && !math.IsInf(billed, 0) && !math.IsNaN(billed) {

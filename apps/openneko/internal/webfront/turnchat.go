@@ -13,18 +13,21 @@ import (
 	"github.com/open-neko/neko/apps/openneko/internal/llm"
 )
 
-// chatTurnOptions is RunChatTurnOptions in packages/llm/src/work/run-chat-turn.ts.
-// Emit must be safe to call from two goroutines: serve's event stream and
+// chatTurnOptions.Emit must be safe to call from two goroutines: serve's event stream and
 // the run's tool calls emit at the same time.
 type chatTurnOptions struct {
 	OrgID, ThreadID, RunID, Message string
 	Channel                         string
 	IncludeUxMetadata               bool
 	NativeDelegationOff             bool
-	GraphjinToolPolicy              string
-	PackActions                     []packActionDescriptor
-	Emit                            func(ctx context.Context, event any) error
-	Summarize                       func(ctx context.Context, orgID, prior, transcript string) (string, error)
+	// Bot marks a turn of a bot in its own chat. startChatRun sets it.
+	Bot bool
+	// Event is the output that woke a bot. The turn then has no message.
+	Event              string
+	GraphjinToolPolicy string
+	PackActions        []packActionDescriptor
+	Emit               func(ctx context.Context, event any) error
+	Summarize          func(ctx context.Context, orgID, prior, transcript string) (string, error)
 
 	resolve func(ctx context.Context, orgID string) (*llm.AxBackendConfig, map[string]string, error)
 	runCore func(ctx context.Context, in agentCoreInput) (axRunResult, error)
@@ -38,8 +41,7 @@ type chatTurnResult struct {
 	Degraded                            bool
 }
 
-// spendCapExceeded is SpendCapExceeded in packages/llm/src/spend/run-guard.ts.
-// The run's spend guard cancels the turn's context with it as the cause.
+// spendCapExceeded is the cause when the run's spend guard cancels the turn's context.
 type spendCapExceeded struct{ capUSD, spentUSD float64 }
 
 func (e *spendCapExceeded) Error() string {
@@ -146,8 +148,7 @@ func doneEvent(status string) *jsObj {
 	return jsObjOf("type", "done", "result", jsObjOf("status", status))
 }
 
-// runChatTurn is runChatTurn() in packages/llm/src/work/run-chat-turn.ts with
-// the runner's part of the sandbox launcher: the turn runs in this process
+// runChatTurn includes the runner's part of the sandbox launcher: the turn runs in this process
 // and serve runs the model loop. An error return is a failure the caller
 // reports; the run is already finished then.
 func (a *API) runChatTurn(ctx context.Context, o chatTurnOptions) (chatTurnResult, error) {
@@ -173,7 +174,7 @@ func (a *API) runChatTurn(ctx context.Context, o chatTurnOptions) (chatTurnResul
 		return t.fail(ctx, err)
 	}
 	tc, err := a.loadTurnContext(ctx, turnOptions{OrgID: o.OrgID, ThreadID: o.ThreadID, RunID: o.RunID, Message: o.Message,
-		Channel: o.Channel, IncludeUxMetadata: o.IncludeUxMetadata, NativeDelegationOff: o.NativeDelegationOff, Summarize: o.Summarize})
+		Channel: o.Channel, Bot: o.Bot, Event: o.Event, IncludeUxMetadata: o.IncludeUxMetadata, NativeDelegationOff: o.NativeDelegationOff, Summarize: o.Summarize})
 	if err != nil {
 		return t.fail(ctx, err)
 	}
@@ -211,10 +212,10 @@ func (a *API) runChatTurn(ctx context.Context, o chatTurnOptions) (chatTurnResul
 		runCore = a.runAgentCore
 	}
 	res, err := runCore(ctx, agentCoreInput{Backend: backend, Prompt: strings.ReplaceAll(tc.Prompt, tc.Workspace.OrgRoot, stage.Workspace.OrgRoot),
-		UserMessage: o.Message, OrgID: o.OrgID, ThreadID: o.ThreadID, RunID: o.RunID, Workspace: stage.Workspace,
+		UserMessage: orDefault(o.Message, botWakeMessage(o.Event)), OrgID: o.OrgID, ThreadID: o.ThreadID, RunID: o.RunID, Workspace: stage.Workspace,
 		BackendState: tc.BackendState, PackActions: held, GraphjinToolPolicy: o.GraphjinToolPolicy,
 		NativeDelegationOff: o.NativeDelegationOff, CoreCards: !tc.RichCards, CardsOff: !tc.WantsCards, Shell: tc.Terminal,
-		Keys: keys, Socket: a.serveSocket(), Emit: st.wrapped})
+		Keys: keys, Socket: a.serveSocket(), Emit: st.wrapped, Bot: tc.botCore()})
 	bg := context.WithoutCancel(ctx)
 	var evidence *skillEvidence
 	if err == nil && res.Status == "completed" {
@@ -434,7 +435,7 @@ func (t *chatTurn) finish(ctx context.Context, res axRunResult) (chatTurnResult,
 	if err := a.finishWorkRun(ctx, o.RunID, res.Status, runErr); err != nil {
 		return t.fail(ctx, err)
 	}
-	if tc.Bot != nil && res.Status == "completed" {
+	if tc.Bot != nil && res.Status == "completed" && o.Event == "" {
 		var earlier []string
 		for _, m := range tc.Messages {
 			if m.Role == "user" && deref(m.RunID) != o.RunID {
@@ -676,8 +677,6 @@ var instructionsKeeper = llm.Program{
 	Instruction: `You keep a bot's job description current. Read the operator's message, the bot's reply, the current job description and, for a bot with no description yet, the operator's earlier messages in this chat. Set changed to true only when the operator says what they want the bot to do for them, changes or drops part of that, or asks for the same kind of work again. A greeting, a thank-you or a one-off question is not a change. Earlier messages that ask for the same kind of work count as a job. When changed is true, write the whole new job description: 1 to 4 plain sentences that start with a verb and call the operator "you", such as "Watches stock levels and tells you which products to reorder." Keep every part of the current description that still holds, including wording the operator wrote. When changed is false, return the current description unchanged.`,
 }
 
-// keepBotInstructions is keepBotInstructionsCurrent() in
-// packages/llm/src/work/bot-instructions.ts.
 func (a *API) keepBotInstructions(ctx context.Context, in botKeepInput) error {
 	message := jsTrim(in.Message)
 	if message == "" {

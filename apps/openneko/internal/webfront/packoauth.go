@@ -199,8 +199,7 @@ func (a *API) packOAuthStart(w http.ResponseWriter, r *http.Request) {
 	sendJSON(w, http.StatusOK, map[string]string{"authorizationUrl": authorizationURL})
 }
 
-// readAndClearPackState matches readAndClearPackOAuthState() in the former
-// apps/web/src/lib/pack-oauth.ts, so a flow that Node began ends in Go.
+// readAndClearPackState keeps the earlier format, so a flow that Node began ends in Go.
 func (a *API) readAndClearPackState(w http.ResponseWriter, r *http.Request) map[string]any {
 	c, err := r.Cookie(PackOAuthCookie)
 	if err != nil || c.Value == "" {

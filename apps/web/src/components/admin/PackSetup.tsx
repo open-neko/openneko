@@ -150,7 +150,7 @@ export default function PackSetup({ packId, variant = "settings", onChanged, onD
         const result = await packApi<OAuthStatus>(`/api/v1/pack-accounts/${encodeURIComponent(packId)}/${encodeURIComponent(connection.key)}`, { clientId, clientSecret });
         setOauth(current => ({ ...current, [connection.key]: { ...current[connection.key], ...result } }));
         setSecrets(current => ({ ...current, [connection.clientSecret]: "" }));
-        toast.success("Setup saved. Each user can connect on Integrations.");
+        toast.success("Setup saved. Each person can connect on Connections.");
         setBusy(null);
         return;
       }

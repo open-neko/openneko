@@ -1,7 +1,7 @@
 import { pool } from '@neko/db';
 import { embedText, embeddingModel, vectorLiteral } from './embedding';
 
-export type EmbeddingIndexPayload = { kind: 'memory' | 'skill'; orgId: string; id: string };
+type EmbeddingIndexPayload = { kind: 'memory' | 'skill'; orgId: string; id: string };
 
 export async function runEmbeddingIndexJob(payload: EmbeddingIndexPayload): Promise<void> {
   if (!payload || !['memory', 'skill'].includes(payload.kind) ||

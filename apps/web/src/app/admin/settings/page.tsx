@@ -109,8 +109,8 @@ function SettingsIndex({
       cards: [
         {
           href: "/admin/settings/data",
-          title: "Data source",
-          copy: "The connection OpenNeko uses to read your business data.",
+          title: "DeepORG server",
+          copy: "The data engine that OpenNeko reads your company data through.",
           status: dataReady ? "Connected" : "Not set",
           statusTone: dataReady ? "success" : "watch",
         },
@@ -128,7 +128,7 @@ function SettingsIndex({
         },
         {
           href: "/admin/settings/graphjin",
-          title: "Data access rules",
+          title: "Data sources",
           copy: "The sources that OpenNeko reads, who reads each table, and the history of the config.",
           status: enabledSources === 0 ? "No source" : `${jwtSources} of ${enabledSources} signed`,
           statusTone: enabledSources > 0 && jwtSources === enabledSources ? "success" : "watch",

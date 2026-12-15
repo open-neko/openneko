@@ -228,9 +228,7 @@ body {
 
   .app-rail-name,
   .app-rail-version,
-  .app-rail-label,
-  .app-rail-heading,
-  .app-rail-user-copy {
+  .app-rail-label {
     display: none;
   }
 
@@ -343,65 +341,6 @@ body {
     flex-direction: column;
     align-items: center;
     gap: 10px;
-  }
-
-  .app-rail-user {
-    width: 100%;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-  }
-
-  .app-rail-user-profile {
-    /* Shares the row with Sign out, so it takes the space that is left
-       instead of covering the button. */
-    flex: 1 1 auto;
-    width: auto;
-    min-width: 0;
-    height: auto;
-    display: flex;
-    justify-content: flex-start;
-    align-items: center;
-    gap: 10px;
-    padding: 6px 8px;
-    color: inherit;
-    text-decoration: none;
-    border-radius: 10px;
-  }
-
-  .app-rail-user-profile:focus-visible,
-  .app-rail-signout:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
-  }
-
-  .app-rail-signout {
-    flex: 0 0 auto;
-    width: 32px;
-    height: 32px;
-    padding: 0;
-    display: grid;
-    place-items: center;
-    border-radius: 10px;
-    color: var(--text2);
-  }
-
-  .app-rail-signout:hover {
-    color: var(--danger);
-  }
-
-  .app-rail-avatar {
-    width: 36px;
-    height: 36px;
-    border-radius: 50%;
-    display: grid;
-    place-items: center;
-    background: var(--accent);
-    color: var(--on-accent);
-    font-family: var(--font-display), "Archivo", sans-serif;
-    font-size: var(--type-body-sm);
-    font-weight: 800;
-    letter-spacing: 0;
   }
 
   body:has(.app-rail-wrap) .app-header {
@@ -536,24 +475,9 @@ body {
     border: 1px solid color-mix(in srgb, var(--success-mid) 30%, var(--border));
   }
 
-  .app-rail-heading {
-    display: block;
-    margin: 12px 10px 2px;
-    font-family: var(--font-display), "Archivo", sans-serif;
-    font-size: var(--type-caption);
-    font-weight: 800;
-    color: var(--text3);
-  }
-
   .app-rail-group {
     align-items: stretch;
     gap: 2px;
-  }
-
-  .app-rail-group-quiet {
-    margin-top: 12px;
-    padding-top: 12px;
-    border-top: 1px solid var(--border);
   }
 
   .app-rail-link-wrap {
@@ -774,46 +698,6 @@ body {
     padding-top: 12px;
     border-top: 1px solid var(--border);
   }
-
-
-
-
-
-
-  .app-rail-user {
-    justify-content: flex-start;
-    min-width: 0;
-  }
-
-  .app-rail-user-profile {
-    flex: 1 1 auto;
-    gap: 10px;
-  }
-
-  .app-rail-user-copy {
-    display: grid;
-    min-width: 0;
-  }
-
-  .app-rail-user-name {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-size: var(--type-body-sm);
-    font-weight: 700;
-    color: var(--text);
-    line-height: 1.2;
-  }
-
-  .app-rail-user-email {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-size: var(--type-caption);
-    color: var(--text3);
-    line-height: 1.35;
-  }
-
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -830,64 +714,82 @@ body {
   }
 }
 
-.app-rail-search {
+/* The Company menu is dark: ink ground, paper text. */
+.app-rail-wrap {
+  background: var(--text);
+  border-right: 0;
+  box-shadow: none;
+  color: var(--bg);
+}
+
+.app-rail-wrap .app-rail-name {
+  color: var(--bg);
+}
+
+.app-rail-wrap .app-rail-logo {
+  filter: invert(1) grayscale(1) brightness(1.6);
+}
+
+.app-rail-wrap .app-rail-link {
+  color: var(--on-dark-2);
+}
+
+.app-rail-wrap .app-rail-link:hover {
+  background: color-mix(in srgb, var(--bg) 10%, transparent);
+  color: var(--bg);
+}
+
+.app-rail-wrap .app-rail-link:focus-visible {
+  outline-color: var(--success);
+}
+
+.app-rail-wrap .app-rail-link.is-active {
+  background: var(--bg);
+  color: var(--text);
+}
+
+.app-rail-wrap .app-rail-link.is-active::before {
   display: none;
 }
 
-@media (min-width: 721px) {
-  .app-rail-search {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 44px;
-    min-height: 40px;
-    margin: 0 auto 8px;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-control);
-    background: var(--card);
-    color: var(--text3);
-  }
-
-  .app-rail-search svg {
-    width: 16px;
-    height: 16px;
-  }
-
-  .app-rail-search .app-rail-label,
-  .app-rail-kbd {
-    display: none;
-  }
+.app-rail-wrap .app-rail-badge {
+  background: var(--success);
+  color: var(--success-ink);
+  border-color: var(--text);
 }
 
-@media (min-width: 1025px) {
-  .app-rail-search {
-    width: auto;
-    justify-content: flex-start;
-    gap: 10px;
-    margin: 0 0 12px;
-    padding: 0 10px 0 12px;
-    font-size: var(--type-body-sm);
-    font-weight: 500;
-  }
+.app-rail-wrap .app-rail-foot {
+  border-top: 1px solid color-mix(in srgb, var(--bg) 16%, transparent);
+  padding-top: 10px;
+}
 
-  .app-rail-search .app-rail-label {
-    display: inline;
-  }
+.company-pages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  max-width: var(--content-max);
+  margin: 0 auto;
+  padding: 14px var(--page-gutter) 0;
+}
 
-  .app-rail-kbd {
-    display: inline-flex;
-    margin-left: auto;
-    padding: 1px 6px;
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    background: var(--neutral-soft);
-    color: var(--text3);
-    font-family: var(--font-body), "Manrope", sans-serif;
-    font-size: var(--type-caption);
-  }
+.company-page {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-sm);
+  padding: 0 12px;
+  border-radius: 999px;
+  color: var(--text2);
+  font-size: var(--type-body-sm);
+  font-weight: 600;
+  text-decoration: none;
+}
 
-  .app-rail-search:hover {
-    border-color: var(--text3);
-    color: var(--text2);
-  }
+.company-page:hover {
+  background: var(--hover-wash);
+  color: var(--text);
+}
+
+.company-page.is-active {
+  background: var(--text);
+  color: var(--bg);
 }

@@ -112,7 +112,6 @@ type behaviorAlert struct {
 	WindowSeconds int
 }
 
-// behaviorLimit is envInt() of packages/llm/src/work/behavior-monitor.ts.
 func behaviorLimit(name string, fallback int) int {
 	v, ok := os.LookupEnv(name)
 	if !ok {
@@ -125,9 +124,8 @@ func behaviorLimit(name string, fallback int) int {
 	return int(math.Floor(n))
 }
 
-// profileBehaviorThresholds is profileBehaviorThresholds() of
-// packages/llm/src/work/deployment-profile.ts: OPENNEKO_PROFILE "org" halves
-// the envelopes and "hardened" quarters them.
+// profileBehaviorThresholds halves the envelopes for OPENNEKO_PROFILE "org"
+// and quarters them for "hardened".
 func profileBehaviorThresholds() behaviorThresholds {
 	scale := 1.0
 	switch strings.ToLower(os.Getenv("OPENNEKO_PROFILE")) {
@@ -621,8 +619,7 @@ type graphqlErrors string
 
 func (e graphqlErrors) Error() string { return string(e) }
 
-// packArtifactSource is packArtifactSource() of
-// packages/llm/src/graphjin/pack-source.ts. A pack artifact runs only on the
+// packArtifactSource checks that a pack artifact runs only on the
 // reviewed source: a changed source, binding or table mapping fails it. Nil
 // means the artifact is not from a pack.
 func (a *API) packArtifactSource(ctx context.Context, orgID, kind, nativeID string) (*packSource, error) {
@@ -765,8 +762,7 @@ func strictEqual(x, y any) bool {
 	return false
 }
 
-// graphjinConfigPatchHash is graphjinConfigPatchHash() of
-// packages/llm/src/graphjin/config-change.ts: keys in localeCompare order.
+// graphjinConfigPatchHash hashes the keys in localeCompare order.
 func graphjinConfigPatchHash(v any) string {
 	var b strings.Builder
 	writeConfigValue(&b, v)

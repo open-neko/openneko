@@ -1,0 +1,201 @@
+package webfront
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"log"
+	"strings"
+	"sync"
+)
+
+// A bot turn is one answer of a bot in its own chat. The bot has one tool
+// server, the door, which gives company work to the server agent as the
+// bot's person. The turn takes no agent slot: the server run that it starts
+// takes one.
+
+const (
+	botMaxModelCalls = 40
+	botTurnMarginMs  = 120_000
+)
+
+type botCoreInput struct {
+	BotID string
+	Actor runActorRow
+	// Wake marks a turn that an event started, with no message of the person.
+	Wake bool
+}
+
+func (tc *turnContext) botCore() *botCoreInput {
+	if !tc.BotTurn || tc.Bot == nil {
+		return nil
+	}
+	return &botCoreInput{BotID: tc.Bot.ID, Actor: tc.Actor, Wake: tc.BotWake}
+}
+
+type botPromptInput struct {
+	Bot                              threadBot
+	Person, Company                  string
+	Messages                         []promptMessage
+	CurrentUserMessage, PriorSummary string
+	// Event is the output that woke the bot. It is data, with no message.
+	Event   string
+	Rules   []botRule
+	Watches []botWatched
+}
+
+func buildBotPrompt(in botPromptInput) string {
+	job := ""
+	if instructions := jsTrim(in.Bot.Instructions); instructions != "" {
+		job = section("bot_job", "instructions", instructions)
+	}
+	summary := ""
+	if in.PriorSummary != "" {
+		summary = "[Earlier conversation summary]\n" + in.PriorSummary + "\n\n"
+	}
+	person := orDefault(in.Person, "the operator")
+	if len(in.Rules) > 0 {
+		lines := make([]string, len(in.Rules))
+		for i, r := range in.Rules {
+			lines[i] = "- [" + r.Kind + "] " + r.Text + " (rule_id " + r.ID + ")"
+		}
+		job += "\n\n" + section("bot_rules", "person", person, "lines", strings.Join(lines, "\n"))
+	}
+	if len(in.Watches) > 0 {
+		lines := make([]string, len(in.Watches))
+		for i, w := range in.Watches {
+			lines[i] = "- " + w.Workflow + " (workflow id " + w.WorkflowID + ")"
+		}
+		job += "\n\n" + section("bot_watches", "lines", strings.Join(lines, "\n"))
+	}
+	head := section("bot_turn", "name", in.Bot.Name, "person", person,
+		"company", orDefault(in.Company, "the company"), "job", jsTrim(job))
+	head = strings.ReplaceAll(head, "\n\n\n\n", "\n\n") + "\n\n"
+	if in.Event != "" {
+		return head + section("bot_wake", "summaryBlock", summary, "transcript_lines", formatTranscript(in.Messages),
+			"event", in.Event, "person", person)
+	}
+	return head + section("transcript", "summaryBlock", summary,
+		"transcript_lines", formatTranscript(in.Messages), "currentUserMessage", in.CurrentUserMessage)
+}
+
+func (a *API) botPromptNames(ctx context.Context, orgID, userID string) (person, company string, err error) {
+	err = noRows(a.DB.QueryRow(ctx, `select coalesce(nullif(u.name, ''), u.email, ''), o.name
+		from organization o left join app_user u on u.org_id = o.id and u.id = $2 where o.id = $1`, orgID, userID).Scan(&person, &company))
+	return person, company, err
+}
+
+// runBotCore runs the model loop of a bot turn with the door as its only
+// tool server.
+func (a *API) runBotCore(ctx context.Context, in agentCoreInput) (axRunResult, error) {
+	tools := newToolServer(toolGroup{static: append(a.botDoorTools(in), a.botOwnTools(in)...)})
+	if in.afterTools != nil {
+		in.afterTools(tools)
+	}
+	o := axTurnOptions{
+		Prompt: in.Prompt, UserMessage: in.UserMessage, OrgID: in.OrgID, ThreadID: in.ThreadID, Tag: "bot " + in.RunID,
+		RunID: in.RunID, RunKind: "work", BackendState: in.BackendState,
+		Servers: []string{"neko_door", "neko_bot"}, Tools: tools, NativeDelegationOff: true, NoFileTools: true,
+		TimeoutMs: agentLimitsFor("chat").TimeoutMs + botTurnMarginMs, MaxModelCalls: botMaxModelCalls,
+		Keys: in.Keys, Socket: in.Socket, Emit: in.Emit,
+	}
+	var err error
+	if o.Door, err = a.keyDoor(in.Socket); err != nil {
+		return axRunResult{}, err
+	}
+	return runAx(ctx, in.Backend, o)
+}
+
+// botDoorTools are the task tools of the door for a bot turn. Each call acts
+// as the bot's person, and the step lines of the server agent go into the
+// bot chat while the bot waits.
+func (a *API) botDoorTools(in agentCoreInput) []toolDef {
+	origin := doorOrigin{BotID: in.Bot.BotID, RunID: in.RunID}
+	person := func(ctx context.Context) (actor, error) {
+		act, err := a.runEntitlement(ctx, in.OrgID, in.Bot.Actor, "")
+		if err == nil && act.UserID == "" {
+			err = doorRefusal("this bot has no person")
+		}
+		return act, err
+	}
+	steps := func(ctx context.Context) doorProgress {
+		return func(kind, text string) {
+			if kind != "status" || in.Emit == nil {
+				return
+			}
+			if err := in.Emit(ctx, statusEvent(text)); err != nil {
+				log.Printf("[bot] step line for %s not stored: %v", in.RunID, err)
+			}
+		}
+	}
+	var showMu sync.Mutex
+	shown := map[string]bool{}
+	ask := func(ctx context.Context, taskID, message string) (toolResult, error) {
+		act, err := person(ctx)
+		if err != nil {
+			return botDoorResult(doorRun{}, err)
+		}
+		if in.Emit != nil {
+			if err := in.Emit(ctx, statusEvent("Asked the company agent…")); err != nil {
+				return toolResult{}, err
+			}
+		}
+		run, err := a.doorAsk(ctx, act, taskID, message, origin, steps(ctx))
+		if err == nil {
+			for _, action := range run.Actions {
+				showMu.Lock()
+				skip := action.Status != "pending_approval" || shown[action.ID]
+				shown[action.ID] = true
+				showMu.Unlock()
+				if skip {
+					continue
+				}
+				if err := a.showApproval(ctx, in.Emit, act, action.ID); err != nil {
+					log.Printf("[bot] approval card for %s not shown: %v", action.ID, err)
+				}
+			}
+		}
+		return botDoorResult(run, err)
+	}
+	return []toolDef{
+		{server: "neko_door", name: "delegate_task",
+			description: "Start a new task for the OpenNeko agent of this company and get its answer. A task can take several minutes. The result's content[0] is JSON text with task_id, status, answer and actions; read it with JSON.parse.",
+			props:       []toolProp{strProp("task", 1, 8000, true)},
+			call: func(ctx context.Context, args *jsObj) (toolResult, error) {
+				return ask(ctx, "", stringArg(args, "task"))
+			}},
+		{server: "neko_door", name: "continue_task",
+			description: "Send the next message of a task: an answer to the agent's question, a correction, or a follow-up. The agent keeps the earlier messages of the task. The result has the same form as that of delegate_task.",
+			props:       []toolProp{strProp("task_id", 1, 64, true), strProp("message", 1, 8000, true)},
+			call: func(ctx context.Context, args *jsObj) (toolResult, error) {
+				taskID := jsTrim(stringArg(args, "task_id"))
+				if taskID == "" {
+					return botDoorResult(doorRun{}, doorRefusal("task_id is required; start new work with delegate_task"))
+				}
+				return ask(ctx, taskID, stringArg(args, "message"))
+			}},
+		{server: "neko_door", name: "get_task_result",
+			description: "Read the state, the latest answer and the state of each action of a task by its task_id. The result has the same form as that of delegate_task.",
+			props:       []toolProp{strProp("task_id", 1, 64, true)},
+			call: func(ctx context.Context, args *jsObj) (toolResult, error) {
+				act, err := person(ctx)
+				if err != nil {
+					return botDoorResult(doorRun{}, err)
+				}
+				return botDoorResult(a.doorTaskState(ctx, act, jsTrim(stringArg(args, "task_id"))))
+			}},
+	}
+}
+
+func botDoorResult(run doorRun, err error) (toolResult, error) {
+	var refusal doorRefusal
+	if errors.As(err, &refusal) {
+		return toolResult{text: string(refusal), isError: true}, nil
+	}
+	if err != nil {
+		return toolResult{}, err
+	}
+	text, err := json.Marshal(doorTask{TaskID: run.ThreadID, Status: run.Status, Answer: run.Answer, Error: run.Error,
+		WaitingApprovals: run.WaitingApprovals, Actions: run.Actions})
+	return toolResult{text: string(text)}, err
+}

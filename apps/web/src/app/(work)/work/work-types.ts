@@ -116,6 +116,8 @@ export type ThreadBundle = {
   messages: MessageRecord[];
   eventsByRun: Record<string, WorkEvent[]>;
   hasOlder?: boolean;
+  /** Set when an admin reads a thread that another person owns. */
+  readOnly?: boolean;
 };
 
 export type StreamResult = "done" | "closed";

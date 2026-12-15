@@ -1,4 +1,4 @@
-export const LIBRARY_DOCUMENT_STATUSES = ["ready", "failed"] as const;
+const LIBRARY_DOCUMENT_STATUSES = ["ready", "failed"] as const;
 export type LibraryDocumentStatus = (typeof LIBRARY_DOCUMENT_STATUSES)[number];
 
 export type LibraryDocument = {

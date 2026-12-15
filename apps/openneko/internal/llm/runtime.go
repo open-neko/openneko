@@ -14,7 +14,6 @@ type Endpoint struct {
 	Port int    `json:"port,omitempty"`
 }
 
-// Runtime is resolveProviderRuntime() in packages/llm/src/provider-runtime.ts.
 type Runtime struct {
 	Model            string
 	BaseURL          string
@@ -168,7 +167,38 @@ var fixedProviders = map[string][2]string{
 	"typesafe":                {"https://api.typesafe.ai", "TYPESAFE_API_KEY"},
 }
 
+// geminiVertexBaseURL is the Gemini API of Vertex AI for a project. An API
+// key of the project signs the call, as on the Gemini API of AI Studio.
+func geminiVertexBaseURL(config map[string]any) (string, error) {
+	project, region := configString(config, "projectId"), configString(config, "region")
+	if region == "" {
+		region = "global"
+	}
+	if !projectID.MatchString(project) {
+		return "", errors.New("GCP project ID contains invalid characters.")
+	}
+	if !dnsLabel.MatchString(region) {
+		return "", errors.New("Vertex region contains invalid characters.")
+	}
+	host := region + "-aiplatform.googleapis.com"
+	if region == "global" {
+		host = "aiplatform.googleapis.com"
+	}
+	return "https://" + host + "/v1/projects/" + url.PathEscape(project) + "/locations/" + url.PathEscape(region) + "/publishers/google", nil
+}
+
+func onVertex(provider string, config map[string]any) bool {
+	return provider == "google-gemini" && configString(config, "projectId") != ""
+}
+
 func ResolveRuntime(provider, model string, config map[string]any) (Runtime, error) {
+	if onVertex(provider, config) {
+		base, err := geminiVertexBaseURL(config)
+		if err != nil {
+			return Runtime{}, err
+		}
+		return fixedRuntime(model, base, fixedProviders[provider][1])
+	}
 	if fixed, ok := fixedProviders[provider]; ok {
 		return fixedRuntime(model, fixed[0], fixed[1])
 	}
@@ -205,7 +235,6 @@ func ResolveRuntime(provider, model string, config map[string]any) (Runtime, err
 	return Runtime{}, fmt.Errorf("unknown provider %q", provider)
 }
 
-// Settings is a ResolvedPrimaryProviderConfig in packages/llm/src/llm.ts.
 type Settings struct {
 	Source   string
 	Provider string

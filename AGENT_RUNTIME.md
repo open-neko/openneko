@@ -123,6 +123,7 @@ real key where the provider wants it:
 | OpenAI, OpenAI-compatible URL, and the other Ax providers | `Authorization: Bearer <key>` |
 | Anthropic | `x-api-key` |
 | Google Gemini | `x-goog-api-key` |
+| Google Gemini with a GCP project ID | `x-goog-api-key`, on `https://<region>-aiplatform.googleapis.com/v1/projects/<project>/locations/<region>/publishers/google` (Vertex AI; the region defaults to `global`) |
 | Azure OpenAI | `api-key`, on `https://<resource>.openai.azure.com/openai/deployments/<deployment>` with the route's `api-version` |
 | Vertex AI | `Authorization: Bearer <token>`; web gets the token from Google Application Default Credentials when the call starts |
 | OpenAI-compatible URL with no key | no key header |

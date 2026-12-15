@@ -94,6 +94,20 @@ func TestWorkThreadList(t *testing.T) {
 	if w := call(f, "GET", "/api/work/threads", "", sessionCookie("admin")); w.Body.String() != `{"threads":[]}` {
 		t.Errorf("admin sees no one else's threads: %s", w.Body)
 	}
+	var all struct {
+		Threads []struct {
+			ID, StartedBy string
+			Mine          bool
+		}
+	}
+	w = call(f, "GET", "/api/v1/work/threads?all=1", "", sessionCookie("admin"))
+	if json.Unmarshal(w.Body.Bytes(), &all) != nil || len(all.Threads) != 3 || all.Threads[0].ID != thTheirs || all.Threads[1].ID != thB ||
+		all.Threads[1].StartedBy == "" || all.Threads[1].Mine {
+		t.Errorf("an admin lists the server threads of all people: %s", w.Body)
+	}
+	if w := call(f, "GET", "/api/v1/work/threads?all=1", "", sessionCookie("member")); w.Body.String() != want {
+		t.Errorf("a member asks for all threads: %s", w.Body)
+	}
 }
 
 func TestWorkThreadCreate(t *testing.T) {
@@ -174,7 +188,7 @@ func TestWorkThreadCreate(t *testing.T) {
 }
 
 func TestWorkThreadBundle(t *testing.T) {
-	f, _ := threadsFront(t)
+	f, db := threadsFront(t)
 	member := sessionCookie("member")
 	get := func(q string, who map[string]string) (int, map[string]json.RawMessage) {
 		w := call(f, "GET", "/api/v1/work/threads/"+thA+q, "", who)
@@ -271,8 +285,22 @@ func TestWorkThreadBundle(t *testing.T) {
 			t.Errorf("%s: %d %s", p, w.Code, w.Body)
 		}
 	}
-	if code, _ := get("", sessionCookie("admin")); code != 404 {
-		t.Errorf("admin reads a member's thread: %d", code)
+	admin := sessionCookie("admin")
+	if w := call(f, "GET", "/api/v1/work/threads/"+thA, "", admin); w.Code != 200 || !strings.Contains(w.Body.String(), `"readOnly":true`) {
+		t.Errorf("an admin reads a member's server thread: %d", w.Code)
+	}
+	if w := call(f, "GET", "/api/v1/work/threads/"+thA, "", member); strings.Contains(w.Body.String(), `"readOnly"`) {
+		t.Error("the owner's own thread is marked read-only")
+	}
+	if w := call(f, "DELETE", "/api/v1/work/threads/"+thA, "", admin); w.Code != 404 {
+		t.Errorf("an admin deletes a member's thread: %d", w.Code)
+	}
+	seed(t, db, `insert into bot (org_id, owner_user_id, name, coat, pattern, thread_id) values ('org', 'member', 'Desk', 'snow', 'solid', $1)`, thB)
+	if w := call(f, "GET", "/api/v1/work/threads/"+thB, "", admin); w.Code != 404 {
+		t.Errorf("an admin reads a member's bot chat: %d", w.Code)
+	}
+	if w := call(f, "GET", "/api/v1/work/threads/"+thChannel, "", admin); w.Code != 404 {
+		t.Errorf("an admin reads a channel thread: %d", w.Code)
 	}
 }
 
@@ -432,6 +460,9 @@ func TestApproveRunAction(t *testing.T) {
 			select $1, 'org', $2, 'internal', $3, $4, '{}', t.created_by_user_id from work_run r join work_thread t on t.id = r.thread_id
 			where r.id = $2`, a.id, a.run, a.kind, a.status)
 	}
+	const arShown = "e3000000-0000-4000-8000-000000000006"
+	seed(t, db, `insert into action_request (id, org_id, scope, kind, status, payload, actor_user_id) values ($1, 'org', 'internal', 'note', 'pending_approval', '{}', 'member')`, arShown)
+	seed(t, db, `insert into work_run_event (org_id, thread_id, run_id, kind, payload) values ('org', $1, $2, 'action_request_emit', jsonb_build_object('action_request_id', $3::text))`, thA, ru2, arShown)
 	member := sessionCookie("member")
 	post := func(thread, run, body string, who map[string]string) (int, string) {
 		w := call(f, "POST", "/api/v1/work/threads/"+thread+"/runs/"+run+"/approve-action", body, who)
@@ -449,6 +480,8 @@ func TestApproveRunAction(t *testing.T) {
 		{thA, ru1, `{"actionRequestId":"x","decision":"approve"}`, member, 404, `{"error":"action_request not found"}`},
 		{thA, ru1, `{"actionRequestId":"` + arAdmin + `","decision":"approve"}`, member, 404, `{"error":"action_request not found"}`},
 		{thA, ru2, `{"actionRequestId":"` + arChat + `","decision":"approve"}`, member, 403, `{"error":"action_request does not belong to this run"}`},
+		{thA, ru1, `{"actionRequestId":"` + arShown + `","decision":"reject"}`, member, 403, `{"error":"action_request does not belong to this run"}`},
+		{thA, ru2, `{"actionRequestId":"` + arShown + `","decision":"reject"}`, member, 200, `{"ok":true,"decision":"rejected","action_request_id":"` + arShown + `"}`},
 		{thA, ruTheirs, `{"actionRequestId":"` + arTheirs + `","decision":"approve"}`, member, 404, `{"error":"action_request not found"}`},
 		{thA, ru1, `{"actionRequestId":"` + arDraft + `","decision":"approve"}`, member, 409, `{"error":"action_request status is \"draft\"; only pending_approval can be approved or rejected"}`},
 		{thA, ru1, `{"actionRequestId":"` + arChat + `","decision":"approve"}`, member, 200, `{"ok":true,"decision":"approved","action_request_id":"` + arChat + `","status":"queued_for_execution"}`},

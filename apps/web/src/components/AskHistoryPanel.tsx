@@ -17,7 +17,17 @@ type ThreadSummary = {
   createdAt: string;
   updatedAt: string;
   lastMessageAt: string;
+  /** The person who owns the thread. */
+  startedBy?: string;
+  /** The bot that started the thread, if a bot did. */
+  bot?: string;
+  mine?: boolean;
 };
+
+function startedLine(thread: ThreadSummary): string {
+  if (thread.bot) return `${thread.bot}, a bot of ${thread.startedBy || "a person"}`;
+  return thread.mine === false ? thread.startedBy || "Another person" : "";
+}
 
 export default function AskHistoryPanel({
   className,
@@ -36,12 +46,12 @@ export default function AskHistoryPanel({
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState("");
   const visibleThreads = threads.filter((thread) =>
-    matchesListSearch(query, displayThreadTitle(thread.title)),
+    matchesListSearch(query, `${displayThreadTitle(thread.title)} ${startedLine(thread)}`),
   );
 
   useEffect(() => {
     let cancelled = false;
-    fetch("/api/v1/work/threads", { cache: "no-store" })
+    fetch("/api/v1/work/threads?all=1", { cache: "no-store" })
       .then(async (res) => {
         if (!res.ok) return null;
         return (await res.json()) as { threads: ThreadSummary[] };
@@ -98,7 +108,7 @@ export default function AskHistoryPanel({
           onClick={createThread}
         >
           <Plus size={13} strokeWidth={2.25} aria-hidden="true" />
-          <span>New work</span>
+          <span>New question</span>
         </Button>
       </div>
 
@@ -144,10 +154,11 @@ export default function AskHistoryPanel({
                       {displayThreadTitle(thread.title)}
                     </span>
                     <span className="ask-history-row-time">
-                      {formatDate(thread.lastMessageAt)}
+                      {[startedLine(thread), formatDate(thread.lastMessageAt)].filter(Boolean).join(" · ")}
                     </span>
                   </span>
                 </Link>
+                {thread.mine === false ? null : (
                 <Button
                   variant="ghost"
                   type="button"
@@ -162,6 +173,7 @@ export default function AskHistoryPanel({
                 >
                   <Trash2 size={13} strokeWidth={2} aria-hidden="true" />
                 </Button>
+                )}
               </div>
             );
           })

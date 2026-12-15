@@ -5,9 +5,6 @@ import (
 	"strings"
 )
 
-// This file is describeGraphjinConfig() in
-// packages/llm/src/graphjin/config-describe.ts.
-
 const describedTablesShown = 12
 
 var databaseProductNames = map[string]string{

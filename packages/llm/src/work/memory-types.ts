@@ -12,15 +12,6 @@ export type WorkMemoryKind = (typeof WORK_MEMORY_KINDS)[number];
 
 export const WORK_MEMORY_SCOPES = ["global", "thread", "database"] as const;
 export type WorkMemoryScope = (typeof WORK_MEMORY_SCOPES)[number];
-
-export const WORK_PENDING_MEMORY_STATUSES = [
-  "proposed",
-  "accepted",
-  "declined",
-] as const;
-export type WorkPendingMemoryStatus =
-  (typeof WORK_PENDING_MEMORY_STATUSES)[number];
-
 export type WorkMemoryContext = {
   orgId: string;
   threadId?: string | null;

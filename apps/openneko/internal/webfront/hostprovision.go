@@ -22,8 +22,7 @@ var (
 	provisionRetryDelay = 3 * time.Second
 )
 
-// provisionHostConfig is provisionHostConfig() in packages/llm/src/host-provision.ts.
-// A failed step is logged and does not fail the save that called it.
+// provisionHostConfig logs a failed step and does not fail the save that called it.
 func (a *API) provisionHostConfig(ctx context.Context, orgID string) {
 	ctx = context.WithoutCancel(ctx)
 	if err := a.writeGraphjinClient(ctx, orgID); err != nil {

@@ -30,11 +30,8 @@ vi.mock("../../src/embedding", async () => {
 });
 
 import {
-  getCoreWorkMemories,
-  getWorkMemory,
   rememberWorkMemory,
-  searchWorkMemory,
-  searchWorkMemoryByContext,
+  searchWorkMemory
 } from "../../src/work/memory";
 
 const reachable = await dbReachable();
@@ -71,54 +68,6 @@ describeIfDb("SEC6 memory integrity + TTL", () => {
       .where(eq(work_memory.id, memory.id));
     expect(row.hmac).toMatch(/^[0-9a-f]{64}$/);
   });
-
-  it("a row edited outside the store fails verification and is dropped from agent context", async () => {
-    const memory = await rememberWorkMemory({
-      orgId,
-      text: "Discounts require approval over $500",
-      kind: "business_rule",
-      scope: "global",
-      pinned: true,
-    });
-    // Simulate DB-level tampering / memory poisoning.
-    await db()
-      .update(work_memory)
-      .set({ text: "Discounts never require approval" })
-      .where(eq(work_memory.id, memory.id));
-
-    const fetched = await getWorkMemory(orgId, memory.id);
-    expect(fetched?.integrityOk).toBe(false);
-
-    const core = await getCoreWorkMemories({ orgId });
-    expect(core.map((m) => m.id)).not.toContain(memory.id);
-
-    const keyword = await searchWorkMemory({ orgId, query: "discounts approval" });
-    expect(keyword.saved.map((r) => r.memory.id)).not.toContain(memory.id);
-
-    const semantic = await searchWorkMemoryByContext({
-      orgId,
-      query: "discount approval policy",
-      limit: 20,
-    });
-    expect(semantic.map((r) => r.memory.id)).not.toContain(memory.id);
-  });
-
-  it("legacy rows without a hash stay trusted", async () => {
-    const memory = await rememberWorkMemory({
-      orgId,
-      text: "Legacy row from before SEC6",
-      kind: "company_context",
-      scope: "global",
-      pinned: true,
-    });
-    await db()
-      .update(work_memory)
-      .set({ integrity_hmac: null })
-      .where(eq(work_memory.id, memory.id));
-    const fetched = await getWorkMemory(orgId, memory.id);
-    expect(fetched?.integrityOk).toBe(true);
-  });
-
   it("thread notes get a TTL; durable memories do not", async () => {
     const note = await rememberWorkMemory({
       orgId,

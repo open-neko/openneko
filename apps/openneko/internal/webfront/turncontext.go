@@ -22,6 +22,8 @@ var errThreadGone = errors.New("Thread deleted before run start.")
 type turnOptions struct {
 	OrgID, ThreadID, RunID, Message string
 	Channel                         string
+	Bot                             bool
+	Event                           string
 	IncludeUxMetadata               bool
 	NativeDelegationOff             bool
 	Now                             func() time.Time
@@ -39,8 +41,7 @@ type runActorRow struct {
 	UserID, Role string
 }
 
-// turnContext is what runChatTurn() in packages/llm/src/work/run-chat-turn.ts
-// holds before it starts the agent. AllowedSkills is nil when the run may
+// turnContext is what runChatTurn holds before it starts the agent. AllowedSkills is nil when the run may
 // load every skill. Compaction is set only when this turn folded the
 // transcript.
 type turnContext struct {
@@ -55,6 +56,8 @@ type turnContext struct {
 	BackendState  any
 	Messages      []transcriptMessage
 	Bot           *threadBot
+	BotTurn       bool
+	BotWake       bool
 	Terminal      bool
 	WantsCards    bool
 	RichCards     bool
@@ -84,7 +87,8 @@ func (a *API) loadTurnContext(ctx context.Context, o turnOptions) (*turnContext,
 	if err != nil {
 		return nil, err
 	}
-	if r := a.prefetchKnowledge(ctx, o.OrgID, ws.KnowledgeRoot, false); !r.OK {
+	if o.Bot {
+	} else if r := a.prefetchKnowledge(ctx, o.OrgID, ws.KnowledgeRoot, false); !r.OK {
 		log.Printf("[work-run] org=%s knowledge refresh failed (%s); proceeding with on-disk pack", o.OrgID, r.Error)
 	}
 	knowledge := readKnowledgePack(ws.KnowledgeRoot)
@@ -113,7 +117,7 @@ func (a *API) loadTurnContext(ctx context.Context, o turnOptions) (*turnContext,
 		return nil, err
 	}
 
-	ent, err := a.runEntitlement(ctx, o.OrgID, act)
+	ent, err := a.runEntitlement(ctx, o.OrgID, act, "")
 	if err != nil {
 		return nil, err
 	}
@@ -171,8 +175,29 @@ func (a *API) loadTurnContext(ctx context.Context, o turnOptions) (*turnContext,
 	for i, m := range kept {
 		prompt[i] = promptMessage{Role: m.Role, Content: m.Content}
 	}
-	wantsCards := channel == "web" || channel == "telegram"
 	backendState, _ := jsParse(state)
+	if o.Bot && bot != nil {
+		person, company, err := a.botPromptNames(ctx, o.OrgID, act.UserID)
+		if err != nil {
+			return nil, err
+		}
+		rules, err := a.botRules(ctx, bot.ID)
+		if err != nil {
+			return nil, err
+		}
+		watches, err := a.botWatches(ctx, bot.ID)
+		if err != nil {
+			return nil, err
+		}
+		return &turnContext{
+			Prompt: buildBotPrompt(botPromptInput{Bot: *bot, Person: person, Company: company, Messages: prompt,
+				CurrentUserMessage: o.Message, PriorSummary: summary, Event: o.Event, Rules: rules, Watches: watches}),
+			BotWake: o.Event != "",
+			Backend: "ax", Workspace: ws, Actor: act, AllowedSkills: []string{}, HeldActions: heldSet{IDs: map[string]bool{}},
+			Compaction: compaction, BackendState: backendState, Messages: messages, Bot: bot, BotTurn: true,
+		}, nil
+	}
+	wantsCards := channel == "web" || channel == "telegram"
 	return &turnContext{
 		Prompt: buildWorkPrompt(workPromptInput{
 			Backend:                   "ax",
@@ -248,8 +273,8 @@ func (a *API) turnTranscript(ctx context.Context, orgID, threadID string) ([]tra
 
 func (a *API) threadBotFor(ctx context.Context, orgID, threadID string) (*threadBot, error) {
 	var b threadBot
-	err := a.DB.QueryRow(ctx, `select name, instructions from bot where org_id = $1 and thread_id = $2 limit 1`,
-		orgID, threadID).Scan(&b.Name, &b.Instructions)
+	err := a.DB.QueryRow(ctx, `select id::text, name, instructions from bot where org_id = $1 and thread_id = $2
+		order by created_at limit 1`, orgID, threadID).Scan(&b.ID, &b.Name, &b.Instructions)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -265,18 +290,26 @@ func (a *API) runActor(ctx context.Context, runID string) (runActorRow, error) {
 	return runActorRow{UserID: deref(user), Role: deref(role)}, err
 }
 
-// runEntitlement is runEntitlementActor() in
-// packages/llm/src/work/entitlement-scope.ts for a chat run. A run with a
-// user holds the user's items; a run without one is a service run that
-// holds everything, unless a member role marks an unlinked channel sender,
-// who holds nothing.
-func (a *API) runEntitlement(ctx context.Context, orgID string, act runActorRow) (actor, error) {
+// runEntitlement gives what a run holds. A run with a user holds the user's
+// items. A member role without a user marks an unlinked channel sender, who
+// holds nothing. A service run of a pack's workflow holds only that pack's
+// items; any other service run holds everything.
+func (a *API) runEntitlement(ctx context.Context, orgID string, act runActorRow, workflowID string) (actor, error) {
 	if act.UserID != "" {
 		role, err := a.role(ctx, orgID, act.UserID)
 		return actor{OrgID: orgID, UserID: act.UserID, Admin: role == "admin"}, err
 	}
 	if act.Role != "" && act.Role != "service" && act.Role != "admin" {
 		return actor{OrgID: orgID}, nil
+	}
+	if workflowID != "" {
+		packs, err := a.packsContaining(ctx, orgID, "workflow", workflowID)
+		if err != nil {
+			return actor{}, err
+		}
+		if len(packs) > 0 {
+			return actor{OrgID: orgID, PackID: slices.Min(packs)}, nil
+		}
 	}
 	return actor{OrgID: orgID, Admin: true}, nil
 }
@@ -349,8 +382,7 @@ func turnWorkspace(orgID, threadID, runID string) (agentWorkspace, error) {
 
 var knowledgeSnapshotFiles = []string{"tables.json", "namespaces.json", "insights.json", "syntax.json", "INDEX.md", "mode.json"}
 
-// readKnowledgePack is readKnowledgePack() in packages/llm/src/knowledge-pack.ts:
-// the snapshot when it is whole, else the loose files.
+// readKnowledgePack reads the snapshot when it is whole, else the loose files.
 func readKnowledgePack(root string) knowledgePack {
 	files := map[string]string{}
 	if snap := readKnowledgeSnapshot(root); snap != nil {
@@ -424,8 +456,6 @@ func envCount(name string, fallback int) int {
 	return int(n)
 }
 
-// compactTranscript is compactIfNeeded() in
-// packages/llm/src/work/compact-transcript.ts.
 func compactTranscript(ctx context.Context, orgID string, messages []transcriptMessage, prior *threadCompaction, now string,
 	summarize func(ctx context.Context, orgID, prior, transcript string) (string, error)) (string, []transcriptMessage, *threadCompaction, error) {
 	found := -1

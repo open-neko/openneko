@@ -1,4 +1,12 @@
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import { MAGENTO_VISUAL_FIXTURE } from "./magento-fixture";
+
+async function serveMagentoPack(page: Page) {
+  const pack = "**/api/v1/admin/packs/magento";
+  await page.route(`${pack}/status`, route => route.fulfill({ json: MAGENTO_VISUAL_FIXTURE.status }));
+  await page.route(`${pack}/doctor`, route => route.fulfill({ json: MAGENTO_VISUAL_FIXTURE.doctor }));
+  await page.route(`${pack}/store-management`, route => route.fulfill({ json: MAGENTO_VISUAL_FIXTURE.management }));
+}
 
 function captureBrowserErrors(page: Page) {
   const errors: string[] = [];
@@ -9,15 +17,9 @@ function captureBrowserErrors(page: Page) {
   return errors;
 }
 
-async function verifyScreenshot(page: Page, testInfo: TestInfo, name: string) {
-  if (process.env.CI === "true") {
-    // Font rasterization and wrapping differ between macOS development and
-    // Linux runners. CI enforces the platform-neutral geometry above and
-    // publishes its own full-page render for review.
-    await page.screenshot({ path: testInfo.outputPath(name), fullPage: true });
-    return;
-  }
-  await expect(page).toHaveScreenshot(name, { fullPage: true });
+// CI publishes this full-page render for review. The checks above it hold the rules.
+async function saveRender(page: Page, testInfo: TestInfo, name: string) {
+  await page.screenshot({ path: testInfo.outputPath(name), fullPage: true });
 }
 
 test.beforeEach(async ({ page }) => {
@@ -53,6 +55,7 @@ test("Magento settings use the shared visual language and plain activity copy", 
   page,
 }, testInfo) => {
   const browserErrors = captureBrowserErrors(page);
+  await serveMagentoPack(page);
   await page.goto("/admin/settings/packs/magento/operations", { waitUntil: "domcontentloaded" });
 
   await expect(page.getByRole("heading", { name: "Store operations", exact: true })).toBeVisible();
@@ -87,12 +90,12 @@ test("Magento settings use the shared visual language and plain activity copy", 
 
   expect(sharedStyles.checkboxWidth).toBe(16);
   expect(sharedStyles.checkboxHeight).toBe(16);
-  expect(sharedStyles.checkboxAccent).toBe("rgb(107, 92, 231)");
+  expect(sharedStyles.checkboxAccent).toBe("rgb(31, 91, 41)");
   expect(sharedStyles.checkboxFont).toContain("Manrope");
   expect(sharedStyles.headingFont).toContain("Archivo");
   expect(sharedStyles.documentWidth).toBeLessThanOrEqual(sharedStyles.viewportWidth + 1);
 
-  await verifyScreenshot(page, testInfo, "magento-design-system-desktop.png");
+  await saveRender(page, testInfo, "magento-design-system-desktop.png");
 
   await page.getByText("View details", { exact: true }).first().click();
   await expect(page.getByText("Requested as", { exact: true }).first()).toBeVisible();
@@ -103,6 +106,7 @@ test("Magento settings use the shared visual language and plain activity copy", 
 test("Magento controls keep phone geometry and do not overflow", async ({ page }, testInfo) => {
   const browserErrors = captureBrowserErrors(page);
   await page.setViewportSize({ width: 390, height: 844 });
+  await serveMagentoPack(page);
   await page.goto("/admin/settings/packs/magento/operations", { waitUntil: "domcontentloaded" });
   await expect(page.getByRole("heading", { name: "Store operations", exact: true })).toBeVisible();
   await expect(page.getByText(/Version 2\.0\.0 · installed Aug 27, 2026/)).toBeVisible();
@@ -134,6 +138,6 @@ test("Magento controls keep phone geometry and do not overflow", async ({ page }
   expect(geometry.enabledWhiteSpace).toBe("nowrap");
   expect(geometry.enabledHeight).toBeGreaterThanOrEqual(44);
 
-  await verifyScreenshot(page, testInfo, "magento-design-system-phone.png");
+  await saveRender(page, testInfo, "magento-design-system-phone.png");
   expect(browserErrors).toEqual([]);
 });

@@ -9,7 +9,6 @@ import (
 
 const ssoListTimeout = 30 * time.Second
 
-// requireAdmin matches requireAdminActor() in apps/web/src/lib/admin-auth.ts.
 func (a *API) requireAdmin(w http.ResponseWriter, r *http.Request) (string, bool) {
 	orgID, err := a.OrgID(r.Context())
 	if err != nil {

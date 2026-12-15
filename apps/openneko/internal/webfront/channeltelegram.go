@@ -56,7 +56,6 @@ func replaceGroups(re *regexp.Regexp, s string, fn func(groups []string) string)
 	return b.String()
 }
 
-// inlineMd is inlineMd() in packages/channels/src/telegram/markdown.ts.
 func inlineMd(text string) string {
 	var stash []string
 	keep := func(fragment string) string {
@@ -89,7 +88,6 @@ func isMdRule(line string) bool {
 	return strings.Count(t, t[:1]) == len(t)
 }
 
-// mdToTelegramHTML is mdToTelegramHtml() in packages/channels/src/telegram/markdown.ts.
 func mdToTelegramHTML(md string) string {
 	lines := strings.Split(strings.ReplaceAll(md, "\r\n", "\n"), "\n")
 	var out []string
@@ -143,7 +141,6 @@ func mdToTelegramHTML(md string) string {
 	return jsTrim(mdBlankRun.ReplaceAllString(strings.Join(out, "\n"), "\n\n"))
 }
 
-// inlineBlock is inlineBlock() in packages/channels/src/telegram/markdown.ts.
 func inlineBlock(md string) string {
 	var out []string
 	for _, l := range strings.Split(strings.ReplaceAll(md, "\r\n", "\n"), "\n") {
@@ -176,7 +173,6 @@ func joinNonEmpty(parts []string, sep string) string {
 	return strings.Join(kept, sep)
 }
 
-// renderSurface is renderSurface() in packages/channels/src/telegram/surface.ts.
 func renderSurface(surfaces []any) (string, []string) {
 	comps := map[string]*jsObj{}
 	var order []string
@@ -432,8 +428,7 @@ func lastIndexUnits(units []uint16, sep string) int {
 	return -1
 }
 
-// splitHTML is splitHtml() in packages/channels/src/telegram/projection.ts;
-// lengths count UTF-16 units, as JavaScript does.
+// splitHTML counts lengths in UTF-16 units, as JavaScript does.
 func splitHTML(html string, limit int) []string {
 	if limit <= 0 || utf16Len(html) <= limit {
 		return []string{html}
@@ -604,7 +599,6 @@ func telegramAskButtons(event any) []any {
 	return nil
 }
 
-// deliverTelegram is deliverTelegram() in packages/channels/src/telegram/channel.ts.
 func deliverTelegram(ctx context.Context, recipient any, events []any, env map[string]string) (channelDeliverResult, error) {
 	messages := projectTelegram(events, telegramProfile)
 	if len(messages) == 0 {

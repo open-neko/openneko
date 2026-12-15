@@ -24,7 +24,7 @@ import (
 	"github.com/open-neko/openneko/apps/ax-harness/keydoor"
 )
 
-// The Ax backend of packages/llm/src/agent-backends/ax.ts and harness-turn.ts:
+// The Ax backend of harness-turn.ts:
 // one ax-harness turn in openneko serve. The model keys stay in the key door;
 // the start frame carries a token for the turn and never a key.
 
@@ -55,7 +55,6 @@ func readLimitInt(name string, fallback, lo, hi int) int {
 	return n
 }
 
-// agentLimitsFor is agentLimits() in packages/llm/src/agent-limits.ts.
 func agentLimitsFor(kind string) agentLimits {
 	l := agentLimits{
 		MaxTurns:                readLimitInt("OPENNEKO_AGENT_MAX_TURNS", 25, 1, 500),
@@ -117,8 +116,7 @@ func (l agentLimits) axSpec(spec *jsObj) {
 
 var turnSectionOpeners = []string{"<operator-profile>", "<bot>", "<workspace>", "<long_term_memory>", "<conversation_so_far>", "<files>"}
 
-// splitStablePrompt is splitStablePrompt() in prompts/stable-prefix.ts: the
-// text before the first per-turn section is the same for every turn of the
+// splitStablePrompt splits off the text before the first per-turn section, which is the same for every turn of the
 // org, so providers can cache it.
 func splitStablePrompt(prompt string) (string, string) {
 	cut := -1
@@ -202,14 +200,16 @@ type axTurnOptions struct {
 	Tools                                     *toolServer
 	NetworkHosts, EgressHosts                 []string
 	Debug, NativeDelegationOff, Shell         bool
-	TimeoutMs, MaxToolIterations              int
-	MaxModelCalls                             int
-	ReasoningEffort, PythonPath               string
-	Keys                                      map[string]string
-	Door                                      *llm.KeyDoor
-	Socket                                    string
-	Emit                                      func(ctx context.Context, event any) error
-	RepairCards                               cardRepair
+	// NoFileTools leaves the harness's own file tools out of the turn.
+	NoFileTools                  bool
+	TimeoutMs, MaxToolIterations int
+	MaxModelCalls                int
+	ReasoningEffort, PythonPath  string
+	Keys                         map[string]string
+	Door                         *llm.KeyDoor
+	Socket                       string
+	Emit                         func(ctx context.Context, event any) error
+	RepairCards                  cardRepair
 }
 
 type axRunResult struct {
@@ -344,6 +344,9 @@ func axEnviron(cfg *llm.AxBackendConfig, o axTurnOptions, cwd string, limits age
 	add("OPENNEKO_MCP_ORG_ID", orDefault(o.OrgID, "local"))
 	add("OPENNEKO_MCP_THREAD_ID", orDefault(o.ThreadID, orDefault(o.Tag, "local")))
 	add("OPENNEKO_HARNESS_WORKSPACE_DIR", cwd)
+	if o.NoFileTools {
+		add("OPENNEKO_HARNESS_FILE_TOOLS", "off")
+	}
 	if o.Shell {
 		add("OPENNEKO_HARNESS_SHELL", "1")
 		if o.RunID != "" {

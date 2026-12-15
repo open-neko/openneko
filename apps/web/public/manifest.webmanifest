@@ -6,8 +6,8 @@
   "start_url": "/chat",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#FAFAF7",
-  "theme_color": "#FAFAF7",
+  "background_color": "#F7F7F3",
+  "theme_color": "#F7F7F3",
   "icons": [
     {
       "src": "/icon-192.png",

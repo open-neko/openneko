@@ -1,13 +1,13 @@
 import { gatewayCall } from "./gateway-call";
 
-export type EmbeddingConfig = {
+type EmbeddingConfig = {
   url: string;
   apiKey: string | null;
   model: string;
   dimensions: number | null;
 };
 
-export class EmbeddingOffError extends Error {
+class EmbeddingOffError extends Error {
   constructor() {
     super("embedding is off: NEKO_EMBEDDING_URL and NEKO_EMBEDDING_MODEL are not both set");
   }
@@ -15,7 +15,7 @@ export class EmbeddingOffError extends Error {
 
 const MAX_DIMENSIONS = 16_000;
 
-export function embeddingConfig(env: NodeJS.ProcessEnv = process.env): EmbeddingConfig | null {
+function embeddingConfig(env: NodeJS.ProcessEnv = process.env): EmbeddingConfig | null {
   const url = env.NEKO_EMBEDDING_URL?.trim().replace(/\/+$/, "");
   const model = env.NEKO_EMBEDDING_MODEL?.trim();
   if (!url || !model) return null;
@@ -34,18 +34,13 @@ export function embeddingModel(): string | null {
   return config.dimensions ? `${config.model}@${config.dimensions}` : config.model;
 }
 
-export const MAX_EMBEDDING_INPUTS = 64;
+const MAX_EMBEDDING_INPUTS = 64;
 
-export type EmbeddingRequest = { url: string; model: string; dimensions?: number; input: string[] };
-export type EmbeddingResult = { vectors: number[][]; model: string; input_tokens?: number };
-export type EmbeddingTransport = (request: EmbeddingRequest, key: string, timeoutMs: number) => Promise<EmbeddingResult>;
+type EmbeddingRequest = { url: string; model: string; dimensions?: number; input: string[] };
+type EmbeddingResult = { vectors: number[][]; model: string; input_tokens?: number };
+type EmbeddingTransport = (request: EmbeddingRequest, key: string, timeoutMs: number) => Promise<EmbeddingResult>;
 
 let transportOverride: EmbeddingTransport | undefined;
-
-export function setEmbeddingTransport(transport: EmbeddingTransport | undefined): void {
-  transportOverride = transport;
-}
-
 const viaGateway: EmbeddingTransport = (request, key, timeoutMs) =>
   gatewayCall<EmbeddingResult>({
     frame: { type: "embed", embed: request, ...(key ? { model_key: key } : {}) },
@@ -57,7 +52,7 @@ const viaGateway: EmbeddingTransport = (request, key, timeoutMs) =>
   });
 
 /** One vector per text, in order, from the Go gateway in apps/ax-harness/embedding. */
-export async function embedTexts(texts: string[], timeoutMs = 15_000): Promise<number[][]> {
+async function embedTexts(texts: string[], timeoutMs = 15_000): Promise<number[][]> {
   const config = embeddingConfig();
   if (!config) throw new EmbeddingOffError();
   const input = texts.map((text) => text.trim());

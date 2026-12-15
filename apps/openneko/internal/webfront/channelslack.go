@@ -43,7 +43,6 @@ func slackButton(actionID, style, value, label string) *jsObj {
 
 var firstSentencePattern = regexp.MustCompile(`^[^\n\r\x{2028}\x{2029}]*?[.!?](?:[` + jsSpaceClass + `]|$)`)
 
-// summarizeBody is summarizeBody() in packages/channels/src/projections/degrade.ts.
 func summarizeBody(body, fidelity string) string {
 	switch fidelity {
 	case "full":
@@ -145,7 +144,6 @@ func slackProjection(events []any, profile channelProfile) ([]any, string) {
 	return blocks, strings.Join(lines, " · ")
 }
 
-// deliverSlack is deliverSlack() in packages/channels/src/slack/channel.ts.
 func deliverSlack(ctx context.Context, recipient any, events []any, env map[string]string) (channelDeliverResult, error) {
 	blocks, text := slackProjection(events, slackProfile)
 	if len(blocks) == 0 {

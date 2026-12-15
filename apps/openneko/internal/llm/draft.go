@@ -89,7 +89,6 @@ func PrimaryFromDraft(ctx context.Context, db Querier, secretsDir, orgID string,
 	return s, s.Validate()
 }
 
-// SetupComplete is hasPrimaryProviderSetup() in apps/web/src/lib/provider-settings.ts.
 func SetupComplete(ctx context.Context, db Querier, secretsDir, orgID string) (bool, error) {
 	row, err := loadStored(ctx, db, secretsDir, orgID, "primary")
 	if err != nil || row == nil || !IsPrimaryProvider(row.Provider) || !row.Enabled {
@@ -134,8 +133,6 @@ func DefaultResearchModel(provider string) string {
 	return ""
 }
 
-// ResearchFromDraft is resolveResearchProviderConfig(orgId, draft) in
-// packages/llm/src/industry-researcher.ts.
 func ResearchFromDraft(ctx context.Context, db Querier, secretsDir, orgID string, d Draft) (ResearchSettings, error) {
 	if d.Scope != "research" {
 		return ResearchSettings{}, fmt.Errorf("Expected research config draft, got %s", d.Scope)

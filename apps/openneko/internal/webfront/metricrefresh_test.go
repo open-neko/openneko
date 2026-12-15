@@ -19,8 +19,8 @@ import (
 	"github.com/open-neko/neko/apps/openneko/internal/llm"
 )
 
-// testdata/metricrefresh.json was written from the Node metric agent, the
-// worker's validateResult() and deterministic-metric.ts at 9174293c3.
+// testdata/metricrefresh.json was written from the Node metric agent and the
+// worker's validateResult() at 9174293c3.
 type metricFixture struct {
 	Prompts []struct {
 		Question       string

@@ -57,6 +57,12 @@ export const settingsCases: Case[] = [
   { op: "DELETE /settings/source-secrets", name: "needs a name", status: 400 },
   { op: "GET /profile", name: "reports no business profile", status: 404 },
   { op: "PATCH /profile", name: "needs a field", status: 400, request: { body: {} } },
+  { op: "GET /my/door-tokens", name: "needs a browser session", status: 403 },
+  { op: "POST /my/door-tokens", name: "needs a browser session", status: 403, request: { body: { name: "contract" } } },
+  {
+    op: "DELETE /my/door-tokens/{deviceId}", name: "needs a browser session", status: 403,
+    request: (c) => ({ params: { deviceId: c.ids.unknownId } }),
+  },
   {
     op: "GET /my/passkeys", name: "lists the signed-in user's passkeys", status: 200,
     check: (r) => expect(body(r)).toEqual({ passkeys: [] }),

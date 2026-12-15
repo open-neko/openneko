@@ -64,7 +64,7 @@ type ActivityItem = {
   };
 };
 
-export type StoreManagement = {
+type StoreManagement = {
   controls: StoreControl[];
   rules: Array<{
     id: string;
@@ -244,17 +244,11 @@ function activityTone(outcome: ActivityItem["outcome"]): BadgeVariant {
   return "muted";
 }
 
-export type MagentoPackAdminFixture = {
-  status: PackStatus;
-  doctor: DoctorResult;
-  management: StoreManagement;
-};
-
-export default function MagentoPackAdmin({ fixture }: { fixture?: MagentoPackAdminFixture }) {
-  const [status, setStatus] = useState<PackStatus | null>(fixture?.status ?? null);
-  const [doctor, setDoctor] = useState<DoctorResult | null>(fixture?.doctor ?? null);
-  const [management, setManagement] = useState<StoreManagement | null>(fixture?.management ?? null);
-  const [loading, setLoading] = useState(!fixture);
+export default function MagentoPackAdmin() {
+  const [status, setStatus] = useState<PackStatus | null>(null);
+  const [doctor, setDoctor] = useState<DoctorResult | null>(null);
+  const [management, setManagement] = useState<StoreManagement | null>(null);
+  const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
   const [rule, setRule] = useState({
     name: "",
@@ -291,10 +285,9 @@ export default function MagentoPackAdmin({ fixture }: { fixture?: MagentoPackAdm
   }, []);
 
   useEffect(() => {
-    if (fixture) return;
     const initial = window.setTimeout(() => void refresh(true), 0);
     return () => window.clearTimeout(initial);
-  }, [fixture, refresh]);
+  }, [refresh]);
 
   async function runAction(action: "doctor" | "upgrade" | "uninstall") {
     if (action === "uninstall" && !window.confirm("Remove the Magento pack? Historical metrics and operation records will be kept.")) return;

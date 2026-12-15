@@ -302,7 +302,7 @@ func (a *API) adminPublicURLSave(w http.ResponseWriter, r *http.Request) {
 }
 
 // normalizePublicURL keeps an http or https origin and its path, with no
-// trailing slash, as normalizePublicUrl() in public-url-settings.ts did.
+// trailing slash.
 func normalizePublicURL(input string) (string, bool) {
 	u, err := url.Parse(jsTrim(input))
 	if err != nil || u.Opaque != "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {

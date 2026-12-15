@@ -1,10 +1,9 @@
-import { createHash, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { pool } from "@neko/db";
 import { maybeDecryptSecret, maybeEncryptSecret } from "@neko/secret-crypt";
-import { buildPackAuthorizationUrl, exchangePackOAuthCode, fetchPackOAuthAccount, refreshPackOAuthToken, packConnectionHeader, type PackOAuthConnection, type PackOAuthTokens } from "./pack-oauth-client";
+import { refreshPackOAuthToken, packConnectionHeader, type PackOAuthConnection, type PackOAuthTokens } from "./pack-oauth-client";
 import { verifyGraphjinToken } from "./token";
 
 async function readPackSecrets(section: string): Promise<Record<string, string>> {
@@ -23,14 +22,13 @@ async function readPackSecrets(section: string): Promise<Record<string, string>>
   }
 }
 
-export type ConnectionActor = { orgId: string; userId: string };
-export type ConnectionBinding = { installId: string; connectionKey: string; revision: string };
+type ConnectionActor = { orgId: string; userId: string };
+type ConnectionBinding = { installId: string; connectionKey: string; revision: string };
 type Installation = { id: string; pack_id: string; config: Record<string, unknown> };
 type ConnectionRow = { revision: string; credentials: string | null; account_id: string | null; account_label: string | null; pending_state_hash: string | null; pending_expires_at: Date | null };
 const envKey = (key: string) => key.replace(/[^A-Za-z0-9]+/g, "_").toUpperCase();
-const hash = (state: string) => createHash("sha256").update(state).digest("hex");
 
-export function personalConnections(installation: Installation): PackOAuthConnection[] {
+function personalConnections(installation: Installation): PackOAuthConnection[] {
   return Array.isArray(installation.config._userOAuth) ? installation.config._userOAuth as PackOAuthConnection[] : [];
 }
 
@@ -39,24 +37,11 @@ async function activeActor(actor: ConnectionActor): Promise<void> {
   if (!result.rowCount) throw new Error("Sign in with an active account to manage personal connections");
 }
 
-async function installed(actor: ConnectionActor, packId: string) {
-  await activeActor(actor);
-  const result = await pool().query<Installation>("select id,pack_id,config from pack_install where org_id=$1 and pack_id=$2 and status='installed'", [actor.orgId, packId]);
-  if (!result.rows[0]) throw new Error("This pack is not installed");
-  return result.rows[0];
-}
-
 async function clientConfig(packId: string, connection: PackOAuthConnection) {
   const secrets = await readPackSecrets(`pack.${packId}`);
   const clientId = secrets[`OAUTH_${envKey(connection.key)}_CLIENT_ID`] ?? "";
   const clientSecret = secrets[envKey(connection.clientSecret)] ?? "";
   return { clientId, clientSecret };
-}
-
-function declaration(installation: Installation, key: string) {
-  const connection = personalConnections(installation).find(c => c.key === key);
-  if (!connection) throw new Error("This personal connection is unavailable; ask an admin to upgrade the pack");
-  return connection;
 }
 
 // The row remains as a tombstone on disconnect, so old approvals/callbacks never become valid again.
@@ -95,59 +80,6 @@ export async function listPackUserConnections(actor: ConnectionActor) {
   })));
 }
 export type PackUserConnectionStatus = Awaited<ReturnType<typeof listPackUserConnections>>[number];
-
-export async function beginPackUserConnection(actor: ConnectionActor, packId: string, key: string, input: { state: string; codeChallenge: string; redirectUri: string }) {
-  const installation = await installed(actor, packId);
-  const connection = declaration(installation, key);
-  if (installation.config._definitionOnly) throw new Error("Ask an admin to finish configuring this pack first");
-  const { clientId, clientSecret } = await clientConfig(packId, connection);
-  if (!clientId || !clientSecret) throw new Error("Ask an admin to configure this connection first");
-  const uri = new URL(input.redirectUri);
-  if (uri.protocol !== "https:" && !(uri.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(uri.hostname))) throw new Error("OAuth callback must use HTTPS except on localhost");
-  if (!input.state || !input.codeChallenge) throw new Error("OAuth state and PKCE challenge are required");
-  await locked(actor, installation.id, key, async (_row, save) => {
-    await save({ pending_state_hash: hash(input.state), pending_expires_at: new Date(Date.now() + 600_000), revision: randomUUID() });
-  });
-  return { authorizationUrl: buildPackAuthorizationUrl({ connection, clientId, ...input }) };
-}
-
-export async function completePackUserConnection(actor: ConnectionActor, packId: string, key: string, input: { state: string; code: string; codeVerifier: string; redirectUri: string }) {
-  const installation = await installed(actor, packId);
-  const connection = declaration(installation, key);
-  // Consume before contacting the provider. Failure cannot make a callback replayable.
-  const revision = await locked(actor, installation.id, key, async (row, save) => {
-    if (!row.pending_state_hash || row.pending_state_hash !== hash(input.state) || !row.pending_expires_at || row.pending_expires_at.getTime() <= Date.now()) throw new Error("OAuth connection expired; connect again");
-    await save({ pending_state_hash: null, pending_expires_at: null });
-    return row.revision;
-  });
-  const config = await clientConfig(packId, connection);
-  const tokens = await exchangePackOAuthCode({ connection, ...config, ...input });
-  if (!tokens.refreshToken || connection.scopes.some(scope => !tokens.scopes.includes(scope))) throw new Error("Grant all requested permissions and offline access, then connect again");
-  const account = await fetchPackOAuthAccount({ connection, accessToken: tokens.accessToken });
-  await locked(actor, installation.id, key, async (row, save) => {
-    if (row.revision !== revision) throw new Error("The connection changed; connect again");
-    await save({ credentials: maybeEncryptSecret(JSON.stringify(tokens)), account_id: account.id, account_label: account.label });
-  });
-}
-
-export async function disconnectPackUserConnection(actor: ConnectionActor, packId: string, key: string) {
-  const installation = await installed(actor, packId);
-  declaration(installation, key);
-  await locked(actor, installation.id, key, async (_row, save) => {
-    await save({ revision: randomUUID(), credentials: null, account_id: null, account_label: null, pending_state_hash: null, pending_expires_at: null });
-  });
-}
-
-export async function packConnectionBindings(actor: ConnectionActor, installId: string): Promise<ConnectionBinding[]> {
-  await activeActor(actor);
-  const result = await pool().query<Installation>("select id,pack_id,config from pack_install where id=$1 and org_id=$2 and status='installed'", [installId, actor.orgId]);
-  const installation = result.rows[0];
-  if (!installation) throw new Error("The pack is no longer installed");
-  return Promise.all(personalConnections(installation).map(connection => locked(actor, installId, connection.key, async row => {
-    if (!row.credentials) throw new Error(`Connect ${connection.providerLabel} on Integrations before requesting this action`);
-    return { installId, connectionKey: connection.key, revision: row.revision };
-  })));
-}
 
 /** The only credential bridge: verified internal actor, exact registered endpoint, no anonymous/admin fallback. */
 export async function packUserConnectionHeaders(baseUrl: string, headers: Record<string, string>, expected?: ConnectionBinding[]): Promise<Record<string, string>> {

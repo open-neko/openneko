@@ -210,7 +210,7 @@ export default function SourcesPanel({ secrets, onChanged }: { secrets: SecretCh
       <div className="settings-card-head">
         <div>
           <h2 id="sources-title" className="settings-card-title">
-            Sources
+            Data sources
           </h2>
           <p className="settings-card-copy">
             The databases, APIs and files that OpenNeko reads. OpenNeko reads a database source and does not write to it.

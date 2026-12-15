@@ -10,8 +10,7 @@ import (
 	"strings"
 )
 
-// The answer fences of packages/llm/src/workflows/fence-parsers.ts and
-// packages/llm/src/agent-backends/memory-fence.ts.
+// The answer fences of packages/llm/src/workflows/fence-parsers.ts.
 
 func fencePattern(name string) *regexp.Regexp {
 	return regexp.MustCompile("(?is)```" + name + "[" + jsSpaceClass + "]*(.*?)```")
@@ -169,7 +168,6 @@ func stripDanglingToolCalls(text string) string {
 	return jsTrim(spaceBeforeNewline.ReplaceAllString(danglingToolCall.ReplaceAllString(text, ""), "\n"))
 }
 
-// clampAnalysisMinutes is clampAnalysisMinutes() in packages/llm/src/workflows/value.ts.
 func clampAnalysisMinutes(v any) any {
 	f, ok := v.(float64)
 	if !ok || math.IsNaN(f) || math.IsInf(f, 0) {
@@ -441,8 +439,6 @@ func surfaceFacts(messages []any) []string {
 
 func isList(v any) bool { _, ok := v.([]any); return ok }
 
-// structuredTurnSummary is structuredTurnSummary() in
-// packages/llm/src/work/structured-turn-summary.ts.
 func structuredTurnSummary(vitals *jsObj, surfaces []any, notes []string) string {
 	var facts []string
 	if vitals != nil {
@@ -498,8 +494,7 @@ func within(root, candidate string) bool {
 	return err == nil && (rel == "." || (!strings.HasPrefix(rel, "..") && !filepath.IsAbs(rel)))
 }
 
-// discoverRunArtifacts is discoverRunArtifacts() in
-// packages/llm/src/work/artifacts.ts: regular files inside the run's artifact
+// discoverRunArtifacts finds regular files inside the run's artifact
 // folder and the org folder, with no symlink followed.
 func discoverRunArtifacts(ws agentWorkspace) []runArtifact {
 	root, err := filepath.EvalSymlinks(ws.ArtifactRoot)

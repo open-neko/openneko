@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildCardsSection } from "../src/work/prompt";
 import {
-  CORE_RENDER_CARDS_INPUT_SCHEMA,
-  RENDER_CARDS_INPUT_SCHEMA,
   validateRenderCardsInput,
 } from "../src/work/a2ui-contract";
 
@@ -170,12 +168,5 @@ describe("render_cards rich answers", () => {
     for (const example of examples) {
       expect(validateRenderCardsInput(example, "x", { rich: true }).success, example.title).toBe(true);
     }
-  });
-
-  it("offers the rich fields only in the full schema", () => {
-    const full = Object.keys((RENDER_CARDS_INPUT_SCHEMA as { properties: object }).properties);
-    const core = Object.keys((CORE_RENDER_CARDS_INPUT_SCHEMA as { properties: object }).properties);
-    expect(full).toEqual(expect.arrayContaining(["layout", "drillDown", "controls", "computed", "map", "diagram", "tool", "stage"]));
-    expect(core).toEqual(["title", "stage", "table", "chart", "chartColumn", "keyFigures", "callout", "mood", "followUps"]);
   });
 });

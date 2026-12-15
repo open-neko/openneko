@@ -12,10 +12,6 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// This file is mergeGraphjinSourceConfigUpdate() of
-// packages/llm/src/graphjin/persist-source-config.ts and
-// describeGraphjinConfigChange() of config-describe.ts.
-
 var (
 	tableListPatch = regexp.MustCompile(`^(public_tables|admin_tables|blocked_tables)_(add|remove)$`)
 	tableGroups    = []string{"public_tables", "admin_tables", "blocked_tables"}

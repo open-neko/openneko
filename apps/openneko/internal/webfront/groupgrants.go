@@ -128,7 +128,6 @@ func toPlainFilterValue(v any) any {
 	}
 }
 
-// compileRowFilter is compileRowFilter() in packages/llm/src/graphjin/row-filter.ts.
 func compileRowFilter(filter any) string {
 	obj, ok := filter.(map[string]any)
 	if !ok {
@@ -168,7 +167,6 @@ func compileRowFilter(filter any) string {
 	return fmt.Sprintf("{ %s: { %s: %s } }", column, op, operand)
 }
 
-// buildGroupGrantsModel is buildGroupGrantsModel() in packages/llm/src/graphjin/group-grants.ts.
 func buildGroupGrantsModel(groups []groupGrantGroup, rules []dataAccessRuleInput, apiOperationHolders map[string][]string) (groupGrantsModel, error) {
 	grants := map[string]map[string][]groupTableGrant{}
 	roleNames := map[string]string{}
@@ -322,7 +320,6 @@ func sameYAMLStructure(a, b string) bool {
 	return jsStringify(av, false) == jsStringify(bv, false)
 }
 
-// applyGroupGrantsToConfig is applyGroupGrantsToConfig() in packages/llm/src/graphjin/group-grants.ts.
 func applyGroupGrantsToConfig(raw string, model groupGrantsModel, previousReadModes map[string]string) (groupGrantsConfigResult, error) {
 	doc, err := parseGroupGrantsYAML(raw)
 	if err != nil {
@@ -502,7 +499,6 @@ func applyGroupGrantsToConfig(raw string, model groupGrantsModel, previousReadMo
 	return groupGrantsConfigResult{Content: content, Changed: true}, nil
 }
 
-// listConfigAPIOperations is listConfigApiOperations() in packages/llm/src/graphjin/group-grants.ts.
 func listConfigAPIOperations(raw string) []string {
 	doc, err := parseGroupGrantsYAML(raw)
 	if err != nil {
@@ -550,7 +546,6 @@ func (a *API) graphjinAPIOperations(ctx context.Context) []string {
 	return listConfigAPIOperations(string(doc))
 }
 
-// readDatabaseSourceReadModes is readDatabaseSourceReadModes() in packages/llm/src/graphjin/group-grants.ts.
 func readDatabaseSourceReadModes(raw string) map[string]string {
 	modes := map[string]string{}
 	doc, err := parseGroupGrantsYAML(raw)
@@ -582,7 +577,6 @@ func readDatabaseSourceReadModes(raw string) map[string]string {
 	return modes
 }
 
-// removeGroupGrantsFromConfig is removeGroupGrantsFromConfig() in packages/llm/src/graphjin/group-grants.ts.
 func removeGroupGrantsFromConfig(raw string, previousReadModes map[string]string) (groupGrantsConfigResult, error) {
 	cleared, err := applyGroupGrantsToConfig(raw, groupGrantsModel{
 		Roles:         []groupGrantsRole{},
@@ -659,8 +653,6 @@ func (a *API) defaultGraphjinEndpoint(ctx context.Context, orgID string) (string
 	return clean, nil
 }
 
-// fetchGraphjinColumnCatalog is fetchGraphjinColumnCatalog() in
-// apps/worker/src/graphjin/group-grants-service.ts.
 func (a *API) fetchGraphjinColumnCatalog(ctx context.Context, orgID, endpoint string, sources []string) (map[string][]catalogTableColumns, error) {
 	wanted := map[string]bool{}
 	for _, s := range sources {
@@ -885,40 +877,7 @@ func (a *API) groupHoldsItem(ctx context.Context, orgID, groupID, itemType, item
 	if err != nil {
 		return false, err
 	}
-	if slug == "administrators" {
-		return true, nil
-	}
-	rows, err := a.DB.Query(ctx, `select item_type, item_id from item_grant where org_id = $1 and group_id = $2 and item_type in ($3, 'pack')`, orgID, groupID, itemType)
-	if err != nil {
-		return false, err
-	}
-	defer rows.Close()
-	var packGrants []string
-	for rows.Next() {
-		var t, id string
-		if err := rows.Scan(&t, &id); err != nil {
-			return false, err
-		}
-		if t == itemType && (id == itemID || id == "*") {
-			return true, nil
-		}
-		if t == "pack" {
-			packGrants = append(packGrants, id)
-		}
-	}
-	if err := rows.Err(); err != nil || len(packGrants) == 0 {
-		return false, err
-	}
-	containing, err := a.packsContaining(ctx, orgID, itemType, itemID)
-	if err != nil {
-		return false, err
-	}
-	for _, g := range packGrants {
-		if g == "*" && len(containing) > 0 || slices.Contains(containing, g) {
-			return true, nil
-		}
-	}
-	return false, nil
+	return a.groupHolds(ctx, orgID, groupID, slug, itemType, itemID)
 }
 
 func (a *API) loadGroupGrantInputs(ctx context.Context, orgID string, apiOperationIDs []string) ([]groupGrantGroup, []dataAccessRuleInput, map[string][]string, error) {

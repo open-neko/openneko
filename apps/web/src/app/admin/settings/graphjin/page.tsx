@@ -26,7 +26,7 @@ type Source = {
 
 export default function AdminGraphjinPage() {
   return (
-    <AdminLoad title="DeepORG config" paths={["/api/v1/settings/data-sources", "/api/v1/settings/source-secrets"]}>
+    <AdminLoad title="Data sources" paths={["/api/v1/settings/data-sources", "/api/v1/settings/source-secrets"]}>
       {([sources, secrets]) => (
         <GraphjinSettings
           sources={[...(sources as { sources: Source[] }).sources].sort((a, b) => a.name.localeCompare(b.name))}
@@ -46,7 +46,7 @@ function GraphjinSettings({ sources, initialSecrets }: { sources: Source[]; init
 
   return (
     <AdminShell
-      title="DeepORG config"
+      title="Data sources"
       subtitle="The sources that OpenNeko reads, who reads each table, and each change of the config."
       back={{ href: "/admin/settings", label: "Settings" }}
     >

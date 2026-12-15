@@ -32,8 +32,9 @@ func TestProcsEnvironment(t *testing.T) {
 	}
 	for k, want := range map[string]string{
 		"OPENNEKO_ENV": "production", "OPENNEKO_WEB_ADDR": "0.0.0.0:3000", "OPENNEKO_WEB_DIR": o.WebDir,
-		"OPENNEKO_SERVE_URL":       "http://" + ServeAddr,
-		"OPENNEKO_METRICS_REFRESH": "on", "OPENNEKO_IN_CONTAINER": "false",
+		"OPENNEKO_SERVE_URL":            "http://" + ServeAddr,
+		"OPENNEKO_BUILTIN_GRAPHJIN_URL": "http://" + GraphJinAddr,
+		"OPENNEKO_METRICS_REFRESH":      "on", "OPENNEKO_IN_CONTAINER": "false",
 		"OPENNEKO_AGENT_RUNS_DIR": "/srv/on/agent-runs", "OPENNEKO_WEB_ADMIN_SOCKET": "/srv/on/web-admin.sock",
 	} {
 		if web[k] != want {
@@ -74,7 +75,8 @@ func TestPrepareRefusesASocketPathTooLongToListenOn(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(base) })
 	longest := ""
-	for _, p := range (Layout{Root: "R"}).sockets() {
+	short := Layout{Root: "R"}
+	for _, p := range append(short.sockets(), short.serveSocket()) {
 		if rel := strings.TrimPrefix(p, "R"+string(filepath.Separator)); len(rel) > len(longest) {
 			longest = rel
 		}

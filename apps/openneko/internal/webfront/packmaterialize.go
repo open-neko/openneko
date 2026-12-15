@@ -436,7 +436,6 @@ func snapshotUploadedPack(root string, bundle *packs.Bundle) (*packs.Bundle, fun
 	return loaded, cleanup, nil
 }
 
-// boundPackLocator is boundPackLocator() of pack-artifacts.ts.
 func boundPackLocator(bundle *packs.Bundle, art packs.Artifact, bindings map[string]string) map[string]any {
 	if name := bindings[art.Key]; name != "" {
 		return map[string]any{"name": name}

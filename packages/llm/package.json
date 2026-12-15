@@ -17,14 +17,7 @@
     "./workflows/fences": "./src/workflows/fence-parsers.ts",
     "./workflows/fence-schemas": "./src/workflows/fence-schemas.ts",
     "./graphjin": "./src/graphjin/index.ts",
-    "./graphjin/sources-config": "./src/graphjin/sources-config.ts",
     "./graphjin/pack-user-connections": "./src/graphjin/pack-user-connections.ts",
-    "./graphjin/client": "./src/graphjin/client.ts",
-    "./graphjin/file-source-assets": "./src/graphjin/file-source-assets.ts",
-    "./graphjin/openapi-assets": "./src/graphjin/openapi-assets.ts",
-    "./graphjin/openapi-spec": "./src/graphjin/openapi-spec.ts",
-    "./graphjin/persist-source-config": "./src/graphjin/persist-source-config.ts",
-    "./graphjin/source-check": "./src/graphjin/source-check.ts",
     "./files": "./src/files/client.ts"
   },
   "scripts": {
@@ -36,16 +29,9 @@
     "@neko/db": "workspace:*",
     "@neko/secret-crypt": "workspace:*",
     "@neko/telemetry": "workspace:*",
-    "cron-parser": "^4.9.0",
-    "google-auth-library": "^10.6.2",
-    "mysql2": "^3.15.3",
-    "pg": "^8.20.0",
-    "undici": "^7",
-    "yaml": "^2.8.1",
     "zod": "^4.3.6"
   },
   "devDependencies": {
-    "@types/pg": "^8.20.0",
     "vitest": "^2.1.8"
   }
 }

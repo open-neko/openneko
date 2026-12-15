@@ -1,14 +1,14 @@
 import { createHmac } from "node:crypto";
 import { deriveSigningSecret } from "@neko/secret-crypt";
 
-export const SERVE_TOKEN_LABEL = "openneko-serve:v1";
+const SERVE_TOKEN_LABEL = "openneko-serve:v1";
 const TOKEN_TTL_SECONDS = 60;
 
-export type FilesIdentity = { orgId: string; userId: string };
+type FilesIdentity = { orgId: string; userId: string };
 
-export type FilePassage = { location: string; snippet: string };
-export type FileTableColumn = { name: string; type: string };
-export type FileTable = {
+type FilePassage = { location: string; snippet: string };
+type FileTableColumn = { name: string; type: string };
+type FileTable = {
   name: string;
   sheet: string;
   raw?: boolean;
@@ -16,29 +16,16 @@ export type FileTable = {
   rows: number;
   columns: FileTableColumn[];
 };
-export type FileSearchMatch = {
+type FileSearchMatch = {
   path: string;
   score: number;
   passages: FilePassage[];
   tables?: FileTable[];
 };
-export type FileSearchResult = { matches: FileSearchMatch[] };
-export type FileReadResult = {
-  path: string;
-  text: string;
-  offset: number;
-  total_chars: number;
-  truncated: boolean;
-  tables: FileTable[];
-};
-export type FileSqlResult = {
-  columns: string[];
-  rows: unknown[][];
-  truncated?: boolean;
-};
-export type FileInfo = { path: string; size: number; modified_at: string };
+type FileSearchResult = { matches: FileSearchMatch[] };
+type FileInfo = { path: string; size: number; modified_at: string };
 
-export class FilesServiceError extends Error {
+class FilesServiceError extends Error {
   constructor(
     message: string,
     readonly status: number,
@@ -48,7 +35,7 @@ export class FilesServiceError extends Error {
   }
 }
 
-export function serveUrl(): string | null {
+function serveUrl(): string | null {
   const raw = process.env.OPENNEKO_SERVE_URL?.trim();
   return raw ? raw.replace(/\/+$/, "") : null;
 }
@@ -57,7 +44,7 @@ export function filesEnabled(): boolean {
   return serveUrl() !== null;
 }
 
-export function mintServeToken(
+function mintServeToken(
   identity: FilesIdentity,
   options: { key?: Buffer; nowMs?: number; ttlSeconds?: number } = {},
 ): string {
@@ -117,28 +104,6 @@ export function searchFiles(identity: FilesIdentity, query: string, limit?: numb
   return request<FileSearchResult>(identity, "POST", "/v1/files/search", json({ query, ...(limit ? { limit } : {}) }), JSON_HEADERS);
 }
 
-export function readFileText(
-  identity: FilesIdentity,
-  path: string,
-  options: { offset?: number; maxChars?: number } = {},
-) {
-  return request<FileReadResult>(
-    identity,
-    "POST",
-    "/v1/files/read",
-    json({
-      path,
-      ...(options.offset ? { offset: options.offset } : {}),
-      ...(options.maxChars ? { max_chars: options.maxChars } : {}),
-    }),
-    JSON_HEADERS,
-  );
-}
-
-export function queryFileTables(identity: FilesIdentity, sql: string) {
-  return request<FileSqlResult>(identity, "POST", "/v1/files/sql", json({ sql }), JSON_HEADERS);
-}
-
 export function putFile(
   identity: FilesIdentity,
   path: string,
@@ -156,9 +121,4 @@ export function putFile(
 
 export function deleteFile(identity: FilesIdentity, path: string) {
   return request<{ deleted: boolean }>(identity, "DELETE", `/v1/files/content?path=${encodeURIComponent(path)}`);
-}
-
-export function listFiles(identity: FilesIdentity, prefix?: string) {
-  const q = prefix ? `?prefix=${encodeURIComponent(prefix)}` : "";
-  return request<{ files: FileInfo[] }>(identity, "GET", `/v1/files${q}`);
 }

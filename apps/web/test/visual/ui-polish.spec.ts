@@ -19,7 +19,7 @@ test("history, nested confirmation and phone navigation stay above chrome withou
     await expect(history).toBeVisible();
     const before = (await history.boundingBox())!;
     await history.click();
-    const sheet = page.getByRole("dialog", { name: "Past work" });
+    const sheet = page.getByRole("dialog", { name: "History" });
     await expect(sheet).toBeInViewport();
     const geometry = await sheet.evaluate(element => {
       const bounds = element.getBoundingClientRect();

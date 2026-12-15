@@ -18,7 +18,6 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// policyTargetSpec is ActionTargetSpec in packages/llm/src/workflows/action-targets.ts.
 type policyTargetSpec struct {
 	fields      []string
 	emailDomain bool
@@ -197,8 +196,6 @@ func anyPatternMatches(target string, patterns []string) bool {
 	return slices.ContainsFunc(patterns, func(p string) bool { return patternMatches(target, p) })
 }
 
-// evaluateActionPolicy is evaluateActionPolicy() in
-// packages/llm/src/workflows/policy-engine.ts.
 func evaluateActionPolicy(s policySubject, policies []*jsObj) *jsObj {
 	ordered := slices.Clone(policies)
 	slices.SortStableFunc(ordered, func(x, y *jsObj) int {
@@ -580,8 +577,6 @@ func (a *API) triggerSubjects(ctx context.Context, workflowRunID string) []outpu
 
 var pathParam = regexp.MustCompile(`\{([^}]+)\}`)
 
-// operationContract is operationContract() in
-// packages/llm/src/work/pack-action-descriptors.ts.
 func operationContract(definition any) string {
 	operations, ok := jsGet(jsGet(definition, "adapter"), "operations").(*jsObj)
 	if !ok {

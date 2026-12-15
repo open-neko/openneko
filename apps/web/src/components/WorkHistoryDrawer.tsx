@@ -30,8 +30,8 @@ export default function WorkHistoryDrawer({
         <SheetHeader className="work-history-drawer-head">
           <div>
             <span>OpenNeko / Work</span>
-            <SheetTitle>Past work</SheetTitle>
-            <SheetDescription>Resume one of your threads.</SheetDescription>
+            <SheetTitle>History</SheetTitle>
+            <SheetDescription>Your threads and the threads of other people and their bots.</SheetDescription>
           </div>
           <SheetClose asChild>
             <IconButton

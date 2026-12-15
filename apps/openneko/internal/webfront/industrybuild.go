@@ -35,8 +35,7 @@ type researchFailure struct{ msg string }
 
 func (e researchFailure) Error() string { return e.msg }
 
-// deepResearch is runDeepResearch() in industry-researcher.ts: one
-// sonar-deep-research call, tried once more on a 5xx, a 429 or a network
+// deepResearch makes one sonar-deep-research call, tried once more on a 5xx, a 429 or a network
 // fault.
 func (a *API) deepResearch(ctx context.Context, userPrompt string, r llm.ResearchSettings) (string, error) {
 	text, err := a.deepResearchOnce(ctx, userPrompt, r)

@@ -1,6 +1,5 @@
 // Package setup drives OpenNeko's first-run admin onboarding from the terminal
-// by calling the same web endpoints the browser wizard uses
-// (apps/web/src/app/settings/SetupWizard.tsx). The web app is the single source
+// by calling the same web endpoints the browser wizard uses. The web app is the single source
 // of truth — this package adds no config-writing logic of its own, so the CLI
 // and browser paths can never drift. Choosing "finish in the browser" simply
 // skips the calls and prints the URL.
@@ -92,6 +91,24 @@ type DataSource struct {
 	GraphqlURL string `json:"graphqlUrl"`
 	McpURL     string `json:"mcpUrl"`
 	Label      string `json:"label"`
+	// Builtin is set when the install runs its own DeepORG.
+	Builtin *struct {
+		InUse bool `json:"inUse"`
+	} `json:"builtin"`
+}
+
+// UseBuiltin reports whether setup takes the install's own DeepORG when
+// the person gave no URL.
+func (d *DataSource) UseBuiltin(givenURL string) bool {
+	return d != nil && d.Builtin != nil && givenURL == "" && (d.Source != "org" || d.Builtin.InUse)
+}
+
+// dataSourceBody names the install's own DeepORG when graphqlURL is empty.
+func dataSourceBody(graphqlURL, mcpURL string) map[string]any {
+	if graphqlURL == "" {
+		return map[string]any{"builtin": true}
+	}
+	return map[string]any{"graphqlUrl": graphqlURL, "mcpUrl": mcpURL}
 }
 
 // ProviderDraft is the body for provider test + save (primary or research).
@@ -200,15 +217,16 @@ func (c *Client) TestDataSource(ctx context.Context, graphqlURL, mcpURL string) 
 		MCPOk *bool `json:"mcpOk"`
 	}
 	if err := c.do(ctx, http.MethodPost, "/api/v1/settings/data-source/test",
-		map[string]string{"graphqlUrl": graphqlURL, "mcpUrl": mcpURL}, &out); err != nil {
+		dataSourceBody(graphqlURL, mcpURL), &out); err != nil {
 		return false, err
 	}
 	return out.MCPOk == nil || *out.MCPOk, nil
 }
 
 func (c *Client) SaveDataSource(ctx context.Context, graphqlURL, mcpURL, label string) error {
-	return c.do(ctx, http.MethodPut, "/api/v1/settings/data-source",
-		map[string]string{"graphqlUrl": graphqlURL, "mcpUrl": mcpURL, "label": label}, nil)
+	body := dataSourceBody(graphqlURL, mcpURL)
+	body["label"] = label
+	return c.do(ctx, http.MethodPut, "/api/v1/settings/data-source", body, nil)
 }
 
 // TestProvider validates a provider key with a real one-shot call — the same

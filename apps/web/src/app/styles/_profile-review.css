@@ -139,6 +139,7 @@
   padding: var(--panel-padding);
   border-radius: var(--radius);
   background: var(--card);
+  border: 1px solid var(--border);
   box-shadow: var(--shadow);
   transition:
     border-color 0.18s ease;

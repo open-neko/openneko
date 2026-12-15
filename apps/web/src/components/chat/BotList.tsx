@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { Star } from "lucide-react";
 import type { BotSummary } from "@/lib/bots";
 import { LocalDateTime } from "@/components/ui/local-date-time";
 import { prefetchThread, prefetchVisibleThreads } from "@/lib/thread-cache";
@@ -97,23 +96,22 @@ export function BotList({
                 state={state}
                 animated={state !== "idle" && state !== "speaking"}
                 aria-hidden
-                badge={
-                  bot.unread ? (
-                    <span className="chat-row-badge is-unread" />
-                  ) : bot.isDefault ? (
-                    <span className="chat-row-badge">
-                      <Star aria-hidden="true" strokeWidth={2.5} />
-                    </span>
-                  ) : null
-                }
+                badge={bot.unread ? <span className="chat-row-badge is-unread" /> : null}
               />
               <span className="chat-row-copy">
-                <span className={`chat-row-title${bot.unread ? " is-unread" : ""}`}>
-                  {bot.name}
-                  {bot.unread ? <span className="sr-only">, new message</span> : null}
+                <span className="chat-row-top">
+                  <span className={`chat-row-title${bot.unread ? " is-unread" : ""}`}>
+                    {bot.name}
+                    {bot.unread ? <span className="sr-only">, new message</span> : null}
+                  </span>
+                  {bot.needsYou ? (
+                    <span className="chat-row-needs">Needs you</span>
+                  ) : bot.lastMessageAt ? (
+                    <LocalDateTime value={bot.lastMessageAt} className="chat-row-time" relativeDay />
+                  ) : null}
                 </span>
-                {bot.lastMessageAt ? (
-                  <LocalDateTime value={bot.lastMessageAt} className="chat-row-time" relativeDay />
+                {bot.running || bot.preview ? (
+                  <span className="chat-row-preview">{bot.running ? "Working…" : bot.preview}</span>
                 ) : null}
               </span>
             </Link>

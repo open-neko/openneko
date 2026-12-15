@@ -41,7 +41,6 @@ type connectView struct {
 	ConnectedAt     *string  `json:"connectedAt"`
 }
 
-// connectState matches ConnectStateCookiePayload in apps/web/src/lib/integrations.ts.
 type connectState struct {
 	PluginName   string `json:"pluginName"`
 	OperatorID   string `json:"operatorId"`
@@ -236,8 +235,7 @@ func (a *API) integrationConnectCallback(w http.ResponseWriter, r *http.Request)
 	appRedirect(w, stored.ReturnPath+"?connected="+encodeURIComponent(name))
 }
 
-// connectStateCookie matches writeConnectStateCookie() in
-// apps/web/src/lib/integrations.ts, so a flow begun before an upgrade ends.
+// connectStateCookie keeps the earlier format, so a flow begun before an upgrade ends.
 func (a *API) connectStateCookie(s connectState) (string, error) {
 	secret, err := a.signingSecret()
 	if err != nil {

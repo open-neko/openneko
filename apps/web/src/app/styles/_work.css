@@ -630,7 +630,7 @@
   cursor: default;
 }
 .work-tool-row-head:hover:not(:disabled) {
-  background: rgba(107,92,231,0.04);
+  background: color-mix(in srgb, var(--accent) 4%, transparent);
 }
 .work-tool-row-icon {
   display: inline-flex;
@@ -1358,4 +1358,12 @@ textarea.work-a2ui-input { resize: vertical; }
 
 .work-user-attachments span {
   opacity: 0.7;
+}
+
+.work-read-only {
+  margin: 0 auto;
+  padding: 12px 16px 20px;
+  color: var(--text2);
+  font-size: 0.875rem;
+  text-align: center;
 }

@@ -145,8 +145,7 @@ func copyTruthy(out, args *jsObj, keys ...string) *jsObj {
 	return out
 }
 
-// proposeAdmin is proposeAdminAction() in packages/llm/src/work/tools.ts: an
-// internal, high-risk action request that the org's rules decide.
+// proposeAdmin makes an internal, high-risk action request that the org's rules decide.
 func (b turnBinding) proposeAdmin(ctx context.Context, be toolBackend, kind, target, intent string, payload *jsObj) (toolResult, error) {
 	high := "high"
 	decision, err := b.evaluatePolicy(ctx, be, policyIn{OrgID: b.OrgID, Scope: "internal", Kind: kind, Target: &target, RiskLevel: &high, noPayload: true})

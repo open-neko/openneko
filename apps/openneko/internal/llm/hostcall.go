@@ -74,8 +74,7 @@ func scanRecord(row pgx.CollectableRow) (ModelRecord, error) {
 	return m, nil
 }
 
-// TaskRouteRecords is taskRouteRecords() in packages/llm/src/model-routes.ts:
-// the task's own route wins, then "default". A disabled or missing model
+// TaskRouteRecords uses the task's own route first, then "default". A disabled or missing model
 // counts as unset.
 func TaskRouteRecords(ctx context.Context, db DB, orgID, task string) (string, *ModelRecord, *ModelRecord, error) {
 	rows, err := db.Query(ctx, `select task, model_id::text, fallback_model_id::text from llm_task_route
@@ -226,7 +225,6 @@ var axProfiles = map[string]string{
 
 const AxAzureAPIVersion = "2024-10-21"
 
-// AxRoute is resolveAxModelRoute() in packages/llm/src/provider-runtime.ts.
 func AxRoute(s Settings) (inference.Route, error) {
 	rt, err := ResolveRuntime(s.Provider, s.Model, s.Config)
 	if err != nil {
@@ -234,7 +232,11 @@ func AxRoute(s Settings) (inference.Route, error) {
 	}
 	switch s.Provider {
 	case "openai", "anthropic", "google-gemini", "google-gemini-decisions", "openai-decisions", "typesafe":
-		return inference.Route{Provider: s.Provider, Model: rt.Model}, nil
+		route := inference.Route{Provider: s.Provider, Model: rt.Model}
+		if onVertex(s.Provider, s.Config) {
+			route.URL = rt.BaseURL
+		}
+		return route, nil
 	case "azure-openai":
 		resource, err := requiredConfig(s.Config, "resourceName", "Azure resource name")
 		if err != nil {
@@ -283,7 +285,6 @@ func GoogleToken(ctx context.Context) (string, error) {
 	return token.AccessToken, nil
 }
 
-// GatewayKey is gatewayKey() in packages/llm/src/inference.ts.
 func GatewayKey(ctx context.Context, s Settings, token TokenFunc) (string, error) {
 	if s.Provider == "vertex" {
 		return token(ctx)
@@ -314,8 +315,7 @@ func recordKey(ctx context.Context, provider, model string, config map[string]an
 	return "", rt.KeyEnv, nil
 }
 
-// AgentModelKeys is loadAgentModelKeys() in packages/llm/src/host-provision.ts:
-// the keys one agent run hands to serve, by variable name.
+// AgentModelKeys gives the keys one agent run hands to serve, by variable name.
 func AgentModelKeys(ctx context.Context, db DB, secretsDir, orgID string, token TokenFunc) (map[string]string, error) {
 	_, primaryRec, fallbackRec, routeErr := TaskRouteRecords(ctx, db, orgID, "turn")
 	keys := map[string]string{}
@@ -501,8 +501,7 @@ type HostCalls struct {
 
 const callTimeout = 10 * time.Minute
 
-// Generate is generate() in packages/llm/src/inference.ts: the task's route
-// and fallback, then one spend ledger row.
+// Generate uses the task's route and fallback, then writes one spend ledger row.
 func (h HostCalls) Generate(ctx context.Context, orgID, task string, program Program, values map[string]any) (Result, error) {
 	route, err := ResolveTaskRoute(ctx, h.DB, h.SecretsDir, orgID, task)
 	if err != nil {

@@ -7,7 +7,7 @@ import { createInterface } from "node:readline";
 import { serveSocket } from "./agent-backends/harness-turn";
 import { AX_HARNESS_BINARY } from "./agent-runtime-contract";
 
-export type GatewayCall = {
+type GatewayCall = {
   frame: Record<string, unknown>;
   mode: "generate" | "embed";
   env: Record<string, string>;

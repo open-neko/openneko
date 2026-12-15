@@ -305,8 +305,6 @@ func (s managedSource) stage(uploads []managedUpload) error {
 	return nil
 }
 
-// graphjinConfigHasSource is graphjinConfigHasSource() in
-// packages/llm/src/graphjin/persist-source-config.ts.
 func graphjinConfigHasSource(raw []byte, name string) (bool, error) {
 	var doc yaml.Node
 	if yaml.Unmarshal(raw, &doc) != nil || len(doc.Content) != 1 || doc.Content[0].Kind != yaml.MappingNode {

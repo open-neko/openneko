@@ -12,9 +12,6 @@ import (
 	"github.com/open-neko/neko/apps/openneko/internal/llm"
 )
 
-// The answer parsing of packages/llm/src/agent-backends/output.ts and
-// surface.ts.
-
 const fenceClose = "\n```"
 
 var hiddenFenceOpeners = []string{

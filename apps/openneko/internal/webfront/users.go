@@ -72,7 +72,6 @@ func randomURL(n int) (string, error) {
 	return base64.RawURLEncoding.EncodeToString(b), nil
 }
 
-// currentUser matches getCurrentUser() in apps/web/src/lib/auth.ts.
 func (a *API) currentUser(ctx context.Context, r *http.Request, orgID string) (*user, error) {
 	if !a.Gate.Status(ctx).Live() {
 		return a.soloAdmin(ctx, orgID)

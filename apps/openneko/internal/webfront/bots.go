@@ -44,6 +44,8 @@ type botSummary struct {
 	Unread        bool    `json:"unread"`
 	Running       bool    `json:"running"`
 	LastRunFailed bool    `json:"lastRunFailed"`
+	Preview       string  `json:"preview"`
+	NeedsYou      bool    `json:"needsYou"`
 }
 
 type botRow struct {
@@ -99,7 +101,11 @@ func (a *API) bots(w http.ResponseWriter, r *http.Request) {
 
 func (a *API) listBots(ctx context.Context, act actor) ([]botSummary, error) {
 	load := func() ([]botSummary, bool, error) {
-		rows, err := a.DB.Query(ctx, `select `+botColumns+`, t.last_message_at, lr.status, lr.at
+		rows, err := a.DB.Query(ctx, `select `+botColumns+`, t.last_message_at, lr.status, lr.at,
+				coalesce((select left(m.content, 400) from work_message m
+					where m.thread_id = b.thread_id and m.role = 'assistant' order by m.created_at desc limit 1), ''),
+				exists(select 1 from work_run_event e join action_request q on q.id::text = e.payload->>'action_request_id'
+					where e.thread_id = b.thread_id and e.kind = 'action_request_emit' and q.status = 'pending_approval')
 			from bot b
 			left join work_thread t on t.id = b.thread_id
 			left join lateral (
@@ -118,11 +124,15 @@ func (a *API) listBots(ctx context.Context, act actor) ([]botSummary, error) {
 			var b botRow
 			var last, at *time.Time
 			var status *string
-			if err := b.scan(rows, &last, &status, &at); err != nil {
+			var preview string
+			var needsYou bool
+			if err := b.scan(rows, &last, &status, &at, &preview, &needsYou); err != nil {
 				return nil, false, err
 			}
 			hasDefault = hasDefault || b.isDefault
-			out = append(out, b.summary(last, status, at))
+			sum := b.summary(last, status, at)
+			sum.Preview, sum.NeedsYou = botPreview(preview), needsYou
+			out = append(out, sum)
 		}
 		return out, hasDefault, rows.Err()
 	}
@@ -133,6 +143,17 @@ func (a *API) listBots(ctx context.Context, act actor) ([]botSummary, error) {
 	_, _ = a.createBot(ctx, act, "Neko", "snow", "patch", true)
 	list, _, err = load()
 	return list, err
+}
+
+const botPreviewMax = 120
+
+// botPreview makes one plain line from the start of a chat message.
+func botPreview(content string) string {
+	line := strings.Join(strings.Fields(strings.NewReplacer("*", "", "#", "", "`", "", "|", " ").Replace(content)), " ")
+	if r := []rune(line); len(r) > botPreviewMax {
+		line = strings.TrimSpace(string(r[:botPreviewMax])) + "…"
+	}
+	return line
 }
 
 var errBotExists = errors.New("bot already exists")
@@ -246,7 +267,17 @@ func (a *API) botDetail(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	sendJSON(w, http.StatusOK, map[string]any{"bot": b.summary(nil, nil, nil), "routines": routines})
+	rules, err := a.botRules(ctx, b.id)
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	watches, err := a.botWatches(ctx, b.id)
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	sendJSON(w, http.StatusOK, map[string]any{"bot": b.summary(nil, nil, nil), "routines": routines, "rules": rules, "watches": watches})
 }
 
 func (a *API) botRoutines(ctx context.Context, orgID, threadID string) ([]botRoutine, error) {

@@ -41,8 +41,7 @@ var (
 	deviceToken  = regexp.MustCompile(`^(onk_dev_[0-9a-f]{12})_[A-Za-z0-9_-]{43}$`)
 )
 
-// Gate applies the access table to a request, as proxy.ts does in the Next
-// server: it reads the signed session cookie or a device token and the
+// Gate applies the access table to a request: it reads the signed session cookie or a device token and the
 // Administrators membership.
 type Gate struct {
 	SecretsDir string
@@ -121,6 +120,11 @@ func (g *Gate) Allow(w http.ResponseWriter, r *http.Request) bool {
 	if userID == "" {
 		userID = g.deviceUserID(r.Context(), authorization)
 	}
+	if userID == "" && pathname == doorPath {
+		w.Header().Set("WWW-Authenticate", "Bearer")
+		writeJSON(w, http.StatusUnauthorized, "sign in first")
+		return false
+	}
 	if userID == "" && authorization != "" && isAPI {
 		writeJSON(w, http.StatusUnauthorized, "sign in again")
 		return false
@@ -169,7 +173,6 @@ func (g *Gate) sessionSecret() string {
 	return secret
 }
 
-// DefaultSessionSecret matches sessionSecret() in apps/web/src/lib/auth.ts.
 func DefaultSessionSecret() (string, error) {
 	if s := secretenv.Get("OPENNEKO_SESSION_SECRET"); s != "" {
 		return s, nil
@@ -303,7 +306,7 @@ func (g *Gate) signInLive(ctx context.Context) bool {
 
 // Status reads which sign-in provider is live, at most once a second. When
 // the secrets file cannot be read, the last answer in the marker file
-// decides, as in apps/web/src/lib/auth.ts.
+// decides.
 func (g *Gate) Status(ctx context.Context) AuthStatus {
 	now := g.now()
 	g.mu.Lock()
@@ -375,7 +378,7 @@ func (g *Gate) readMarker() markerState {
 	return state
 }
 
-// writeMarker keeps the file format of auth-gate-marker.ts. A read-only config
+// writeMarker keeps the earlier file format. A read-only config
 // folder leaves the marker stale and must not fail the request.
 func (g *Gate) writeMarker(provider json.RawMessage) {
 	previous := g.readMarker()

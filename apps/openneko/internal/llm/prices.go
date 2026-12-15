@@ -11,7 +11,6 @@ import (
 
 const PriceOverridesVersion = "overrides-2026-10"
 
-// PricesVersion is MODEL_PRICES_VERSION in packages/llm/src/spend/model-prices.ts.
 func PricesVersion() string {
 	return "ax-go@" + catalog.Version() + "+" + PriceOverridesVersion
 }

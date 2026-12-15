@@ -375,40 +375,21 @@ func (r *runTools) audit(ctx context.Context, path string) {
 	}
 }
 
-// entitlementActorForRun is entitlementActorForRun() in
-// packages/llm/src/work/entitlement-scope.ts; nil for an unknown run.
+// entitlementActorForRun gives what a stored run holds; nil for an unknown run.
 func (a *API) entitlementActorForRun(ctx context.Context, orgID, runID string) (*actor, error) {
-	var userID, role *string
-	err := a.DB.QueryRow(ctx, `select actor_user_id, actor_role from work_run where id::text = $1 and org_id = $2`,
-		runID, orgID).Scan(&userID, &role)
+	var row runActorRow
+	var workflowID string
+	err := a.DB.QueryRow(ctx, `select coalesce(r.actor_user_id, ''), coalesce(r.actor_role, ''),
+		coalesce((select w.workflow_id::text from workflow_run w where w.work_run_id = r.id and w.org_id = r.org_id limit 1), '')
+		from work_run r where r.id::text = $1 and r.org_id = $2`, runID, orgID).Scan(&row.UserID, &row.Role, &workflowID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	if deref(userID) != "" {
-		r, err := a.role(ctx, orgID, *userID)
-		return &actor{OrgID: orgID, UserID: *userID, Admin: r == "admin"}, err
-	}
-	if r := deref(role); r != "" && r != "service" && r != "admin" {
-		return &actor{OrgID: orgID}, nil
-	}
-	var packID string
-	err = a.DB.QueryRow(ctx, `select i.pack_id from workflow_run r
-		join workflow_definition w on w.id = r.workflow_id
-		join pack_artifact a on a.org_id = w.org_id and a.artifact_kind = 'workflow'
-		  and coalesce(a.metadata->'locator'->>'name', a.target_ref) = w.name and a.ownership <> 'detached'
-		join pack_install i on i.id = a.pack_install_id and i.status <> 'removed'
-		where r.work_run_id::text = $1 and r.org_id = $2
-		order by i.pack_id limit 1`, runID, orgID).Scan(&packID)
-	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		return nil, err
-	}
-	if packID != "" {
-		return &actor{OrgID: orgID, PackID: packID}, nil
-	}
-	return &actor{OrgID: orgID, Admin: true}, nil
+	act, err := a.runEntitlement(ctx, orgID, row, workflowID)
+	return &act, err
 }
 
 func (a *API) runMemoryScope(ctx context.Context, orgID, runID string) (memoryScope, error) {
@@ -417,13 +398,12 @@ func (a *API) runMemoryScope(ctx context.Context, orgID, runID string) (memorySc
 		s.Team = nil
 		return s, nil
 	}
-	var userID, role *string
-	err := a.DB.QueryRow(ctx, `select actor_user_id, actor_role from work_run where id::text = $1`, runID).Scan(&userID, &role)
-	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+	row, err := a.runActor(ctx, runID)
+	if err != nil {
 		return s, err
 	}
-	if deref(userID) != "" && (deref(role) == "member" || deref(role) == "admin") {
-		s.Layer = *userID
+	if row.UserID != "" && (row.Role == "member" || row.Role == "admin") {
+		s.Layer = row.UserID
 	}
 	act, err := a.entitlementActorForRun(ctx, orgID, runID)
 	if err != nil || act == nil {

@@ -85,7 +85,6 @@ func slackIsSlashCommand(p *jsObj) bool {
 	return ok && c != ""
 }
 
-// parseSlackInbound is parseSlackInbound() in packages/channels/src/inbound/slack.ts.
 func parseSlackInbound(raw any) []*jsObj {
 	p := objOrNil(raw)
 	if p == nil {
@@ -310,7 +309,6 @@ func telegramSender(raw any) *jsObj {
 	return out
 }
 
-// intentFromButtonID is intentFromButtonId() in packages/channels/src/inbound/button-id.ts.
 func intentFromButtonID(id string) *jsObj {
 	verb, rest, ok := strings.Cut(id, ":")
 	if !ok {
@@ -395,7 +393,6 @@ func parseTelegramUpdate(raw any, _ map[string]string) (parsedInbound, error) {
 	return parsedInbound{Intents: parseTelegramInbound(raw), Recipient: telegramRecipient(raw), Sender: telegramSender(raw)}, nil
 }
 
-// parseHUDUpdate is parseHudUpdate() in packages/channels/src/hud/channel.ts.
 func parseHUDUpdate(raw any, env map[string]string) (parsedInbound, error) {
 	body := objOrNil(raw)
 	text := func(k string) string { s, _ := jsGet(body, k).(string); return s }

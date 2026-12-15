@@ -40,7 +40,8 @@ func jsStrings(v any) []string {
 	return out
 }
 
-// runWorkflowFilter is runWorkflowFilter() in packages/llm/src/work/entitlement-scope.ts.
+// runWorkflowFilter gives the workflows a run may use: the same ones its
+// person can run in the web app.
 func (a *API) runWorkflowFilter(ctx context.Context, orgID, runID string) (func(id, owner string) bool, error) {
 	if runID == "" {
 		return func(string, string) bool { return true }, nil
@@ -49,26 +50,13 @@ func (a *API) runWorkflowFilter(ctx context.Context, orgID, runID string) (func(
 	if err != nil {
 		return nil, err
 	}
-	if act == nil || (act.UserID == "" && !act.Admin && act.PackID == "") {
+	if act == nil {
 		return func(string, string) bool { return false }, nil
 	}
-	held, err := a.heldItems(ctx, *act, "workflow")
-	if err != nil {
-		return nil, err
-	}
-	service := act.Admin && act.UserID == "" && act.PackID == ""
-	return func(id, owner string) bool {
-		if act.UserID != "" && owner == act.UserID {
-			return true
-		}
-		if owner != "" {
-			return service || held.All
-		}
-		return held.has(id)
-	}, nil
+	return a.workflowVisibility(ctx, *act)
 }
 
-// botChatOwner is botChatOwner() in packages/llm/src/work/bot.ts: "" when the
+// botChatOwner gives "" when the
 // thread is not a bot chat.
 func (a *API) botChatOwner(ctx context.Context, orgID, threadID string) (string, error) {
 	if threadID == "" {

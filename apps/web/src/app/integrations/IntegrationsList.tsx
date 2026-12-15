@@ -19,7 +19,7 @@ import { EmptyState } from "@/components/ui/empty";
 import { SearchInput } from "@/components/ui/search-input";
 import { matchesListSearch } from "@/lib/list-search";
 import Image from "next/image";
-import { COMING_SOON_CONNECTORS, SUPPORTED_CONNECTORS, connectorIcon } from "./connector-catalog";
+import { SUPPORTED_CONNECTORS, connectorIcon } from "./connector-catalog";
 
 type Row = {
   pluginId: string;
@@ -43,8 +43,8 @@ function ConnectorTitle({ label, icon }: { label: string; icon: string | null })
   );
 }
 
-export default function IntegrationsList({ initial, isAdmin = true, preview = false, variant = "page", canSetUp = false }: { initial: InitialState; isAdmin?: boolean; preview?: boolean; variant?: "page" | "chat"; canSetUp?: boolean }) {
-  const returnQuery = variant === "chat" ? "?returnTo=/chat/connectors" : "";
+export default function IntegrationsList({ initial, isAdmin = true, variant = "page", canSetUp = false }: { initial: InitialState; isAdmin?: boolean; variant?: "page" | "chat"; canSetUp?: boolean }) {
+  const returnQuery = variant === "chat" ? "?returnTo=/profile" : "";
   const [personal, setPersonal] = useState(initial.personal ?? []);
   const [workspace, setWorkspace] = useState<Row[]>(initial.workspace);
   const [connectors, setConnectors] = useState<Row[]>(initial.connectors);
@@ -83,7 +83,7 @@ export default function IntegrationsList({ initial, isAdmin = true, preview = fa
   }, [params]);
 
   async function disconnect(row: Row, isDeployment: boolean) {
-    if (preview || busy !== null || (isDeployment && !isAdmin)) return;
+    if (busy !== null || (isDeployment && !isAdmin)) return;
     if (!await confirmDialog({
       title: `Disconnect ${row.providerLabel}?`,
       description: isDeployment
@@ -122,7 +122,6 @@ export default function IntegrationsList({ initial, isAdmin = true, preview = fa
   }
 
   async function managePersonal(row: PackUserConnectionStatus, disconnect = false) {
-    if (preview) return;
     if (disconnect && !await confirmDialog({ title: `Disconnect ${row.providerLabel}?`, description: "Your automations will lose access. Pending approvals using this connection will need to be requested again.", confirmLabel: "Disconnect", destructive: true })) return;
     setBusy(`${row.packId}:${row.key}`);
     try {
@@ -150,7 +149,7 @@ export default function IntegrationsList({ initial, isAdmin = true, preview = fa
     : [];
 
   function renderPluginConnection(row: Row, isDeployment: boolean) {
-    const disabled = preview || busy !== null || (isDeployment && !isAdmin);
+    const disabled = busy !== null || (isDeployment && !isAdmin);
     return (
       <Card as="li"
         key={row.pluginName}
@@ -171,7 +170,7 @@ export default function IntegrationsList({ initial, isAdmin = true, preview = fa
         </CardHeader>
         <CardFooter>
           <ActionGroup align="start">
-            {isAdmin && !preview && "pluginName" in row ? (
+            {isAdmin && "pluginName" in row ? (
               <ButtonLink href={`/admin/access?type=integration&id=${encodeURIComponent(String(row.pluginName))}`}>Access</ButtonLink>
             ) : null}
             {row.connected ? (
@@ -193,29 +192,25 @@ export default function IntegrationsList({ initial, isAdmin = true, preview = fa
     );
   }
 
-  const Wrapper = variant === "chat" ? "main" : "div";
+  const Wrapper = variant === "chat" ? "section" : "div";
   return (
-    <Wrapper className={variant === "chat" ? "chat-connectors" : "root is-narrow"}>
+    <Wrapper className={variant === "chat" ? "you-section" : "root is-narrow"} aria-labelledby={variant === "chat" ? "you-connections" : undefined}>
       {variant === "chat" ? (
-        <div className="chat-home-head">
-          <div>
-            <h1 className="chat-home-title">Connectors</h1>
-            <p className="chat-connectors-copy">Connect your own accounts. Your bots can use everything you connect.</p>
-          </div>
+        <div>
+          <h2 id="you-connections" className="you-title">Connections</h2>
+          <p className="you-copy">Connect your own accounts. Your bots can use everything you connect.</p>
         </div>
       ) : (
         <>
           <AppHeader />
           <PageHeading
-            title="Integrations"
+            title="Connections"
             description="Connect external accounts for agent actions. Credentials remain in this deployment."
           />
         </>
       )}
 
-      {preview && <p role="status" className="mt-4 text-ui-body-sm text-text2">Visual preview. Account actions are disabled.</p>}
-
-      {workspace.length + connectors.length + personal.length > 0 ? (
+      {variant !== "chat" && workspace.length + connectors.length + personal.length > 0 ? (
         <div className="mt-6 max-w-[520px]">
           <SearchInput
             label="Search integrations"
@@ -226,9 +221,13 @@ export default function IntegrationsList({ initial, isAdmin = true, preview = fa
         </div>
       ) : null}
 
-      {visiblePersonal.length > 0 && <section aria-labelledby="my-connections">
-        <h2 id="my-connections" className="mt-6 mb-2 font-display text-ui-section font-bold text-text">My connections</h2>
-        <p className="text-ui-body-sm text-text3 mb-3">Connect your own accounts for your work and automations. Other users connect separately.</p>
+      {visiblePersonal.length > 0 && <section aria-labelledby={variant === "chat" ? "you-connections" : "my-connections"}>
+        {variant === "chat" ? null : (
+          <>
+            <h2 id="my-connections" className="mt-6 mb-2 font-display text-ui-section font-bold text-text">My connections</h2>
+            <p className="text-ui-body-sm text-text3 mb-3">Connect your own accounts for your work and automations. Other users connect separately.</p>
+          </>
+        )}
         <ul className="flex flex-col gap-3">{visiblePersonal.map(row => <Card as="li" key={`${row.packId}:${row.key}`} className="grid gap-4" aria-busy={busy === `${row.packId}:${row.key}`}>
           <CardHeader>
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -240,8 +239,8 @@ export default function IntegrationsList({ initial, isAdmin = true, preview = fa
           {row.experience?.description && <CardContent><p className="text-ui-body-sm text-text2">{row.experience.description}</p></CardContent>}
           <CardFooter>
             <ActionGroup align="start">
-              <Button size="md" variant={row.connected ? "secondary" : "primary"} disabled={preview || busy !== null || !row.configured} onClick={() => void managePersonal(row)}>{busy === `${row.packId}:${row.key}` ? "Working…" : row.connected ? "Reconnect" : "Connect account"}</Button>
-              {row.connected && <OverflowMenu size="icon" label={`More actions for ${row.providerLabel}`} align="start"><MenuItem danger disabled={preview || busy !== null} onSelect={() => void managePersonal(row, true)}>Disconnect</MenuItem></OverflowMenu>}
+              <Button size="md" variant={row.connected ? "secondary" : "primary"} disabled={busy !== null || !row.configured} onClick={() => void managePersonal(row)}>{busy === `${row.packId}:${row.key}` ? "Working…" : row.connected ? "Reconnect" : "Connect account"}</Button>
+              {row.connected && <OverflowMenu size="icon" label={`More actions for ${row.providerLabel}`} align="start"><MenuItem danger disabled={busy !== null} onSelect={() => void managePersonal(row, true)}>Disconnect</MenuItem></OverflowMenu>}
             </ActionGroup>
           </CardFooter>
           <Disclosure title="Permissions and help"><div className="grid min-w-0 gap-4"><ul className="min-w-0 text-ui-caption text-text2 break-all">{row.scopes.map(scope => <li key={scope}>{scope}</li>)}</ul>{row.experience?.helpUrl && <ButtonLink size="md" className="justify-self-start" href={row.experience.helpUrl} target="_blank" rel="noreferrer">Connection help</ButtonLink>}</div></Disclosure>
@@ -250,7 +249,7 @@ export default function IntegrationsList({ initial, isAdmin = true, preview = fa
 
       {notSetUp.length > 0 && (
         <section aria-labelledby="available-connectors">
-          <h2 id="available-connectors" className="mt-6 mb-2 font-display text-ui-section font-bold text-text">Available</h2>
+          <h3 id="available-connectors" className="mt-2 mb-2 text-ui-body font-semibold text-text">Available</h3>
           <ul className="flex flex-col gap-3">
             {notSetUp.map((connector) => (
               <Card as="li" key={connector.packId} className="grid gap-4">
@@ -270,25 +269,6 @@ export default function IntegrationsList({ initial, isAdmin = true, preview = fa
                     )}
                   </ActionGroup>
                 </CardFooter>
-              </Card>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      {variant === "chat" && (
-        <section aria-labelledby="coming-soon-connectors">
-          <h2 id="coming-soon-connectors" className="mt-6 mb-2 font-display text-ui-section font-bold text-text">Coming soon</h2>
-          <ul className="flex flex-col gap-3">
-            {COMING_SOON_CONNECTORS.map((connector) => (
-              <Card as="li" key={connector.label} className="grid gap-2">
-                <CardHeader>
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <ConnectorTitle label={connector.label} icon={connector.icon} />
-                    <Badge variant="secondary">Coming soon</Badge>
-                  </div>
-                  <p className="text-ui-body-sm text-text2">{connector.description}</p>
-                </CardHeader>
               </Card>
             ))}
           </ul>
