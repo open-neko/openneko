@@ -264,7 +264,7 @@ func builtinDataRoot() string {
 	if strings.TrimSpace(os.Getenv("OPENNEKO_GRAPHJIN_CONFIG")) == "" {
 		return ""
 	}
-	return strings.TrimRight(strings.TrimSpace(os.Getenv("OPENNEKO_GRAPHJIN_URL")), "/")
+	return strings.TrimRight(strings.TrimSpace(os.Getenv("OPENNEKO_BUILTIN_GRAPHJIN_URL")), "/")
 }
 
 func sameDataRoot(graphqlURL, root string) bool {

@@ -222,7 +222,7 @@ services:
       OPENNEKO_APP_URL: ${OPENNEKO_APP_URL:-}
       OPENNEKO_MAP_STYLE: ${OPENNEKO_MAP_STYLE:-}
       OPENNEKO_GRAPHJIN_CONFIG: /config/graphjin/agentic.yml
-      OPENNEKO_GRAPHJIN_URL: http://graphjin:8080
+      OPENNEKO_BUILTIN_GRAPHJIN_URL: http://graphjin:8080
       OPENNEKO_SERVE_SOCKET: /run/openneko/serve.sock
       OPENNEKO_SANDBOX_URL: ${OPENNEKO_SANDBOX_URL:-}
       OPENNEKO_SANDBOX_KEY_FILE: /run/secrets/sandbox-key

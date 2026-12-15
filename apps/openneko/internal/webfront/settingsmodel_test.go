@@ -197,7 +197,7 @@ func TestBuiltinDataSource(t *testing.T) {
 		t.Fatalf("an install with no DeepORG of its own offers one: %v", got)
 	}
 	t.Setenv("OPENNEKO_GRAPHJIN_CONFIG", "/srv/on/graphjin/agentic.yml")
-	t.Setenv("OPENNEKO_GRAPHJIN_URL", "http://127.0.0.1:8085/")
+	t.Setenv("OPENNEKO_BUILTIN_GRAPHJIN_URL", "http://127.0.0.1:8085/")
 	inUse := func() any {
 		got := decode(t, call(f, "GET", "/api/v1/settings/data-source", "", admin))
 		b, _ := got["builtin"].(map[string]any)
@@ -258,7 +258,7 @@ func TestDataSourceTest(t *testing.T) {
 		t.Errorf("built-in on an install that runs no DeepORG: %d %s", code, got)
 	}
 	t.Setenv("OPENNEKO_GRAPHJIN_CONFIG", "/srv/on/graphjin/agentic.yml")
-	t.Setenv("OPENNEKO_GRAPHJIN_URL", srv.URL)
+	t.Setenv("OPENNEKO_BUILTIN_GRAPHJIN_URL", srv.URL)
 	if code, got := probe(`{"builtin":true}`); code != 200 || !strings.Contains(got, `"graphqlOk":true`) {
 		t.Errorf("built-in: %d %s", code, got)
 	}
