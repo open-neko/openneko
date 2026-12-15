@@ -167,7 +167,13 @@ func (a *API) BotWake(ctx context.Context, job jobs.BotWakeArgs) error {
 		if live {
 			return jobs.ErrBotBusy
 		}
-		if runID, _, err = insertWorkRun(ctx, tx, job.OrgID, *threadID, owner, role, "chat", "", request, ""); err != nil || !named {
+		if runID, _, err = insertWorkRun(ctx, tx, job.OrgID, *threadID, owner, role, "chat", "", request, ""); err != nil {
+			return err
+		}
+		if job.RoutineID != "" {
+			_, err = tx.Exec(ctx, `delete from bot_routine where id = $1::uuid and once`, job.RoutineID)
+		}
+		if err != nil || !named {
 			return err
 		}
 		_, err = tx.Exec(ctx, `update work_run set bot_id = $2::uuid where id = $1::uuid`, runID, job.BotID)

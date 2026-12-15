@@ -214,4 +214,26 @@ func TestBotKeepsNotesAndRoutines(t *testing.T) {
 			t.Fatalf("event %q %v", event, err)
 		}
 	})
+
+	t.Run("a one-time routine fires once and is then removed", func(t *testing.T) {
+		now := time.Now().UTC()
+		var once string
+		if err := db.QueryRow(ctx, `insert into bot_routine (org_id, bot_id, cron, timezone, instruction, next_fire_at, once)
+			values ('org', $1::uuid, '26 17 15 12 *', 'UTC', 'Say the stock of Leeds.', $2, true) returning id::text`,
+			botID, now.Add(-time.Minute)).Scan(&once); err != nil {
+			t.Fatal(err)
+		}
+		if n, err := a.fireDueBotRoutines(ctx, now); err != nil || n != 1 {
+			t.Fatalf("fired %d %v", n, err)
+		}
+		if got := rowText(t, db, `select (next_fire_at is null)::text from bot_routine where id = $1`, once); got != "true" {
+			t.Fatalf("next time of a one-time routine: %s", got)
+		}
+		if err := a.BotWake(ctx, jobs.BotWakeArgs{OrgID: "org", BotID: botID, RoutineID: once, FireAt: jsTime(now)}); err != nil {
+			t.Fatal(err)
+		}
+		if got := rowText(t, db, `select count(*)::text from bot_routine where id = $1`, once); got != "0" {
+			t.Fatalf("one-time routine rows after its run: %s", got)
+		}
+	})
 }
