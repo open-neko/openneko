@@ -12,6 +12,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+	"github.com/open-neko/neko/apps/openneko/internal/jobs"
 	"github.com/open-neko/neko/apps/openneko/internal/llm"
 	"github.com/open-neko/neko/apps/openneko/internal/secretenv"
 	"github.com/open-neko/openneko/apps/ax-harness/sandbox"
@@ -617,63 +619,47 @@ func (a *API) globalMemoryContext(ctx context.Context, orgID string, limit int, 
 }
 
 // finishWorkflowRun is finishWorkflowRun() in
-// packages/llm/src/workflows/store.ts, with postWorkflowRunToBotChat().
+// packages/llm/src/workflows/store.ts. It also wakes the bots that watch the
+// workflow.
 func (a *API) finishWorkflowRun(ctx context.Context, workflowRunID, status string, summary, runErr *string) error {
 	if _, err := a.DB.Exec(ctx, `update workflow_run set status = $2, summary = $3, error = $4, finished_at = now(), updated_at = now()
 		where id = $1`, workflowRunID, status, summary, runErr); err != nil {
 		return err
 	}
-	if err := a.postRunToBotChat(ctx, workflowRunID, status, deref(summary), deref(runErr)); err != nil {
-		log.Printf("[workflow-run] bot chat post failed: %v", err)
+	if err := a.wakeWatchingBots(ctx, workflowRunID); err != nil {
+		log.Printf("[workflow-run] bot wake failed: %v", err)
 	}
 	a.queueWorkflowRunPush(ctx, workflowRunID, status)
 	return nil
 }
 
-// postRunToBotChat tells a bot's chat how each of its routine
-// runs ended.
-func (a *API) postRunToBotChat(ctx context.Context, workflowRunID, status, summary, runErr string) error {
-	var orgID, threadID, routine string
-	err := a.DB.QueryRow(ctx, `select r.org_id, b.thread_id::text, d.name from workflow_run r
-		join workflow_definition d on d.id = r.workflow_id
-		join bot b on b.org_id = r.org_id and b.thread_id = d.created_by_thread_id
-		where r.id = $1 and r.thread_id <> b.thread_id limit 1`, workflowRunID).Scan(&orgID, &threadID, &routine)
-	if err != nil {
-		return noRows(err)
-	}
-	heading := func(text string) string { return "**" + jsTrim(text) + "**" }
-	var parts []string
-	switch status {
-	case "completed":
-		var title, body *string
-		if err := noRows(a.DB.QueryRow(ctx, `select title, body from workflow_output where workflow_run_id = $1
-			order by created_at desc limit 1`, workflowRunID).Scan(&title, &body)); err != nil {
-			return err
-		}
-		switch {
-		case jsTrim(deref(body)) != "":
-			parts = []string{heading(orDefault(deref(title), routine)), jsTrim(deref(body))}
-		case jsTrim(summary) != "":
-			parts = []string{heading(routine), jsTrim(summary)}
-		}
-		if len(parts) > 0 {
-			parts = append(parts, jsTrim(runErr))
-		}
-	case "needs_input":
-		parts = []string{heading(routine + " is waiting for input."), jsTrim(summary)}
-	case "failed":
-		parts = []string{heading(routine + " failed."), jsTrim(runErr)}
-	case "cancelled":
-		parts = []string{heading(routine + " stopped."), jsTrim(runErr)}
-	}
-	parts = slices.DeleteFunc(parts, func(p string) bool { return p == "" })
-	if len(parts) == 0 {
+// wakeWatchingBots wakes each bot that watches the workflow when a run of it
+// ended with no output. A run with an output wakes the bot through its watch.
+func (a *API) wakeWatchingBots(ctx context.Context, workflowRunID string) error {
+	if a.Jobs == nil {
 		return nil
 	}
-	if _, err := a.DB.Exec(ctx, `insert into work_message (org_id, thread_id, run_id, role, content) values ($1, $2, null, 'assistant', $3)`,
-		orgID, threadID, strings.Join(parts, "\n\n")); err != nil {
-		return err
-	}
-	_, err = a.DB.Exec(ctx, `update work_thread set updated_at = now(), last_message_at = now() where id = $1`, threadID)
-	return err
+	return pgx.BeginFunc(ctx, a.DB, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, `select r.org_id, s.bot_id::text from workflow_run r
+			join subscription s on s.org_id = r.org_id and s.bot_id is not null and s.enabled
+				and s.filter->>'workflow_id' = r.workflow_id::text
+			where r.id = $1 and (r.status <> 'completed' or btrim(coalesce(r.summary, '')) <> '')
+				and not exists (select 1 from workflow_output o where o.workflow_run_id = r.id)`, workflowRunID)
+		if err != nil {
+			return err
+		}
+		bots, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) ([2]string, error) {
+			var b [2]string
+			return b, row.Scan(&b[0], &b[1])
+		})
+		if err != nil {
+			return err
+		}
+		for _, b := range bots {
+			if err := a.Jobs.BotWake(ctx, tx, jobs.BotWakeArgs{OrgID: b[0], BotID: b[1], WorkflowRunID: workflowRunID}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }

@@ -47,7 +47,7 @@ test("an answer with a remote image makes no request to another host", async ({ 
     const url = new URL(request.url());
     if (url.protocol.startsWith("http") && url.origin !== own) elsewhere.push(request.url());
   });
-  const response = await page.goto(`/work/${thread}`, { waitUntil: "networkidle" });
+  const response = await page.goto(`/work/${thread}`, { waitUntil: "load" });
   await expect(page.getByText("Revenue is 49,310.")).toBeVisible();
   await page.waitForTimeout(500);
   expect(elsewhere).toEqual([]);

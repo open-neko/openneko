@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Segment, SegmentedControl } from "@/components/ui/tabs";
 import { useDebouncedSave } from "@/hooks/useDebouncedSave";
 import type { StageKind } from "@/lib/db";
+import { onChange } from "@/lib/person-events";
 
 type Phase = "loading" | "processing" | "review";
 type Tab = "profile" | "insights";
@@ -111,8 +112,16 @@ export default function ProcessingPage() {
 
     let cancelled = false;
 
-    const poll = async () => {
-      while (!cancelled) {
+    let busy = false;
+    let again = false;
+    const check = async () => {
+      if (busy) {
+        again = true;
+        return;
+      }
+      busy = true;
+      do {
+        again = false;
         try {
           const res = await fetch("/api/v1/onboarding/status");
           const status = await res.json();
@@ -150,13 +159,16 @@ export default function ProcessingPage() {
             return;
           }
         } catch {}
-        await new Promise((r) => setTimeout(r, 3000));
-      }
+      } while (again && !cancelled);
+      busy = false;
     };
-    poll();
+    void check();
+    // The server tells this page when the build moves on.
+    const stop = onChange(["profile"], () => void check());
 
     return () => {
       cancelled = true;
+      stop();
     };
   }, [phase, router]);
 
@@ -202,8 +214,16 @@ export default function ProcessingPage() {
     if (insights || insightsStatus === "disabled") return;
 
     let cancelled = false;
-    const poll = async () => {
-      while (!cancelled) {
+    let busy = false;
+    let again = false;
+    const check = async () => {
+      if (busy) {
+        again = true;
+        return;
+      }
+      busy = true;
+      do {
+        again = false;
         try {
           const res = await fetch("/api/v1/profile");
           if (res.ok) {
@@ -215,11 +235,16 @@ export default function ProcessingPage() {
             }
           }
         } catch {}
-        await new Promise((r) => setTimeout(r, 4000));
-      }
+      } while (again && !cancelled);
+      busy = false;
     };
-    poll();
-    return () => { cancelled = true; };
+    void check();
+    // The server tells this page when the insights are written.
+    const stop = onChange(["profile"], () => void check());
+    return () => {
+      cancelled = true;
+      stop();
+    };
   }, [phase, insights, insightsStatus]);
 
   if (phase === "loading") {

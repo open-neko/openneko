@@ -2,9 +2,10 @@
 
 import { createContext, createElement, useCallback, useContext, useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
-import type { BotSummary } from "@/lib/bots";
+import type { BotSummary, GroupChat } from "@/lib/bots";
+import { onPersonEvent } from "@/lib/person-events";
 
-type BotsState = { bots: BotSummary[] | null; failed: boolean };
+type BotsState = { bots: BotSummary[] | null; groups: GroupChat[]; failed: boolean };
 
 type BotsContextValue = BotsState & {
   reload: () => void;
@@ -14,49 +15,56 @@ type BotsContextValue = BotsState & {
 
 const BotsContext = createContext<BotsContextValue>({
   bots: null,
+  groups: [],
   failed: false,
   reload: () => {},
   markSeen: () => {},
   markRunning: () => {},
 });
 
-const REFRESH_MS = 60_000;
-const RUNNING_REFRESH_MS = 10_000;
-
 export function BotsProvider({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const [state, setState] = useState<BotsState>({ bots: null, failed: false });
+  const [state, setState] = useState<BotsState>({ bots: null, groups: [], failed: false });
   const [version, setVersion] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
+    const groups = fetch("/api/v1/group-chats")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { groups?: GroupChat[] } | null) => data?.groups ?? null)
+      .catch(() => null);
     fetch("/api/v1/bots")
       .then((res) => (res.ok ? res.json() : Promise.reject(res)))
-      .then((data: { bots?: BotSummary[] }) => {
-        if (!cancelled) setState({ bots: data.bots ?? [], failed: false });
+      .then(async (data: { bots?: BotSummary[] }) => {
+        const loaded = await groups;
+        if (!cancelled) setState((prev) => ({ bots: data.bots ?? [], groups: loaded ?? prev.groups, failed: false }));
       })
       .catch(() => {
-        if (!cancelled) setState((prev) => (prev.bots ? prev : { bots: null, failed: true }));
+        if (!cancelled) setState((prev) => (prev.bots ? prev : { bots: null, groups: [], failed: true }));
       });
     return () => {
       cancelled = true;
     };
   }, [pathname, version]);
 
-  // A routine can reply while the user is elsewhere: refresh the list now and then,
-  // and more often while a run is in progress so its neko stops when the run ends.
-  const anyRunning = state.bots?.some((b) => b.running) ?? false;
+  // The server tells this client when a bot, a chat or a run changes.
   useEffect(() => {
+    let timer: number | null = null;
     const refresh = () => {
-      if (document.visibilityState === "visible") setVersion((v) => v + 1);
+      if (timer !== null) return;
+      timer = window.setTimeout(() => {
+        timer = null;
+        setVersion((v) => v + 1);
+      }, 150);
     };
-    document.addEventListener("visibilitychange", refresh);
-    const timer = window.setInterval(refresh, anyRunning ? RUNNING_REFRESH_MS : REFRESH_MS);
+    const stop = onPersonEvent((event) => {
+      if (event.type !== "computer") refresh();
+    });
     return () => {
-      document.removeEventListener("visibilitychange", refresh);
-      window.clearInterval(timer);
+      stop();
+      if (timer !== null) window.clearTimeout(timer);
     };
-  }, [anyRunning]);
+  }, []);
 
   const reload = useCallback(() => setVersion((v) => v + 1), []);
   const markSeen = useCallback((threadId: string) => {

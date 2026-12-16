@@ -220,3 +220,14 @@ func TestATurnShowsAFirstLineAtOnceAndThePlainStepLines(t *testing.T) {
 		t.Fatalf("events %v", got)
 	}
 }
+
+func TestStepTitleThatRepeatsTheQuestionIsDropped(t *testing.T) {
+	var events []*jsObj
+	m := thinkingMapper("anthropic", &events)
+	m.question = "Open the page and give me three facts."
+	m.handle(axEvent{Type: "actor.step", Data: json.RawMessage(`{"text":" Open the page and give me three facts. "}`)})
+	m.handle(axEvent{Type: "actor.step", Data: json.RawMessage(`{"text":"Open the page"}`)})
+	if len(events) != 1 || events[0].vals["message"] != "Open the page" {
+		t.Fatalf("events: %d", len(events))
+	}
+}

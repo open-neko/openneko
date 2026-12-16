@@ -124,6 +124,19 @@ var cardRepairTimeout = 30 * time.Second
 // the check reports some faults only after others are fixed. A turn gets at
 // most cardRepairsPerTurn repairs within cardRepairTimeout. A repair must
 // pass the same check and keep every field that no problem named.
+// cardFenceBodies gives the text inside each card fence of an answer that
+// passes the check as written.
+func cardFenceBodies(raw string, rich bool) []any {
+	out := []any{}
+	for _, m := range cardFenceRE.FindAllStringSubmatch(raw, -1) {
+		body := strings.TrimSpace(m[1])
+		if _, problems := checkCardFence(body, rich); len(problems) == 0 {
+			out = append(out, body)
+		}
+	}
+	return out
+}
+
 func extractCardFences(ctx context.Context, raw string, rich bool, repair cardRepair) (string, []any, []string) {
 	var shown [][]any
 	issues := []string{}

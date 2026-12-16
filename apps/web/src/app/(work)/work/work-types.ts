@@ -15,6 +15,7 @@ export type MessageRecord = {
   role: "user" | "assistant";
   content: string;
   createdAt: string;
+  authorBotId?: string | null;
 };
 
 export type RunRecord = {
@@ -28,6 +29,7 @@ export type RunRecord = {
   analysisMinutesBasis?: string | null;
   actorRole?: "admin" | "member" | "service" | null;
   routineName?: string | null;
+  botId?: string | null;
 };
 
 export type WorkEvent =
@@ -42,7 +44,7 @@ export type WorkEvent =
   | { type: "tool_start"; id: string; name: string; input?: unknown; label?: string }
   | { type: "tool_delta"; id: string; delta: unknown }
   | { type: "tool_end"; id: string; result?: unknown; error?: string; failed?: boolean; label?: string }
-  | { type: "surface"; messages: A2UIMessage[] }
+  | { type: "surface"; messages: A2UIMessage[]; keep?: boolean }
   | { type: "artifact"; artifact: { path: string; label: string; mimeType?: string } }
   | { type: "status"; message: string }
   | {
@@ -86,6 +88,14 @@ export type WorkEvent =
       };
       error?: string;
       rejection_reason?: string;
+    }
+  | {
+      type: "secret_request";
+      kind: "login" | "secret";
+      site: string;
+      name: string;
+      fields: Array<{ name: string; label: string; secret: boolean; value?: string }>;
+      user_id?: string;
     }
   | {
       type: "needs_input";
@@ -185,6 +195,7 @@ export type TimelineItem =
       kind: "needs_input";
       request: Extract<WorkEvent, { type: "needs_input" }>;
     }
+  | { kind: "secret_request"; request: Extract<WorkEvent, { type: "secret_request" }> }
   | { kind: "error"; message: string }
   | { kind: "notice"; message: string }
   | { kind: "stopped" };

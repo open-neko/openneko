@@ -27,6 +27,26 @@ export const connectionCases: Case[] = [
     op: "PATCH /bots/{botId}/routines/{workflowId}", name: "needs a boolean", status: 400,
     request: (c) => ({ params: { botId: c.ids.botId, workflowId: c.ids.adminWorkflowId }, body: {} }),
   },
+  {
+    op: "PATCH /bots/{botId}/schedules/{routineId}", name: "refuses an unknown routine", status: 404,
+    request: (c) => ({ params: { botId: c.ids.botId, routineId: c.ids.unknownId }, body: { enabled: false } }),
+  },
+  {
+    op: "DELETE /bots/{botId}/schedules/{routineId}", name: "refuses an unknown routine", status: 404,
+    request: (c) => ({ params: { botId: c.ids.botId, routineId: c.ids.unknownId } }),
+  },
+  {
+    op: "DELETE /bots/{botId}/memories/{memoryId}", name: "refuses an unknown note", status: 404,
+    request: (c) => ({ params: { botId: c.ids.botId, memoryId: c.ids.unknownId } }),
+  },
+  { op: "GET /group-chats", name: "lists the group chats", status: 200 },
+  { op: "POST /group-chats", name: "needs two bots", status: 400, request: (c) => ({ body: { name: "Desk", botIds: [c.ids.botId] } }) },
+  { op: "GET /group-chats/{threadId}", name: "reports a thread that is no group chat", status: 200, request: (c) => ({ params: { threadId: c.ids.adminThreadId } }) },
+  { op: "DELETE /group-chats/{threadId}", name: "refuses an unknown group chat", status: 404, request: (c) => ({ params: { threadId: c.ids.unknownId } }) },
+  {
+    op: "POST /group-chats/{threadId}/messages", name: "refuses an unknown group chat", status: 404,
+    request: (c) => ({ params: { threadId: c.ids.unknownId }, body: { message: "hello" } }),
+  },
   { op: "GET /bots/thread/{threadId}", name: "reports a thread with no bot", status: 200, request: (c) => ({ params: { threadId: c.ids.adminThreadId } }) },
   { op: "POST /bots/thread/{threadId}/seen", name: "refuses an unknown thread", status: 404, request: (c) => ({ params: { threadId: c.ids.unknownId } }) },
   { op: "DELETE /bots/{botId}", name: "removes the bot", status: 200, request: (c) => ({ params: { botId: c.ids.botId } }) },

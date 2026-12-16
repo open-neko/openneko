@@ -41,6 +41,11 @@ type API struct {
 	AgentConcurrencyRefresh time.Duration
 	// SecretsDir overrides the config folder that holds secrets.json.
 	SecretsDir string
+	// ComputerURL names the computer service for the bots; empty means no
+	// bot has a computer. ComputerKey is its bearer key.
+	ComputerURL, ComputerKey string
+
+	personHub eventHub
 	// SignInClient overrides the HTTP client for outbound sign-in and SSO
 	// setup calls; tests set it.
 	SignInClient *http.Client
@@ -142,8 +147,18 @@ var GoRoutes = map[string][]string{
 	"/api/v1/sso/setup/generate-portal-link":                      {"POST"},
 	"/api/v1/sso/setup/check":                                     {"POST"},
 	"/api/v1/profile":                                             {"GET", "PATCH"},
+	"/api/v1/auth/oauth/register":                                 {"POST"},
+	"/api/v1/auth/oauth/token":                                    {"POST"},
+	"/api/v1/my/oauth/authorize":                                  {"GET", "POST"},
 	"/api/v1/my/door-tokens":                                      {"GET", "POST"},
 	"/api/v1/my/door-tokens/{deviceId}":                           {"DELETE"},
+	"/api/v1/my/computer":                                         {"GET", "PATCH"},
+	"/api/v1/my/computer/screen":                                  {"GET"},
+	"/api/v1/my/computer/screen/stream":                           {"GET"},
+	"/api/v1/my/events":                                           {"GET"},
+	"/api/v1/my/computer/input":                                   {"POST"},
+	"/api/v1/my/vault":                                            {"GET", "POST"},
+	"/api/v1/my/vault/{itemId}":                                   {"DELETE"},
 	"/api/v1/my/pack-accounts":                                    {"GET"},
 	"/api/v1/my/pack-accounts/{packId}/{connectionKey}":           {"POST", "DELETE"},
 	"/api/v1/my/passkeys":                                         {"GET", "POST"},
@@ -283,6 +298,11 @@ var GoRoutes = map[string][]string{
 	"/api/v1/bots":                                                {"GET", "POST"},
 	"/api/v1/bots/{botId}":                                        {"GET", "PATCH", "DELETE"},
 	"/api/v1/bots/{botId}/routines/{workflowId}":                  {"GET", "PATCH"},
+	"/api/v1/bots/{botId}/schedules/{routineId}":                  {"PATCH", "DELETE"},
+	"/api/v1/bots/{botId}/memories/{memoryId}":                    {"DELETE"},
+	"/api/v1/group-chats":                                         {"GET", "POST"},
+	"/api/v1/group-chats/{threadId}":                              {"GET", "DELETE"},
+	"/api/v1/group-chats/{threadId}/messages":                     {"POST"},
 	"/api/v1/bots/thread/{threadId}":                              {"GET"},
 	"/api/v1/bots/thread/{threadId}/seen":                         {"POST"},
 	"/api/v1/integrations/list":                                   {"GET"},
@@ -319,8 +339,21 @@ func (a *API) table() map[string]map[string]http.HandlerFunc {
 			"/api/v1/sso/setup/generate-portal-link":                      {"POST": a.ssoSetupPortalLink},
 			"/api/v1/sso/setup/check":                                     {"POST": a.ssoSetupCheck},
 			"/api/v1/profile":                                             {"GET": a.profileGet, "PATCH": a.profilePatch},
+			oauthResourceMetaPath:                                         {"GET": a.oauthResourceMeta},
+			oauthResourceMetaPath + doorPath:                              {"GET": a.oauthResourceMeta},
+			oauthServerMetaPath:                                           {"GET": a.oauthServerMeta},
+			oauthRegisterPath:                                             {"POST": a.oauthRegister},
+			oauthTokenPath:                                                {"POST": a.oauthToken},
+			"/api/v1/my/oauth/authorize":                                  {"GET": a.oauthConsent, "POST": a.oauthDecide},
 			"/api/v1/my/door-tokens":                                      {"GET": a.doorTokens, "POST": a.doorTokenCreate},
 			"/api/v1/my/door-tokens/{deviceId}":                           {"DELETE": a.doorTokenDelete},
+			"/api/v1/my/computer":                                         {"GET": a.computerInfo, "PATCH": a.computerSet},
+			"/api/v1/my/computer/screen":                                  {"GET": a.computerScreen},
+			"/api/v1/my/computer/screen/stream":                           {"GET": a.computerScreenStream},
+			"/api/v1/my/events":                                           {"GET": a.personEventStream},
+			"/api/v1/my/computer/input":                                   {"POST": a.computerInput},
+			"/api/v1/my/vault":                                            {"GET": a.vaultItems, "POST": a.vaultItemCreate},
+			"/api/v1/my/vault/{itemId}":                                   {"DELETE": a.vaultItemDelete},
 			"/api/v1/my/pack-accounts":                                    {"GET": a.personalPackAccounts},
 			"/api/v1/my/pack-accounts/{packId}/{connectionKey}":           {"POST": a.personalPackAccount, "DELETE": a.personalPackAccount},
 			"/api/v1/my/passkeys":                                         {"GET": a.passkeysList, "POST": a.passkeyCreate},
@@ -461,6 +494,11 @@ func (a *API) table() map[string]map[string]http.HandlerFunc {
 			"/api/v1/bots":                                         {"GET": a.bots, "POST": a.botCreate},
 			"/api/v1/bots/{botId}":                                 {"GET": a.botDetail, "PATCH": a.botPatch, "DELETE": a.botDelete},
 			"/api/v1/bots/{botId}/routines/{workflowId}":           {"GET": a.botRoutineRunsPage, "PATCH": a.botRoutineEnable},
+			"/api/v1/bots/{botId}/schedules/{routineId}":           {"PATCH": a.botTimedPatch, "DELETE": a.botTimedDelete},
+			"/api/v1/bots/{botId}/memories/{memoryId}":             {"DELETE": a.botMemoryDelete},
+			"/api/v1/group-chats":                                  {"GET": a.groupChats, "POST": a.groupChatCreate},
+			"/api/v1/group-chats/{threadId}":                       {"GET": a.groupChatDetail, "DELETE": a.groupChatDelete},
+			"/api/v1/group-chats/{threadId}/messages":              {"POST": a.groupChatMessage},
 			"/api/v1/bots/thread/{threadId}":                       {"GET": a.botByThread},
 			"/api/v1/bots/thread/{threadId}/seen":                  {"POST": a.botSeen},
 			"/api/v1/integrations/list":                            {"GET": a.integrationsList},
@@ -650,17 +688,7 @@ func (a *API) configuredAppURL() (string, bool) {
 }
 
 func (a *API) publicBaseURL(r *http.Request) string {
-	if c := a.publicURL(r.Context()); c != "" {
-		return c
-	}
-	if c := a.configuredPublicURL(); c != "" {
-		return c
-	}
-	scheme := "http"
-	if r.TLS != nil {
-		scheme = "https"
-	}
-	return scheme + "://" + r.Host
+	return requestBaseURL(r.Context(), a.DB, a.PublicURL, r)
 }
 
 var errNoOrg = errors.New("organization not found")

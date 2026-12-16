@@ -9,7 +9,7 @@ export const WORKFLOW_MENTION_SENTINEL = "::neko-workflow-mentions::";
 export const WORK_MENTION_SENTINEL = "::neko-work-mentions::";
 
 export type WorkflowMention = { id: string; name: string };
-export type WorkMentionKind = "skill" | "workflow";
+export type WorkMentionKind = "skill" | "workflow" | "bot";
 export type WorkMention = {
   kind: WorkMentionKind;
   id: string;
@@ -116,6 +116,7 @@ export function filterWorkMentions(
     .sort(
       (a, b) =>
         a.score - b.score ||
+        Number(b.option.kind === "bot") - Number(a.option.kind === "bot") ||
         a.option.name.localeCompare(b.option.name) ||
         a.option.kind.localeCompare(b.option.kind) ||
         a.option.id.localeCompare(b.option.id),

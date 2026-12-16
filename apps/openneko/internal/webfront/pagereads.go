@@ -222,8 +222,15 @@ func (a *API) onboardingWizard(w http.ResponseWriter, r *http.Request) {
 		if focusAreas == nil {
 			focusAreas = []string{}
 		}
+		var name string
+		if err := noRows(a.DB.QueryRow(ctx, `select coalesce(name, '') from app_user where org_id = $1 and id = $2`,
+			act.OrgID, personaUserID).Scan(&name)); err != nil {
+			a.fail(w, r, err)
+			return
+		}
 		sendJSON(w, http.StatusOK, map[string]any{
 			"kind":                "persona",
+			"initialName":         name,
 			"initialRoleTemplate": roleTemplate,
 			"initialFocusAreas":   focusAreas,
 		})

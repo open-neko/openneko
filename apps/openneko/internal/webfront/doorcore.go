@@ -22,6 +22,10 @@ type doorRun struct {
 	// Actions are the actions that the runs of the thread proposed, oldest
 	// first, each with its state under the company's rules.
 	Actions []doorAction `json:"actions,omitempty"`
+	// Cards are the cards of the run's answer as the agent wrote them.
+	// Surfaces are the same cards as the chat draws them.
+	Cards    []string `json:"-"`
+	Surfaces []*jsObj `json:"-"`
 }
 
 // doorAction is one action request as its requester sees it: what the
@@ -241,6 +245,27 @@ func (a *API) doorRunRow(ctx context.Context, orgID, runID string) (doorRun, err
 		if act.Status == "pending_approval" {
 			out.WaitingApprovals++
 		}
+	}
+	events, err := a.DB.Query(ctx, `select payload from work_run_event where org_id = $1 and run_id = $2 and kind = 'surface' order by id`, orgID, runID)
+	if err != nil {
+		return out, err
+	}
+	payloads, err := pgx.CollectRows(events, pgx.RowTo[[]byte])
+	if err != nil {
+		return out, err
+	}
+	for _, raw := range payloads {
+		parsed, err := jsParse(raw)
+		surface, ok := parsed.(*jsObj)
+		if err != nil || !ok {
+			continue
+		}
+		for _, body := range jsArray(surface.get("source")) {
+			if text, ok := body.(string); ok {
+				out.Cards = append(out.Cards, text)
+			}
+		}
+		out.Surfaces = append(out.Surfaces, surface)
 	}
 	return out, nil
 }

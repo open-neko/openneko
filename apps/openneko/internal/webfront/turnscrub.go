@@ -96,6 +96,7 @@ func scrubRunEvent(scrub func(string) string, event any) any {
 		str("label")
 	case "surface":
 		deep("messages")
+		deep("source")
 	case "artifact":
 		deep("artifact")
 	case "status", "progress", "error":

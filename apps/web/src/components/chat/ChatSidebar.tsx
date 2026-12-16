@@ -2,12 +2,12 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { Plus } from "lucide-react";
 import type { RailIdentity } from "@/components/AppRail";
-import { ButtonLink } from "@/components/ui/button";
 import { SkeletonList } from "@/components/ui/skeleton";
 import { initials } from "@/lib/initials";
 import { BotList } from "./BotList";
+import { GroupList } from "./GroupList";
+import { NewChatMenu } from "./NewChatMenu";
 import { useBots } from "./useBots";
 
 export const CHAT_DESKTOP_QUERY = "(min-width: 1025px)";
@@ -21,7 +21,7 @@ export function ChatSidebar({
   identity?: RailIdentity;
   onYou?: boolean;
 }) {
-  const { bots } = useBots();
+  const { bots, groups } = useBots();
   const name = identity?.user?.name || identity?.user?.email || "You";
 
   return (
@@ -31,14 +31,15 @@ export function ChatSidebar({
           <Image src="/cat.png" alt="" width={24} height={25} />
           <span>OpenNeko</span>
         </Link>
-        <ButtonLink href="/chat/bots/new" variant="ghost" size="icon" aria-label="New bot" title="New bot">
-          <Plus aria-hidden="true" strokeWidth={2} />
-        </ButtonLink>
+        <NewChatMenu />
       </div>
       {bots === null ? (
         <SkeletonList rows={3} variant="row" label="Loading bots" />
       ) : (
-        <BotList bots={bots} activeThreadId={activeThreadId} compact />
+        <div className="chat-lists">
+          <BotList bots={bots} activeThreadId={activeThreadId} compact />
+          <GroupList groups={groups} activeThreadId={activeThreadId} compact />
+        </div>
       )}
       <Link href="/profile" className={`chat-you-row${onYou ? " is-active" : ""}`} aria-current={onYou ? "page" : undefined}>
         <span className="chat-you-avatar" aria-hidden="true">{initials(name)}</span>

@@ -91,6 +91,12 @@ export function McpClients({ signInEnabled }: { signInEnabled: boolean }) {
           Address: <code className="break-all font-mono text-text" data-testid="mcp-endpoint">{endpoint}</code>
         </p>
       ) : null}
+      {endpoint && signInEnabled ? (
+        <p className="mt-2 text-ui-body-sm text-text2">
+          A client that signs in for you, for example the Claude app, needs only this address. You approve it in the
+          browser, and it then shows in the list below. Make a token for a client that takes a header.
+        </p>
+      ) : null}
 
       {error ? (
         <div className="mt-3 rounded-control bg-danger-soft px-3 py-2 text-sm text-danger" role="alert">

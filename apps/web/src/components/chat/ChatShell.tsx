@@ -2,10 +2,13 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { ChevronLeft } from "lucide-react";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import { ChevronLeft, Monitor } from "lucide-react";
 import type { RailIdentity } from "@/components/AppRail";
 import { ButtonLink } from "@/components/ui/button";
+import { MenuItem, OverflowMenu } from "@/components/ui/overflow-menu";
+import { confirmDialog } from "@/components/ConfirmModal";
 import { BotAvatar } from "./BotAvatar";
 import { BotMoodProvider, useBotMood } from "./bot-mood";
 import { ChatSidebar } from "./ChatSidebar";
@@ -13,10 +16,46 @@ import { NekoStyleProvider } from "./neko-style";
 import { initials } from "@/lib/initials";
 import { BotsProvider, useBots } from "./useBots";
 
+function GroupChip({ threadId }: { threadId: string }) {
+  const { groups, reload } = useBots();
+  const router = useRouter();
+  const group = groups.find((g) => g.threadId === threadId);
+  if (!group) return null;
+  async function remove() {
+    const ok = await confirmDialog({
+      title: `Delete ${group!.name}?`,
+      description: "This deletes the group and its messages. Your bots stay. You cannot undo this.",
+      confirmLabel: "Delete group",
+      destructive: true,
+    });
+    if (!ok) return;
+    const res = await fetch(`/api/v1/group-chats/${threadId}`, { method: "DELETE" });
+    if (!res.ok) return;
+    reload();
+    router.push("/chat");
+  }
+  return (
+    <span className="chat-bot-chip">
+      <span className="chat-group-faces" aria-hidden="true">
+        {group.members.slice(0, 2).map((member) => (
+          <BotAvatar key={member.id} coat={member.coat} pattern={member.pattern} size={24} aria-hidden />
+        ))}
+      </span>
+      {group.name}
+      <OverflowMenu label={`More actions for ${group.name}`}>
+        <MenuItem danger onSelect={() => void remove()}>
+          Delete group
+        </MenuItem>
+      </OverflowMenu>
+    </span>
+  );
+}
+
 function BotChip({ threadId }: { threadId: string }) {
-  const { bots } = useBots();
+  const { bots, groups } = useBots();
   const current = bots?.find((b) => b.threadId === threadId);
   const state = useBotMood(threadId);
+  if (!current && groups.some((g) => g.threadId === threadId)) return <GroupChip threadId={threadId} />;
   if (!current) return <span className="chat-bot-chip" />;
   return (
     <Link href={`/chat/bots/${current.id}`} className="chat-bot-chip" title={`About ${current.name}`}>
@@ -29,6 +68,28 @@ function BotChip({ threadId }: { threadId: string }) {
       />
       {current.name}
     </Link>
+  );
+}
+
+function ComputerLink() {
+  const [available, setAvailable] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    void fetch("/api/v1/my/computer", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { available?: boolean } | null) => {
+        if (!cancelled) setAvailable(data?.available === true);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  if (!available) return null;
+  return (
+    <ButtonLink href="/chat/computer" variant="ghost" size="icon" aria-label="Your computer" title="Your computer">
+      <Monitor aria-hidden="true" strokeWidth={2} />
+    </ButtonLink>
   );
 }
 
@@ -51,7 +112,7 @@ export default function ChatShell({
   const pathname = usePathname() ?? "/chat";
   const inThread = pathname.startsWith("/chat/t");
   const onYou = pathname.startsWith("/profile");
-  const inSubpage = inThread || onYou || pathname.startsWith("/chat/bots");
+  const inSubpage = inThread || onYou || pathname.startsWith("/chat/bots") || pathname.startsWith("/chat/groups") || pathname.startsWith("/chat/computer");
   const threadId = pathname.match(/^\/chat\/t\/([^/]+)/)?.[1] ?? null;
 
   return (
@@ -80,6 +141,7 @@ export default function ChatShell({
                 </Link>
               )}
               {threadId ? <BotChip threadId={threadId} /> : null}
+              {threadId ? <ComputerLink /> : null}
               {onYou ? null : <YouLink identity={identity} />}
             </header>
             <div className="chat-shell">{children}</div>

@@ -535,3 +535,29 @@ func discoverRunArtifacts(ws agentWorkspace) []runArtifact {
 	slices.SortFunc(out, func(x, y runArtifact) int { return localeCompare(x.Path, y.Path) })
 	return out
 }
+
+var figureRE = regexp.MustCompile(`\d[\d,]*(?:\.\d+)?`)
+
+func figureKey(raw string) string {
+	n := strings.ReplaceAll(raw, ",", "")
+	if strings.Contains(n, ".") {
+		n = strings.TrimRight(strings.TrimRight(n, "0"), ".")
+	}
+	return n
+}
+
+// unstatedVitals keeps the key figures whose number the answer does not show.
+func unstatedVitals(items []any, answer string) []any {
+	stated := map[string]bool{}
+	for _, n := range figureRE.FindAllString(answer, -1) {
+		stated[figureKey(n)] = true
+	}
+	out := []any{}
+	for _, item := range items {
+		value, _ := jsGet(item, "value").(string)
+		if n := figureRE.FindString(value); n == "" || !stated[figureKey(n)] {
+			out = append(out, item)
+		}
+	}
+	return out
+}

@@ -23,7 +23,8 @@ type turnOptions struct {
 	OrgID, ThreadID, RunID, Message string
 	Channel                         string
 	Bot                             bool
-	Event                           string
+	Event, Routine                  string
+	Named                           bool
 	IncludeUxMetadata               bool
 	NativeDelegationOff             bool
 	Now                             func() time.Time
@@ -56,11 +57,13 @@ type turnContext struct {
 	BackendState  any
 	Messages      []transcriptMessage
 	Bot           *threadBot
-	BotTurn       bool
-	BotWake       bool
-	Terminal      bool
-	WantsCards    bool
-	RichCards     bool
+	// Group holds the bots of the group chat that the turn runs in.
+	Group      []chatBot
+	BotTurn    bool
+	BotWake    bool
+	Terminal   bool
+	WantsCards bool
+	RichCards  bool
 }
 
 type transcriptMessage struct {
@@ -79,7 +82,7 @@ func (a *API) loadTurnContext(ctx context.Context, o turnOptions) (*turnContext,
 	}
 	var bot *threadBot
 	if channel == "web" {
-		if bot, err = a.threadBotFor(ctx, o.OrgID, o.ThreadID); err != nil {
+		if bot, err = a.runBotFor(ctx, o.OrgID, o.ThreadID, o.RunID); err != nil {
 			return nil, err
 		}
 	}
@@ -189,15 +192,51 @@ func (a *API) loadTurnContext(ctx context.Context, o turnOptions) (*turnContext,
 		if err != nil {
 			return nil, err
 		}
+		group, err := a.chatMembers(ctx, o.ThreadID)
+		if err != nil {
+			return nil, err
+		}
+		if len(group) > 0 {
+			authors, err := a.groupAuthors(ctx, o.ThreadID)
+			if err != nil {
+				return nil, err
+			}
+			for i, m := range kept {
+				prompt[i].Name = pick(m.Role == "user", orDefault(person, "User"), orDefault(authors[m.ID], "A bot"))
+			}
+		}
+		notes, err := a.botPromptNotes(ctx, bot.ID, o.Message+" "+o.Event+" "+o.Routine)
+		if err != nil {
+			return nil, err
+		}
+		routines, err := a.botTimedList(ctx, bot.ID)
+		if err != nil {
+			return nil, err
+		}
+		var title string
+		if err := noRows(a.DB.QueryRow(ctx, `select role_template from operator_profile where org_id = $1 and user_id = $2 limit 1`,
+			o.OrgID, act.UserID).Scan(&title)); err != nil {
+			return nil, err
+		}
 		return &turnContext{
 			Prompt: buildBotPrompt(botPromptInput{Bot: *bot, Person: person, Company: company, Messages: prompt,
-				CurrentUserMessage: o.Message, PriorSummary: summary, Event: o.Event, Rules: rules, Watches: watches}),
-			BotWake: o.Event != "",
+				CurrentUserMessage: o.Message, PriorSummary: summary, Event: o.Event, Routine: o.Routine, Rules: rules, Watches: watches,
+				Notes: notes, Routines: routines, JobTitle: title, Group: group, Named: o.Named, Computer: a.computerOn(), Now: time.Now().UTC().Format("Monday 2 January 2006, 15:04 UTC")}),
+			BotWake: o.Event != "" || o.Routine != "" || o.Named, Group: group,
 			Backend: "ax", Workspace: ws, Actor: act, AllowedSkills: []string{}, HeldActions: heldSet{IDs: map[string]bool{}},
 			Compaction: compaction, BackendState: backendState, Messages: messages, Bot: bot, BotTurn: true,
 		}, nil
 	}
-	wantsCards := channel == "web" || channel == "telegram"
+	// A task that a bot gave through the door shows its cards in the bot chat.
+	forBotChat := false
+	if channel == doorChannel {
+		if err := a.DB.QueryRow(ctx, `select origin_bot_id is not null from work_thread where org_id = $1 and id = $2`,
+			o.OrgID, o.ThreadID).Scan(&forBotChat); err != nil {
+			return nil, err
+		}
+	}
+	richCards := channel == "web" || forBotChat
+	wantsCards := richCards || channel == "telegram"
 	return &turnContext{
 		Prompt: buildWorkPrompt(workPromptInput{
 			Backend:                   "ax",
@@ -212,7 +251,7 @@ func (a *API) loadTurnContext(ctx context.Context, o turnOptions) (*turnContext,
 			InstalledSkills:           skills,
 			WantsCards:                wantsCards,
 			IncludeUxMetadata:         o.IncludeUxMetadata,
-			RichCards:                 wantsCards && channel == "web",
+			RichCards:                 richCards,
 			SupportsSkillTool:         true,
 			SupportsMemoryTool:        true,
 			SupportsWorkflowTool:      true,
@@ -236,7 +275,7 @@ func (a *API) loadTurnContext(ctx context.Context, o turnOptions) (*turnContext,
 		Bot:           bot,
 		Terminal:      terminal,
 		WantsCards:    wantsCards,
-		RichCards:     wantsCards && channel == "web",
+		RichCards:     richCards,
 	}, nil
 }
 

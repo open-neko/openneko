@@ -755,7 +755,7 @@ and serve run as one OS user there. Use it for development and demos only.
 
 ### External services
 
-OpenNeko uses four services outside the core. Each one has a URL and a key.
+OpenNeko uses five services outside the core. Each one has a URL and a key.
 Each one has a health check. Admin, Administration, External services shows
 each service as On, Off or Failing, with what the check found.
 
@@ -765,6 +765,7 @@ each service as On, Off or Failing, with what the check found.
 | Embedding | `NEKO_EMBEDDING_URL` and `NEKO_EMBEDDING_MODEL` | `NEKO_EMBEDDING_API_KEY` | one short text through the embedding gateway | search uses Postgres full-text search |
 | Sandbox | `OPENNEKO_SANDBOX_URL` | `OPENNEKO_SANDBOX_KEY` | `GET /v2/check` with the key | no terminal and no script skills |
 | File store | `OPENNEKO_FILES_BUCKET` on `openneko-serve` | `OPENNEKO_FILES_BUCKET_KEY_ID` and `_SECRET` | `openneko serve` checks the bucket | files stay in the local folder |
+| Computer | `OPENNEKO_COMPUTER_URL` | `OPENNEKO_COMPUTER_KEY` | one read of a computer's state with the key | no bot has a computer |
 
 The inference and embedding checks each make one small paid call. The page
 keeps the results for one minute. "Check again" runs every check at once. No
@@ -952,6 +953,77 @@ upgrade, OpenNeko deletes each organization's unchanged copy of the old
 skills and adds the new ones. An admin's changed copy stays as that
 organization's own skill, and the new skill does not replace it. To get the
 new skill, delete the changed copy in Skills.
+
+### Connect an MCP client
+
+An MCP client, for example the Claude app, Claude Code or OpenAI Codex, asks
+OpenNeko for work through the MCP endpoint of the server. The endpoint is
+`<address of the app>/api/v1/mcp`, over streamable HTTP.
+
+Give the client that address. The client opens the browser. You sign in to
+OpenNeko as usual, when sign-in is on, and select "Connect". Each call then
+acts with your rights.
+
+For Claude Code or Codex on your machine, one command adds the endpoint:
+
+```sh
+openneko mcp add                                  # Claude Code, the install on this machine
+openneko mcp add codex https://neko.example.com   # Codex, a server
+```
+
+`--project` adds it for the current project only. A client on another machine
+needs an address that it can reach; use `https` there. Admin, Users, Devices
+lists each connected client; Revoke signs one out at once.
+
+### A computer for the bots
+
+A bot can use a web browser on a Linux desktop of its own. Each person gets
+one desktop for their bots. The person watches the screen at Chat, Your
+computer, and can take over. A desktop reaches public sites only. It gets no
+model key and no secret of OpenNeko. A person saves a site login for their
+bots at You, Saved logins; OpenNeko types the password into the browser, and
+no screen shows it.
+
+Each desktop is a container of its own. A small service, the manager, starts
+and stops them, so the manager needs the Docker socket of the host. The
+socket gives full control of Docker on that host. The manager opens no web
+page and has no port on the host.
+
+**Docker install.** `openneko start` and `openneko upgrade` add the
+`openneko-computer` service to the stack in every mode. You need no override
+and no key: OpenNeko makes a random key on the first start and saves it
+encrypted in `.optional-secrets.json` in the runtime folder. The first start
+pulls two images, about 275 MiB. A desktop starts when a bot first uses it.
+
+OpenNeko does not start the built-in service in these cases. `openneko
+start` and `openneko upgrade` then print one line that gives the reason.
+
+| Case | What OpenNeko does |
+|---|---|
+| You ran `openneko start --no-computer` or `openneko upgrade --no-computer`, or set `OPENNEKO_COMPUTER=off` | It saves the choice in the runtime folder. Later starts and upgrades keep the service off, and no bot has a computer. |
+| `OPENNEKO_COMPUTER_URL` is set in the environment | It uses the service at that URL, with `OPENNEKO_COMPUTER_KEY`. |
+| `compose.override.yml` defines the `openneko-computer` service | It uses your override as it is. |
+
+To turn the service on again, run `openneko start --computer` or set
+`OPENNEKO_COMPUTER=on` for one start.
+
+**Native install.** A native install starts no container. Run the recipe
+with the release tag of your install, on a host with Docker:
+
+```sh
+export OPENNEKO_VERSION=v7.2.0
+export OPENNEKO_COMPUTER_KEY=$(openssl rand -hex 32)
+docker compose -f recipes/computer/compose.yml up -d
+```
+
+Give OpenNeko the address and the same key, then start it again:
+
+```sh
+export OPENNEKO_COMPUTER_URL=http://127.0.0.1:8092
+```
+
+With no `OPENNEKO_COMPUTER_URL`, no bot of a native install has a computer.
+`recipes/computer/README.md` has the settings and the limits.
 
 ### Semantic search (optional)
 

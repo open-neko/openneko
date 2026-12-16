@@ -546,6 +546,9 @@
         ]
        }
       }
+     ],
+     "source": [
+      "{\"title\":\"Sales\",\"table\":\"| Region | Total |\\n| --- | --- |\\n| East | 12 |\"}"
      ]
     },
     {

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
-import { Button } from "@/components/ui/button";
+import { Button, ButtonLink } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -18,6 +18,7 @@ import {
   unsubscribeDeviceFromWebPush,
 } from "@/lib/web-push";
 import { McpClients } from "./McpClients";
+import { SavedLogins } from "./SavedLogins";
 
 type Profile = {
   displayName: string | null;
@@ -44,6 +45,9 @@ export function ProfileClient({
   const [state, setState] = useState<"loading" | "ready" | "saving">("loading");
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  const [stored, setStored] = useState("");
+  const draft = JSON.stringify([displayName.trim(), roleTemplate.trim(), focusAreas.trim()]);
+  const changed = draft !== stored;
   const [passkeys, setPasskeys] = useState<PasskeySummary[]>([]);
   const [passkeyName, setPasskeyName] = useState("");
   const [passkeyBusy, setPasskeyBusy] = useState(false);
@@ -65,6 +69,13 @@ export function ProfileClient({
         setDisplayName(body.profile?.displayName ?? "");
         setRoleTemplate(body.profile?.roleTemplate ?? "");
         setFocusAreas((body.profile?.focusAreas ?? []).join("\n"));
+        setStored(
+          JSON.stringify([
+            (body.profile?.displayName ?? "").trim(),
+            (body.profile?.roleTemplate ?? "").trim(),
+            (body.profile?.focusAreas ?? []).join("\n").trim(),
+          ]),
+        );
       } catch (e) {
         if (!cancelled) setError(e instanceof Error ? e.message : String(e));
       } finally {
@@ -179,6 +190,7 @@ export function ProfileClient({
         const body = (await res.json().catch(() => null)) as { error?: string } | null;
         throw new Error(body?.error ?? `save failed (${res.status})`);
       }
+      setStored(draft);
       setSaved(true);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -230,12 +242,9 @@ export function ProfileClient({
         </Field>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="you-copy">Your bots read this to know what matters to you. It gives no rights.</p>
-          <span className="flex items-center gap-3">
-            {saved ? <span className="text-sm text-text2">Saved.</span> : null}
-            <Button variant="primary" disabled={state !== "ready"} onClick={() => void save()}>
-              {state === "saving" ? "Saving…" : "Save"}
-            </Button>
-          </span>
+          <Button variant="primary" disabled={state !== "ready" || !changed} onClick={() => void save()}>
+            <span aria-live="polite">{state === "saving" ? "Saving…" : saved && !changed ? "Saved" : "Save"}</span>
+          </Button>
         </div>
       </div>
     </section>
@@ -371,6 +380,17 @@ export function ProfileClient({
         ) : null}
       </div>
 
+      <div className="mt-6 border-t border-border pt-5" data-testid="your-computer">
+        <h3 className="text-ui-body font-semibold text-text">Your computer</h3>
+        <p className="mt-1 text-ui-body-sm text-text2">
+          Your bots use a browser of their own for you. Watch them work, or take over.
+        </p>
+        <ButtonLink href="/chat/computer" variant="secondary" className="mt-3">
+          Open the computer
+        </ButtonLink>
+      </div>
+
+      <SavedLogins />
       <McpClients signInEnabled={signInEnabled} />
     </section>
     </>

@@ -15,9 +15,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Disclosure } from "@/components/ui/disclosure";
-import { LocalDateTime } from "@/components/ui/local-date-time";
 import { formatSavedShort } from "@/lib/hours-saved";
-import { workDuration } from "./work-progress";
 import type { RunArtifact, RunRecord } from "./work-types";
 
 function artifactHref(path: string): string {
@@ -62,8 +60,7 @@ export function AnswerRunFooter({
     run.analysisMinutesSaved > 0
       ? formatSavedShort(run.analysisMinutesSaved)
       : null;
-  const answeredIn = workDuration(run);
-  const hasEvidence = sources.length > 0 || saved || answeredIn;
+  const hasEvidence = sources.length > 0 || saved;
   if (!hasEvidence && artifacts.length === 0 && followups.length === 0) return null;
   return (
     <footer className="work-answer-footer">
@@ -73,15 +70,6 @@ export function AnswerRunFooter({
             <div>
               <span>Evidence</span>
               <strong>{sources.join(" · ")}</strong>
-            </div>
-          ) : null}
-          {answeredIn && run?.finishedAt ? (
-            <div>
-              <span>Answered in</span>
-              <strong>
-                {answeredIn}
-                <LocalDateTime value={run.finishedAt} className="work-answer-time" />
-              </strong>
             </div>
           ) : null}
           {saved ? (

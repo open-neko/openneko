@@ -388,6 +388,9 @@ components:
             type: string
         price:
           $ref: '#/components/schemas/ModelPrice'
+        decision:
+          type: boolean
+          description: True for a model of the decision kind
     ExternalServiceStatus:
       type: object
       required:
@@ -406,6 +409,7 @@ components:
           - embedding
           - sandbox
           - file-store
+          - computer
           - agent-confinement
         label:
           type: string
@@ -5979,6 +5983,144 @@ paths:
                     type: string
                   message:
                     type: string
+  /auth/oauth/register:
+    post:
+      operationId: postAuthOauthRegister
+      tags:
+      - auth
+      summary: Register an MCP client (RFC 7591)
+      x-access: public
+      security: []
+      description: The client is public. It gets no secret and proves itself with PKCE.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - redirect_uris
+              properties:
+                client_name:
+                  type: string
+                redirect_uris:
+                  type: array
+                  items:
+                    type: string
+      responses:
+        '201':
+          description: The registered client
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  client_id:
+                    type: string
+                  client_id_issued_at:
+                    type: integer
+                  client_name:
+                    type: string
+                  redirect_uris:
+                    type: array
+                    items:
+                      type: string
+                  grant_types:
+                    type: array
+                    items:
+                      type: string
+                  response_types:
+                    type: array
+                    items:
+                      type: string
+                  token_endpoint_auth_method:
+                    type: string
+        '400':
+          description: An OAuth error name and its description
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+                  error_description:
+                    type: string
+        '429':
+          description: Too many clients wait for approval
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+                  error_description:
+                    type: string
+  /auth/oauth/token:
+    post:
+      operationId: postAuthOauthToken
+      tags:
+      - auth
+      summary: Trade an authorization code or a refresh token for tokens of the MCP endpoint
+      x-access: public
+      security: []
+      description: Each answer holds a new refresh token. The earlier refresh token stops.
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required:
+              - grant_type
+              properties:
+                grant_type:
+                  type: string
+                  enum:
+                  - authorization_code
+                  - refresh_token
+                code:
+                  type: string
+                code_verifier:
+                  type: string
+                redirect_uri:
+                  type: string
+                client_id:
+                  type: string
+                refresh_token:
+                  type: string
+                resource:
+                  type: string
+      responses:
+        '200':
+          description: The tokens
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  access_token:
+                    type: string
+                  token_type:
+                    type: string
+                  expires_in:
+                    type: integer
+                  refresh_token:
+                    type: string
+        '400':
+          description: An OAuth error name and its description
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+                  error_description:
+                    type: string
   /auth/logout:
     post:
       operationId: postAuthLogout
@@ -6312,6 +6454,14 @@ paths:
                     type: object
                   routines:
                     type: array
+                  rules:
+                    type: array
+                  watches:
+                    type: array
+                  schedules:
+                    type: array
+                  memories:
+                    type: array
         '401':
           description: No signed-in user
           content:
@@ -6495,6 +6645,366 @@ paths:
                 $ref: '#/components/schemas/Error'
         '404':
           description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /bots/{botId}/schedules/{routineId}:
+    patch:
+      operationId: patchBotsByBotIdSchedulesByRoutineId
+      tags:
+      - bots
+      summary: Pause or resume a timed routine of a bot
+      x-access: signed-in
+      security:
+      - session: []
+      - deviceToken: []
+      parameters:
+      - name: botId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: routineId
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                enabled:
+                  type: boolean
+              required:
+              - enabled
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  ok:
+                    type: boolean
+        '400':
+          description: enabled is not a boolean
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: No signed-in user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    delete:
+      operationId: deleteBotsByBotIdSchedulesByRoutineId
+      tags:
+      - bots
+      summary: Remove a timed routine of a bot
+      x-access: signed-in
+      security:
+      - session: []
+      - deviceToken: []
+      parameters:
+      - name: botId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: routineId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  ok:
+                    type: boolean
+        '401':
+          description: No signed-in user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /bots/{botId}/memories/{memoryId}:
+    delete:
+      operationId: deleteBotsByBotIdMemoriesByMemoryId
+      tags:
+      - bots
+      summary: Delete a note of a bot
+      x-access: signed-in
+      security:
+      - session: []
+      - deviceToken: []
+      parameters:
+      - name: botId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: memoryId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  ok:
+                    type: boolean
+        '401':
+          description: No signed-in user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /group-chats:
+    get:
+      operationId: getGroupChats
+      tags:
+      - bots
+      summary: List the group chats of the person
+      x-access: signed-in
+      security:
+      - session: []
+      - deviceToken: []
+      responses:
+        '200':
+          description: The group chats
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  groups:
+                    type: array
+        '401':
+          description: No signed-in user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    post:
+      operationId: postGroupChats
+      tags:
+      - bots
+      summary: Make a group chat with two to eight of the person's bots
+      x-access: signed-in
+      security:
+      - session: []
+      - deviceToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                botIds:
+                  type: array
+              required:
+              - name
+              - botIds
+      responses:
+        '201':
+          description: The new group chat
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  group:
+                    type: object
+        '400':
+          description: No name, or the bots are not two to eight bots of the person
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: No signed-in user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /group-chats/{threadId}:
+    get:
+      operationId: getGroupChatsByThreadId
+      tags:
+      - bots
+      summary: Get a group chat; group is null for a thread that is no group chat of the person
+      x-access: signed-in
+      security:
+      - session: []
+      - deviceToken: []
+      parameters:
+      - name: threadId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The group chat
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  group:
+                    type: [object, 'null']
+        '401':
+          description: No signed-in user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    delete:
+      operationId: deleteGroupChatsByThreadId
+      tags:
+      - bots
+      summary: Delete a group chat; its bots stay
+      x-access: signed-in
+      security:
+      - session: []
+      - deviceToken: []
+      parameters:
+      - name: threadId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  ok:
+                    type: boolean
+        '401':
+          description: No signed-in user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: A bot has a run in progress in the group chat
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /group-chats/{threadId}/messages:
+    post:
+      operationId: postGroupChatsByThreadIdMessages
+      tags:
+      - bots
+      summary: Write a message that names no bot into a group chat
+      x-access: signed-in
+      security:
+      - session: []
+      - deviceToken: []
+      parameters:
+      - name: threadId
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                message:
+                  type: string
+              required:
+              - message
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  ok:
+                    type: boolean
+        '400':
+          description: No message
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: No signed-in user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: The message names a bot
           content:
             application/json:
               schema:
@@ -7381,6 +7891,143 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /my/oauth/authorize:
+    get:
+      operationId: getMyOauthAuthorize
+      tags:
+      - my
+      summary: Check an MCP client's authorization request and name the client
+      x-access: signed-in
+      security:
+      - session: []
+      description: The query is the query of the authorization request. The route needs a browser session.
+      parameters:
+      - name: client_id
+        in: query
+        required: true
+        schema:
+          type: string
+      - name: redirect_uri
+        in: query
+        required: true
+        schema:
+          type: string
+      - name: response_type
+        in: query
+        required: true
+        schema:
+          type: string
+      - name: code_challenge
+        in: query
+        required: true
+        schema:
+          type: string
+      - name: code_challenge_method
+        in: query
+        required: true
+        schema:
+          type: string
+      - name: state
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: resource
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The client and the host that gets the answer
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - clientName
+                - redirectHost
+                - local
+                additionalProperties: false
+                properties:
+                  clientName:
+                    type: string
+                  redirectHost:
+                    type: string
+                  local:
+                    type: boolean
+        '400':
+          description: The request is not valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: The session is not valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The request came with a device token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    post:
+      operationId: postMyOauthAuthorize
+      tags:
+      - my
+      summary: Approve or deny an MCP client
+      x-access: signed-in
+      security:
+      - session: []
+      description: The route needs a browser session.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - approve
+              - query
+              properties:
+                approve:
+                  type: boolean
+                query:
+                  type: string
+      responses:
+        '200':
+          description: The address that the browser opens next
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - redirect
+                additionalProperties: false
+                properties:
+                  redirect:
+                    type: string
+        '400':
+          description: The request is not valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: The session is not valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The request came with a device token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /my/door-tokens:
     get:
       operationId: getMyDoorTokens
@@ -7531,6 +8178,547 @@ paths:
                 $ref: '#/components/schemas/Error'
         '404':
           description: Token not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /my/computer:
+    get:
+      operationId: getMyComputer
+      summary: Report the state of the signed-in user's computer for their bots
+      tags:
+      - my
+      x-access: signed-in
+      security:
+      - session: []
+      - deviceToken: []
+      description: The route needs a browser session or a token of the person's own app. A request with a door token gets 403.
+      responses:
+        '200':
+          description: The state of the computer
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - available
+                - state
+                - url
+                - title
+                - held
+                additionalProperties: false
+                properties:
+                  available:
+                    type: boolean
+                  state:
+                    type: string
+                    enum:
+                    - awake
+                    - asleep
+                    - none
+                  url:
+                    type: string
+                  title:
+                    type: string
+                  held:
+                    type: boolean
+        '401':
+          description: The session or device token is not valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The request came with a door token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    patch:
+      operationId: patchMyComputer
+      summary: Wake the computer or let it sleep, and take it over or give it back
+      tags:
+      - my
+      x-access: signed-in
+      security:
+      - session: []
+      - deviceToken: []
+      description: The route needs a browser session or a token of the person's own app. A request with a door token gets 403.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                awake:
+                  type: boolean
+                held:
+                  type: boolean
+      responses:
+        '200':
+          description: The state of the computer
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - available
+                - state
+                - url
+                - title
+                - held
+                additionalProperties: false
+                properties:
+                  available:
+                    type: boolean
+                  state:
+                    type: string
+                    enum:
+                    - awake
+                    - asleep
+                    - none
+                  url:
+                    type: string
+                  title:
+                    type: string
+                  held:
+                    type: boolean
+        '400':
+          description: A field is no boolean
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: The session or device token is not valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The request came with a door token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: The install has no computer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /my/computer/screen:
+    get:
+      operationId: getMyComputerScreen
+      summary: Get one picture of the screen of the signed-in user's computer
+      tags:
+      - my
+      x-access: signed-in
+      security:
+      - session: []
+      - deviceToken: []
+      description: The route needs a browser session or a token of the person's own app. A request with a door token gets 403.
+      responses:
+        '200':
+          description: The picture
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+        '401':
+          description: The session or device token is not valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The request came with a door token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: The install has no computer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: The computer sleeps
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /my/computer/input:
+    post:
+      operationId: postMyComputerInput
+      summary: Send one click, scroll, text or key to the computer that the signed-in user holds
+      tags:
+      - my
+      x-access: signed-in
+      security:
+      - session: []
+      - deviceToken: []
+      description: The route needs a browser session or a token of the person's own app. A request with a door token gets 403.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - kind
+              properties:
+                kind:
+                  type: string
+                  enum:
+                  - click
+                  - scroll
+                  - text
+                  - key
+                x:
+                  type: number
+                y:
+                  type: number
+                dy:
+                  type: number
+                text:
+                  type: string
+                key:
+                  type: string
+      responses:
+        '200':
+          description: Input sent
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - ok
+                additionalProperties: false
+                properties:
+                  ok:
+                    type: boolean
+        '400':
+          description: The input is not valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: The session or device token is not valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The request came with a door token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: The install has no computer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: The user does not hold the computer, or it sleeps
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /my/computer/screen/stream:
+    get:
+      operationId: getMyComputerScreenStream
+      summary: Stream the screen of the signed-in user's computer
+      tags:
+      - my
+      x-access: signed-in
+      security:
+      - session: []
+      - deviceToken: []
+      description: The answer is a multipart stream. It sends a new JPEG part each time the screen changes. A view that holds the computer keeps the hold while the stream is open. The route needs a browser session or a token of the person's own app. A request with a door token gets 403.
+      responses:
+        '200':
+          description: The stream of pictures
+          content:
+            multipart/x-mixed-replace: {}
+        '401':
+          description: The session or device token is not valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The request came with a door token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: The install has no computer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: The computer sleeps
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /my/events:
+    get:
+      operationId: getMyEvents
+      summary: Stream the changes that the signed-in user can see
+      tags:
+      - my
+      x-access: signed-in
+      security:
+      - session: []
+      - deviceToken: []
+      description: Each server-sent event names a change by type (run, message, bots or computer) and by ID. The client reads the change through the API. After hello and after resync the client reads everything again.
+      responses:
+        '200':
+          description: Server-sent events
+          content:
+            text/event-stream: {}
+        '401':
+          description: The session or device token is not valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /my/vault:
+    get:
+      operationId: getMyVault
+      tags:
+      - my
+      summary: List the signed-in user's saved site logins, with no password
+      x-access: signed-in
+      security:
+      - session: []
+      - deviceToken: []
+      description: The route needs a browser session or a token of the person's own app. A request with a door token gets 403.
+      responses:
+        '200':
+          description: The saved logins
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - items
+                additionalProperties: false
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                      - id
+                      - site
+                      - login
+                      - createdAt
+                      additionalProperties: false
+                      properties:
+                        id:
+                          type: string
+                        site:
+                          type: string
+                        login:
+                          type: string
+                        createdAt:
+                          type: string
+                        fields:
+                          type: array
+                          description: The named values of an item that is not a site login. No value is returned.
+                          items:
+                            type: object
+                            required:
+                            - name
+                            - label
+                            - secret
+                            additionalProperties: false
+                            properties:
+                              name:
+                                type: string
+                              label:
+                                type: string
+                              secret:
+                                type: boolean
+        '401':
+          description: The session or device token is not valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The request came with a door token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    post:
+      operationId: postMyVault
+      tags:
+      - my
+      summary: Save a site login for the signed-in user's bots; no route returns the password
+      x-access: signed-in
+      security:
+      - session: []
+      - deviceToken: []
+      description: The route needs a browser session or a token of the person's own app. A second save for one site and one login or name replaces the values.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: A site login has login and password. Another secret has name and fields.
+              required:
+              - site
+              properties:
+                site:
+                  type: string
+                login:
+                  type: string
+                password:
+                  type: string
+                name:
+                  type: string
+                fields:
+                  type: array
+                  items:
+                    type: object
+                    required:
+                    - label
+                    - secret
+                    - value
+                    properties:
+                      label:
+                        type: string
+                      secret:
+                        type: boolean
+                      value:
+                        type: string
+      responses:
+        '200':
+          description: The saved login
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - item
+                additionalProperties: false
+                properties:
+                  item:
+                    type: object
+                    required:
+                    - id
+                    - site
+                    - login
+                    - createdAt
+                    additionalProperties: false
+                    properties:
+                      id:
+                        type: string
+                      site:
+                        type: string
+                      login:
+                        type: string
+                      createdAt:
+                        type: string
+                      fields:
+                        type: array
+                        description: The named values of an item that is not a site login. No value is returned.
+                        items:
+                          type: object
+                          required:
+                          - name
+                          - label
+                          - secret
+                          additionalProperties: false
+                          properties:
+                            name:
+                              type: string
+                            label:
+                              type: string
+                            secret:
+                              type: boolean
+        '400':
+          description: The site, the name or a value is missing
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: The session or device token is not valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The request came with a door token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: The vault is full
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /my/vault/{itemId}:
+    delete:
+      operationId: deleteMyVaultByItemId
+      tags:
+      - my
+      summary: Remove one of the signed-in user's saved site logins
+      x-access: signed-in
+      security:
+      - session: []
+      - deviceToken: []
+      description: The route needs a browser session or a token of the person's own app. A request with a door token gets 403.
+      parameters:
+      - name: itemId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Login removed
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - ok
+                additionalProperties: false
+                properties:
+                  ok:
+                    type: boolean
+        '401':
+          description: The session or device token is not valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The request came with a door token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such login
           content:
             application/json:
               schema:

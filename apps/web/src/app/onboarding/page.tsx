@@ -10,6 +10,7 @@ type OnboardingLoadResult =
   | { kind: "settings" }
   | {
       kind: "persona";
+      initialName?: string;
       initialRoleTemplate: string;
       initialFocusAreas: string[];
     }
@@ -54,6 +55,7 @@ export default function OnboardingPage() {
     return (
       <Suspense fallback={null}>
         <PersonaStep
+          initialName={result.initialName ?? ""}
           initialRoleTemplate={result.initialRoleTemplate}
           initialFocusAreas={result.initialFocusAreas}
         />

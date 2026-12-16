@@ -167,7 +167,7 @@ test.describe("STREAM2e a long run folds its earlier notes and steps at phone wi
         .toBe(true);
       const context = await browser.newContext({ baseURL: origin, viewport: { width: 400, height: 760 } });
       const page = await context.newPage();
-      await page.goto(`/work/${threadId}`, { waitUntil: "networkidle" });
+      await page.goto(`/work/${threadId}`, { waitUntil: "load" });
 
       const composer = page.locator("textarea.work-input");
       await composer.fill("How did sales move by region?");
@@ -180,7 +180,8 @@ test.describe("STREAM2e a long run folds its earlier notes and steps at phone wi
       await expect(fold).toContainText("Earlier steps");
       await expect(fold).toContainText("6 notes, 6 steps");
       await expect(fold).not.toHaveAttribute("open", "");
-      await expect(transcript.locator(".work-progress-summary .work-markdown")).toHaveText("Checking region 7");
+      await expect(transcript.locator(".work-status-row")).toContainText("Reading sales orders");
+      await expect(transcript.locator(".work-progress-summary")).toHaveCount(0);
       await expect(transcript.locator(".work-tool-group:not(.work-live-trail .work-tool-group)")).toHaveCount(1);
 
       const live = page.locator(".work-status-row");
@@ -208,7 +209,6 @@ test.describe("STREAM2e a long run folds its earlier notes and steps at phone wi
       await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
       longRun.open();
       await afterScroll.atGate;
-      await expect(transcript.locator(".work-progress-summary .work-markdown")).toHaveText("Checking region 8");
       await expect(fold).toContainText("7 notes, 7 steps");
       expect(await page.evaluate(() => window.scrollY), "a reader who scrolled up stays put").toBe(0);
 

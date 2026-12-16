@@ -712,7 +712,7 @@ func TestManualRunRoute(t *testing.T) {
 	body := decode(t, w)
 	runID, _ := body["workRunId"].(string)
 	wfRunID, _ := body["workflowRunId"].(string)
-	if w.Code != 200 || !isUUID(runID) || !isUUID(wfRunID) || body["threadId"] != threadMine || len(body) != 3 {
+	if w.Code != 200 || !isUUID(runID) || !isUUID(wfRunID) || body["threadId"] == threadMine || len(body) != 3 {
 		t.Fatalf("%d %s", w.Code, w.Body)
 	}
 	if status := waitRun(t, db, runID); status != "completed" {
@@ -722,9 +722,9 @@ func TestManualRunRoute(t *testing.T) {
 		t.Errorf("seed message %q", got.UserMessage)
 	}
 	for sql, want := range map[string]string{
-		`select trigger_kind || ':' || trigger_payload::text || ':' || status || ':' || chain_depth from workflow_run where id = $1`:                                 `manual:{"userMessage": "Check north"}:completed:0`,
-		`select coalesce(actor_user_id, '-') || ':' || actor_role || ':' || w.thread_id from work_run w join workflow_run r on r.work_run_id = w.id where r.id = $1`: "-:service:" + threadMine,
-		`select source || ':' || s.workflow_id from spend_reservation s join workflow_run r on r.work_run_id = s.work_run_id where r.id = $1`:                        "trigger:" + wf.ID,
+		`select trigger_kind || ':' || trigger_payload::text || ':' || status || ':' || chain_depth from workflow_run where id = $1`:                                                                              `manual:{"userMessage": "Check north"}:completed:0`,
+		`select coalesce(actor_user_id, '-') || ':' || actor_role || ':' || (select channel from work_thread where id = w.thread_id) from work_run w join workflow_run r on r.work_run_id = w.id where r.id = $1`: "-:service:workflow",
+		`select source || ':' || s.workflow_id from spend_reservation s join workflow_run r on r.work_run_id = s.work_run_id where r.id = $1`:                                                                     "trigger:" + wf.ID,
 		`select summary from workflow_run where id = $1`: "Stock is fine.",
 	} {
 		if g := rowText(t, db, sql, wfRunID); g != want {

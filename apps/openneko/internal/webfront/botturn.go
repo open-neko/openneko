@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log"
+	"slices"
 	"strings"
 	"sync"
 )
@@ -39,9 +40,21 @@ type botPromptInput struct {
 	Messages                         []promptMessage
 	CurrentUserMessage, PriorSummary string
 	// Event is the output that woke the bot. It is data, with no message.
-	Event   string
-	Rules   []botRule
-	Watches []botWatched
+	Event string
+	// Routine is the instruction of the routine that woke the bot.
+	Routine  string
+	Rules    []botRule
+	Watches  []botWatched
+	Notes    []botNote
+	Routines []botTimed
+	JobTitle string
+	Now      string
+	// Group holds the bots of the group chat. Named marks a turn that a
+	// message started by @name with no message to this bot alone.
+	Group []chatBot
+	Named bool
+	// Computer is true when the bot has a computer.
+	Computer bool
 }
 
 func buildBotPrompt(in botPromptInput) string {
@@ -68,15 +81,41 @@ func buildBotPrompt(in botPromptInput) string {
 		}
 		job += "\n\n" + section("bot_watches", "lines", strings.Join(lines, "\n"))
 	}
+	if len(in.Routines) > 0 {
+		job += "\n\n" + section("bot_routines", "lines", botTimedLines(in.Routines))
+	}
+	if len(in.Notes) > 0 {
+		job += "\n\n" + section("bot_memory", "person", person, "lines", botNoteLines(in.Notes))
+	}
+	if in.Computer {
+		job += "\n\n" + section("bot_computer", "person", person)
+	}
+	if len(in.Group) > 0 {
+		names := make([]string, len(in.Group))
+		for i, m := range in.Group {
+			names[i] = "@" + m.Name
+		}
+		job = section("bot_group", "person", person, "name", in.Bot.Name, "members", strings.Join(names, ", ")) + "\n\n" + job
+	}
+	if title := jsTrim(in.JobTitle); title != "" {
+		job = section("bot_person", "person", person, "title", title) + "\n\n" + job
+	}
 	head := section("bot_turn", "name", in.Bot.Name, "person", person,
-		"company", orDefault(in.Company, "the company"), "job", jsTrim(job))
+		"company", orDefault(in.Company, "the company"), "job", jsTrim(job), "now", in.Now)
 	head = strings.ReplaceAll(head, "\n\n\n\n", "\n\n") + "\n\n"
+	if in.Named {
+		return head + section("bot_named", "summaryBlock", summary, "transcript_lines", formatTranscript(in.Messages), "person", person)
+	}
+	if in.Routine != "" {
+		return head + section("bot_routine_wake", "summaryBlock", summary, "transcript_lines", formatTranscript(in.Messages),
+			"routine", in.Routine, "person", person)
+	}
 	if in.Event != "" {
 		return head + section("bot_wake", "summaryBlock", summary, "transcript_lines", formatTranscript(in.Messages),
 			"event", in.Event, "person", person)
 	}
 	return head + section("transcript", "summaryBlock", summary,
-		"transcript_lines", formatTranscript(in.Messages), "currentUserMessage", in.CurrentUserMessage)
+		"transcript_lines", formatTranscript(in.Messages), "currentUserMessage", botMessageWithSelection(in.CurrentUserMessage))
 }
 
 func (a *API) botPromptNames(ctx context.Context, orgID, userID string) (person, company string, err error) {
@@ -88,12 +127,12 @@ func (a *API) botPromptNames(ctx context.Context, orgID, userID string) (person,
 // runBotCore runs the model loop of a bot turn with the door as its only
 // tool server.
 func (a *API) runBotCore(ctx context.Context, in agentCoreInput) (axRunResult, error) {
-	tools := newToolServer(toolGroup{static: append(a.botDoorTools(in), a.botOwnTools(in)...)})
+	tools := newToolServer(toolGroup{static: slices.Concat(a.botDoorTools(in), a.botOwnTools(in), a.botMemoryTools(in), a.botRoutineTools(in), a.botComputerTools(in))})
 	if in.afterTools != nil {
 		in.afterTools(tools)
 	}
 	o := axTurnOptions{
-		Prompt: in.Prompt, UserMessage: in.UserMessage, OrgID: in.OrgID, ThreadID: in.ThreadID, Tag: "bot " + in.RunID,
+		Prompt: in.Prompt, UserMessage: botMessageWithSelection(in.UserMessage), OrgID: in.OrgID, ThreadID: in.ThreadID, Tag: "bot " + in.RunID,
 		RunID: in.RunID, RunKind: "work", BackendState: in.BackendState,
 		Servers: []string{"neko_door", "neko_bot"}, Tools: tools, NativeDelegationOff: true, NoFileTools: true,
 		TimeoutMs: agentLimitsFor("chat").TimeoutMs + botTurnMarginMs, MaxModelCalls: botMaxModelCalls,
@@ -140,7 +179,8 @@ func (a *API) botDoorTools(in agentCoreInput) []toolDef {
 				return toolResult{}, err
 			}
 		}
-		run, err := a.doorAsk(ctx, act, taskID, message, origin, steps(ctx))
+		_, selection := splitWorkMentions(in.UserMessage)
+		run, err := a.doorAsk(ctx, act, taskID, message+selection, origin, steps(ctx))
 		if err == nil {
 			for _, action := range run.Actions {
 				showMu.Lock()
@@ -174,6 +214,35 @@ func (a *API) botDoorTools(in agentCoreInput) []toolDef {
 				}
 				return ask(ctx, taskID, stringArg(args, "message"))
 			}},
+		{server: "neko_door", name: "show_task_cards",
+			description: "Show the cards of a task under your answer in this chat: its tables, charts, maps and diagrams.",
+			props:       []toolProp{strProp("task_id", 1, 64, true)},
+			call: func(ctx context.Context, args *jsObj) (toolResult, error) {
+				act, err := person(ctx)
+				if err != nil {
+					return botDoorResult(doorRun{}, err)
+				}
+				run, err := a.doorTaskState(ctx, act, jsTrim(stringArg(args, "task_id")))
+				if err != nil {
+					return botDoorResult(doorRun{}, err)
+				}
+				showMu.Lock()
+				again := shown["cards "+run.RunID]
+				shown["cards "+run.RunID] = true
+				showMu.Unlock()
+				if len(run.Surfaces) == 0 || in.Emit == nil {
+					return toolResult{text: "this task has no cards", isError: true}, nil
+				}
+				if !again {
+					// keep marks a card set that stands beside those of other tasks.
+					for _, surface := range run.Surfaces {
+						if err := in.Emit(ctx, jsObjOf("type", "surface", "messages", surface.get("messages"), "keep", true)); err != nil {
+							return toolResult{}, err
+						}
+					}
+				}
+				return toolResult{text: `{"shown":true}`}, nil
+			}},
 		{server: "neko_door", name: "get_task_result",
 			description: "Read the state, the latest answer and the state of each action of a task by its task_id. The result has the same form as that of delegate_task.",
 			props:       []toolProp{strProp("task_id", 1, 64, true)},
@@ -195,7 +264,46 @@ func botDoorResult(run doorRun, err error) (toolResult, error) {
 	if err != nil {
 		return toolResult{}, err
 	}
-	text, err := json.Marshal(doorTask{TaskID: run.ThreadID, Status: run.Status, Answer: run.Answer, Error: run.Error,
-		WaitingApprovals: run.WaitingApprovals, Actions: run.Actions})
+	task := doorTask{TaskID: run.ThreadID, Status: run.Status, Answer: run.Answer, Error: run.Error,
+		WaitingApprovals: run.WaitingApprovals, Actions: run.Actions}
+	for _, card := range run.Cards {
+		var parsed any
+		if json.Unmarshal([]byte(card), &parsed) == nil {
+			task.Cards = append(task.Cards, parsed)
+		}
+	}
+	text, err := json.Marshal(task)
 	return toolResult{text: string(text)}, err
+}
+
+const workMentionSentinel = "\n\n::neko-work-mentions::"
+
+// splitWorkMentions gives a message without its selection block, and the
+// block as the page wrote it.
+func splitWorkMentions(message string) (body, block string) {
+	at := strings.LastIndex(message, workMentionSentinel)
+	if at < 0 {
+		return message, ""
+	}
+	return message[:at], message[at:]
+}
+
+// botMessageWithSelection gives the bot a message with the selection of the
+// person in words.
+func botMessageWithSelection(message string) string {
+	body, block := splitWorkMentions(message)
+	var picks []struct{ Kind, Name string }
+	if block == "" || json.Unmarshal([]byte(strings.TrimPrefix(block, workMentionSentinel)), &picks) != nil {
+		return body
+	}
+	var names []string
+	for _, p := range picks {
+		if (p.Kind == "skill" || p.Kind == "workflow") && p.Name != "" {
+			names = append(names, "the "+p.Kind+" "+p.Name)
+		}
+	}
+	if len(names) == 0 {
+		return body
+	}
+	return body + "\n\n(Selected for this request: " + strings.Join(names, ", ") + ".)"
 }

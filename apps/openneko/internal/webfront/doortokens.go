@@ -48,6 +48,31 @@ func (a *API) browserUser(w http.ResponseWriter, r *http.Request) (orgID, userID
 	return orgID, u.ID, true
 }
 
+// personUser returns the person behind a browser session or behind a token
+// of the person's own app. A door token is for a script: it gets no vault
+// and no computer.
+func (a *API) personUser(w http.ResponseWriter, r *http.Request) (orgID, userID string, ok bool) {
+	ctx := r.Context()
+	deviceID, deviceUser, err := a.Gate.Device(ctx, r.Header.Get("Authorization"))
+	if err != nil {
+		a.fail(w, r, err)
+		return "", "", false
+	}
+	if deviceID == "" {
+		return a.browserUser(w, r)
+	}
+	var kind string
+	if err := a.DB.QueryRow(ctx, `select org_id, kind from app_device where id = $1`, deviceID).Scan(&orgID, &kind); err != nil {
+		a.fail(w, r, err)
+		return "", "", false
+	}
+	if kind != "app" {
+		sendError(w, http.StatusForbidden, "this token is for a script; sign in with the app or a browser")
+		return "", "", false
+	}
+	return orgID, deviceUser, true
+}
+
 // doorTokens is GET /api/v1/my/door-tokens: the person's live tokens.
 func (a *API) doorTokens(w http.ResponseWriter, r *http.Request) {
 	orgID, userID, ok := a.browserUser(w, r)

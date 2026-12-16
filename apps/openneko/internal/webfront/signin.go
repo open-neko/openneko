@@ -259,8 +259,8 @@ func (a *API) deviceToken(w http.ResponseWriter, r *http.Request) {
 		token = prefix + "_" + secret
 		sum := sha256.Sum256([]byte(token))
 		if err := tx.QueryRow(ctx, `
-			insert into app_device (org_id, user_id, name, token_prefix, token_verifier)
-			values ($1, $2, $3, $4, $5) returning id`, orgID, *approvedBy, name, prefix, hex.EncodeToString(sum[:])).Scan(&deviceID); err != nil {
+			insert into app_device (org_id, user_id, name, token_prefix, token_verifier, kind)
+			values ($1, $2, $3, $4, $5, 'app') returning id`, orgID, *approvedBy, name, prefix, hex.EncodeToString(sum[:])).Scan(&deviceID); err != nil {
 			return err
 		}
 		status = "issued"

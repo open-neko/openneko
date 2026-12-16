@@ -2,17 +2,17 @@
 
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { Plus } from "lucide-react";
-import { ButtonLink } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty";
 import { SkeletonList } from "@/components/ui/skeleton";
 import { BotList } from "./BotList";
+import { GroupList } from "./GroupList";
+import { NewChatMenu } from "./NewChatMenu";
 import { CHAT_DESKTOP_QUERY } from "./ChatSidebar";
 import { useBots } from "./useBots";
 
 export default function ChatHome() {
   const router = useRouter();
-  const { bots, failed } = useBots();
+  const { bots, groups, failed } = useBots();
   const latest = bots?.find((bot) => bot.threadId)?.threadId;
 
   useEffect(() => {
@@ -25,9 +25,7 @@ export default function ChatHome() {
     <main className="chat-home">
       <div className="chat-home-head">
         <h1 className="chat-home-title">Chats</h1>
-        <ButtonLink href="/chat/bots/new" variant="ghost" size="icon" aria-label="New bot" title="New bot">
-          <Plus aria-hidden="true" strokeWidth={2} />
-        </ButtonLink>
+        <NewChatMenu />
       </div>
 
       {failed ? (
@@ -35,7 +33,10 @@ export default function ChatHome() {
       ) : bots === null ? (
         <SkeletonList rows={3} variant="row" label="Loading bots" />
       ) : (
-        <BotList bots={bots} />
+        <>
+          <BotList bots={bots} />
+          <GroupList groups={groups} />
+        </>
       )}
     </main>
   );

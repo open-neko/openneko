@@ -28,7 +28,7 @@ const (
 // SandboxOverlay returns the built-in sandbox overlay. When the install does
 // not use it, ok is false and reason says why in one line.
 func (s *Supervisor) SandboxOverlay() (overlay Overlay, ok bool, reason string, err error) {
-	off, err := s.sandboxSwitchedOff()
+	off, err := s.switchedOff(SandboxSwitchEnv, sandboxOffMarker)
 	if err != nil {
 		return Overlay{}, false, "", err
 	}
@@ -59,14 +59,14 @@ func (s *Supervisor) SandboxOverlay() (overlay Overlay, ok bool, reason string, 
 	return Overlay{Name: SandboxOverlayName, Data: data}, true, "", nil
 }
 
-// sandboxSwitchedOff saves a choice from the environment and reads the saved one.
-func (s *Supervisor) sandboxSwitchedOff() (bool, error) {
+// switchedOff saves a choice from the environment and reads the saved one.
+func (s *Supervisor) switchedOff(env, markerName string) (bool, error) {
 	rt, err := s.runtimeDir()
 	if err != nil {
 		return false, err
 	}
-	marker := filepath.Join(rt, sandboxOffMarker)
-	switch value := strings.ToLower(strings.TrimSpace(os.Getenv(SandboxSwitchEnv))); value {
+	marker := filepath.Join(rt, markerName)
+	switch value := strings.ToLower(strings.TrimSpace(os.Getenv(env))); value {
 	case "off":
 		if err := os.MkdirAll(rt, 0o755); err != nil {
 			return false, err
@@ -79,7 +79,7 @@ func (s *Supervisor) sandboxSwitchedOff() (bool, error) {
 		return false, nil
 	case "":
 	default:
-		return false, fmt.Errorf("%s must be on or off (got %q)", SandboxSwitchEnv, value)
+		return false, fmt.Errorf("%s must be on or off (got %q)", env, value)
 	}
 	if _, err := os.Stat(marker); err == nil {
 		return true, nil
@@ -113,7 +113,11 @@ func overrideHasSandbox(raw []byte) (string, error) {
 // SandboxKey returns the key of the built-in sandbox: the environment's, else
 // the saved one, else a new random key that it saves.
 func (s *Supervisor) SandboxKey() (string, error) {
-	if value := os.Getenv(SandboxKeyEnv); value != "" {
+	return s.serviceKey(SandboxKeyEnv, "sandbox")
+}
+
+func (s *Supervisor) serviceKey(env, label string) (string, error) {
+	if value := os.Getenv(env); value != "" {
 		return value, nil
 	}
 	rt, err := s.runtimeDir()
@@ -122,16 +126,16 @@ func (s *Supervisor) SandboxKey() (string, error) {
 	}
 	path := filepath.Join(rt, optionalSecretsFile)
 	saved := readOptionalSecrets(path)
-	if saved[SandboxKeyEnv] != "" {
-		return saved[SandboxKeyEnv], nil
+	if saved[env] != "" {
+		return saved[env], nil
 	}
 	raw := make([]byte, 32)
 	if _, err := rand.Read(raw); err != nil {
 		return "", err
 	}
-	saved[SandboxKeyEnv] = hex.EncodeToString(raw)
+	saved[env] = hex.EncodeToString(raw)
 	if err := writeOptionalSecrets(path, saved); err != nil {
-		return "", fmt.Errorf("save the sandbox key: %w", err)
+		return "", fmt.Errorf("save the %s key: %w", label, err)
 	}
-	return saved[SandboxKeyEnv], nil
+	return saved[env], nil
 }

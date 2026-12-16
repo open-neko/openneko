@@ -63,6 +63,18 @@ export const settingsCases: Case[] = [
     op: "DELETE /my/door-tokens/{deviceId}", name: "needs a browser session", status: 403,
     request: (c) => ({ params: { deviceId: c.ids.unknownId } }),
   },
+  { op: "GET /my/computer", name: "needs a browser session", status: 403 },
+  { op: "PATCH /my/computer", name: "needs a browser session", status: 403, request: { body: { held: false } } },
+  { op: "GET /my/computer/screen", name: "needs a browser session", status: 403 },
+  { op: "GET /my/computer/screen/stream", name: "needs a browser session", status: 403 },
+  { op: "POST /my/computer/input", name: "needs a browser session", status: 403, request: { body: { kind: "key", key: "Return" } } },
+  { op: "GET /my/events", name: "refuses a revoked token", as: "revoked", status: 401 },
+  { op: "GET /my/vault", name: "needs a browser session", status: 403 },
+  { op: "POST /my/vault", name: "needs a browser session", status: 403, request: { body: { site: "supplier.example", login: "contract", password: "contract" } } },
+  {
+    op: "DELETE /my/vault/{itemId}", name: "needs a browser session", status: 403,
+    request: (c) => ({ params: { itemId: c.ids.unknownId } }),
+  },
   {
     op: "GET /my/passkeys", name: "lists the signed-in user's passkeys", status: 200,
     check: (r) => expect(body(r)).toEqual({ passkeys: [] }),

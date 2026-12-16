@@ -215,6 +215,16 @@ func (a *API) startRun(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
+	members, err := a.chatMembers(ctx, threadID)
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	named := namedBots(message, members)
+	if len(members) > 0 && len(named) == 0 {
+		sendJSON(w, http.StatusConflict, obj("error", "Name a bot with @ and its name to get an answer.", "code", "no_bot_named"))
+		return
+	}
 	if err := a.ensureHostConfigProvisioned(ctx, act.OrgID); err != nil {
 		a.fail(w, r, err)
 		return
@@ -250,6 +260,12 @@ func (a *API) startRun(w http.ResponseWriter, r *http.Request) {
 		}
 		a.fail(w, r, err)
 		return
+	}
+	if len(named) > 0 {
+		if err := a.startGroupRun(ctx, act.OrgID, threadID, runID, named, !existing); err != nil {
+			a.fail(w, r, err)
+			return
+		}
 	}
 	if existing {
 		stored, resume, err := a.unstartedRun(ctx, runID)
@@ -548,14 +564,6 @@ func (a *API) prepareWorkflowRun(ctx context.Context, orgID, workflowID, trigger
 	}
 	userID, role := owner.userID, owner.role
 	threadID := from.threadID
-	if threadID == "" && wf.CreatedByThreadID != nil {
-		err := a.DB.QueryRow(ctx, `select b.thread_id::text from bot b join work_thread t on t.id = b.thread_id
-			where b.org_id = $1 and b.thread_id = $2 and ($3 = '' or t.created_by_user_id = $3) limit 1`,
-			orgID, *wf.CreatedByThreadID, wf.OwnerUserID).Scan(&threadID)
-		if err := noRows(err); err != nil {
-			return p, err
-		}
-	}
 	if threadID == "" {
 		if err := a.DB.QueryRow(ctx, `insert into work_thread (org_id, title, channel, backend_state) values ($1, $2, 'workflow', '{}')
 			returning id::text`, orgID, wf.Name).Scan(&threadID); err != nil {

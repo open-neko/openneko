@@ -13,9 +13,9 @@ import {
   useApprovalsCount,
   type NavDestination,
 } from "@/lib/nav";
+import { onChange } from "@/lib/person-events";
 
 const APP_VERSION = process.env.NEXT_PUBLIC_APP_VERSION ?? "0.0.0";
-const VERSION_POLL_MS = 60_000;
 type SessionUser = {
   email: string;
   name: string | null;
@@ -103,13 +103,11 @@ export default function AppRail({ initial }: { initial?: RailIdentity }) {
       }
     };
     void load();
-    // Re-check periodically: the identity fetch is one-shot otherwise, and a
-    // worker blip at page load would leave the profile/signout block missing
-    // until a full reload.
-    const id = setInterval(load, 30_000);
+    // A server that did not answer at page load answers after it comes back.
+    const stop = onChange([], () => void load());
     return () => {
       cancelled = true;
-      clearInterval(id);
+      stop();
     };
   }, [hidden]);
 
@@ -138,10 +136,11 @@ export default function AppRail({ initial }: { initial?: RailIdentity }) {
       }
     };
     void check();
-    const id = setInterval(check, VERSION_POLL_MS);
+    // A new version starts the server again, and the stream then connects again.
+    const stop = onChange([], () => void check());
     return () => {
       cancelled = true;
-      clearInterval(id);
+      stop();
     };
   }, [hidden]);
 

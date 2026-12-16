@@ -210,3 +210,29 @@ func TestClosingBlocksShortenALongFieldAndKeepTheBlock(t *testing.T) {
 		t.Errorf("an empty label must still drop the block")
 	}
 }
+
+func TestKeyFiguresThatTheAnswerShowsAreDropped(t *testing.T) {
+	items := []any{
+		jsObjOf("label", "Peak month", "value", "€12,705.00"),
+		jsObjOf("label", "Orders", "value", "200"),
+		jsObjOf("label", "Growth", "value", "+14%"),
+		jsObjOf("label", "Status", "value", "On track"),
+	}
+	got := unstatedVitals(items, "Revenue peaked at €12,705.\n```neko_cards\n{\"table\":\"Month | Orders\\nMarch | 200\"}\n```")
+	if len(got) != 2 || jsGet(got[0], "label") != "Growth" || jsGet(got[1], "label") != "Status" {
+		t.Fatalf("kept %s", jsStringify(got, false))
+	}
+}
+
+func TestBotReadsASelectionInWords(t *testing.T) {
+	raw := "@quote-check price this\n\n::neko-work-mentions::[{\"kind\":\"skill\",\"id\":\"quote-check\",\"name\":\"quote-check\"},{\"kind\":\"workflow\",\"id\":\"w1\",\"name\":\"Daily orders\"}]"
+	if got := botMessageWithSelection(raw); got != "@quote-check price this\n\n(Selected for this request: the skill quote-check, the workflow Daily orders.)" {
+		t.Fatalf("got %q", got)
+	}
+	if _, block := splitWorkMentions(raw); !strings.HasPrefix(block, "\n\n::neko-work-mentions::[") {
+		t.Fatalf("block %q", block)
+	}
+	if got := botMessageWithSelection("hello"); got != "hello" {
+		t.Fatalf("got %q", got)
+	}
+}

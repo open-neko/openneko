@@ -34,9 +34,6 @@ func TestAFailedScriptStepMarksTheWorkflowRunResult(t *testing.T) {
 	if last := log.all()[len(log.all())-1]; !strings.Contains(last, `"stepError":"`+mark) {
 		t.Fatalf("done event %s", last)
 	}
-	if got := rowText(t, db, `select content from work_message where thread_id = $1 and run_id is null`, threadMine); !strings.Contains(got, mark) {
-		t.Fatalf("bot chat post %q", got)
-	}
 }
 
 func TestAFailedScriptStepMarksTheAPIRunResult(t *testing.T) {

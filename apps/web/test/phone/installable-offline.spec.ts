@@ -1,5 +1,6 @@
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, utimesSync,
+  writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -115,7 +116,7 @@ test.describe("4.3 installable app and offline shell", () => {
       const pageErrors: string[] = [];
       page.on("pageerror", (err) => pageErrors.push(err.message));
 
-      await page.goto("/chat", { waitUntil: "networkidle" });
+      await page.goto("/chat", { waitUntil: "load" });
       await waitForController(page);
 
       const cdp = await page.context().newCDPSession(page);
@@ -190,12 +191,13 @@ test.describe("4.3 installable app and offline shell", () => {
       const context = await browser.newContext({ viewport: { width: 400, height: 860 } });
       const page = await context.newPage();
 
-      await page.goto(`${origin}/chat`, { waitUntil: "networkidle" });
+      await page.goto(`${origin}/chat`, { waitUntil: "load" });
       await waitForController(page);
 
       const initialCaches = await page.evaluate(() => caches.keys());
       expect(initialCaches.length).toBe(1);
-      expect(initialCaches[0]).toMatch(/^openneko-shell-5\.0\.0-/);
+      const { version } = JSON.parse(readFileSync(path.join(__dirname, "../../package.json"), "utf8")) as { version: string };
+      expect(initialCaches[0]!.startsWith(`openneko-shell-${version}-`)).toBe(true);
 
       const indexPath = path.join(distDir, "index.html");
       const swPath = path.join(distDir, "sw.js");
@@ -209,8 +211,13 @@ test.describe("4.3 installable app and offline shell", () => {
         readFileSync(swPath, "utf8").replace(/const SHELL_VERSION = "[^"]+";/, 'const SHELL_VERSION = "5.0.1-next";'),
       );
 
-      await page.reload({ waitUntil: "networkidle" });
-      await expect(page.locator('meta[name="openneko-release"]')).toHaveAttribute("content", "5.0.1-next");
+      // A release comes later than the files it replaces. The server compares
+      // file times by the second, so the new files get a later time.
+      const later = new Date(Date.now() + 5_000);
+      for (const file of [indexPath, swPath, path.join(distDir, "version.json")]) utimesSync(file, later, later);
+
+      await page.reload({ waitUntil: "load" });
+      await expect(page.locator('meta[name="openneko-release"]')).toHaveAttribute("content", "5.0.1-next", { timeout: 20_000 });
 
       await expect
         .poll(() => page.evaluate(() => caches.keys()), { timeout: 10_000 })

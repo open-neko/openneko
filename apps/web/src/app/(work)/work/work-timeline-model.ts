@@ -216,6 +216,11 @@ export function buildRunTimeline(events: WorkEvent[], runId: string): {
           surfaceItem = { kind: "surface", messages: [] };
           items.push(surfaceItem);
         }
+        if (event.keep) {
+          // Card sets that a bot passes on stand side by side.
+          surfaceItem.messages.push(...event.messages);
+          break;
+        }
         for (const message of event.messages) {
           const nextAnswerSurfaceId = canonicalAnswerCreateId(message);
           if (
@@ -267,6 +272,18 @@ export function buildRunTimeline(events: WorkEvent[], runId: string): {
       }
       case "artifact": {
         artifacts.push(event.artifact);
+        break;
+      }
+      case "secret_request": {
+        flushTextSegment();
+        const again = items.some(
+          (item) =>
+            item.kind === "secret_request" &&
+            item.request.kind === event.kind &&
+            item.request.site === event.site &&
+            item.request.name === event.name,
+        );
+        if (!again) items.push({ kind: "secret_request", request: event });
         break;
       }
       case "needs_input": {

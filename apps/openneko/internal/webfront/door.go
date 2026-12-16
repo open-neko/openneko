@@ -39,6 +39,8 @@ type doorTask struct {
 	// Actions are the actions that the agent proposed in this task, each
 	// with its state under the company's rules.
 	Actions []doorAction `json:"actions,omitempty"`
+	// Cards are the cards that the chat shows under the answer of a bot.
+	Cards []any `json:"cards,omitempty"`
 }
 
 type doorRunWorkflowInput struct {
@@ -61,7 +63,7 @@ func (a *API) door(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if act.UserID == "" {
-		w.Header().Set("WWW-Authenticate", "Bearer")
+		w.Header().Set("WWW-Authenticate", doorChallenge(a.publicBaseURL(r), r.Header.Get("Authorization") != ""))
 		sendError(w, http.StatusUnauthorized, "sign in first")
 		return
 	}

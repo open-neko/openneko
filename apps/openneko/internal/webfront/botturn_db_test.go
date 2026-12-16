@@ -2,6 +2,8 @@ package webfront
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -32,6 +34,8 @@ func TestBotTurn(t *testing.T) {
 				return axRunResult{}, ctx.Err()
 			}
 			_ = in.Emit(ctx, statusEvent("Reading the orders"))
+			_ = in.Emit(ctx, jsObjOf("type", "surface", "messages", []any{jsObjOf("createSurface", jsObjOf("surfaceId", "orders"))},
+				"source", []any{`{"title":"Open orders"}`}))
 			return axRunResult{Status: "completed", FinalText: "Five orders are open."}, nil
 		}
 		if task == "" {
@@ -40,6 +44,17 @@ func TestBotTurn(t *testing.T) {
 		res, err := a.botDoorTools(in)[0].call(ctx, jsObjOf("task", task))
 		if err != nil {
 			return axRunResult{}, err
+		}
+		if strings.Contains(task, "chart") {
+			var out doorTask
+			_ = json.Unmarshal([]byte(res.text), &out)
+			for _, d := range a.botDoorTools(in) {
+				if d.name == "show_task_cards" {
+					if shown, err := d.call(ctx, jsObjOf("task_id", out.TaskID)); err != nil || shown.isError {
+						return axRunResult{}, fmt.Errorf("show cards: %v %s", err, shown.text)
+					}
+				}
+			}
 		}
 		mu.Lock()
 		toolText = res.text
@@ -119,6 +134,32 @@ func TestBotTurn(t *testing.T) {
 		at := strings.Index(lines, "Asked the company agent…")
 		if at < 0 || !strings.Contains(lines[at:], "Reading the orders") {
 			t.Fatalf("step lines: %s", lines)
+		}
+		mu.Lock()
+		server := turns[len(turns)-1]
+		mu.Unlock()
+		if server.Bot != nil || server.CardsOff || server.CoreCards {
+			t.Fatalf("the task of a bot ran with no rich cards: %+v %+v", server.CardsOff, server.CoreCards)
+		}
+		if !strings.Contains(text, `"cards":[{"title":"Open orders"}]`) {
+			t.Fatalf("the bot got no card: %s", text)
+		}
+		if got := rowText(t, db, `select count(*)::text from work_run_event where run_id = $1 and kind = 'surface'`, runID); got != "0" {
+			t.Fatal("the bot chat shows cards that the bot did not ask to show")
+		}
+		plan = func(in agentCoreInput) string {
+			if in.Bot != nil {
+				return "Count the open orders, with a chart."
+			}
+			return ""
+		}
+		chartRun := send(threadMine, "Show the open orders as a chart.")
+		if status := waitRun(t, db, chartRun); status != "completed" {
+			t.Fatalf("status %s", status)
+		}
+		if got := rowText(t, db, `select payload::text from work_run_event where run_id = $1 and kind = 'surface'`, chartRun); !strings.Contains(got, `"surfaceId": "orders"`) ||
+			!strings.Contains(got, `"keep": true`) || strings.Contains(got, "source") {
+			t.Fatalf("card in the bot chat: %s", got)
 		}
 		if got := rowText(t, db, `select count(*)::text from work_message where thread_id = $1 and content = 'Five orders are open.'`, threadMine); got != "0" {
 			t.Fatal("the server agent's answer is in the bot chat")

@@ -76,7 +76,7 @@ func stackFiles(ctx context.Context, sup *compose.Supervisor, mode compose.Mode,
 	for _, file := range databaseTLSFiles {
 		_ = os.Unsetenv(file.env)
 	}
-	overlays, err := sandboxOverlays(sup)
+	overlays, err := serviceOverlays(sup)
 	if err != nil {
 		return nil, err
 	}
@@ -338,7 +338,7 @@ func allStackFiles(sup *compose.Supervisor) ([]string, error) {
 	if err := pinImageVersion(sup); err != nil {
 		return nil, err
 	}
-	overlays, err := sandboxOverlays(sup)
+	overlays, err := serviceOverlays(sup)
 	if err != nil {
 		return nil, err
 	}
@@ -362,6 +362,40 @@ func sandboxOverlays(sup *compose.Supervisor) ([]compose.Overlay, error) {
 	return []compose.Overlay{overlay}, nil
 }
 
+// serviceOverlays returns the overlays of the built-in sandbox and the
+// built-in computer service, for each one that the install uses.
+func serviceOverlays(sup *compose.Supervisor) ([]compose.Overlay, error) {
+	overlays, err := sandboxOverlays(sup)
+	if err != nil {
+		return nil, err
+	}
+	overlay, ok, _, err := sup.ComputerOverlay()
+	if err != nil || !ok {
+		return overlays, err
+	}
+	key, err := sup.ComputerKey()
+	if err != nil {
+		return nil, err
+	}
+	if err := os.Setenv(compose.ComputerKeyEnv, key); err != nil {
+		return nil, err
+	}
+	return append(overlays, overlay), nil
+}
+
+// applyComputerFlags turns --computer and --no-computer into the saved switch.
+func applyComputerFlags(on, off bool) error {
+	switch {
+	case on && off:
+		return errors.New("--computer and --no-computer are mutually exclusive")
+	case off:
+		return os.Setenv(compose.ComputerSwitchEnv, "off")
+	case on:
+		return os.Setenv(compose.ComputerSwitchEnv, "on")
+	}
+	return nil
+}
+
 // applySandboxFlags turns --sandbox and --no-sandbox into the saved switch.
 func applySandboxFlags(on, off bool) error {
 	switch {
@@ -379,5 +413,8 @@ func applySandboxFlags(on, off bool) error {
 func noteSandboxSkip(out io.Writer, sup *compose.Supervisor) {
 	if _, ok, reason, err := sup.SandboxOverlay(); err == nil && !ok {
 		fmt.Fprintf(out, "sandbox: OpenNeko does not start the built-in sandbox: %s.\n", reason)
+	}
+	if _, ok, reason, err := sup.ComputerOverlay(); err == nil && !ok {
+		fmt.Fprintf(out, "computer: OpenNeko does not start the built-in computer service: %s.\n", reason)
 	}
 }

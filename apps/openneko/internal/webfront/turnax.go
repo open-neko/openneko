@@ -581,7 +581,7 @@ func runAxOnce(ctx context.Context, cfg *llm.AxBackendConfig, o axTurnOptions, n
 		skillsRoot = o.Workspace.SkillsRoot
 	}
 	mapper := &axEventMapper{emit: emit, route: cfg.Route, skillsRoot: skillsRoot, debug: o.Debug, textVersion: -1.0,
-		trace: traceBinding{OrgID: o.OrgID, RunID: o.RunID, Kind: o.RunKind}, responderEffort: responderEffort, thoughtCount: *notes}
+		trace: traceBinding{OrgID: o.OrgID, RunID: o.RunID, Kind: o.RunKind}, responderEffort: responderEffort, thoughtCount: *notes, question: jsTrim(o.UserMessage)}
 	defer func() { *notes = mapper.thoughtCount }()
 	var result *jsObj
 	protocolError := ""
@@ -683,7 +683,8 @@ func runAxOnce(ctx context.Context, cfg *llm.AxBackendConfig, o axTurnOptions, n
 	if o.Emit != nil && o.WantsCards {
 		text, messages, issues := extractCardFences(ctx, answer, o.RichCards, shownCardRepair(o.RepairCards, emit))
 		if len(messages) > 0 {
-			emit(jsObjOf("type", "surface", "messages", messages))
+			// source holds the cards as the model wrote them, for a reader that is a model.
+			emit(jsObjOf("type", "surface", "messages", messages, "source", cardFenceBodies(answer, o.RichCards)))
 		}
 		if len(issues) > 0 {
 			log.Printf("[ax] cards in the answer not shown: %s", strings.Join(issues, "; "))
@@ -976,6 +977,7 @@ type axEventMapper struct {
 	responderEffort string
 	wroteState      bool
 	toolNames       map[string]string
+	question        string
 }
 
 func (m *axEventMapper) handle(ev axEvent) {
@@ -1029,7 +1031,8 @@ func (m *axEventMapper) handle(ev axEvent) {
 		}
 	case "actor.step", "step.quiet":
 		m.closeThought()
-		if isText && jsTrim(text) != "" {
+		// A step title that repeats the question tells the person nothing.
+		if isText && jsTrim(text) != "" && jsTrim(text) != m.question {
 			m.emit(jsObjOf("type", "status", "message", jsTrim(text)))
 		}
 	case "tool.started":

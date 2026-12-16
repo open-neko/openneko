@@ -198,6 +198,8 @@ const SECOND_AR_ID = "c0a7ac70-0000-4000-8000-000000000497";
 test.use({ channel: "chromium" });
 
 test.describe("Phase 4 gate check (G4)", () => {
+  // The server trusts the test certificate through SSL_CERT_FILE, which Go reads on Linux only.
+  test.skip(process.platform === "darwin", "the sign-in stub needs SSL_CERT_FILE, which Go ignores on macOS");
   test("new user signs in, finishes onboarding, verifies PWA installability, streams and resumes on reload against the scripted model, enables Web Push, registers a passkey, receives a zero-data push notice on an action request, approves with passkey into the audit log, and gets 403 without a passkey", async ({
     browser,
   }) => {
@@ -964,11 +966,12 @@ test.describe("Phase 4 gate check (G4)", () => {
 
       await expect(page).toHaveURL(/\/onboarding$/);
       await expect(
-        page.getByRole("heading", { name: "Define your working context" }),
+        page.getByRole("heading", { name: "Your name and your work" }),
       ).toBeVisible();
       await assertNoHorizontalOverflow(page, "/onboarding (persona)");
 
-      await page.getByLabel("Your role").fill("VP of Operations");
+      await page.getByLabel("Your name").fill("Ada Okafor");
+      await page.getByLabel("Your job title").fill("VP of Operations");
       await page
         .getByLabel("What needs your attention?")
         .fill(["Warehouse stock-outs", "Supplier payment holds"].join(NL));
@@ -1025,7 +1028,7 @@ test.describe("Phase 4 gate check (G4)", () => {
       expect(swState.activeState).toBe("activated");
       expect(swState.scriptURL).toBe(`${origin}/sw.js`);
       if (!swState.controlled) {
-        await page.reload({ waitUntil: "networkidle" });
+        await page.reload({ waitUntil: "load" });
       }
       expect(
         await page.evaluate(() => Boolean(navigator.serviceWorker.controller)),
@@ -1073,7 +1076,7 @@ test.describe("Phase 4 gate check (G4)", () => {
       await assertNoHorizontalOverflow(page, "/chat/t/:threadId (resumed)");
 
       // 5. Turns on Web Push against the local push stub at 400 px.
-      await page.goto(`${origin}/profile`, { waitUntil: "networkidle" });
+      await page.goto(`${origin}/profile`, { waitUntil: "load" });
       await assertNoHorizontalOverflow(page, "/profile");
 
       await expect(
@@ -1120,7 +1123,7 @@ test.describe("Phase 4 gate check (G4)", () => {
 
       // 7. Gets an action request from the scripted model and receives the push notice
       //    (with no business data in it).
-      await page.goto(workThreadUrl, { waitUntil: "networkidle" });
+      await page.goto(workThreadUrl, { waitUntil: "load" });
       await expect(composer).toBeVisible();
       await expect(composer).toBeEnabled();
       await composer.fill("Hold the disputed supplier wire for SKU-999");
@@ -1290,10 +1293,10 @@ test.describe("Phase 4 gate check (G4)", () => {
         g.dispatchEvent(new g.NotificationEvent("notificationclick", { notification: notice! }));
       });
       await page.waitForURL(`${origin}${swNotice.url}`);
-      await page.waitForLoadState("networkidle");
+      await page.waitForLoadState("load");
       await assertNoHorizontalOverflow(page, "/actions");
       await page.goto(`${origin}/actions/${actionRequestId}`, {
-        waitUntil: "networkidle",
+        waitUntil: "load",
       });
       await expect(
         page.getByRole("heading", { name: "Gate4 supplier hold", exact: true }),

@@ -579,6 +579,12 @@ a.chat-bot-chip:hover {
   font-weight: 600;
 }
 
+.bot-row-menu {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .bot-row-side.is-go {
   color: var(--accent);
 }
@@ -712,4 +718,120 @@ a.chat-bot-chip:hover {
   .chat-frame .work-command-surface {
     min-height: calc(100svh - 56px);
   }
+}
+
+.chat-group-faces {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+}
+
+.chat-group-faces > * + * {
+  margin-left: -8px;
+}
+
+.chat-group-pick {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.chat-group-option {
+  align-items: center;
+  min-height: var(--control-touch);
+}
+
+.chat-group-option-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--text);
+  font-weight: 500;
+}
+
+.chat-author-label {
+  margin: 0;
+  color: var(--text2);
+  font-size: var(--type-body-sm);
+  font-weight: 600;
+}
+
+.chat-computer {
+  max-width: none;
+}
+
+.chat-computer-status {
+  margin: 0;
+  color: var(--text2);
+  font-size: var(--type-body-sm);
+}
+
+.chat-computer-screen {
+  display: block;
+  width: 100%;
+  max-width: 1280px;
+  aspect-ratio: 16 / 10;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-inner);
+  background: var(--card);
+  cursor: default;
+}
+
+.chat-computer-screen.is-held {
+  border-color: var(--accent);
+  cursor: pointer;
+}
+
+.chat-computer-screen:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.chat-computer-screen img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+}
+
+.chat-computer-wait {
+  color: var(--text2);
+  font-size: var(--type-body-sm);
+}
+
+.secret-request {
+  display: grid;
+  gap: 12px;
+  max-width: 420px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-inner);
+  background: var(--card);
+}
+
+.secret-request-title {
+  margin: 0;
+  color: var(--text);
+  font-weight: 700;
+}
+
+.secret-request-copy,
+.secret-request-note {
+  margin: 0;
+  color: var(--text2);
+  font-size: var(--type-body-sm);
+}
+
+.chat-mention {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.work-bubble.is-user .chat-mention {
+  color: var(--success);
 }

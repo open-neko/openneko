@@ -12,13 +12,16 @@ import { Textarea } from "@/components/ui/textarea";
  * priorities. The agent reads that exact operator_profile on their runs.
  */
 export default function PersonaStep({
+  initialName,
   initialRoleTemplate,
   initialFocusAreas,
 }: {
+  initialName: string;
   initialRoleTemplate: string;
   initialFocusAreas: string[];
 }) {
   const router = useRouter();
+  const [name, setName] = useState(initialName);
   const [roleTemplate, setRoleTemplate] = useState(initialRoleTemplate);
   const [focusAreas, setFocusAreas] = useState(initialFocusAreas.join("\n"));
   const [submitting, setSubmitting] = useState(false);
@@ -32,6 +35,7 @@ export default function PersonaStep({
         method: "PUT",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
+          name: name.trim(),
           roleTemplate: roleTemplate.trim(),
           focusAreas: focusAreas
             .split("\n")
@@ -49,20 +53,31 @@ export default function PersonaStep({
 
   return (
     <EntryShell
-      title="Define your role."
-      description="This context belongs to your account. It shapes your agent runs without changing another person’s workspace."
+      title="Say who you are."
+      description="This belongs to your account. No other person’s workspace changes."
     >
       <div className="entry-section-head">
-        <p className="entry-section-kicker">Your persona</p>
-        <h2>Define your working context</h2>
+        <p className="entry-section-kicker">About you</p>
+        <h2>Your name and your work</h2>
         <p>
-          Use your real role—not a generic executive seat. You can revise this
-          from the account menu.
+          Your bot and the company agent use this in their work for you. You
+          can change it later.
         </p>
       </div>
       <div className="entry-fields">
         <label className="entry-field">
-          <span>Your role</span>
+          <span>Your name</span>
+          <Input
+            className="entry-control"
+            value={name}
+            maxLength={120}
+            onChange={(event) => setName(event.target.value)}
+            placeholder="Ada Okafor"
+            autoComplete="name"
+          />
+        </label>
+        <label className="entry-field">
+          <span>Your job title</span>
           <Input
             className="entry-control"
             value={roleTemplate}
@@ -99,7 +114,7 @@ export default function PersonaStep({
           variant="primary"
           size="lg"
           onClick={() => void submit()}
-          disabled={submitting || !roleTemplate.trim()}
+          disabled={submitting || !name.trim() || !roleTemplate.trim()}
         >
           {submitting ? "Saving…" : "Open my workspace"}
         </Button>
