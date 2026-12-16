@@ -116,6 +116,7 @@ export function filterWorkMentions(
     .sort(
       (a, b) =>
         a.score - b.score ||
+        Number(b.option.kind === "bot") - Number(a.option.kind === "bot") ||
         a.option.name.localeCompare(b.option.name) ||
         a.option.kind.localeCompare(b.option.kind) ||
         a.option.id.localeCompare(b.option.id),

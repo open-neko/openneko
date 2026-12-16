@@ -826,3 +826,12 @@ a.chat-bot-chip:hover {
   color: var(--text2);
   font-size: var(--type-body-sm);
 }
+
+.chat-mention {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.work-bubble.is-user .chat-mention {
+  color: var(--success);
+}

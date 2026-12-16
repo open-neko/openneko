@@ -387,7 +387,7 @@ func (t *chatTurn) finish(ctx context.Context, res axRunResult) (chatTurnResult,
 	}
 	vitals := extractFence(source, vitalsFence, vitalsShape, false).last()
 	if vitals != nil {
-		if err := st.wrapped(ctx, jsObjOf("type", "vitals", "items", vitals.vals["vitals"])); err != nil {
+		if err := st.wrapped(ctx, jsObjOf("type", "vitals", "items", unstatedVitals(jsArray(vitals.vals["vitals"]), vitalsFence.ReplaceAllString(source, "")))); err != nil {
 			return t.fail(ctx, err)
 		}
 	}

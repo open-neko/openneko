@@ -115,7 +115,7 @@ func buildBotPrompt(in botPromptInput) string {
 			"event", in.Event, "person", person)
 	}
 	return head + section("transcript", "summaryBlock", summary,
-		"transcript_lines", formatTranscript(in.Messages), "currentUserMessage", in.CurrentUserMessage)
+		"transcript_lines", formatTranscript(in.Messages), "currentUserMessage", botMessageWithSelection(in.CurrentUserMessage))
 }
 
 func (a *API) botPromptNames(ctx context.Context, orgID, userID string) (person, company string, err error) {
@@ -132,7 +132,7 @@ func (a *API) runBotCore(ctx context.Context, in agentCoreInput) (axRunResult, e
 		in.afterTools(tools)
 	}
 	o := axTurnOptions{
-		Prompt: in.Prompt, UserMessage: in.UserMessage, OrgID: in.OrgID, ThreadID: in.ThreadID, Tag: "bot " + in.RunID,
+		Prompt: in.Prompt, UserMessage: botMessageWithSelection(in.UserMessage), OrgID: in.OrgID, ThreadID: in.ThreadID, Tag: "bot " + in.RunID,
 		RunID: in.RunID, RunKind: "work", BackendState: in.BackendState,
 		Servers: []string{"neko_door", "neko_bot"}, Tools: tools, NativeDelegationOff: true, NoFileTools: true,
 		TimeoutMs: agentLimitsFor("chat").TimeoutMs + botTurnMarginMs, MaxModelCalls: botMaxModelCalls,
@@ -179,7 +179,8 @@ func (a *API) botDoorTools(in agentCoreInput) []toolDef {
 				return toolResult{}, err
 			}
 		}
-		run, err := a.doorAsk(ctx, act, taskID, message, origin, steps(ctx))
+		_, selection := splitWorkMentions(in.UserMessage)
+		run, err := a.doorAsk(ctx, act, taskID, message+selection, origin, steps(ctx))
 		if err == nil {
 			for _, action := range run.Actions {
 				showMu.Lock()
@@ -273,4 +274,36 @@ func botDoorResult(run doorRun, err error) (toolResult, error) {
 	}
 	text, err := json.Marshal(task)
 	return toolResult{text: string(text)}, err
+}
+
+const workMentionSentinel = "\n\n::neko-work-mentions::"
+
+// splitWorkMentions gives a message without its selection block, and the
+// block as the page wrote it.
+func splitWorkMentions(message string) (body, block string) {
+	at := strings.LastIndex(message, workMentionSentinel)
+	if at < 0 {
+		return message, ""
+	}
+	return message[:at], message[at:]
+}
+
+// botMessageWithSelection gives the bot a message with the selection of the
+// person in words.
+func botMessageWithSelection(message string) string {
+	body, block := splitWorkMentions(message)
+	var picks []struct{ Kind, Name string }
+	if block == "" || json.Unmarshal([]byte(strings.TrimPrefix(block, workMentionSentinel)), &picks) != nil {
+		return body
+	}
+	var names []string
+	for _, p := range picks {
+		if (p.Kind == "skill" || p.Kind == "workflow") && p.Name != "" {
+			names = append(names, "the "+p.Kind+" "+p.Name)
+		}
+	}
+	if len(names) == 0 {
+		return body
+	}
+	return body + "\n\n(Selected for this request: " + strings.Join(names, ", ") + ".)"
 }

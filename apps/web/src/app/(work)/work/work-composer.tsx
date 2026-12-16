@@ -45,7 +45,7 @@ export function useWorkMentions(
 
   const mentionMatches = useMemo(() => {
     if (!mention) return [] as WorkMention[];
-    return filterWorkMentions(bots ?? mentionOptions, mention.query);
+    return filterWorkMentions([...(bots ?? []), ...mentionOptions], mention.query);
   }, [mention, mentionOptions, bots]);
   // Once the query holds a space, the menu stays only while something matches.
   const mentionOpen =
@@ -56,24 +56,19 @@ export function useWorkMentions(
     : 0;
   const mentionActiveOption = mentionMatches[mentionActiveIndex] ?? null;
   const mentionLoading =
-    !bots &&
-    (mentionSourceState.skills === "loading" ||
-      mentionSourceState.workflows === "loading");
-  const mentionErrorCount = bots
-    ? 0
-    : [mentionSourceState.skills, mentionSourceState.workflows].filter(
-        (state) => state === "error",
-      ).length;
-  const mentionSettled =
-    bots !== null ||
-    [mentionSourceState.skills, mentionSourceState.workflows].every(
-      (state) => state === "ready" || state === "error",
-    );
+    mentionSourceState.skills === "loading" ||
+    mentionSourceState.workflows === "loading";
+  const mentionErrorCount = [mentionSourceState.skills, mentionSourceState.workflows].filter(
+    (state) => state === "error",
+  ).length;
+  const mentionSettled = [mentionSourceState.skills, mentionSourceState.workflows].every(
+    (state) => state === "ready" || state === "error",
+  );
 
   // Lazily fetch both catalogs. Promise.allSettled keeps one healthy source
   // visible when the other endpoint fails.
   async function loadMentionOptions() {
-    if (bots || mentionOptionsLoadedRef.current) return;
+    if (mentionOptionsLoadedRef.current) return;
     mentionOptionsLoadedRef.current = true;
     setMentionSourceState({ skills: "loading", workflows: "loading" });
 
@@ -268,15 +263,17 @@ export function WorkComposer({
       >
         {mentionOpen ? (
           <div
-            className="work-mention-picker"
+            className={`work-mention-picker${mentions.forBots ? " is-bots" : ""}`}
             aria-label={mentions.forBots ? "Bots of this group" : "Skills and workflows"}
           >
-            <div className="work-mention-heading" aria-hidden="true">
-              <span>{mentions.forBots ? "Bots of this group" : "Skills and workflows"}</span>
-              {mentionMatches.length > 0 ? (
-                <span className="tabular-nums">{mentionMatches.length}</span>
-              ) : null}
-            </div>
+            {mentions.forBots ? null : (
+              <div className="work-mention-heading" aria-hidden="true">
+                <span>Skills and workflows</span>
+                {mentionMatches.length > 0 ? (
+                  <span className="tabular-nums">{mentionMatches.length}</span>
+                ) : null}
+              </div>
+            )}
             <div className="work-mention-layout">
               <div
                 id="work-capability-listbox"
@@ -307,17 +304,21 @@ export function WorkComposer({
                     }}
                   >
                     <span className="work-mention-option-head">
-                      <Badge
-                        className="work-mention-kind"
-                        variant={option.kind === "skill" ? "success" : "muted"}
-                      >
-                        {option.kind === "skill" ? "Skill" : option.kind === "bot" ? "Bot" : "Workflow"}
-                      </Badge>
+                      {option.kind === "bot" ? null : (
+                        <Badge
+                          className="work-mention-kind"
+                          variant={option.kind === "skill" ? "success" : "muted"}
+                        >
+                          {option.kind === "skill" ? "Skill" : "Workflow"}
+                        </Badge>
+                      )}
                       <span className="work-mention-name">@{option.name}</span>
                     </span>
-                    <span className="work-mention-description">
-                      {option.description}
-                    </span>
+                    {option.kind === "bot" ? null : (
+                      <span className="work-mention-description">
+                        {option.description}
+                      </span>
+                    )}
                   </button>
                 ))}
                 {mentionLoading && mentionMatches.length === 0 ? (
@@ -335,7 +336,7 @@ export function WorkComposer({
                   </div>
                 ) : null}
               </div>
-              {mentionActiveOption ? (
+              {mentionActiveOption && !mentions.forBots ? (
                 <aside
                   id="work-capability-detail"
                   className="work-mention-detail"
@@ -349,11 +350,7 @@ export function WorkComposer({
                         : "muted"
                     }
                   >
-                    {mentionActiveOption.kind === "skill"
-                      ? "Skill"
-                      : mentionActiveOption.kind === "bot"
-                        ? "Bot"
-                        : "Workflow"}
+                    {mentionActiveOption.kind === "skill" ? "Skill" : "Workflow"}
                   </Badge>
                   <strong>@{mentionActiveOption.name}</strong>
                   <p>{mentionActiveOption.description}</p>

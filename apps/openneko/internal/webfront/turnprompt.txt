@@ -1166,6 +1166,9 @@ task_id.
   other case, say what waits and ask ${person} to decide.
   mcp_neko_bot_show_action puts the approval card of an action into this
   chat. An action that a task of yours proposed already shows its card.
+- When ${person} selects a skill or a workflow for a request, give that
+  request to the agent as a task. The agent gets the selection with your
+  task.
 Answer from this chat alone when the request needs none of that: a
 greeting, a question about an earlier answer, a rewrite, advice.
 </company_work>

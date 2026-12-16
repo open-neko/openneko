@@ -26,9 +26,18 @@ const EMPTY_PROMPTS: Array<{ label: string; text: string }> = [
 const ATTACHMENT_LINE = /^- (\S+)\s+\((.+), (\d+) KB\)$/;
 
 /** A user message, with its attached-file lines shown as file links. */
+function WithMentions({ text }: { text: string }) {
+  const parts = text.split(/((?:^|(?<=[\s(]))@[A-Za-z][\w-]{0,40})/);
+  return (
+    <>
+      {parts.map((part, i) => (i % 2 ? <span key={i} className="chat-mention">{part}</span> : part))}
+    </>
+  );
+}
+
 function UserCopy({ content }: { content: string }) {
   const marker = content.search(/(^|\n\n)I've attached (a file|files):\n/);
-  if (marker === -1) return <div className="work-markdown user-copy">{content}</div>;
+  if (marker === -1) return <div className="work-markdown user-copy"><WithMentions text={content} /></div>;
   const text = content.slice(0, marker).trim();
   const files = content
     .slice(marker)
@@ -38,7 +47,7 @@ function UserCopy({ content }: { content: string }) {
   if (files.length === 0) return <div className="work-markdown user-copy">{content}</div>;
   return (
     <div className="work-markdown user-copy">
-      {text ? <div>{text}</div> : null}
+      {text ? <div><WithMentions text={text} /></div> : null}
       <ul className="work-user-attachments" aria-label="Attached files">
         {files.map(([, path, name, kb]) => (
           <li key={path}>

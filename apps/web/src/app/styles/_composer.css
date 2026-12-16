@@ -21,7 +21,7 @@
 .work-composer::before {
   content: "";
   position: absolute;
-  inset: -32px -12px calc(env(safe-area-inset-bottom, 0px) * -1 - 4px) -12px;
+  inset: -32px -12px calc(env(safe-area-inset-bottom, 0px) * -1 - 12px) -12px;
   background: linear-gradient(
     180deg,
     color-mix(in srgb, var(--bg) 0%, transparent) 0%,
@@ -534,4 +534,17 @@
   border: 1px solid color-mix(in srgb, var(--mood-color, var(--border)) 18%, var(--border));
   border-radius: 14px;
   padding: 14px 12px 8px 12px;
+}
+
+.work-mention-picker.is-bots {
+  right: auto;
+  width: min(100%, 420px);
+}
+.work-mention-picker.is-bots .work-mention-layout {
+  grid-template-columns: minmax(0, 1fr);
+  min-height: 0;
+}
+.work-mention-picker.is-bots .work-mention-option {
+  min-height: 40px;
+  justify-content: center;
 }

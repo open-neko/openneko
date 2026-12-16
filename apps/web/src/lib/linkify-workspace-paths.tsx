@@ -45,6 +45,7 @@ export const WORKSPACE_MARKDOWN_COMPONENTS = {
     onClick,
     ...props
   }: AnchorHTMLAttributes<HTMLAnchorElement> & { children?: ReactNode }) {
+    if (href === MENTION_HREF) return <span className="chat-mention">{children}</span>;
     const isFile = typeof href === "string" && (href.startsWith("/api/v1/work/files/") || href.startsWith("/api/work/files/"));
     if (isFile) {
       return (
@@ -69,9 +70,20 @@ export const WORKSPACE_MARKDOWN_COMPONENTS = {
   },
 };
 
+const MENTION_HREF = "#mention";
+const CODE_RE = /(```[\s\S]*?```|`[^`\n]*`)/;
+const MENTION_RE = /(^|[\s(])@([A-Za-z][\w-]{0,40})/g;
+
+function markMentions(md: string): string {
+  return md
+    .split(CODE_RE)
+    .map((part, i) => (i % 2 ? part : part.replace(MENTION_RE, `$1[@$2](${MENTION_HREF})`)))
+    .join("");
+}
+
 export function linkifyWorkspacePaths(md: string): string {
   if (!md) return md;
-  return md
+  return markMentions(md)
     .replace(INLINE_FILE_RE, (_full, path: string) => {
       const rel = relPathFor(path);
       if (!rel) return `\`${path}\``;
