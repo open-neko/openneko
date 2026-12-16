@@ -87,7 +87,7 @@ func (s *chatTurnState) wrapped(ctx context.Context, event any) error {
 		s.sawAnswer = s.sawAnswer || (jsGet(event, "role") == "assistant" && jsTrim(content) != "")
 	case "surface":
 		s.sawAnswer = s.sawAnswer || len(jsArray(jsGet(event, "messages"))) > 0
-	case "action_request_emit", "needs_input", "output_emit":
+	case "action_request_emit", "needs_input", "output_emit", "secret_request":
 		s.sawAnswer = true
 	}
 	if s.needsInput != nil && afterQuestion[typ] {

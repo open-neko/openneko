@@ -2,6 +2,7 @@ package webfront
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/url"
@@ -13,20 +14,63 @@ import (
 	"github.com/open-neko/neko/apps/openneko/internal/config"
 )
 
-// The vault holds a person's site logins for their bots. The server keeps
-// each password encrypted, and no route returns one.
+// The vault holds a person's secrets for their bots: site logins, and items
+// with named values such as an API key or a payment card. The server keeps
+// each secret encrypted, and no route returns one.
 
 const (
 	vaultMaxItems      = 200
 	vaultMaxLoginChars = 200
 	vaultMaxSecret     = 1000
+	vaultMaxFields     = 8
+	vaultMaxLabelChars = 60
 )
+
+// vaultField is one named value of an item. The value is set only on the way
+// into the vault.
+type vaultField struct {
+	Name   string `json:"name"`
+	Label  string `json:"label"`
+	Secret bool   `json:"secret"`
+	Value  string `json:"value,omitempty"`
+}
+
+// vaultFields makes the fields of an item from their labels.
+func vaultFields(secretLabels, plainLabels []string) []vaultField {
+	var out []vaultField
+	seen := map[string]bool{}
+	add := func(labels []string, secret bool) {
+		for _, label := range labels {
+			label = strings.Join(strings.Fields(label), " ")
+			name := strings.Trim(strings.Map(func(r rune) rune {
+				switch {
+				case r >= 'a' && r <= 'z', r >= '0' && r <= '9':
+					return r
+				case r >= 'A' && r <= 'Z':
+					return r + 'a' - 'A'
+				}
+				return '_'
+			}, label), "_")
+			if name == "" || len(label) > vaultMaxLabelChars || seen[name] {
+				continue
+			}
+			seen[name] = true
+			label = strings.ToUpper(label[:1]) + label[1:]
+			out = append(out, vaultField{Name: name, Label: label, Secret: secret})
+		}
+	}
+	add(plainLabels, false)
+	add(secretLabels, true)
+	return out
+}
 
 type vaultItem struct {
 	ID        string `json:"id"`
 	Site      string `json:"site"`
 	Login     string `json:"login"`
 	CreatedAt string `json:"createdAt"`
+	// Fields are the named values of an item that is not a site login.
+	Fields []vaultField `json:"fields,omitempty"`
 }
 
 // vaultSite gives the host of a site that a person or a bot named: a full
@@ -58,7 +102,7 @@ func vaultSiteCovers(site, host string) bool {
 }
 
 func (a *API) vaultList(ctx context.Context, orgID, userID string) ([]vaultItem, error) {
-	rows, err := a.DB.Query(ctx, `select id::text, site, login, created_at from user_vault_item
+	rows, err := a.DB.Query(ctx, `select id::text, site, login, created_at, fields from user_vault_item
 		where org_id = $1 and user_id = $2 order by site, lower(login)`, orgID, userID)
 	if err != nil {
 		return nil, err
@@ -66,24 +110,66 @@ func (a *API) vaultList(ctx context.Context, orgID, userID string) ([]vaultItem,
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (vaultItem, error) {
 		var it vaultItem
 		var created time.Time
-		err := row.Scan(&it.ID, &it.Site, &it.Login, &created)
+		var fields []byte
+		if err := row.Scan(&it.ID, &it.Site, &it.Login, &created, &fields); err != nil {
+			return it, err
+		}
 		it.CreatedAt = jsTime(created)
-		return it, err
+		return it, json.Unmarshal(fields, &it.Fields)
 	})
 }
 
 var (
 	errVaultFull = errors.New("vault full")
 	errVaultSite = errors.New("vault site")
+	// errVaultField: the item has no value with that name.
+	errVaultField = errors.New("vault field")
 )
 
 // vaultSave stores one login. A second save for the same site and login
 // replaces the password.
 func (a *API) vaultSave(ctx context.Context, orgID, userID, site, login, secret string) (vaultItem, error) {
+	return a.vaultStore(ctx, orgID, userID, site, login, secret, nil)
+}
+
+// vaultSaveFields stores one item with named values under a name. A second
+// save for the same site and name replaces the values.
+func (a *API) vaultSaveFields(ctx context.Context, orgID, userID, site, name string, fields []vaultField) (vaultItem, error) {
+	if len(fields) == 0 || len(fields) > vaultMaxFields {
+		return vaultItem{}, errVaultSite
+	}
+	values := map[string]string{}
+	shape := make([]vaultField, len(fields))
+	for i, f := range fields {
+		if f.Name == "" || f.Value == "" || len(f.Value) > vaultMaxSecret {
+			return vaultItem{}, errVaultSite
+		}
+		if _, twice := values[f.Name]; twice {
+			return vaultItem{}, errVaultSite
+		}
+		values[f.Name] = f.Value
+		shape[i] = vaultField{Name: f.Name, Label: f.Label, Secret: f.Secret}
+	}
+	secret, err := json.Marshal(values)
+	if err != nil {
+		return vaultItem{}, err
+	}
+	return a.vaultStore(ctx, orgID, userID, site, name, string(secret), shape)
+}
+
+func (a *API) vaultStore(ctx context.Context, orgID, userID, site, login, secret string, fields []vaultField) (vaultItem, error) {
 	var it vaultItem
 	site, login = vaultSite(site), strings.TrimSpace(login)
-	if site == "" || login == "" || len(login) > vaultMaxLoginChars || secret == "" || len(secret) > vaultMaxSecret {
+	if site == "" || login == "" || len(login) > vaultMaxLoginChars || secret == "" || (fields == nil && len(secret) > vaultMaxSecret) {
 		return it, errVaultSite
+	}
+	shape := []byte("[]")
+	if fields != nil {
+		var err error
+		if shape, err = json.Marshal(fields); err != nil {
+			return it, err
+		}
+		it.Fields = fields
 	}
 	sealed, err := config.EncryptValue(a.SecretsDir, secret)
 	if err != nil {
@@ -97,9 +183,10 @@ func (a *API) vaultSave(ctx context.Context, orgID, userID, site, login, secret 
 		return it, errVaultFull
 	}
 	var created time.Time
-	err = a.DB.QueryRow(ctx, `insert into user_vault_item (org_id, user_id, site, login, secret) values ($1, $2, $3, $4, $5)
-		on conflict (org_id, user_id, site, lower(login)) do update set secret = excluded.secret, login = excluded.login, updated_at = now()
-		returning id::text, site, login, created_at`, orgID, userID, site, login, sealed).Scan(&it.ID, &it.Site, &it.Login, &created)
+	err = a.DB.QueryRow(ctx, `insert into user_vault_item (org_id, user_id, site, login, secret, fields) values ($1, $2, $3, $4, $5, $6::jsonb)
+		on conflict (org_id, user_id, site, lower(login)) do update set secret = excluded.secret, login = excluded.login,
+			fields = excluded.fields, updated_at = now()
+		returning id::text, site, login, created_at`, orgID, userID, site, login, sealed, string(shape)).Scan(&it.ID, &it.Site, &it.Login, &created)
 	it.CreatedAt = jsTime(created)
 	return it, err
 }
@@ -115,6 +202,46 @@ func (a *API) vaultSecret(ctx context.Context, orgID, userID, itemID string) (si
 	}
 	secret, err = config.MaybeDecryptValue(a.SecretsDir, sealed)
 	return site, login, secret, err
+}
+
+// vaultValue opens one value of an item: a field of an item with named
+// values, or "login" and "password" of a site login. Only the server's own
+// typing into the person's browser calls it.
+func (a *API) vaultValue(ctx context.Context, orgID, userID, itemID, field string) (site, value string, secret bool, err error) {
+	var login, sealed string
+	var shape []byte
+	err = a.DB.QueryRow(ctx, `select site, login, secret, fields from user_vault_item where org_id = $1 and user_id = $2 and id = $3::uuid`,
+		orgID, userID, itemID).Scan(&site, &login, &sealed, &shape)
+	if err != nil {
+		return "", "", false, err
+	}
+	var fields []vaultField
+	if err := json.Unmarshal(shape, &fields); err != nil {
+		return "", "", false, err
+	}
+	if len(fields) == 0 && field == "login" {
+		return site, login, false, nil
+	}
+	opened, err := config.MaybeDecryptValue(a.SecretsDir, sealed)
+	if err != nil {
+		return "", "", false, err
+	}
+	if len(fields) == 0 {
+		if field != "password" {
+			return "", "", false, errVaultField
+		}
+		return site, opened, true, nil
+	}
+	values := map[string]string{}
+	if err := json.Unmarshal([]byte(opened), &values); err != nil {
+		return "", "", false, err
+	}
+	for _, f := range fields {
+		if f.Name == field {
+			return site, values[field], f.Secret, nil
+		}
+	}
+	return "", "", false, errVaultField
 }
 
 // vaultItems is GET /api/v1/my/vault.
@@ -143,10 +270,35 @@ func (a *API) vaultItemCreate(w http.ResponseWriter, r *http.Request) {
 		s, _ := v.(string)
 		return s
 	}
-	it, err := a.vaultSave(r.Context(), orgID, userID, text("site"), text("login"), text("password"))
+	var it vaultItem
+	var err error
+	if raw, has := field(body, "fields"); has {
+		var fields []vaultField
+		list, _ := raw.([]any)
+		for _, v := range list {
+			m, _ := v.(map[string]any)
+			label, _ := m["label"].(string)
+			value, _ := m["value"].(string)
+			secret, _ := m["secret"].(bool)
+			labels := [][]string{{label}, nil}
+			if !secret {
+				labels = [][]string{nil, {label}}
+			}
+			made := vaultFields(labels[0], labels[1])
+			if len(made) != 1 {
+				fields = nil
+				break
+			}
+			made[0].Value = value
+			fields = append(fields, made[0])
+		}
+		it, err = a.vaultSaveFields(r.Context(), orgID, userID, text("site"), text("name"), fields)
+	} else {
+		it, err = a.vaultSave(r.Context(), orgID, userID, text("site"), text("login"), text("password"))
+	}
 	switch {
 	case errors.Is(err, errVaultSite):
-		sendError(w, http.StatusBadRequest, "Give the site, the login name and the password.")
+		sendError(w, http.StatusBadRequest, "Give the site, the name and a value for each field.")
 	case errors.Is(err, errVaultFull):
 		sendError(w, http.StatusConflict, "The vault is full. Remove a login first.")
 	case err != nil:

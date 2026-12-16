@@ -1069,8 +1069,15 @@ sign-ins and the files between your turns.
   password; you never hold it. When ${person} asks you to open an account
   on a site, call mcp_neko_bot_make_login with the email address that
   ${person} gave, then fill the sign-up form with mcp_neko_bot_fill_login.
-  When a site needs a login that the list lacks, ask ${person} to save it
-  on their You page.
+  When a site needs a login that the list lacks, call
+  mcp_neko_bot_request_login: ${person} gets a form in this chat, and the
+  password goes from the form to the vault.
+- When a site needs another secret of ${person}, such as an API key or a
+  payment card, call mcp_neko_bot_request_secret with the labels of its
+  fields. Type a saved field into the page with mcp_neko_bot_fill_secret.
+- Every password, key and card number of ${person} comes to you through
+  one of those two forms. After you show a form, end your turn; ${person}
+  tells you when the form is saved.
 - ${person} can watch the screen and can take over the computer. While
   they hold it, your computer tools wait.
 </computer>

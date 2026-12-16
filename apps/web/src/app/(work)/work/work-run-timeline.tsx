@@ -16,6 +16,7 @@ import {
   extractWorkflowSaveEvent,
   stripNekoFences,
 } from "@/components/RuleChatBubble";
+import { SecretRequest } from "@/components/chat/SecretRequest";
 import { presentWorkFailure } from "@/lib/work-failure";
 import { useWorkShell } from "../work-shell-context";
 import { ActionApprovalRow } from "./work-action-approval";
@@ -99,7 +100,7 @@ export function RunTimeline({
   /** The bot's neko at the head of the turn, in place of the route dot. */
   avatar?: React.ReactNode;
 }) {
-  const { insertComposerRef } = useWorkShell();
+  const { insertComposerRef, submitFollowUp } = useWorkShell();
   const presentation = useMemo(
     () => buildRunTimeline(events, run?.id ?? "pending"),
     [events, run?.id],
@@ -235,6 +236,15 @@ export function RunTimeline({
         />
       );
     }
+    if (item.kind === "secret_request") {
+      return (
+        <SecretRequest
+          key={`secret-${item.request.site}-${index}`}
+          request={item.request}
+          onSaved={(text) => submitFollowUp(text)}
+        />
+      );
+    }
     if (item.kind === "notice") {
       return <p key={`notice-${index}`} className="work-run-stopped" role="status">{item.message}</p>;
     }
@@ -281,7 +291,8 @@ export function RunTimeline({
           );
         }
         if (liveFold.has(index)) return null;
-        return (foldTrail && TRAIL_KINDS.has(item.kind)) || (!pending && item.kind === "surface") ? null : renderItem(item, index);
+        if (!pending && (item.kind === "surface" || item.kind === "secret_request")) return null;
+        return foldTrail && TRAIL_KINDS.has(item.kind) ? null : renderItem(item, index);
       })}
 
       {fallbackIsTechnicalFailure ? (
@@ -295,8 +306,12 @@ export function RunTimeline({
         />
       ) : null}
 
-      {/* A finished answer reads text first, then its cards, whatever order the events came in. */}
-      {!pending ? presentation.items.map((item, index) => item.kind === "surface" ? renderItem(item, index) : null) : null}
+      {/* A finished answer reads text first, then its cards and forms, whatever order the events came in. */}
+      {!pending
+        ? presentation.items.map((item, index) =>
+            item.kind === "surface" || item.kind === "secret_request" ? renderItem(item, index) : null,
+          )
+        : null}
 
       {persistedVitals.length > 0 ? (
         <SurfaceBlock messages={persistedVitals} />

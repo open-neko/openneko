@@ -803,3 +803,26 @@ a.chat-bot-chip:hover {
   color: var(--text2);
   font-size: var(--type-body-sm);
 }
+
+.secret-request {
+  display: grid;
+  gap: 12px;
+  max-width: 420px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-inner);
+  background: var(--card);
+}
+
+.secret-request-title {
+  margin: 0;
+  color: var(--text);
+  font-weight: 700;
+}
+
+.secret-request-copy,
+.secret-request-note {
+  margin: 0;
+  color: var(--text2);
+  font-size: var(--type-body-sm);
+}

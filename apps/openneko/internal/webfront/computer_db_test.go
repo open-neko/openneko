@@ -1,6 +1,7 @@
 package webfront
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -215,6 +216,68 @@ func TestBotComputer(t *testing.T) {
 		}
 		if res := tool("make_login", "site", "newshop.example", "login", "AMY@shop.example"); !res.isError {
 			t.Fatal("a second login with one name passed")
+		}
+	})
+
+	t.Run("the bot asks for a login and for another secret with a form in the chat", func(t *testing.T) {
+		if res := tool("request_login", "site", "portal.example"); !res.isError {
+			t.Fatal("a turn with no chat showed a form")
+		}
+		var shown []*jsObj
+		in.Emit = func(_ context.Context, event any) error {
+			shown = append(shown, event.(*jsObj))
+			return nil
+		}
+		defer func() { in.Emit = nil }()
+		res := tool("request_login", "site", "https://www.portal.example/sign-in", "login", "amy")
+		if res.isError || len(shown) != 1 || shown[0].vals["type"] != "secret_request" || shown[0].vals["kind"] != "login" ||
+			shown[0].vals["site"] != "portal.example" || shown[0].vals["name"] != "amy" || shown[0].vals["user_id"] != "member" {
+			t.Fatalf("login form: %+v %v", res, shown)
+		}
+		if res := tool("request_login", "site", " "); !res.isError {
+			t.Fatal("a form with no site passed")
+		}
+		res = tool("request_secret", "site", "pay.example", "name", "Company card", "secret_fields", "Card number, CVC", "plain_fields", "Expiry")
+		fields := jsStringify(shown[len(shown)-1].vals["fields"], false)
+		if res.isError || len(shown) != 2 || shown[1].vals["kind"] != "secret" || shown[1].vals["name"] != "Company card" ||
+			fields != `[{"name":"expiry","label":"Expiry","secret":false},{"name":"card_number","label":"Card number","secret":true},{"name":"cvc","label":"CVC","secret":true}]` {
+			t.Fatalf("secret form: %+v %s", res, fields)
+		}
+		if res := tool("request_secret", "site", "pay.example", "name", "Card", "secret_fields", " , "); !res.isError {
+			t.Fatal("a form with no field passed")
+		}
+	})
+
+	t.Run("the server types a field of a saved secret on its site only", func(t *testing.T) {
+		res := call(f, http.MethodPost, "/api/v1/my/vault", `{"site":"pay.example","name":"Company card","fields":[
+			{"label":"Expiry","secret":false,"value":"12/29"},{"label":"Card number","secret":true,"value":"4111-0000"}]}`, sessionCookie("member"))
+		if res.Code != http.StatusOK || strings.Contains(res.Body.String(), "4111") || strings.Contains(res.Body.String(), "12/29") {
+			t.Fatalf("save: %d %s", res.Code, res.Body)
+		}
+		id := decode(t, res)["item"].(map[string]any)["id"].(string)
+		if sealed := rowText(t, db, `select secret from user_vault_item where id = $1::uuid`, id); !strings.HasPrefix(sealed, "enc:v1:") {
+			t.Fatalf("stored %q", sealed[:7])
+		}
+		if list := tool("list_logins"); !strings.Contains(list.text, `"fields":["expiry","card_number"]`) || strings.Contains(list.text, "4111") {
+			t.Fatalf("list: %s", list.text)
+		}
+		tool("open_page", "url", "https://evil.example/pay")
+		if res := tool("fill_secret", "login_id", id, "field", "card_number", "ref", "e1"); !res.isError {
+			t.Fatal("a fill on another site passed")
+		}
+		tool("open_page", "url", "https://shop.pay.example/checkout")
+		if res := tool("fill_secret", "login_id", id, "field", "pin", "ref", "e1"); !res.isError {
+			t.Fatal("a fill of a field that the secret lacks passed")
+		}
+		out := tool("fill_secret", "login_id", id, "field", "card_number", "ref", "e1")
+		if out.isError || strings.Contains(out.text, "4111") {
+			t.Fatalf("fill: %+v", out)
+		}
+		fake.mu.Lock()
+		typed := fake.acts[len(fake.acts)-1]
+		fake.mu.Unlock()
+		if typed["text"] != "4111-0000" || typed["secret"] != true {
+			t.Fatalf("typed %v", typed)
 		}
 	})
 

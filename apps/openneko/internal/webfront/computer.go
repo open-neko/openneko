@@ -255,6 +255,29 @@ func (a *API) botComputerTools(in agentCoreInput) []toolDef {
 		}
 		return res, nil
 	}
+	// request shows the person a form that saves values to their vault.
+	request := func(ctx context.Context, rawSite, kind, name string, fields []vaultField) (toolResult, error) {
+		userID, _, err := person(ctx)
+		if err != nil {
+			return botJSON(nil, err)
+		}
+		site := vaultSite(rawSite)
+		if site == "" {
+			return botJSON(nil, doorRefusal("site is the address of the site"))
+		}
+		if in.Emit == nil {
+			return botJSON(nil, doorRefusal("this turn has no chat that can show a form"))
+		}
+		if err := in.Emit(ctx, jsObjOf("type", "secret_request", "kind", kind, "site", site, "name", name,
+			"fields", jsFromGo(fields), "user_id", userID)); err != nil {
+			return toolResult{}, err
+		}
+		names := make([]string, len(fields))
+		for i, f := range fields {
+			names[i] = f.Name
+		}
+		return botJSON(map[string]any{"shown": true, "site": site, "fields": names}, nil)
+	}
 	return []toolDef{
 		{server: "neko_bot", name: "open_page",
 			description: "Open a web address in the browser of your computer." + pageResult,
@@ -337,16 +360,23 @@ func (a *API) botComputerTools(in agentCoreInput) []toolDef {
 				return botJSON(map[string]any{"saved": true}, nil)
 			}},
 		{server: "neko_bot", name: "list_logins",
-			description: "List the site logins that your person saved for you: each has a login_id, a site and a login name. No tool shows a password." + result,
+			description: "List the logins and the other secrets that your person saved for you: each has a login_id, a site and a name, and a secret that is not a login has its field names. No tool shows a secret value." + result,
 			call: func(ctx context.Context, _ *jsObj) (toolResult, error) {
 				userID, _, err := person(ctx)
 				if err != nil {
 					return botJSON(nil, err)
 				}
 				list, err := a.vaultList(ctx, orgID, userID)
-				out := make([]map[string]string, len(list))
+				out := make([]map[string]any, len(list))
 				for i, it := range list {
-					out[i] = map[string]string{"login_id": it.ID, "site": it.Site, "login": it.Login}
+					out[i] = map[string]any{"login_id": it.ID, "site": it.Site, "login": it.Login}
+					if len(it.Fields) > 0 {
+						names := make([]string, len(it.Fields))
+						for j, f := range it.Fields {
+							names[j] = f.Name
+						}
+						out[i] = map[string]any{"login_id": it.ID, "site": it.Site, "name": it.Login, "fields": names}
+					}
 				}
 				return botJSON(map[string]any{"logins": out}, err)
 			}},
@@ -420,6 +450,62 @@ func (a *API) botComputerTools(in agentCoreInput) []toolDef {
 					return botJSON(nil, doorRefusal("the vault of your person is full"))
 				}
 				return botJSON(map[string]any{"login_id": it.ID, "site": it.Site, "login": it.Login}, err)
+			}},
+		{server: "neko_bot", name: "fill_secret",
+			description: "Type one field of a saved secret into the element ref of the page that the browser shows. The page must be on the site of the secret." + pageResult,
+			props:       []toolProp{strProp("login_id", 1, 64, true), strProp("field", 1, 64, true), strProp("ref", 1, 64, true)},
+			call: func(ctx context.Context, args *jsObj) (toolResult, error) {
+				userID, id, err := person(ctx)
+				if err != nil {
+					return botJSON(nil, err)
+				}
+				itemID, ref := jsTrim(stringArg(args, "login_id")), jsTrim(stringArg(args, "ref"))
+				if !isUUID(itemID) || ref == "" {
+					return botJSON(nil, doorRefusal("send a login_id from list_logins, one of its fields and a ref of the page"))
+				}
+				site, value, secret, err := a.vaultValue(ctx, orgID, userID, itemID, jsTrim(stringArg(args, "field")))
+				if errors.Is(err, pgx.ErrNoRows) || errors.Is(err, errVaultField) {
+					return botJSON(nil, doorRefusal("no such secret or field; read the list with list_logins"))
+				}
+				if err != nil {
+					return toolResult{}, err
+				}
+				now, err := a.computerAct(ctx, orgID, userID, id, map[string]any{"kind": "look"})
+				if err != nil {
+					return botJSON(nil, err)
+				}
+				at, _ := url.Parse(now.URL)
+				if at == nil || at.Scheme != "https" && !isLoopbackHost(at.Hostname()) || !vaultSiteCovers(site, at.Hostname()) {
+					return botJSON(nil, doorRefusal("the browser shows another site than "+site+"; open the page of "+site+" first"))
+				}
+				page, err := a.computerAct(ctx, orgID, userID, id, map[string]any{"kind": "type", "ref": ref, "text": value, "secret": secret})
+				if err != nil {
+					return botJSON(nil, err)
+				}
+				if secret {
+					page.Page = strings.ReplaceAll(page.Page, value, "••••••••")
+				}
+				return botJSON(page, nil)
+			}},
+		{server: "neko_bot", name: "request_login",
+			description: "Show your person a form in this chat to save a login for a site. The password goes from the form to the vault and you never see it. Your person tells you when the login is saved." + result,
+			props:       []toolProp{strProp("site", 1, 253, true), strProp("login", 0, vaultMaxLoginChars, false)},
+			call: func(ctx context.Context, args *jsObj) (toolResult, error) {
+				login := jsTrim(stringArg(args, "login"))
+				return request(ctx, stringArg(args, "site"), "login", login, []vaultField{
+					{Name: "login", Label: "Login name", Value: login}, {Name: "password", Label: "Password", Secret: true}})
+			}},
+		{server: "neko_bot", name: "request_secret",
+			description: "Show your person a form in this chat to save a secret that is not a login, such as an API key or a payment card, for use on one site. name is the name of the secret. secret_fields and plain_fields are the labels of its fields, with a comma between labels. The values go from the form to the vault and you never see them. Your person tells you when the secret is saved." + result,
+			props: []toolProp{strProp("site", 1, 253, true), strProp("name", 1, vaultMaxLoginChars, true),
+				strProp("secret_fields", 1, 600, true), strProp("plain_fields", 0, 600, false)},
+			call: func(ctx context.Context, args *jsObj) (toolResult, error) {
+				fields := vaultFields(strings.Split(stringArg(args, "secret_fields"), ","), strings.Split(stringArg(args, "plain_fields"), ","))
+				name := jsTrim(stringArg(args, "name"))
+				if name == "" || len(fields) == 0 || len(fields) > vaultMaxFields {
+					return botJSON(nil, doorRefusal(fmt.Sprintf("send a name and 1 to %d field labels", vaultMaxFields)))
+				}
+				return request(ctx, stringArg(args, "site"), "secret", name, fields)
 			}},
 	}
 }

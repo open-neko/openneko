@@ -90,6 +90,14 @@ export type WorkEvent =
       rejection_reason?: string;
     }
   | {
+      type: "secret_request";
+      kind: "login" | "secret";
+      site: string;
+      name: string;
+      fields: Array<{ name: string; label: string; secret: boolean; value?: string }>;
+      user_id?: string;
+    }
+  | {
       type: "needs_input";
       question: string;
       options?: string[];
@@ -187,6 +195,7 @@ export type TimelineItem =
       kind: "needs_input";
       request: Extract<WorkEvent, { type: "needs_input" }>;
     }
+  | { kind: "secret_request"; request: Extract<WorkEvent, { type: "secret_request" }> }
   | { kind: "error"; message: string }
   | { kind: "notice"; message: string }
   | { kind: "stopped" };

@@ -8256,6 +8256,23 @@ paths:
                           type: string
                         createdAt:
                           type: string
+                        fields:
+                          type: array
+                          description: The named values of an item that is not a site login. No value is returned.
+                          items:
+                            type: object
+                            required:
+                            - name
+                            - label
+                            - secret
+                            additionalProperties: false
+                            properties:
+                              name:
+                                type: string
+                              label:
+                                type: string
+                              secret:
+                                type: boolean
         '401':
           description: The session or device token is not valid
           content:
@@ -8277,17 +8294,16 @@ paths:
       security:
       - session: []
       - deviceToken: []
-      description: The route needs a browser session. A second save for one site and login replaces the password.
+      description: The route needs a browser session or a token of the person's own app. A second save for one site and one login or name replaces the values.
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
+              description: A site login has login and password. Another secret has name and fields.
               required:
               - site
-              - login
-              - password
               properties:
                 site:
                   type: string
@@ -8295,6 +8311,23 @@ paths:
                   type: string
                 password:
                   type: string
+                name:
+                  type: string
+                fields:
+                  type: array
+                  items:
+                    type: object
+                    required:
+                    - label
+                    - secret
+                    - value
+                    properties:
+                      label:
+                        type: string
+                      secret:
+                        type: boolean
+                      value:
+                        type: string
       responses:
         '200':
           description: The saved login
@@ -8323,8 +8356,25 @@ paths:
                         type: string
                       createdAt:
                         type: string
+                      fields:
+                        type: array
+                        description: The named values of an item that is not a site login. No value is returned.
+                        items:
+                          type: object
+                          required:
+                          - name
+                          - label
+                          - secret
+                          additionalProperties: false
+                          properties:
+                            name:
+                              type: string
+                            label:
+                              type: string
+                            secret:
+                              type: boolean
         '400':
-          description: The site, the login name or the password is missing
+          description: The site, the name or a value is missing
           content:
             application/json:
               schema:
