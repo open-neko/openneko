@@ -14,7 +14,6 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -107,22 +106,45 @@ func (a *API) computerJSON(ctx context.Context, method, id, path string, body, o
 }
 
 // A person who takes over holds the computer: the tools of their bots wait.
-// The live view renews the hold while it is open.
-var computerHolds sync.Map
-
-func computerHeld(id string) bool {
-	until, ok := computerHolds.Load(id)
-	return ok && time.Now().Before(until.(time.Time))
+// The live view renews the hold while it is open. The hold is a row, so
+// each process of the server sees it.
+func (a *API) computerHeld(ctx context.Context, orgID, userID string) bool {
+	var held bool
+	_ = a.DB.QueryRow(ctx, `select exists (select 1 from user_computer_hold
+		where org_id = $1 and user_id = $2 and held_until > now())`, orgID, userID).Scan(&held)
+	return held
 }
 
-func (a *API) computerAct(ctx context.Context, id string, act map[string]any) (computerPage, error) {
+func (a *API) computerHold(ctx context.Context, orgID, userID string, held bool) error {
+	var err error
+	if held {
+		_, err = a.DB.Exec(ctx, `insert into user_computer_hold (org_id, user_id, held_until)
+			values ($1, $2, now() + make_interval(secs => $3))
+			on conflict (org_id, user_id) do update set held_until = excluded.held_until`, orgID, userID, computerHoldFor.Seconds())
+	} else {
+		_, err = a.DB.Exec(ctx, `delete from user_computer_hold where org_id = $1 and user_id = $2`, orgID, userID)
+	}
+	return err
+}
+
+// computerRenew keeps a live hold; it does not bring back a hold that ended.
+func (a *API) computerRenew(ctx context.Context, orgID, userID string) bool {
+	tag, err := a.DB.Exec(ctx, `update user_computer_hold set held_until = now() + make_interval(secs => $3)
+		where org_id = $1 and user_id = $2 and held_until > now()`, orgID, userID, computerHoldFor.Seconds())
+	return err == nil && tag.RowsAffected() == 1
+}
+
+func (a *API) computerAct(ctx context.Context, orgID, userID, id string, act map[string]any) (computerPage, error) {
 	var page computerPage
-	if computerHeld(id) {
+	if a.computerHeld(ctx, orgID, userID) {
 		return page, doorRefusal("your person holds the computer now; tell them that you wait, and end the turn")
 	}
 	err := a.computerJSON(ctx, http.MethodPost, id, "/act", act, &page)
 	if len(page.Page) > computerPageMaxChars {
 		page.Page = page.Page[:computerPageMaxChars] + "\n(the page goes on; scroll to read more)"
+	}
+	if err == nil {
+		a.notifyPerson(ctx, orgID, userID, "computer")
 	}
 	return page, err
 }
@@ -162,7 +184,7 @@ func (a *API) botComputerTools(in agentCoreInput) []toolDef {
 	}
 	act := func(build func(args *jsObj) (map[string]any, error)) func(ctx context.Context, args *jsObj) (toolResult, error) {
 		return func(ctx context.Context, args *jsObj) (toolResult, error) {
-			_, id, err := person(ctx)
+			userID, id, err := person(ctx)
 			if err != nil {
 				return botJSON(nil, err)
 			}
@@ -170,7 +192,7 @@ func (a *API) botComputerTools(in agentCoreInput) []toolDef {
 			if err != nil {
 				return botJSON(nil, err)
 			}
-			return botJSON(a.computerAct(ctx, id, body))
+			return botJSON(a.computerAct(ctx, orgID, userID, id, body))
 		}
 	}
 	file := func(ctx context.Context, method, path string, body io.Reader) (*http.Response, error) {
@@ -312,7 +334,7 @@ func (a *API) botComputerTools(in agentCoreInput) []toolDef {
 				if err != nil {
 					return toolResult{}, err
 				}
-				now, err := a.computerAct(ctx, id, map[string]any{"kind": "look"})
+				now, err := a.computerAct(ctx, orgID, userID, id, map[string]any{"kind": "look"})
 				if err != nil {
 					return botJSON(nil, err)
 				}
@@ -322,12 +344,12 @@ func (a *API) botComputerTools(in agentCoreInput) []toolDef {
 				}
 				page := now
 				if nameRef != "" {
-					if page, err = a.computerAct(ctx, id, map[string]any{"kind": "type", "ref": nameRef, "text": login}); err != nil {
+					if page, err = a.computerAct(ctx, orgID, userID, id, map[string]any{"kind": "type", "ref": nameRef, "text": login}); err != nil {
 						return botJSON(nil, err)
 					}
 				}
 				if passRef != "" {
-					if page, err = a.computerAct(ctx, id, map[string]any{"kind": "type", "ref": passRef, "text": secret, "secret": true}); err != nil {
+					if page, err = a.computerAct(ctx, orgID, userID, id, map[string]any{"kind": "type", "ref": passRef, "text": secret, "secret": true}); err != nil {
 						return botJSON(nil, err)
 					}
 				}
@@ -373,7 +395,7 @@ func isLoopbackHost(host string) bool {
 
 // computerInfo is GET /api/v1/my/computer.
 func (a *API) computerInfo(w http.ResponseWriter, r *http.Request) {
-	orgID, userID, ok := a.browserUser(w, r)
+	orgID, userID, ok := a.personUser(w, r)
 	if !ok {
 		return
 	}
@@ -387,13 +409,13 @@ func (a *API) computerInfo(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, r, err)
 		return
 	}
-	sendJSON(w, http.StatusOK, map[string]any{"available": true, "state": st.State, "url": st.URL, "title": st.Title, "held": computerHeld(id)})
+	sendJSON(w, http.StatusOK, map[string]any{"available": true, "state": st.State, "url": st.URL, "title": st.Title, "held": a.computerHeld(r.Context(), orgID, userID)})
 }
 
 // computerSet is PATCH /api/v1/my/computer: wake it or let it sleep, and
 // take it over or give it back.
 func (a *API) computerSet(w http.ResponseWriter, r *http.Request) {
-	orgID, userID, ok := a.browserUser(w, r)
+	orgID, userID, ok := a.personUser(w, r)
 	if !ok {
 		return
 	}
@@ -420,19 +442,19 @@ func (a *API) computerSet(w http.ResponseWriter, r *http.Request) {
 			sendError(w, http.StatusBadRequest, "Send held as true or false.")
 			return
 		}
-		if held {
-			computerHolds.Store(id, time.Now().Add(computerHoldFor))
-		} else {
-			computerHolds.Delete(id)
+		if err := a.computerHold(r.Context(), orgID, userID, held); err != nil {
+			a.fail(w, r, err)
+			return
 		}
 	}
+	a.notifyPerson(r.Context(), orgID, userID, "computer")
 	a.computerInfo(w, r)
 }
 
 // computerScreen is GET /api/v1/my/computer/screen: one picture of the
-// screen. A view that holds the computer renews the hold with each picture.
+// screen.
 func (a *API) computerScreen(w http.ResponseWriter, r *http.Request) {
-	orgID, userID, ok := a.browserUser(w, r)
+	orgID, userID, ok := a.personUser(w, r)
 	if !ok {
 		return
 	}
@@ -452,18 +474,80 @@ func (a *API) computerScreen(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer res.Body.Close()
-	if computerHeld(id) {
-		computerHolds.Store(id, time.Now().Add(computerHoldFor))
-	}
+	a.computerRenew(r.Context(), orgID, userID)
 	w.Header().Set("Content-Type", "image/jpeg")
 	w.Header().Set("Cache-Control", "no-store")
 	_, _ = io.Copy(w, io.LimitReader(res.Body, 8<<20))
 }
 
+var computerStreamHTTP = &http.Client{}
+
+// computerScreenStream is GET /api/v1/my/computer/screen/stream: the screen
+// as a multipart stream that sends a new JPEG part when the screen changes.
+// A view that holds the computer keeps the hold while its stream is open.
+func (a *API) computerScreenStream(w http.ResponseWriter, r *http.Request) {
+	orgID, userID, ok := a.personUser(w, r)
+	if !ok {
+		return
+	}
+	if !a.computerOn() {
+		sendError(w, http.StatusNotFound, "This install has no computer.")
+		return
+	}
+	ctx := r.Context()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(a.ComputerURL, "/")+"/v1/computers/"+computerID(orgID, userID)+"/screen/stream", nil)
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	req.Header.Set("Authorization", "Bearer "+a.ComputerKey)
+	res, err := computerStreamHTTP.Do(req)
+	if err != nil {
+		a.fail(w, r, fmt.Errorf("computer service: %w", err))
+		return
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		sendError(w, http.StatusConflict, "The computer sleeps.")
+		return
+	}
+	done := make(chan struct{})
+	defer close(done)
+	go func() {
+		tick := time.NewTicker(computerHoldFor / 4)
+		defer tick.Stop()
+		for {
+			select {
+			case <-done:
+				return
+			case <-tick.C:
+				a.computerRenew(context.WithoutCancel(ctx), orgID, userID)
+			}
+		}
+	}()
+	w.Header().Set("Content-Type", res.Header.Get("Content-Type"))
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-Accel-Buffering", "no")
+	w.WriteHeader(http.StatusOK)
+	rc := http.NewResponseController(w)
+	buf := make([]byte, 64<<10)
+	for {
+		n, err := res.Body.Read(buf)
+		if n > 0 {
+			if _, werr := w.Write(buf[:n]); werr != nil || rc.Flush() != nil {
+				return
+			}
+		}
+		if err != nil {
+			return
+		}
+	}
+}
+
 // computerInput is POST /api/v1/my/computer/input: one click, text or key of
 // a person who holds the computer.
 func (a *API) computerInput(w http.ResponseWriter, r *http.Request) {
-	orgID, userID, ok := a.browserUser(w, r)
+	orgID, userID, ok := a.personUser(w, r)
 	if !ok {
 		return
 	}
@@ -472,7 +556,7 @@ func (a *API) computerInput(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := computerID(orgID, userID)
-	if !computerHeld(id) {
+	if !a.computerRenew(r.Context(), orgID, userID) {
 		sendError(w, http.StatusConflict, "Take over the computer first.")
 		return
 	}
@@ -521,6 +605,5 @@ func (a *API) computerInput(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, r, err)
 		return
 	}
-	computerHolds.Store(id, time.Now().Add(computerHoldFor))
 	sendJSON(w, http.StatusOK, map[string]any{"ok": true})
 }

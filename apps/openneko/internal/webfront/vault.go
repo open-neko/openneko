@@ -119,7 +119,7 @@ func (a *API) vaultSecret(ctx context.Context, orgID, userID, itemID string) (si
 
 // vaultItems is GET /api/v1/my/vault.
 func (a *API) vaultItems(w http.ResponseWriter, r *http.Request) {
-	orgID, userID, ok := a.browserUser(w, r)
+	orgID, userID, ok := a.personUser(w, r)
 	if !ok {
 		return
 	}
@@ -133,7 +133,7 @@ func (a *API) vaultItems(w http.ResponseWriter, r *http.Request) {
 
 // vaultItemCreate is POST /api/v1/my/vault.
 func (a *API) vaultItemCreate(w http.ResponseWriter, r *http.Request) {
-	orgID, userID, ok := a.browserUser(w, r)
+	orgID, userID, ok := a.personUser(w, r)
 	if !ok {
 		return
 	}
@@ -158,7 +158,7 @@ func (a *API) vaultItemCreate(w http.ResponseWriter, r *http.Request) {
 
 // vaultItemDelete is DELETE /api/v1/my/vault/{itemId}.
 func (a *API) vaultItemDelete(w http.ResponseWriter, r *http.Request) {
-	orgID, userID, ok := a.browserUser(w, r)
+	orgID, userID, ok := a.personUser(w, r)
 	if !ok {
 		return
 	}

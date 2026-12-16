@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"crypto/subtle"
@@ -306,6 +307,7 @@ func (s *Server) handler() http.Handler {
 	mux.HandleFunc("POST /v1/computers/{id}/act", s.guard(s.act))
 	mux.HandleFunc("POST /v1/computers/{id}/input", s.guard(s.input))
 	mux.HandleFunc("GET /v1/computers/{id}/screen", s.guard(s.screen))
+	mux.HandleFunc("GET /v1/computers/{id}/screen/stream", s.check(s.screenStream))
 	mux.HandleFunc("GET /v1/computers/{id}/files", s.guard(s.files))
 	mux.HandleFunc("/v1/computers/{id}/files/{path...}", s.guard(s.file))
 	return mux
@@ -327,7 +329,8 @@ func fail(w http.ResponseWriter, err error) {
 	sendJSON(w, http.StatusInternalServerError, map[string]string{"error": "the computer failed; try again"})
 }
 
-func (s *Server) guard(next func(w http.ResponseWriter, r *http.Request, d *desktop)) http.HandlerFunc {
+// check lets a request with the key and a good id through.
+func (s *Server) check(next func(w http.ResponseWriter, r *http.Request, d *desktop)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		key, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 		if !ok || subtle.ConstantTimeCompare([]byte(key), []byte(s.Key)) != 1 {
@@ -339,12 +342,18 @@ func (s *Server) guard(next func(w http.ResponseWriter, r *http.Request, d *desk
 			sendJSON(w, http.StatusBadRequest, map[string]string{"error": "bad computer id"})
 			return
 		}
-		d := s.desktopOf(id)
 		r.Body = http.MaxBytesReader(w, r.Body, fileMaxSize)
+		next(w, r, s.desktopOf(id))
+	}
+}
+
+// guard is check, and it holds the desktop for the one request.
+func (s *Server) guard(next func(w http.ResponseWriter, r *http.Request, d *desktop)) http.HandlerFunc {
+	return s.check(func(w http.ResponseWriter, r *http.Request, d *desktop) {
 		d.mu.Lock()
 		defer d.mu.Unlock()
 		next(w, r, d)
-	}
+	})
 }
 
 func (s *Server) state(w http.ResponseWriter, r *http.Request, d *desktop) {
@@ -398,6 +407,85 @@ func (s *Server) screen(w http.ResponseWriter, r *http.Request, d *desktop) {
 	}
 	w.Header().Set("Content-Type", "image/jpeg")
 	_, _ = w.Write(raw)
+}
+
+// frames runs in the desktop. It writes the size of a picture and then the
+// picture each time the screen changes, and a line with 0 now and then, so
+// that it ends when its reader is gone.
+const frames = `cd "$XDG_RUNTIME_DIR" || exit 1
+new=frame.$$.jpg; old=sent.$$.jpg; quiet=0
+trap 'rm -f "$new" "$old"' EXIT
+while :; do
+  scrot -o -q 60 "$new" 2>/dev/null || exit 0
+  if cmp -s "$new" "$old"; then
+    quiet=$((quiet + 1))
+    if [ "$quiet" -ge 12 ]; then quiet=0; echo 0 || exit 0; fi
+  else
+    cp "$new" "$old"; quiet=0
+    stat -c %s "$old" || exit 0
+    cat "$old" || exit 0
+  fi
+  sleep 0.25
+done`
+
+// screenStream sends the screen as a multipart stream: one JPEG part each
+// time the screen changes. It holds no lock, so a bot acts while a person
+// watches.
+func (s *Server) screenStream(w http.ResponseWriter, r *http.Request, d *desktop) {
+	d.mu.Lock()
+	awake := d.awake
+	d.mu.Unlock()
+	if !awake {
+		fail(w, refusal("the computer sleeps"))
+		return
+	}
+	cmd := exec.CommandContext(r.Context(), "docker", "exec", d.name, "sh", "-c", frames)
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	if err := cmd.Start(); err != nil {
+		fail(w, err)
+		return
+	}
+	defer func() { _ = cmd.Process.Kill(); _ = cmd.Wait() }()
+	w.Header().Set("Content-Type", "multipart/x-mixed-replace; boundary=frame")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusOK)
+	rc := http.NewResponseController(w)
+	in := bufio.NewReader(out)
+	for {
+		line, err := in.ReadString('\n')
+		if err != nil {
+			return
+		}
+		size, err := strconv.Atoi(strings.TrimSpace(line))
+		if err != nil || size < 0 || size > 16<<20 {
+			return
+		}
+		d.mu.Lock()
+		still := d.awake
+		if still {
+			d.lastUse = time.Now()
+		}
+		d.mu.Unlock()
+		if !still {
+			return
+		}
+		if size == 0 {
+			continue
+		}
+		if _, err := fmt.Fprintf(w, "--frame\r\nContent-Type: image/jpeg\r\nContent-Length: %d\r\n\r\n", size); err != nil {
+			return
+		}
+		if _, err := io.CopyN(w, in, int64(size)); err != nil {
+			return
+		}
+		if _, err := w.Write([]byte("\r\n")); err != nil || rc.Flush() != nil {
+			return
+		}
+	}
 }
 
 // input is one click, scroll, text or key of a person who took over.

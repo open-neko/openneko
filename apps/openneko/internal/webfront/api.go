@@ -44,6 +44,8 @@ type API struct {
 	// ComputerURL names the computer service for the bots; empty means no
 	// bot has a computer. ComputerKey is its bearer key.
 	ComputerURL, ComputerKey string
+
+	personHub eventHub
 	// SignInClient overrides the HTTP client for outbound sign-in and SSO
 	// setup calls; tests set it.
 	SignInClient *http.Client
@@ -149,6 +151,8 @@ var GoRoutes = map[string][]string{
 	"/api/v1/my/door-tokens/{deviceId}":                           {"DELETE"},
 	"/api/v1/my/computer":                                         {"GET", "PATCH"},
 	"/api/v1/my/computer/screen":                                  {"GET"},
+	"/api/v1/my/computer/screen/stream":                           {"GET"},
+	"/api/v1/my/events":                                           {"GET"},
 	"/api/v1/my/computer/input":                                   {"POST"},
 	"/api/v1/my/vault":                                            {"GET", "POST"},
 	"/api/v1/my/vault/{itemId}":                                   {"DELETE"},
@@ -336,6 +340,8 @@ func (a *API) table() map[string]map[string]http.HandlerFunc {
 			"/api/v1/my/door-tokens/{deviceId}":                           {"DELETE": a.doorTokenDelete},
 			"/api/v1/my/computer":                                         {"GET": a.computerInfo, "PATCH": a.computerSet},
 			"/api/v1/my/computer/screen":                                  {"GET": a.computerScreen},
+			"/api/v1/my/computer/screen/stream":                           {"GET": a.computerScreenStream},
+			"/api/v1/my/events":                                           {"GET": a.personEventStream},
 			"/api/v1/my/computer/input":                                   {"POST": a.computerInput},
 			"/api/v1/my/vault":                                            {"GET": a.vaultItems, "POST": a.vaultItemCreate},
 			"/api/v1/my/vault/{itemId}":                                   {"DELETE": a.vaultItemDelete},

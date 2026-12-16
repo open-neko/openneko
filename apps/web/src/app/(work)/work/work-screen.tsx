@@ -1,6 +1,7 @@
 "use client";
 
 import { acknowledgeWorkStartup } from "@/lib/work-startup-timing";
+import { onPersonEvent } from "@/lib/person-events";
 
 import "@/a2ui/components";
 import {
@@ -134,9 +135,8 @@ export default function WorkScreen() {
   const routeThreadId =
     typeof params?.threadId === "string" ? params.threadId : null;
   const { bot: threadBot } = useThreadBot(routeThreadId, inBotChat);
-  const { groups, markSeen, reload: reloadBots } = useBots();
+  const { bots: listedBots, groups, markSeen, reload: reloadBots } = useBots();
   const group = (inBotChat && groups.find((g) => g.threadId === routeThreadId)) || null;
-  const inGroup = group !== null;
   const groupBots = useMemo(
     () =>
       group
@@ -337,8 +337,9 @@ export default function WorkScreen() {
   }, [gateChecked, gateError, routeThreadId]);
 
   // A bot chat in front of the reader is a read chat: clear its marker in the chat list.
+  const threadUnread = listedBots?.some((b) => b.threadId === activeThreadId && b.unread) ?? false;
   useEffect(() => {
-    if (!inBotChat || !activeThreadId || !bundle) return;
+    if (!inBotChat || !activeThreadId || !bundle || !threadUnread) return;
     const threadId = activeThreadId;
     const seen = () => {
       if (document.visibilityState === "visible" && document.hasFocus()) markSeen(threadId);
@@ -346,10 +347,10 @@ export default function WorkScreen() {
     seen();
     window.addEventListener("focus", seen);
     return () => window.removeEventListener("focus", seen);
-  }, [inBotChat, activeThreadId, bundle, markSeen]);
+  }, [inBotChat, activeThreadId, bundle, markSeen, threadUnread]);
 
-  // A routine can reply in a bot chat while it is open. Check for a new or
-  // finished run when the reader returns to the tab and once a minute.
+  // A routine or another bot can reply in a chat while it is open. The
+  // server tells this client about each new run, and the run then streams.
   const latestRunRef = useRef<{ id: string; status: string } | null>(null);
   useEffect(() => {
     const last = bundle?.runs[bundle.runs.length - 1];
@@ -377,15 +378,18 @@ export default function WorkScreen() {
     };
     const onVisible = () => void refresh();
     document.addEventListener("visibilitychange", onVisible);
-    // A bot of a group answers a message that named it some time after the message.
-    const timer = window.setInterval(onVisible, inGroup ? 5_000 : 60_000);
+    const stop = onPersonEvent((event) => {
+      if (event.type === "resync" || ((event.type === "run" || event.type === "message") && event.threadId === threadId)) {
+        void refresh();
+      }
+    });
     return () => {
       document.removeEventListener("visibilitychange", onVisible);
-      window.clearInterval(timer);
+      stop();
     };
     // resumeLatestInFlightRun is a stable closure over component state.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [inBotChat, routeThreadId, inGroup]);
+  }, [inBotChat, routeThreadId]);
 
   // Follow new output only while the reader is at the bottom of a running
   // thread. Opening a thread, scrolling up, or clicking into the transcript

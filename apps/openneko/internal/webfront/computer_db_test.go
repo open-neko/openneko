@@ -1,6 +1,8 @@
 package webfront
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -61,6 +63,9 @@ func (c *fakeComputer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewDecoder(r.Body).Decode(&in)
 		c.acts = append(c.acts, in)
 		w.Write([]byte(`{}`))
+	case rest == "screen/stream":
+		w.Header().Set("Content-Type", "multipart/x-mixed-replace; boundary=frame")
+		w.Write([]byte("--frame\r\nContent-Type: image/jpeg\r\nContent-Length: 4\r\n\r\njpeg\r\n"))
 	case rest == "screen":
 		if !c.awake {
 			http.Error(w, `{"error":"the computer sleeps"}`, http.StatusConflict)
@@ -115,8 +120,6 @@ func TestBotComputer(t *testing.T) {
 	srv := httptest.NewServer(fake)
 	t.Cleanup(srv.Close)
 	a.ComputerURL, a.ComputerKey = srv.URL, "computer-key"
-	id := computerID("org", "member")
-	t.Cleanup(func() { computerHolds.Delete(id) })
 
 	tool := func(name string, pairs ...any) toolResult {
 		t.Helper()
@@ -235,6 +238,18 @@ func TestBotComputer(t *testing.T) {
 		if res := call(f, http.MethodGet, "/api/v1/my/computer/screen", "", member); res.Code != http.StatusOK || res.Body.String() != "jpeg" {
 			t.Fatalf("screen: %d", res.Code)
 		}
+		res = call(f, http.MethodGet, "/api/v1/my/computer/screen/stream", "", member)
+		if res.Code != http.StatusOK || !strings.Contains(res.Body.String(), "jpeg") || !strings.HasPrefix(res.Header().Get("Content-Type"), "multipart/x-mixed-replace") {
+			t.Fatalf("screen stream: %d %q", res.Code, res.Header().Get("Content-Type"))
+		}
+		seed(t, db, `update user_computer_hold set held_until = now() - interval '1 second'`)
+		if res := call(f, http.MethodPost, "/api/v1/my/computer/input", `{"kind":"key","key":"Return"}`, member); res.Code != http.StatusConflict {
+			t.Fatalf("input after the hold ended: %d", res.Code)
+		}
+		if res := tool("look_at_page"); res.isError {
+			t.Fatalf("the bot waits after the hold ended: %s", res.text)
+		}
+		call(f, http.MethodPatch, "/api/v1/my/computer", `{"held":true}`, member)
 		if res := call(f, http.MethodPatch, "/api/v1/my/computer", `{"held":false}`, member); decode(t, res)["held"] != false {
 			t.Fatalf("give back: %s", res.Body)
 		}
@@ -246,6 +261,28 @@ func TestBotComputer(t *testing.T) {
 		}
 		if res := call(f, http.MethodGet, "/api/v1/my/computer/screen", "", member); res.Code != http.StatusConflict {
 			t.Fatalf("screen of a computer that sleeps: %d", res.Code)
+		}
+	})
+
+	t.Run("a token of the person's app acts as the person; a door token does not", func(t *testing.T) {
+		token := func(kind, mark string) map[string]string {
+			tok := "onk_dev_" + strings.Repeat(mark, 12) + "_" + strings.Repeat("A", 43)
+			sum := sha256.Sum256([]byte(tok))
+			seed(t, db, `insert into app_device (org_id, user_id, name, token_prefix, token_verifier, kind) values ('org', 'member', $1, $2, $3, $1)`,
+				kind, "onk_dev_"+strings.Repeat(mark, 12), hex.EncodeToString(sum[:]))
+			return map[string]string{"Authorization": "Bearer " + tok}
+		}
+		app, door := token("app", "a"), token("door", "d")
+		for _, path := range []string{"/api/v1/my/computer", "/api/v1/my/vault"} {
+			if res := call(f, http.MethodGet, path, "", app); res.Code != http.StatusOK {
+				t.Fatalf("app token on %s: %d %s", path, res.Code, res.Body)
+			}
+			if res := call(f, http.MethodGet, path, "", door); res.Code != http.StatusForbidden {
+				t.Fatalf("door token on %s: %d", path, res.Code)
+			}
+		}
+		if res := call(f, http.MethodGet, "/api/v1/my/door-tokens", "", app); res.Code != http.StatusForbidden {
+			t.Fatalf("an app token read the tokens: %d", res.Code)
 		}
 	})
 

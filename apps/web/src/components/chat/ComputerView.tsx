@@ -1,10 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ActionGroup } from "@/components/ui/action-group";
 import { EmptyState } from "@/components/ui/empty";
 import { SkeletonList } from "@/components/ui/skeleton";
+import { onPersonEvent } from "@/lib/person-events";
 
 type Computer = { available: boolean; state: "awake" | "asleep" | "none"; url: string; title: string; held: boolean };
 
@@ -27,10 +28,9 @@ const KEYS: Record<string, string> = {
 
 export default function ComputerView() {
   const [computer, setComputer] = useState<Computer | null>(null);
-  const [picture, setPicture] = useState<string | null>(null);
+  const [stream, setStream] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const pictureRef = useRef<string | null>(null);
 
   const load = useCallback(async () => {
     const res = await fetch("/api/v1/my/computer", { cache: "no-store" }).catch(() => null);
@@ -52,41 +52,14 @@ export default function ComputerView() {
   }, []);
 
   const awake = computer?.state === "awake";
-  useEffect(() => {
-    if (!awake) return;
-    let stopped = false;
-    let timer = 0;
-    let count = 0;
-    async function next() {
-      if (stopped) return;
-      if (document.visibilityState === "visible") {
-        // The page of the browser changes while a bot or the person works.
-        if (++count % 5 === 0) void load();
-        const res = await fetch("/api/v1/my/computer/screen", { cache: "no-store" }).catch(() => null);
-        if (stopped) return;
-        if (res?.ok) {
-          const url = URL.createObjectURL(await res.blob());
-          if (pictureRef.current) URL.revokeObjectURL(pictureRef.current);
-          pictureRef.current = url;
-          setPicture(url);
-        } else if (res?.status === 409) {
-          void load();
-        }
-      }
-      timer = window.setTimeout(next, 1000);
-    }
-    void next();
-    return () => {
-      stopped = true;
-      window.clearTimeout(timer);
-    };
-  }, [awake, load]);
-
+  // The server tells this client when the computer wakes, sleeps, changes
+  // its page or changes hands.
   useEffect(
-    () => () => {
-      if (pictureRef.current) URL.revokeObjectURL(pictureRef.current);
-    },
-    [],
+    () =>
+      onPersonEvent((event) => {
+        if (event.type === "computer" || event.type === "resync") void load();
+      }),
+    [load],
   );
 
   async function change(body: { awake?: boolean; held?: boolean }) {
@@ -99,7 +72,7 @@ export default function ComputerView() {
     }).catch(() => null);
     if (res?.ok) setComputer((await res.json()) as Computer);
     else setError("The computer did not answer. Try again.");
-    if (body.awake === false) setPicture(null);
+    if (body.awake === true) setStream((n) => n + 1);
     setBusy(false);
   }
 
@@ -192,11 +165,13 @@ export default function ComputerView() {
               event.preventDefault();
             }}
           >
-            {picture ? (
-              <img src={picture} alt="" draggable={false} />
-            ) : (
-              <span className="chat-computer-wait">The screen loads…</span>
-            )}
+            <img
+              key={stream}
+              src={`/api/v1/my/computer/screen/stream?view=${stream}`}
+              alt=""
+              draggable={false}
+              onError={() => void load()}
+            />
           </button>
         </>
       ) : (

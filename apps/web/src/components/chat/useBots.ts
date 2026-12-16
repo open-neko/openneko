@@ -3,6 +3,7 @@
 import { createContext, createElement, useCallback, useContext, useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import type { BotSummary, GroupChat } from "@/lib/bots";
+import { onPersonEvent } from "@/lib/person-events";
 
 type BotsState = { bots: BotSummary[] | null; groups: GroupChat[]; failed: boolean };
 
@@ -20,9 +21,6 @@ const BotsContext = createContext<BotsContextValue>({
   markSeen: () => {},
   markRunning: () => {},
 });
-
-const REFRESH_MS = 60_000;
-const RUNNING_REFRESH_MS = 10_000;
 
 export function BotsProvider({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -49,20 +47,24 @@ export function BotsProvider({ children }: { children: React.ReactNode }) {
     };
   }, [pathname, version]);
 
-  // A routine can reply while the user is elsewhere: refresh the list now and then,
-  // and more often while a run is in progress so its neko stops when the run ends.
-  const anyRunning = (state.bots?.some((b) => b.running) ?? false) || state.groups.some((g) => g.running);
+  // The server tells this client when a bot, a chat or a run changes.
   useEffect(() => {
+    let timer: number | null = null;
     const refresh = () => {
-      if (document.visibilityState === "visible") setVersion((v) => v + 1);
+      if (timer !== null) return;
+      timer = window.setTimeout(() => {
+        timer = null;
+        setVersion((v) => v + 1);
+      }, 150);
     };
-    document.addEventListener("visibilitychange", refresh);
-    const timer = window.setInterval(refresh, anyRunning ? RUNNING_REFRESH_MS : REFRESH_MS);
+    const stop = onPersonEvent((event) => {
+      if (event.type !== "computer") refresh();
+    });
     return () => {
-      document.removeEventListener("visibilitychange", refresh);
-      window.clearInterval(timer);
+      stop();
+      if (timer !== null) window.clearTimeout(timer);
     };
-  }, [anyRunning]);
+  }, []);
 
   const reload = useCallback(() => setVersion((v) => v + 1), []);
   const markSeen = useCallback((threadId: string) => {

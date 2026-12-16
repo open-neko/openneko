@@ -7913,7 +7913,8 @@ paths:
       x-access: signed-in
       security:
       - session: []
-      description: The route needs a browser session. A request with a device token gets 403.
+      - deviceToken: []
+      description: The route needs a browser session or a token of the person's own app. A request with a door token gets 403.
       responses:
         '200':
           description: The state of the computer
@@ -7950,7 +7951,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
         '403':
-          description: The request came with a device token
+          description: The request came with a door token
           content:
             application/json:
               schema:
@@ -7963,7 +7964,8 @@ paths:
       x-access: signed-in
       security:
       - session: []
-      description: The route needs a browser session. A request with a device token gets 403.
+      - deviceToken: []
+      description: The route needs a browser session or a token of the person's own app. A request with a door token gets 403.
       requestBody:
         required: true
         content:
@@ -8017,7 +8019,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
         '403':
-          description: The request came with a device token
+          description: The request came with a door token
           content:
             application/json:
               schema:
@@ -8037,7 +8039,8 @@ paths:
       x-access: signed-in
       security:
       - session: []
-      description: The route needs a browser session. A request with a device token gets 403.
+      - deviceToken: []
+      description: The route needs a browser session or a token of the person's own app. A request with a door token gets 403.
       responses:
         '200':
           description: The picture
@@ -8053,7 +8056,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
         '403':
-          description: The request came with a device token
+          description: The request came with a door token
           content:
             application/json:
               schema:
@@ -8079,7 +8082,8 @@ paths:
       x-access: signed-in
       security:
       - session: []
-      description: The route needs a browser session. A request with a device token gets 403.
+      - deviceToken: []
+      description: The route needs a browser session or a token of the person's own app. A request with a door token gets 403.
       requestBody:
         required: true
         content:
@@ -8132,7 +8136,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
         '403':
-          description: The request came with a device token
+          description: The request came with a door token
           content:
             application/json:
               schema:
@@ -8149,6 +8153,68 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /my/computer/screen/stream:
+    get:
+      operationId: getMyComputerScreenStream
+      summary: Stream the screen of the signed-in user's computer
+      tags:
+      - my
+      x-access: signed-in
+      security:
+      - session: []
+      - deviceToken: []
+      description: The answer is a multipart stream. It sends a new JPEG part each time the screen changes. A view that holds the computer keeps the hold while the stream is open. The route needs a browser session or a token of the person's own app. A request with a door token gets 403.
+      responses:
+        '200':
+          description: The stream of pictures
+          content:
+            multipart/x-mixed-replace: {}
+        '401':
+          description: The session or device token is not valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The request came with a door token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: The install has no computer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: The computer sleeps
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /my/events:
+    get:
+      operationId: getMyEvents
+      summary: Stream the changes that the signed-in user can see
+      tags:
+      - my
+      x-access: signed-in
+      security:
+      - session: []
+      - deviceToken: []
+      description: Each server-sent event names a change by type (run, message, bots or computer) and by ID. The client reads the change through the API. After hello and after resync the client reads everything again.
+      responses:
+        '200':
+          description: Server-sent events
+          content:
+            text/event-stream: {}
+        '401':
+          description: The session or device token is not valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /my/vault:
     get:
       operationId: getMyVault
@@ -8158,7 +8224,8 @@ paths:
       x-access: signed-in
       security:
       - session: []
-      description: The route needs a browser session. A request with a device token gets 403.
+      - deviceToken: []
+      description: The route needs a browser session or a token of the person's own app. A request with a door token gets 403.
       responses:
         '200':
           description: The saved logins
@@ -8196,7 +8263,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
         '403':
-          description: The request came with a device token
+          description: The request came with a door token
           content:
             application/json:
               schema:
@@ -8209,6 +8276,7 @@ paths:
       x-access: signed-in
       security:
       - session: []
+      - deviceToken: []
       description: The route needs a browser session. A second save for one site and login replaces the password.
       requestBody:
         required: true
@@ -8268,7 +8336,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
         '403':
-          description: The request came with a device token
+          description: The request came with a door token
           content:
             application/json:
               schema:
@@ -8288,7 +8356,8 @@ paths:
       x-access: signed-in
       security:
       - session: []
-      description: The route needs a browser session. A request with a device token gets 403.
+      - deviceToken: []
+      description: The route needs a browser session or a token of the person's own app. A request with a door token gets 403.
       parameters:
       - name: itemId
         in: path
@@ -8315,7 +8384,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
         '403':
-          description: The request came with a device token
+          description: The request came with a door token
           content:
             application/json:
               schema:
