@@ -62,7 +62,7 @@ export function ExternalServicesPanel() {
               />
             ))
           : checking
-            ? ["Inference", "Embedding", "Sandbox", "File store"].map((label) => (
+            ? ["Inference", "Embedding", "Sandbox", "File store", "Computer"].map((label) => (
                 <StatCard key={label} label={label} value="..." detail="Checking" />
               ))
             : null}

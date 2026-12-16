@@ -360,6 +360,26 @@ func (a *API) externalServices() []externalService {
 			},
 			check: checkFileStore,
 		},
+		{
+			id: "computer", label: "Computer", timeout: 20 * time.Second,
+			whenOff: "No bot has a computer.",
+			settings: func(context.Context, string) (*serviceSettings, error) {
+				if !a.computerOn() {
+					return nil, nil
+				}
+				out := &serviceSettings{url: a.ComputerURL, where: serviceWhere(a.ComputerURL)}
+				if a.ComputerKey != "" {
+					out.secrets = []string{a.ComputerKey}
+				}
+				return out, nil
+			},
+			check: func(ctx context.Context, _ string, _ *serviceSettings) (string, string, error) {
+				if err := a.computerJSON(ctx, http.MethodGet, strings.Repeat("0", 32), "", nil, nil); err != nil {
+					return "", "", err
+				}
+				return "The computer service accepted the key.", "", nil
+			},
+		},
 		a.confinementService(),
 	}
 }

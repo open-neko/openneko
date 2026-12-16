@@ -406,6 +406,7 @@ components:
           - embedding
           - sandbox
           - file-store
+          - computer
           - agent-confinement
         label:
           type: string

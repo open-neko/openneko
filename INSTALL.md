@@ -755,7 +755,7 @@ and serve run as one OS user there. Use it for development and demos only.
 
 ### External services
 
-OpenNeko uses four services outside the core. Each one has a URL and a key.
+OpenNeko uses five services outside the core. Each one has a URL and a key.
 Each one has a health check. Admin, Administration, External services shows
 each service as On, Off or Failing, with what the check found.
 
@@ -765,6 +765,7 @@ each service as On, Off or Failing, with what the check found.
 | Embedding | `NEKO_EMBEDDING_URL` and `NEKO_EMBEDDING_MODEL` | `NEKO_EMBEDDING_API_KEY` | one short text through the embedding gateway | search uses Postgres full-text search |
 | Sandbox | `OPENNEKO_SANDBOX_URL` | `OPENNEKO_SANDBOX_KEY` | `GET /v2/check` with the key | no terminal and no script skills |
 | File store | `OPENNEKO_FILES_BUCKET` on `openneko-serve` | `OPENNEKO_FILES_BUCKET_KEY_ID` and `_SECRET` | `openneko serve` checks the bucket | files stay in the local folder |
+| Computer | `OPENNEKO_COMPUTER_URL` | `OPENNEKO_COMPUTER_KEY` | one read of a computer's state with the key | no bot has a computer |
 
 The inference and embedding checks each make one small paid call. The page
 keeps the results for one minute. "Check again" runs every check at once. No
@@ -952,6 +953,27 @@ upgrade, OpenNeko deletes each organization's unchanged copy of the old
 skills and adds the new ones. An admin's changed copy stays as that
 organization's own skill, and the new skill does not replace it. To get the
 new skill, delete the changed copy in Skills.
+
+### Connect an MCP client
+
+An MCP client, for example the Claude app, Claude Code or OpenAI Codex, asks
+OpenNeko for work through the MCP endpoint of the server. The endpoint is
+`<address of the app>/api/v1/mcp`, over streamable HTTP.
+
+Give the client that address. The client opens the browser. You sign in to
+OpenNeko as usual, when sign-in is on, and select "Connect". Each call then
+acts with your rights.
+
+For Claude Code or Codex on your machine, one command adds the endpoint:
+
+```sh
+openneko mcp add                                  # Claude Code, the install on this machine
+openneko mcp add codex https://neko.example.com   # Codex, a server
+```
+
+`--project` adds it for the current project only. A client on another machine
+needs an address that it can reach; use `https` there. Admin, Users, Devices
+lists each connected client; Revoke signs one out at once.
 
 ### A computer for the bots
 

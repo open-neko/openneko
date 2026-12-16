@@ -204,7 +204,7 @@ func servicesByID(t *testing.T, f *Front, query string) map[string]map[string]an
 		out[m["id"].(string)] = m
 		order = append(order, m["id"].(string))
 	}
-	if strings.Join(order, ",") != "inference,embedding,sandbox,file-store,agent-confinement" {
+	if strings.Join(order, ",") != "inference,embedding,sandbox,file-store,computer,agent-confinement" {
 		t.Errorf("order %v", order)
 	}
 	return out
@@ -218,6 +218,7 @@ func TestAdminServicesOff(t *testing.T) {
 		"embedding":         "Search uses Postgres full-text search.",
 		"sandbox":           "The terminal and the script skills are off.",
 		"file-store":        "File search is off: OPENNEKO_SERVE_URL is not set.",
+		"computer":          "No bot has a computer.",
 		"agent-confinement": "Agent turns are off: OPENNEKO_SERVE_SOCKET is not set.",
 	} {
 		if s := got[id]; s["state"] != "off" || s["detail"] != detail || s["where"] != nil || s["checkedAt"] == "" {
@@ -247,6 +248,15 @@ func TestAdminServicesChecks(t *testing.T) {
 		_, _ = w.Write([]byte(`{"file_store":"s3","file_store_ok":true,"file_store_where":"s3://bucket"}`))
 	}))
 	t.Cleanup(serveSrv.Close)
+	computerSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer "+f.API.ComputerKey {
+			w.WriteHeader(401)
+			return
+		}
+		_, _ = w.Write([]byte(`{"state":"none"}`))
+	}))
+	t.Cleanup(computerSrv.Close)
+	f.API.ComputerURL, f.API.ComputerKey = computerSrv.URL, "computer-key-1"
 	t.Setenv("OPENNEKO_SANDBOX_URL", sandboxSrv.URL)
 	t.Setenv("OPENNEKO_SANDBOX_KEY", "sandbox-key-1")
 	t.Setenv("OPENNEKO_SERVE_URL", serveSrv.URL+"/")
@@ -265,6 +275,7 @@ func TestAdminServicesChecks(t *testing.T) {
 		"embedding":  {"ok", "https://embed.example.test · embeddinggemma", "The service returned a vector of 4 numbers."},
 		"sandbox":    {"ok", serviceWhere(sandboxSrv.URL), "The sandbox accepted the key. Its network has no route out."},
 		"file-store": {"ok", "s3://bucket", "Files are in the bucket."},
+		"computer":   {"ok", serviceWhere(computerSrv.URL), "The computer service accepted the key."},
 	}
 	for id, w := range want {
 		if s := got[id]; s["state"] != w[0] || s["where"] != w[1] || s["detail"] != w[2] {
@@ -285,7 +296,11 @@ func TestAdminServicesChecks(t *testing.T) {
 
 	g.err = errors.New("401 from https://models.example.test: key " + plantedProviderKey + " refused")
 	t.Setenv("OPENNEKO_SANDBOX_KEY", "wrong-key")
+	computerSrv.Close()
 	got = servicesByID(t, f, "?refresh=1")
+	if s := got["computer"]; s["state"] != "failing" || strings.Contains(s["detail"].(string), "computer-key-1") {
+		t.Errorf("computer failing: %v", s)
+	}
 	if g.count() != 2 {
 		t.Errorf("refresh=1 checks again: %d", g.count())
 	}

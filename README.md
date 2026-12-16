@@ -82,7 +82,8 @@ Integrations ship as **solution packs**. A pack holds the sources, API specs, ac
 - **A mobile web app.** Add OpenNeko to the Home Screen of a phone. Pair a device with an 8-letter code at `/device`, sign high-risk approvals with a passkey, and get encrypted push notifications when an approval waits, a run finishes, or a workflow needs attention.
 - **Any LLM provider.** The Ax agent runs with Anthropic, OpenAI, Google, Ollama and other compatible providers. You can change the provider without a change to the agent.
 - **A confined agent.** `openneko serve` runs each agent turn in a confined runner, apart from the control plane. The runner reaches data only through the per-run tool bridge of `openneko web`. Terminal commands run only in the sandbox service, which holds no secrets. A Docker install starts it by default. See [AGENT_RUNTIME.md](AGENT_RUNTIME.md).
-- **Optional services by URL.** An embedding service (search by meaning), a sandbox service (the terminal and the document skills) and a trace collector each connect by URL. A Docker install starts its own sandbox by default. OpenNeko works with each one off.
+- **Optional services by URL.** An embedding service (search by meaning), a sandbox service (the terminal and the document skills), a computer service (a browser for the bots) and a trace collector each connect by URL. A Docker install starts its own sandbox and its own computer service by default. OpenNeko works with each one off.
+- **An MCP endpoint.** Claude, Codex and other MCP clients connect to `/api/v1/mcp` over HTTP and sign in with OAuth. `openneko mcp add` adds the endpoint to Claude Code or Codex.
 - **Apache-2.0.** Read the source, self-host it, fork it, and build on it.
 
 ## Stack modes
