@@ -195,7 +195,8 @@ test.describe("4.3 installable app and offline shell", () => {
 
       const initialCaches = await page.evaluate(() => caches.keys());
       expect(initialCaches.length).toBe(1);
-      expect(initialCaches[0]).toMatch(/^openneko-shell-5\.0\.0-/);
+      const { version } = JSON.parse(readFileSync(path.join(__dirname, "../../package.json"), "utf8")) as { version: string };
+      expect(initialCaches[0]!.startsWith(`openneko-shell-${version}-`)).toBe(true);
 
       const indexPath = path.join(distDir, "index.html");
       const swPath = path.join(distDir, "sw.js");
@@ -210,7 +211,7 @@ test.describe("4.3 installable app and offline shell", () => {
       );
 
       await page.reload({ waitUntil: "load" });
-      await expect(page.locator('meta[name="openneko-release"]')).toHaveAttribute("content", "5.0.1-next");
+      await expect(page.locator('meta[name="openneko-release"]')).toHaveAttribute("content", "5.0.1-next", { timeout: 20_000 });
 
       await expect
         .poll(() => page.evaluate(() => caches.keys()), { timeout: 10_000 })

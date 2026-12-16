@@ -198,6 +198,8 @@ const SECOND_AR_ID = "c0a7ac70-0000-4000-8000-000000000497";
 test.use({ channel: "chromium" });
 
 test.describe("Phase 4 gate check (G4)", () => {
+  // The server trusts the test certificate through SSL_CERT_FILE, which Go reads on Linux only.
+  test.skip(process.platform === "darwin", "the sign-in stub needs SSL_CERT_FILE, which Go ignores on macOS");
   test("new user signs in, finishes onboarding, verifies PWA installability, streams and resumes on reload against the scripted model, enables Web Push, registers a passkey, receives a zero-data push notice on an action request, approves with passkey into the audit log, and gets 403 without a passkey", async ({
     browser,
   }) => {

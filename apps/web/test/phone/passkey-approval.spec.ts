@@ -215,7 +215,7 @@ test.describe("4.5 passkey action approval on the phone", () => {
 
       // 5. Removing the last passkey asks for the passkey first.
       await page.goto(`${origin}/profile`, { waitUntil: "load" });
-      await page.getByRole("button", { name: "Remove", exact: true }).click();
+      await page.getByRole("listitem").filter({ hasText: "This device" }).getByRole("button", { name: "Remove", exact: true }).click();
       await expect
         .poll(async () => (await client.query(`select 1 from app_passkey where org_id = $1`, [orgId])).rowCount)
         .toBe(0);

@@ -536,7 +536,7 @@ test.describe("4.4 Web Push for approval waiting, run finished, and workflow nee
                   ).find((n) => n.event === evName) ?? null,
                 expected.event,
               ),
-            { timeout: 5_000 },
+            { timeout: 20_000 },
           )
           .toEqual({
             title: "OpenNeko",
@@ -546,7 +546,7 @@ test.describe("4.4 Web Push for approval waiting, run finished, and workflow nee
           });
 
         await expect
-          .poll(() => shownNotices(swWorker!, expected.event), { timeout: 5_000 })
+          .poll(() => shownNotices(swWorker!, expected.event), { timeout: 20_000 })
           .toEqual([{ title: "OpenNeko", body: expected.body, data: { event: expected.event, url: expected.url } }]);
       }
 

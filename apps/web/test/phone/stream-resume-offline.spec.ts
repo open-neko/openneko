@@ -410,12 +410,18 @@ test.describe("4.6 stream resume and offline question queue", () => {
         );
 
       await watch(page, "A");
+      // This install runs without sign-in, and the You page offers Sign out only with sign-in.
+      await context.route("**/api/v1/auth/session", async (route) => {
+        const response = await route.fetch();
+        await route.fulfill({ response, json: { ...(await response.json()), authEnabled: true } });
+      });
       const sessionLoaded = page.waitForResponse((r) => r.url().includes("/api/v1/auth/session") && r.ok());
       await page.goto(`/work/${threadId}`, { waitUntil: "load" });
       await sessionLoaded;
+      await expect(page.locator(".work-transcript")).toBeVisible();
 
       // 1. The server makes the run but the response is lost; the resend gets the same run.
-      await context.setOffline(true);
+      await goOffline();
       await ask(page, "Lost response question");
       await expect.poll(() => storedKeys(page)).toEqual([`openneko.work.offlineQueue.user.${userId}`]);
       onPost = async (route, post) => {
@@ -554,8 +560,9 @@ test.describe("4.6 stream resume and offline question queue", () => {
         route.fulfill({ status: 200, contentType: "application/json", body: "{}" }),
       );
       expect(await storedKeys(page)).toContain(`openneko.work.offlineQueue.user.${userId}`);
-      await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("button", { name: "More" }).click();
-      await page.getByRole("button", { name: /sign out/i }).click();
+      await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("link", { name: "Chats" }).click();
+      await page.locator('a[href="/profile"]:visible').first().click();
+      await page.getByRole("button", { name: "Sign out", exact: true }).click();
       await page.waitForURL(/\/signin/);
       expect(await storedKeys(page)).toEqual([]);
     } finally {
