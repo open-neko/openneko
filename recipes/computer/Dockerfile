@@ -23,6 +23,7 @@ RUN printf 'Acquire::Retries "5";\nAcquire::http::Timeout "30";\n' > /etc/apt/ap
       xvfb xauth openbox dbus dbus-daemon at-spi2-core libatk-bridge2.0-0 firefox-esr xdotool scrot x11-utils \
       fonts-dejavu-core fonts-noto-core python3-minimal python3-gi gir1.2-atspi-2.0 \
       nftables iproute2 procps util-linux findutils ca-certificates curl tini \
+    && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' ca-certificates)" ge 20250419~deb12u2 \
     && case "$TARGETARCH" in \
          arm64) arch=aarch64; sum=$AGENT_DESKTOP_SHA256_ARM64 ;; \
          amd64) arch=x86_64; sum=$AGENT_DESKTOP_SHA256_AMD64 ;; \

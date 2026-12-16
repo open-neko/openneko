@@ -388,6 +388,9 @@ components:
             type: string
         price:
           $ref: '#/components/schemas/ModelPrice'
+        decision:
+          type: boolean
+          description: True for a model of the decision kind
     ExternalServiceStatus:
       type: object
       required:
@@ -6011,6 +6014,7 @@ paths:
             application/json:
               schema:
                 type: object
+                additionalProperties: false
                 properties:
                   client_id:
                     type: string
@@ -6096,6 +6100,7 @@ paths:
             application/json:
               schema:
                 type: object
+                additionalProperties: false
                 properties:
                   access_token:
                     type: string
@@ -6891,8 +6896,7 @@ paths:
                 additionalProperties: false
                 properties:
                   group:
-                    type: object
-                    nullable: true
+                    type: [object, 'null']
         '401':
           description: No signed-in user
           content:

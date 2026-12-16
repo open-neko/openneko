@@ -46,6 +46,23 @@ export const authCases: Case[] = [
     op: "POST /auth/device/token", name: "refuses an unknown device code", as: "anonymous", status: 400,
     request: { body: { deviceCode: "not-a-real-code" } },
   },
+  {
+    op: "POST /auth/oauth/register", name: "registers an MCP client", as: "anonymous", status: 201,
+    request: { body: { client_name: "Contract client", redirect_uris: ["http://127.0.0.1/callback"] } },
+    check: (r) => expect(String(body(r).client_id)).not.toBe(""),
+  },
+  {
+    op: "POST /auth/oauth/register", name: "refuses a return address that is not a web address", as: "anonymous", status: 400,
+    request: { body: { client_name: "Contract client", redirect_uris: ["ftp://example.com/callback"] } },
+  },
+  {
+    op: "POST /auth/oauth/token", name: "refuses an unknown grant type", as: "anonymous", status: 400,
+    request: { raw: { body: "grant_type=password", type: "application/x-www-form-urlencoded" } },
+    check: (r) => expect(body(r).error).toBe("unsupported_grant_type"),
+  },
+  { op: "GET /my/oauth/authorize", name: "refuses a device token", status: 403 },
+  { op: "GET /my/oauth/authorize", name: "refuses a revoked token", as: "revoked", status: 401 },
+  { op: "POST /my/oauth/authorize", name: "refuses a device token", status: 403, request: { body: { approve: true } } },
   { op: "POST /auth/logout", name: "ends a session that does not exist", as: "anonymous", status: 200 },
   {
     op: "POST /auth/logout", name: "takes the push endpoint of a session that does not exist", as: "anonymous", status: 200,

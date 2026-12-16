@@ -283,7 +283,7 @@ export const adminCases: Case[] = [
   { op: "PUT /admin/models/{modelId}", name: "refuses an unknown model", status: 404, request: (c) => ({ params: { modelId: c.ids.unknownId }, body: {} }) },
   { op: "PUT /admin/model-routes", name: "routes agent turns to the model", status: 200, request: (c) => ({ body: { task: "turn", modelId: c.ids.modelId } }) },
   { op: "PUT /admin/model-routes", name: "keeps the default route on the default model", status: 400, request: (c) => ({ body: { task: "default", modelId: c.ids.modelId } }) },
-  { op: "PUT /admin/model-routes", name: "refuses an unknown model", status: 404, request: (c) => ({ body: { task: "classify", modelId: c.ids.unknownId } }) },
+  { op: "PUT /admin/model-routes", name: "refuses an unknown model", status: 404, request: (c) => ({ body: { task: "bot_names", modelId: c.ids.unknownId } }) },
   { op: "DELETE /admin/models/{modelId}", name: "refuses a model a route uses", status: 409, request: (c) => ({ params: { modelId: c.ids.modelId } }) },
   { op: "PUT /admin/model-routes", name: "clears the turn route", status: 200, request: { body: { task: "turn" } } },
   { op: "DELETE /admin/models/{modelId}", name: "removes the model", status: 200, request: (c) => ({ params: { modelId: c.ids.modelId } }) },
