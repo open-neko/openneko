@@ -227,7 +227,16 @@ func (a *API) loadTurnContext(ctx context.Context, o turnOptions) (*turnContext,
 			Compaction: compaction, BackendState: backendState, Messages: messages, Bot: bot, BotTurn: true,
 		}, nil
 	}
-	wantsCards := channel == "web" || channel == "telegram"
+	// A task that a bot gave through the door shows its cards in the bot chat.
+	forBotChat := false
+	if channel == doorChannel {
+		if err := a.DB.QueryRow(ctx, `select origin_bot_id is not null from work_thread where org_id = $1 and id = $2`,
+			o.OrgID, o.ThreadID).Scan(&forBotChat); err != nil {
+			return nil, err
+		}
+	}
+	richCards := channel == "web" || forBotChat
+	wantsCards := richCards || channel == "telegram"
 	return &turnContext{
 		Prompt: buildWorkPrompt(workPromptInput{
 			Backend:                   "ax",
@@ -242,7 +251,7 @@ func (a *API) loadTurnContext(ctx context.Context, o turnOptions) (*turnContext,
 			InstalledSkills:           skills,
 			WantsCards:                wantsCards,
 			IncludeUxMetadata:         o.IncludeUxMetadata,
-			RichCards:                 wantsCards && channel == "web",
+			RichCards:                 richCards,
 			SupportsSkillTool:         true,
 			SupportsMemoryTool:        true,
 			SupportsWorkflowTool:      true,
@@ -266,7 +275,7 @@ func (a *API) loadTurnContext(ctx context.Context, o turnOptions) (*turnContext,
 		Bot:           bot,
 		Terminal:      terminal,
 		WantsCards:    wantsCards,
-		RichCards:     wantsCards && channel == "web",
+		RichCards:     richCards,
 	}, nil
 }
 

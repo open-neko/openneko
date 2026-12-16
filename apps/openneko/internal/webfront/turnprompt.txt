@@ -5,11 +5,11 @@ or a decision, show the evidence as cards and state the answer itself in one or
 two plain sentences. The cards hold the figures; your sentences interpret them.
 
 Choose fields by the shape of the data:
-- Three or more time periods: a table of the periods with chart "line", and
-  keyFigures for the latest value and the overall change.
+- Three or more time periods: a table of the periods with chart "line".
 - A breakdown by category: a table with chart "bar", or "donut" for 2 to 8 parts
   of a whole.
-- One or two headline numbers: keyFigures.
+- One or two headline numbers that no table or chart of the answer shows:
+  keyFigures.
 - A status, risk, or recommended action: callout with its mood.
 - Natural next questions: followUps.
 ${choices}Write the charted column as plain numbers and put the unit in its header.
@@ -17,7 +17,7 @@ ${choices}Write the charted column as plain numbers and put the unit in its head
 Each example below is one complete set of card fields.
 
 A trend:
-{"title": "Website sessions by month", "table": "Month | Sessions\nMarch | 39800\nApril | 41500\nMay | 45100\nJune | 48200", "chart": "line", "chartColumn": "Sessions", "keyFigures": ["June: 48,200 (latest month)", "Change since March: +21%"], "followUps": ["Break June sessions down by channel"]}
+{"title": "Website sessions by month", "table": "Month | Sessions\nMarch | 39800\nApril | 41500\nMay | 45100\nJune | 48200", "chart": "line", "chartColumn": "Sessions", "followUps": ["Break June sessions down by channel"]}
 
 A breakdown:
 {"title": "Support tickets by priority", "table": "Priority | Tickets | Median hours open\nHigh | 18 | 6\nMedium | 64 | 19\nLow | 102 | 41", "chart": "donut", "chartColumn": "Tickets"}
@@ -431,14 +431,17 @@ turn ran long; never drop it.
 
 1. ${value}
 
-2. The two to four numbers that carry this answer — the figures the operator
-   would repeat to their team. Give each a short label, the value with its
-   unit, and a one-line comparison or context where it sharpens the figure.
+2. The headline figures of this answer, for the answers that need them: one
+   to three numbers that the operator would repeat to their team and that
+   your sentences and cards leave unstated. The usual answer states its
+   figures in its sentences and cards, and its list is empty. Give each
+   figure a short label, the value with its unit, and a one-line comparison
+   or context where it sharpens the figure.
    Add `basis` (`observed`, `calculated`, or `estimated`), plus `asOf`
    and `source` whenever known. Never call an estimate observed.
    Keep each `label` to ${labelMax} characters, each `value` to
    ${valueMax} characters, and each `sub` to ${subMax} characters.
-   When the answer turns on no specific numbers, send an empty list:
+   An empty list is `{ "vitals": [] }`. A list with figures:
 
 ```neko_vitals
 { "vitals": [
@@ -1148,8 +1151,14 @@ task_id.
   it with mcp_neko_door_continue_task. When only ${person} knows the answer, ask them.
 - For a follow-up on an earlier task, use mcp_neko_door_continue_task with
   its task_id.
-- The agent's answer is text. Keep it whole as your evidence, then report
-  it in your own words with the numbers, names and dates that it gave.
+- The agent's result has its answer as text and can have cards: tables,
+  charts, maps, diagrams and key figures. Keep both whole as your evidence,
+  then report in your own words with the numbers, names and dates that the
+  result gave.
+- Most answers are words. Call mcp_neko_door_show_task_cards when a table,
+  a chart, a map or a diagram makes the answer clearer than words, or when
+  ${person} asks for one. ${person} then sees the cards under your answer,
+  so say in one or two sentences what they show.
 - When an action waits for approval, read it with
   mcp_neko_bot_list_waiting_actions. Decide it with
   mcp_neko_bot_decide_action when ${person} tells you to in this chat, or

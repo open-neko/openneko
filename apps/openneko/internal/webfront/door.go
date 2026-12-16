@@ -39,6 +39,8 @@ type doorTask struct {
 	// Actions are the actions that the agent proposed in this task, each
 	// with its state under the company's rules.
 	Actions []doorAction `json:"actions,omitempty"`
+	// Cards are the cards that the chat shows under the answer of a bot.
+	Cards []any `json:"cards,omitempty"`
 }
 
 type doorRunWorkflowInput struct {

@@ -213,6 +213,35 @@ func (a *API) botDoorTools(in agentCoreInput) []toolDef {
 				}
 				return ask(ctx, taskID, stringArg(args, "message"))
 			}},
+		{server: "neko_door", name: "show_task_cards",
+			description: "Show the cards of a task under your answer in this chat: its tables, charts, maps and diagrams.",
+			props:       []toolProp{strProp("task_id", 1, 64, true)},
+			call: func(ctx context.Context, args *jsObj) (toolResult, error) {
+				act, err := person(ctx)
+				if err != nil {
+					return botDoorResult(doorRun{}, err)
+				}
+				run, err := a.doorTaskState(ctx, act, jsTrim(stringArg(args, "task_id")))
+				if err != nil {
+					return botDoorResult(doorRun{}, err)
+				}
+				showMu.Lock()
+				again := shown["cards "+run.RunID]
+				shown["cards "+run.RunID] = true
+				showMu.Unlock()
+				if len(run.Surfaces) == 0 || in.Emit == nil {
+					return toolResult{text: "this task has no cards", isError: true}, nil
+				}
+				if !again {
+					// keep marks a card set that stands beside those of other tasks.
+					for _, surface := range run.Surfaces {
+						if err := in.Emit(ctx, jsObjOf("type", "surface", "messages", surface.get("messages"), "keep", true)); err != nil {
+							return toolResult{}, err
+						}
+					}
+				}
+				return toolResult{text: `{"shown":true}`}, nil
+			}},
 		{server: "neko_door", name: "get_task_result",
 			description: "Read the state, the latest answer and the state of each action of a task by its task_id. The result has the same form as that of delegate_task.",
 			props:       []toolProp{strProp("task_id", 1, 64, true)},
@@ -234,7 +263,14 @@ func botDoorResult(run doorRun, err error) (toolResult, error) {
 	if err != nil {
 		return toolResult{}, err
 	}
-	text, err := json.Marshal(doorTask{TaskID: run.ThreadID, Status: run.Status, Answer: run.Answer, Error: run.Error,
-		WaitingApprovals: run.WaitingApprovals, Actions: run.Actions})
+	task := doorTask{TaskID: run.ThreadID, Status: run.Status, Answer: run.Answer, Error: run.Error,
+		WaitingApprovals: run.WaitingApprovals, Actions: run.Actions}
+	for _, card := range run.Cards {
+		var parsed any
+		if json.Unmarshal([]byte(card), &parsed) == nil {
+			task.Cards = append(task.Cards, parsed)
+		}
+	}
+	text, err := json.Marshal(task)
 	return toolResult{text: string(text)}, err
 }

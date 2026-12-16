@@ -683,7 +683,8 @@ func runAxOnce(ctx context.Context, cfg *llm.AxBackendConfig, o axTurnOptions, n
 	if o.Emit != nil && o.WantsCards {
 		text, messages, issues := extractCardFences(ctx, answer, o.RichCards, shownCardRepair(o.RepairCards, emit))
 		if len(messages) > 0 {
-			emit(jsObjOf("type", "surface", "messages", messages))
+			// source holds the cards as the model wrote them, for a reader that is a model.
+			emit(jsObjOf("type", "surface", "messages", messages, "source", cardFenceBodies(answer, o.RichCards)))
 		}
 		if len(issues) > 0 {
 			log.Printf("[ax] cards in the answer not shown: %s", strings.Join(issues, "; "))

@@ -216,6 +216,11 @@ export function buildRunTimeline(events: WorkEvent[], runId: string): {
           surfaceItem = { kind: "surface", messages: [] };
           items.push(surfaceItem);
         }
+        if (event.keep) {
+          // Card sets that a bot passes on stand side by side.
+          surfaceItem.messages.push(...event.messages);
+          break;
+        }
         for (const message of event.messages) {
           const nextAnswerSurfaceId = canonicalAnswerCreateId(message);
           if (

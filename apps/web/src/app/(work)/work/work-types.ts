@@ -44,7 +44,7 @@ export type WorkEvent =
   | { type: "tool_start"; id: string; name: string; input?: unknown; label?: string }
   | { type: "tool_delta"; id: string; delta: unknown }
   | { type: "tool_end"; id: string; result?: unknown; error?: string; failed?: boolean; label?: string }
-  | { type: "surface"; messages: A2UIMessage[] }
+  | { type: "surface"; messages: A2UIMessage[]; keep?: boolean }
   | { type: "artifact"; artifact: { path: string; label: string; mimeType?: string } }
   | { type: "status"; message: string }
   | {
