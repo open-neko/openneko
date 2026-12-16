@@ -149,13 +149,37 @@ func clip(s string, max int) string {
 // look reads the page: its address, its title, its text and its elements.
 func (s *Server) look(ctx context.Context, d *desktop) (map[string]string, error) {
 	var page pageInfo
-	var tree node
-	var snapshotID string
-	// A page that loads gives an empty tree for a moment: read until two
-	// reads agree, for some seconds at most.
+	var err error
+	// A page that loads changes for a moment: read the text until two reads
+	// agree, for some seconds at most. The text read is fast.
 	last := ""
 	for try := 0; try < 12; try++ {
-		data, err := s.agent(ctx, d, nil, "snapshot", "--app", browser, "-i", "--compact", "--max-depth", "40", "--timeout-ms", "20000")
+		if page, err = s.pageText(ctx, d); err != nil {
+			return nil, err
+		}
+		now := page.URL + "\x00" + page.Title + "\x00" + fmt.Sprint(len(page.Text))
+		// A new page can show its text before the browser reports its address.
+		if now == last && page.URL != "" && !(page.URL == "about:blank" && page.Text != "") {
+			break
+		}
+		last = now
+		time.Sleep(settleFor)
+	}
+	// One snapshot of a very large page takes many seconds, so a long page
+	// starts at a depth that is likely to fit.
+	depth := 0
+	if len(page.Text) > largePageChars {
+		depth = 2
+	}
+	var tree node
+	var snapshotID string
+	for {
+		data, err := s.agent(ctx, d, nil, "snapshot", "--app", browser, "-i", "--compact", "--max-depth", snapshotDepths[depth], "--timeout-ms", "20000")
+		var tooLarge agentError
+		if asAgent(err, &tooLarge) && tooLarge.code == "TREE_TOO_LARGE" && depth < len(snapshotDepths)-1 {
+			depth++
+			continue
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -167,27 +191,25 @@ func (s *Server) look(ctx context.Context, d *desktop) (map[string]string, error
 			return nil, err
 		}
 		tree, snapshotID = snap.Tree, snap.ID
-		if page, err = s.pageText(ctx, d); err != nil {
-			return nil, err
-		}
-		now := page.URL + "\x00" + page.Title + "\x00" + fmt.Sprint(len(page.Text))
-		if now == last && page.URL != "" {
-			break
-		}
-		last = now
-		time.Sleep(settleFor)
+		break
 	}
 	d.snapshot = snapshotID
 	var lines []string
 	if web := findRole(&tree, "webarea"); web != nil {
 		elementLines(web, &lines)
 	}
-	text := page.Text
-	if len(lines) > 0 {
-		text += "\n\nElements that you can use:\n" + strings.Join(lines, "\n")
+	elements := strings.Join(lines, "\n")
+	if depth > 0 && elements != "" {
+		elements += "\n(The page has more elements than this list holds. To reach another one, open its address or use the search of the page.)"
 	}
-	return map[string]string{"url": page.URL, "title": page.Title, "page": strings.TrimSpace(text)}, nil
+	return map[string]string{"url": page.URL, "title": page.Title, "text": strings.TrimSpace(page.Text), "elements": elements}, nil
 }
+
+// snapshotDepths are the depths of the element tree to try, in order. A
+// page with thousands of links is too large for one snapshot at full depth.
+var snapshotDepths = []string{"40", "12", "10", "8", "6"}
+
+const largePageChars = 25000
 
 func (d *desktop) ref(short string) (string, error) {
 	short = strings.TrimPrefix(strings.TrimSpace(short), "@")
@@ -199,11 +221,20 @@ func (d *desktop) ref(short string) (string, error) {
 
 var refPattern = keyPattern
 
-var agentKeys = map[string]string{
-	"enter": "return", "return": "return", "tab": "tab", "escape": "escape", "esc": "escape", "backspace": "backspace",
-	"delete": "delete", "pagedown": "pagedown", "pageup": "pageup", "home": "home", "end": "end", "space": "space",
-	"up": "up", "down": "down", "left": "left", "right": "right", "arrowup": "up", "arrowdown": "down",
-	"arrowleft": "left", "arrowright": "right", "back": "alt+left", "forward": "alt+right", "reload": "f5",
+// keys are the names that xdotool takes for the keys of a bot.
+var keys = map[string]string{
+	"enter": "Return", "return": "Return", "tab": "Tab", "escape": "Escape", "esc": "Escape", "backspace": "BackSpace",
+	"delete": "Delete", "pagedown": "Next", "pageup": "Prior", "home": "Home", "end": "End", "space": "space",
+	"up": "Up", "down": "Down", "left": "Left", "right": "Right", "arrowup": "Up", "arrowdown": "Down",
+	"arrowleft": "Left", "arrowright": "Right", "back": "alt+Left", "forward": "alt+Right", "reload": "F5",
+}
+
+// press sends keys to the browser window. The keyboard works on a page of
+// any size; the accessibility tree of a very large page can fail to answer.
+func (s *Server) press(ctx context.Context, d *desktop, keys ...string) error {
+	script := `w=$(xdotool search --onlyvisible --class firefox | tail -1); [ -n "$w" ] && xdotool windowactivate --sync "$w"; xdotool key --clearmodifiers -- "$@"`
+	_, err := s.run(ctx, d, nil, "sh", append([]string{"-c", script, "sh"}, keys...)...)
+	return err
 }
 
 // act is one act of a bot on the browser. Each act wakes the desktop and
@@ -261,25 +292,8 @@ func (s *Server) doAct(ctx context.Context, d *desktop, kind, url, ref, text, ke
 		if !strings.HasPrefix(url, "https://") && !strings.HasPrefix(url, "http://") || len(url) > 2000 || strings.ContainsAny(url, "\n\r\t ") {
 			return refusal("url must start with https:// or http://")
 		}
-		if _, err := s.agent(ctx, d, nil, "press", "ctrl+l", "--app", browser, "--headed"); err != nil {
-			return err
-		}
-		data, err := s.agent(ctx, d, nil, "find", "--app", browser, "--role", "combobox")
-		if err != nil {
-			return err
-		}
-		var found struct {
-			Matches []struct {
-				Ref string `json:"ref_id"`
-			} `json:"matches"`
-		}
-		if json.Unmarshal(data, &found) != nil || len(found.Matches) == 0 || found.Matches[0].Ref == "" {
-			return fmt.Errorf("the address field of the browser is missing")
-		}
-		if _, err := s.agent(ctx, d, &url, append([]string{"type", found.Matches[0].Ref, "--stdin", "--headed"}, wait...)...); err != nil {
-			return err
-		}
-		_, err = s.agent(ctx, d, nil, "press", "return", "--app", browser, "--headed")
+		// The browser that runs takes the address and opens it in its tab.
+		_, err := s.run(ctx, d, nil, browser, "--profile", desktopHome+"/.browser", url)
 		return err
 	case "click":
 		full, err := d.ref(ref)
@@ -299,24 +313,22 @@ func (s *Server) doAct(ctx context.Context, d *desktop, kind, url, ref, text, ke
 		if _, err := s.agent(ctx, d, nil, append([]string{"focus", full, "--headed"}, wait...)...); err != nil {
 			return err
 		}
-		if _, err := s.agent(ctx, d, nil, "press", "ctrl+a", "--app", browser, "--headed"); err != nil {
+		if err := s.press(ctx, d, "ctrl+a"); err != nil {
 			return err
 		}
 		if text == "" {
-			_, err = s.agent(ctx, d, nil, "press", "delete", "--app", browser, "--headed")
-			return err
+			return s.press(ctx, d, "Delete")
 		}
 		// Some pages put another element in place of a field that gets the
 		// focus, so the keys go to the element that holds the focus now.
 		_, err = s.run(ctx, d, strings.NewReader(text), "xdotool", "type", "--delay", "8", "--file", "-")
 		return err
 	case "key":
-		combo, ok := agentKeys[strings.ToLower(strings.TrimSpace(key))]
+		name, ok := keys[strings.ToLower(strings.TrimSpace(key))]
 		if !ok {
 			return refusal("key is one of Enter, Tab, Escape, BackSpace, Delete, PageDown, PageUp, Home, End, Space, Up, Down, Left, Right, Back, Forward, Reload")
 		}
-		_, err := s.agent(ctx, d, nil, "press", combo, "--app", browser, "--headed")
-		return err
+		return s.press(ctx, d, name)
 	}
 	return refusal("kind is one of open, look, click, type, key")
 }

@@ -361,11 +361,12 @@ export default function WorkScreen() {
     const threadId = routeThreadId;
     let busy = false;
     const refresh = async () => {
-      if (busy || document.visibilityState !== "visible" || activeRunStreamRef.current) return;
+      // The send of this client follows its own run.
+      if (busy || document.visibilityState !== "visible" || activeRunStreamRef.current || sendingRef.current) return;
       busy = true;
       try {
         const data = await fetchThreadPage<ThreadBundle>(threadId);
-        if (!data || routeThreadIdRef.current !== threadId || activeRunStreamRef.current) return;
+        if (!data || routeThreadIdRef.current !== threadId || activeRunStreamRef.current || sendingRef.current) return;
         const latest = data.runs[data.runs.length - 1];
         const known = latestRunRef.current;
         if (!latest || (known?.id === latest.id && known.status === latest.status)) return;

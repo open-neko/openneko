@@ -13,6 +13,7 @@ import (
 	"math/big"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -25,17 +26,47 @@ import (
 // computer. The computer gets no secret of OpenNeko.
 
 const (
-	computerPageMaxChars = 12000
-	computerFileMaxChars = 200000
-	computerHoldFor      = 20 * time.Second
+	computerTextPart         = 9000
+	computerElementsMaxChars = 6000
+	computerFileMaxChars     = 200000
+	computerHoldFor          = 20 * time.Second
 )
 
 type computerPage struct {
 	URL   string `json:"url"`
 	Title string `json:"title"`
-	// Page is the accessibility tree of the window as text. Each element
-	// that a bot can use has a ref.
-	Page string `json:"page"`
+	// Page is one part of the text of the page, then the elements that a
+	// bot can use, each with a ref.
+	Page     string `json:"page"`
+	Text     string `json:"text,omitempty"`
+	Elements string `json:"elements,omitempty"`
+}
+
+// compose puts one part of the text and the elements in Page.
+func (p *computerPage) compose(part int) {
+	text := []rune(p.Text)
+	parts := (len(text) + computerTextPart - 1) / computerTextPart
+	if parts < 1 {
+		parts = 1
+	}
+	if part < 1 {
+		part = 1
+	}
+	if part > parts {
+		part = parts
+	}
+	out := string(text[(part-1)*computerTextPart : min(part*computerTextPart, len(text))])
+	if parts > 1 {
+		out += fmt.Sprintf("\n(This is part %d of %d of the text of the page. mcp_neko_bot_look_at_page with part reads another part.)", part, parts)
+	}
+	elements := p.Elements
+	if len(elements) > computerElementsMaxChars {
+		elements = elements[:strings.LastIndex(elements[:computerElementsMaxChars], "\n")+1] + "(The page has more elements than this list holds.)"
+	}
+	if elements != "" {
+		out += "\n\nElements that you can use:\n" + elements
+	}
+	p.Page, p.Text, p.Elements = strings.TrimSpace(out), "", ""
 }
 
 type computerState struct {
@@ -139,10 +170,10 @@ func (a *API) computerAct(ctx context.Context, orgID, userID, id string, act map
 	if a.computerHeld(ctx, orgID, userID) {
 		return page, doorRefusal("your person holds the computer now; tell them that you wait, and end the turn")
 	}
+	part, _ := act["part"].(int)
+	delete(act, "part")
 	err := a.computerJSON(ctx, http.MethodPost, id, "/act", act, &page)
-	if len(page.Page) > computerPageMaxChars {
-		page.Page = page.Page[:computerPageMaxChars] + "\n(the page goes on; scroll to read more)"
-	}
+	page.compose(part)
 	if err == nil {
 		a.notifyPerson(ctx, orgID, userID, "computer")
 	}
@@ -236,8 +267,12 @@ func (a *API) botComputerTools(in agentCoreInput) []toolDef {
 				return map[string]any{"kind": "open", "url": u.String()}, nil
 			})},
 		{server: "neko_bot", name: "look_at_page",
-			description: "Read the page that the browser of your computer shows now." + pageResult,
-			call:        act(func(*jsObj) (map[string]any, error) { return map[string]any{"kind": "look"}, nil })},
+			description: "Read the page that the browser of your computer shows now. A long page comes in parts; part picks one." + pageResult,
+			props:       []toolProp{strProp("part", 0, 3, false)},
+			call: act(func(args *jsObj) (map[string]any, error) {
+				part, _ := strconv.Atoi(jsTrim(stringArg(args, "part")))
+				return map[string]any{"kind": "look", "part": part}, nil
+			})},
 		{server: "neko_bot", name: "click_element",
 			description: "Click one element of the page, by its ref." + pageResult,
 			props:       []toolProp{strProp("ref", 1, 64, true)},

@@ -19,6 +19,7 @@ type fakeComputer struct {
 	url   string
 	files map[string]string
 	awake bool
+	text  string
 }
 
 func (c *fakeComputer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -34,7 +35,7 @@ func (c *fakeComputer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		rest = parts[1]
 	}
 	page := func() {
-		_ = json.NewEncoder(w).Encode(map[string]string{"url": c.url, "title": "Sign in", "page": "textbox \"Email\" [ref=e1]\ntextbox \"Password\" [ref=e2]"})
+		_ = json.NewEncoder(w).Encode(map[string]string{"url": c.url, "title": "Sign in", "text": c.text, "elements": "textbox \"Email\" [ref=e1]\ntextbox \"Password\" [ref=e2]"})
 	}
 	switch {
 	case rest == "" && r.Method == http.MethodGet:
@@ -215,6 +216,23 @@ func TestBotComputer(t *testing.T) {
 		if res := tool("make_login", "site", "newshop.example", "login", "AMY@shop.example"); !res.isError {
 			t.Fatal("a second login with one name passed")
 		}
+	})
+
+	t.Run("a long page comes in parts and keeps its elements", func(t *testing.T) {
+		fake.mu.Lock()
+		fake.text = strings.Repeat("a", 9000) + strings.Repeat("b", 500)
+		fake.mu.Unlock()
+		res := tool("look_at_page")
+		if res.isError || !strings.Contains(res.text, "part 1 of 2") || !strings.Contains(res.text, "[ref=e2]") || strings.Contains(res.text, "bbb") {
+			t.Fatalf("part 1: %s", res.text[len(res.text)-300:])
+		}
+		res = tool("look_at_page", "part", "2")
+		if res.isError || !strings.Contains(res.text, "bbb") || !strings.Contains(res.text, "part 2 of 2") || !strings.Contains(res.text, "[ref=e1]") {
+			t.Fatalf("part 2: %s", res.text)
+		}
+		fake.mu.Lock()
+		fake.text = ""
+		fake.mu.Unlock()
 	})
 
 	t.Run("a person takes over and the bot waits", func(t *testing.T) {

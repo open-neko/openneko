@@ -200,6 +200,7 @@ func (s *Server) open(ctx context.Context, d *desktop) error {
 	for i := 0; i < 120; i++ {
 		var windows []json.RawMessage
 		if data, err := s.agent(ctx, d, nil, "list-windows", "--app", browser); err == nil && json.Unmarshal(data, &windows) == nil && len(windows) > 0 {
+			time.Sleep(settleFor)
 			return nil
 		}
 		if ctx.Err() != nil {
