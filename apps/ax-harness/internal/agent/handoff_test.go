@@ -20,7 +20,7 @@ func TestDistillerToolEvidenceReachesExecutorWithoutAnotherRead(t *testing.T) {
 	bulk := strings.Repeat("BULK-OBSERVATION-", 7000)
 	var executorRequest string
 	answers := []string{
-		`{"javascriptCode":"const ref=seed({}); if (!ref.reference || ref.result_bytes < 110000) throw new Error('missing run reference'); const row=harnessSavedOperation(1); final('Use the row', {token: row.result.token});"}`,
+		`{"javascriptCode":"const ref=seed({}); if (!ref.reference || ref.result_bytes < 110000) throw new Error('missing run reference'); if (ref.retrieve !== 'harnessSavedOperation(1).result') throw new Error('retrieve names another path'); const row=harnessSavedOperation(1); final('Use the row', {token: row.result.token});"}`,
 		`{"javascriptCode":"const check=verify({token: harnessEvidence.token}); final('Report the row', {check});"}`,
 		`{"answer":"REF-42"}`,
 	}

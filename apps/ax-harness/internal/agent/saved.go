@@ -54,7 +54,8 @@ func visibleOperationResult(id int, raw json.RawMessage, decoded ax.Value) ax.Va
 		"reference", savedReference(id, raw),
 		"result_bytes", len(raw),
 		"result_preview", runePrefix(string(raw), PreviewChars),
-		"retrieve", fmt.Sprintf("harnessSavedOperation(%d)", id),
+		"retrieve", fmt.Sprintf("harnessSavedOperation(%d).result", id),
+		"note", "retrieve gives the full value that this call would have returned",
 		"is_error", toolResultFailed(raw),
 	)
 }
