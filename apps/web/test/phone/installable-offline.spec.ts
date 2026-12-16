@@ -1,5 +1,6 @@
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, utimesSync,
+  writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -209,6 +210,11 @@ test.describe("4.3 installable app and offline shell", () => {
         swPath,
         readFileSync(swPath, "utf8").replace(/const SHELL_VERSION = "[^"]+";/, 'const SHELL_VERSION = "5.0.1-next";'),
       );
+
+      // A release comes later than the files it replaces. The server compares
+      // file times by the second, so the new files get a later time.
+      const later = new Date(Date.now() + 5_000);
+      for (const file of [indexPath, swPath, path.join(distDir, "version.json")]) utimesSync(file, later, later);
 
       await page.reload({ waitUntil: "load" });
       await expect(page.locator('meta[name="openneko-release"]')).toHaveAttribute("content", "5.0.1-next", { timeout: 20_000 });
