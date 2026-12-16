@@ -13,7 +13,7 @@ Xvfb "$DISPLAY" -screen 0 1280x800x24 -nolisten tcp -noreset -auth "$XAUTHORITY"
 dbus-daemon --session --address="$DBUS_SESSION_BUS_ADDRESS" --nofork --nopidfile >"$run/dbus.log" 2>&1 & pids+=($!)
 for _ in $(seq 1 100); do xdpyinfo >/dev/null 2>&1 && [ -S "$run/bus" ] && break; sleep 0.1; done
 openbox --config-file /etc/openneko-computer/openbox-rc.xml >"$run/openbox.log" 2>&1 & pids+=($!)
-firefox-esr --no-remote --profile "$HOME/.browser" about:blank >"$run/browser.log" 2>&1 & browser=$!
+firefox-esr --no-remote --profile "$HOME/.browser" >"$run/browser.log" 2>&1 & browser=$!
 stop() {
   kill -TERM "$browser" 2>/dev/null
   for _ in $(seq 1 100); do kill -0 "$browser" 2>/dev/null || break; sleep 0.1; done
