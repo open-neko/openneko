@@ -4,8 +4,9 @@ The computer service gives each person one Linux desktop with a browser. The
 bots of a person work on that desktop. The person can watch the screen in
 OpenNeko and can take over.
 
-OpenNeko reaches the service by URL. The service holds no secret of OpenNeko
-and no model key.
+Each desktop is a container of its own. A manager starts and stops the
+containers. OpenNeko reaches the manager by URL. The manager and the
+desktops hold no secret of OpenNeko and no model key.
 
 ## Run
 
@@ -25,25 +26,41 @@ With no `OPENNEKO_COMPUTER_URL`, no bot has a computer.
 
 ## What a person gets
 
-- One Linux user, one display and one browser profile. Another person cannot
-  read the home, the display or the session bus.
-- A home that stays on the volume `openneko-computer-homes`: the sign-ins of
-  the browser and the folder `workspace` with the files of the bots.
+- One container, named `openneko-desktop-<id>`, that runs as a user with no
+  capability and no root. Its file system is read-only apart from the home.
+- One home volume with the same name: the sign-ins of the browser and the
+  folder `workspace` with the files of the bots. The volume stays when the
+  desktop sleeps.
+- A limit of `OPENNEKO_COMPUTER_MEMORY` (default `1g`) and
+  `OPENNEKO_COMPUTER_CPUS` (default `1`). One desktop uses 250 to 450 MB.
 - A desktop that sleeps after `OPENNEKO_COMPUTER_IDLE` (default `15m`) with
   no use. The next use wakes it. At most `OPENNEKO_COMPUTER_MAX_AWAKE`
   (default `4`) desktops are awake at one time; the desktop that waited
-  longest sleeps first. One desktop uses 250 to 450 MB of memory.
+  longest sleeps first.
+
+A file read or write on a desktop that sleeps runs in a short container with
+the home volume and no network.
+
+## The manager and the Docker socket
+
+The manager needs the Docker socket to start the desktops. The socket gives
+full control of Docker on the host, so the manager stays small: it opens no
+web page, and it runs with no capability on a read-only file system. No
+desktop gets the socket.
+
+To run a second install on one host, give each manager its own
+`OPENNEKO_COMPUTER_NAME` (default `openneko-desktop`) and port.
 
 ## Network
 
-A desktop reaches public sites only. A firewall rule for the desktop users
-rejects each private address, the loopback address, and the addresses of the
-Docker host and its gateway. The service sets the rule at start, and it does
-not start when it cannot set the rule. The container needs `NET_ADMIN` for
-that.
+A desktop reaches public sites only. Before the browser starts, the manager
+sets a firewall rule in the network of the desktop. The rule rejects each
+private address and the addresses of the Docker host and its gateway. The
+desktop holds no `NET_ADMIN`, so it cannot change the rule. A desktop does
+not start when the manager cannot set the rule.
 
-The compose file puts the service on a network of its own. Keep the database,
-the sandbox and OpenNeko off that network.
+The desktops share one Docker network that lets no desktop reach another.
+Keep the database, the sandbox and OpenNeko off that network.
 
 ## Parts
 

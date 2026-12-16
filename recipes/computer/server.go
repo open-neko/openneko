@@ -1,5 +1,3 @@
-//go:build linux
-
 package main
 
 import (
@@ -19,34 +17,37 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 )
 
 const (
-	firstUID    = 20000
-	lastUID     = 29999
 	browser     = "firefox-esr"
-	actTimeout  = 60 * time.Second
+	actTimeout  = 90 * time.Second
 	settleFor   = 700 * time.Millisecond
 	fileMaxSize = 4 << 20
+	desktopHome = "/home/desktop"
+	desktopUser = "1000:1000"
 )
 
-// Server keeps one desktop for each person. A person is an opaque id that
-// OpenNeko sends; the service gives it one Linux user.
+// Server is the manager of the desktops. Each person gets one container
+// with one volume for its home. A person is an opaque id that OpenNeko
+// sends. The manager talks to Docker; it opens no page itself.
 type Server struct {
 	Key      string
-	Homes    string
+	Name     string
+	Image    string
+	Memory   string
+	CPUs     string
 	Idle     time.Duration
 	MaxAwake int
 
 	mu       sync.Mutex
-	users    map[string]int
 	desktops map[string]*desktop
 }
 
 type desktop struct {
-	uid int
+	// name is the name of the container and of the home volume.
+	name string
 	// mu holds one act at a time on the desktop.
 	mu       sync.Mutex
 	awake    bool
@@ -60,82 +61,80 @@ type refusal string
 
 func (r refusal) Error() string { return string(r) }
 
-func (s *Server) usersFile() string { return filepath.Join(s.Homes, "users.json") }
+func (s *Server) label() string { return "openneko.computer=" + s.Name }
 
-func (s *Server) loadUsers() error {
-	s.users = map[string]int{}
-	if err := os.MkdirAll(s.Homes, 0o711); err != nil {
-		return err
-	}
-	raw, err := os.ReadFile(s.usersFile())
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	return json.Unmarshal(raw, &s.users)
-}
-
-// desktopOf gives the desktop of a person, and a Linux user on first use.
-func (s *Server) desktopOf(id string) (*desktop, error) {
+func (s *Server) desktopOf(id string) *desktop {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if d := s.desktops[id]; d != nil {
-		return d, nil
+	d := s.desktops[id]
+	if d == nil {
+		d = &desktop{name: s.Name + "-" + id}
+		s.desktops[id] = d
 	}
-	uid, known := s.users[id]
-	if !known {
-		uid = firstUID
-		for _, used := range s.users {
-			if used >= uid {
-				uid = used + 1
-			}
-		}
-		if uid > lastUID {
-			return nil, errors.New("no free user for a new computer")
-		}
-		s.users[id] = uid
-		raw, _ := json.Marshal(s.users)
-		tmp := s.usersFile() + ".tmp"
-		if err := os.WriteFile(tmp, raw, 0o600); err != nil {
-			return nil, err
-		}
-		if err := os.Rename(tmp, s.usersFile()); err != nil {
-			return nil, err
-		}
-	}
-	d := &desktop{uid: uid}
-	s.desktops[id] = d
-	return d, nil
+	return d
 }
 
-func (d *desktop) home(homes string) string { return filepath.Join(homes, strconv.Itoa(d.uid)) }
-
-func (d *desktop) env(homes string) []string {
-	uid := strconv.Itoa(d.uid)
-	return []string{
-		"HOME=" + d.home(homes), "USER=u" + uid, "XDG_RUNTIME_DIR=/run/user/" + uid, "DISPLAY=:" + strconv.Itoa(d.uid-19900),
-		"XAUTHORITY=/run/desktop/" + uid + "/xauth", "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/" + uid + "/bus",
-		"PATH=/usr/local/bin:/usr/bin:/bin", "GNOME_ACCESSIBILITY=1", "LANG=C.UTF-8",
-	}
-}
-
-// run runs a command as the person of the desktop, with none of the
-// service's variables.
-func (s *Server) run(ctx context.Context, d *desktop, stdin io.Reader, name string, args ...string) ([]byte, error) {
-	cmd := exec.CommandContext(ctx, name, args...)
-	cmd.Env = d.env(s.Homes)
-	cmd.Dir = d.home(s.Homes)
+func (s *Server) docker(ctx context.Context, stdin io.Reader, args ...string) ([]byte, error) {
+	cmd := exec.CommandContext(ctx, "docker", args...)
 	cmd.Stdin = stdin
-	cmd.SysProcAttr = &syscall.SysProcAttr{Credential: &syscall.Credential{Uid: uint32(d.uid), Gid: uint32(d.uid), Groups: []uint32{uint32(d.uid)}}, Setpgid: true}
 	var out, errOut bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &limited{w: &out, left: 16 << 20}, &limited{w: &errOut, left: 64 << 10}
-	err := cmd.Run()
-	if err != nil {
-		return out.Bytes(), fmt.Errorf("%s: %w: %s", name, err, strings.TrimSpace(errOut.String()))
+	if err := cmd.Run(); err != nil {
+		return out.Bytes(), fmt.Errorf("docker %s: %w: %s", args[0], err, strings.TrimSpace(errOut.String()))
 	}
 	return out.Bytes(), nil
+}
+
+// locked are the limits that each container of a person gets: no
+// capability, no new privilege, no root, a file system that stays as built.
+func (s *Server) locked() []string {
+	return []string{
+		"--label", s.label(), "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--user", desktopUser,
+		"--read-only", "--tmpfs", "/tmp:rw,nosuid,nodev,mode=1777,size=256m",
+	}
+}
+
+// desktopArgs starts the desktop container of a person.
+func (s *Server) desktopArgs(d *desktop) []string {
+	args := append([]string{"run", "-d", "--rm", "--name", d.name, "--hostname", "computer", "--network", s.Name}, s.locked()...)
+	return append(args,
+		"--tmpfs", "/run/user/1000:rw,nosuid,nodev,uid=1000,gid=1000,mode=0700,size=64m",
+		"--shm-size", "512m", "--memory", s.Memory, "--cpus", s.CPUs, "--pids-limit", "768",
+		"-v", d.name+":"+desktopHome, s.Image)
+}
+
+// limitArgs sets the network limit of a desktop from a container that
+// shares only its network. The desktop itself never holds NET_ADMIN.
+func (s *Server) limitArgs(d *desktop) []string {
+	return []string{
+		"run", "--rm", "--label", s.label(), "--network", "container:" + d.name, "--cap-drop", "ALL", "--cap-add", "NET_ADMIN",
+		"--security-opt", "no-new-privileges", "--user", "0:0", "--read-only", "--entrypoint", "/usr/local/bin/net-limit", s.Image,
+	}
+}
+
+// fileArgs runs one command on the home of a desktop that sleeps, with no
+// network.
+func (s *Server) fileArgs(d *desktop, stdin bool, name string, args ...string) []string {
+	out := []string{"run", "--rm"}
+	if stdin {
+		out = append(out, "-i")
+	}
+	out = append(append(out, "--network", "none"), s.locked()...)
+	out = append(out, "--memory", "256m", "--pids-limit", "64", "-v", d.name+":"+desktopHome, "--entrypoint", name, s.Image)
+	return append(out, args...)
+}
+
+// run runs a command as the person of the desktop: in the desktop when it
+// is awake, and on its home alone when it sleeps.
+func (s *Server) run(ctx context.Context, d *desktop, stdin io.Reader, name string, args ...string) ([]byte, error) {
+	if !d.awake {
+		return s.docker(ctx, stdin, s.fileArgs(d, stdin != nil, name, args...)...)
+	}
+	cmd := []string{"exec"}
+	if stdin != nil {
+		cmd = append(cmd, "-i")
+	}
+	return s.docker(ctx, stdin, append(append(cmd, d.name, name), args...)...)
 }
 
 type limited struct {
@@ -153,28 +152,57 @@ func (l *limited) Write(p []byte) (int, error) {
 	return n, err
 }
 
+func (s *Server) hasHome(ctx context.Context, d *desktop) bool {
+	_, err := s.docker(ctx, nil, "volume", "inspect", d.name)
+	return err == nil
+}
+
+func (s *Server) running(ctx context.Context, d *desktop) bool {
+	out, err := s.docker(ctx, nil, "inspect", "-f", "{{.State.Running}}", d.name)
+	return err == nil && strings.TrimSpace(string(out)) == "true"
+}
+
 // wake starts the desktop when it sleeps. The caller holds d.mu.
 func (s *Server) wake(ctx context.Context, d *desktop) error {
 	d.lastUse = time.Now()
 	if d.awake {
-		pid, err := os.ReadFile("/run/desktop/" + strconv.Itoa(d.uid) + "/session.pid")
-		if n, _ := strconv.Atoi(strings.TrimSpace(string(pid))); err == nil && n > 0 && syscall.Kill(n, 0) == nil {
+		if s.running(ctx, d) {
 			return nil
 		}
 		d.awake = false
 	}
 	s.makeRoom(d)
-	cmd := exec.CommandContext(ctx, "/usr/local/bin/desktop-start", strconv.Itoa(d.uid))
-	cmd.Env = []string{"PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "OPENNEKO_COMPUTER_HOMES=" + s.Homes}
-	if out, err := cmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("the desktop did not start: %w: %s", err, strings.TrimSpace(string(out)))
+	_, _ = s.docker(ctx, nil, "rm", "-f", d.name)
+	if _, err := s.docker(ctx, nil, s.desktopArgs(d)...); err != nil {
+		return fmt.Errorf("the desktop did not start: %w", err)
 	}
-	d.awake, d.snapshot = true, ""
-	// The browser needs a moment before its window answers.
-	for i := 0; i < 80; i++ {
+	d.snapshot = ""
+	err := s.open(ctx, d)
+	if err != nil {
+		d.awake = false
+		_, _ = s.docker(context.Background(), nil, "rm", "-f", d.name)
+	}
+	return err
+}
+
+// open sets the network limit, then lets the session of the desktop start.
+// The session waits for the file, so the browser makes no request before
+// the limit holds.
+func (s *Server) open(ctx context.Context, d *desktop) error {
+	if _, err := s.docker(ctx, nil, s.limitArgs(d)...); err != nil {
+		return fmt.Errorf("cannot limit the network of the desktop: %w", err)
+	}
+	if _, err := s.docker(ctx, nil, "exec", d.name, "touch", "/run/user/1000/go"); err != nil {
+		return err
+	}
+	d.awake = true
+	for i := 0; i < 120; i++ {
 		var windows []json.RawMessage
 		if data, err := s.agent(ctx, d, nil, "list-windows", "--app", browser); err == nil && json.Unmarshal(data, &windows) == nil && len(windows) > 0 {
 			return nil
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
 		}
 		time.Sleep(250 * time.Millisecond)
 	}
@@ -202,11 +230,13 @@ func (s *Server) makeRoom(next *desktop) {
 	oldest.mu.Unlock()
 }
 
-// sleep stops the desktop. Its home stays. The caller holds d.mu.
+// sleep stops the container of the desktop. Its home volume stays. The
+// caller holds d.mu.
 func (s *Server) sleep(d *desktop) {
-	cmd := exec.Command("/usr/local/bin/desktop-stop", strconv.Itoa(d.uid))
-	cmd.Env = []string{"PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"}
-	_ = cmd.Run()
+	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
+	defer cancel()
+	_, _ = s.docker(ctx, nil, "stop", "-t", "15", d.name)
+	_, _ = s.docker(ctx, nil, "rm", "-f", d.name)
 	d.awake, d.snapshot = false, ""
 }
 
@@ -235,15 +265,35 @@ func (s *Server) sleepIdle(ctx context.Context) {
 	}
 }
 
-func (s *Server) stopAll() {
+// prepare checks Docker and the desktop image, makes the network of the
+// desktops, and removes each container that an earlier run left.
+func (s *Server) prepare(ctx context.Context) error {
+	if _, err := s.docker(ctx, nil, "version", "--format", "{{.Server.Version}}"); err != nil {
+		return fmt.Errorf("cannot reach Docker; give the service the Docker socket: %w", err)
+	}
+	if _, err := s.docker(ctx, nil, "image", "inspect", "-f", "{{.Id}}", s.Image); err != nil {
+		return fmt.Errorf("the desktop image %q is missing; build it with: docker build --target desktop -t %s recipes/computer", s.Image, s.Image)
+	}
+	s.stopAll(ctx)
+	if _, err := s.docker(ctx, nil, "network", "inspect", "-f", "{{.Id}}", s.Name); err != nil {
+		// Desktops on this network cannot reach each other.
+		if _, err := s.docker(ctx, nil, "network", "create", "--label", s.label(), "-o", "com.docker.network.bridge.enable_icc=false", s.Name); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Server) stopAll(ctx context.Context) {
+	out, _ := s.docker(ctx, nil, "ps", "-aq", "--filter", "label="+s.label())
+	if ids := strings.Fields(string(out)); len(ids) > 0 {
+		_, _ = s.docker(ctx, nil, append([]string{"stop", "-t", "15"}, ids...)...)
+		_, _ = s.docker(ctx, nil, append([]string{"rm", "-f"}, ids...)...)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, d := range s.desktops {
-		d.mu.Lock()
-		if d.awake {
-			s.sleep(d)
-		}
-		d.mu.Unlock()
+		d.awake, d.snapshot = false, ""
 	}
 }
 
@@ -289,11 +339,7 @@ func (s *Server) guard(next func(w http.ResponseWriter, r *http.Request, d *desk
 			sendJSON(w, http.StatusBadRequest, map[string]string{"error": "bad computer id"})
 			return
 		}
-		d, err := s.desktopOf(id)
-		if err != nil {
-			fail(w, err)
-			return
-		}
+		d := s.desktopOf(id)
 		r.Body = http.MaxBytesReader(w, r.Body, fileMaxSize)
 		d.mu.Lock()
 		defer d.mu.Unlock()
@@ -306,17 +352,20 @@ func (s *Server) state(w http.ResponseWriter, r *http.Request, d *desktop) {
 		sendJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
 		return
 	}
+	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+	defer cancel()
 	out := map[string]string{"state": "asleep", "url": "", "title": ""}
-	if _, err := os.Stat(d.home(s.Homes)); errors.Is(err, os.ErrNotExist) {
-		out["state"] = "none"
+	if d.awake && !s.running(ctx, d) {
+		d.awake = false
 	}
-	if d.awake {
+	switch {
+	case d.awake:
 		out["state"] = "awake"
-		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
-		defer cancel()
 		if page, err := s.pageText(ctx, d); err == nil {
 			out["url"], out["title"] = page.URL, page.Title
 		}
+	case !s.hasHome(ctx, d):
+		out["state"] = "none"
 	}
 	sendJSON(w, http.StatusOK, out)
 }
@@ -342,12 +391,7 @@ func (s *Server) screen(w http.ResponseWriter, r *http.Request, d *desktop) {
 	d.lastUse = time.Now()
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 	defer cancel()
-	shot := "/run/desktop/" + strconv.Itoa(d.uid) + "/screen.jpg"
-	if _, err := s.run(ctx, d, nil, "scrot", "-o", "-q", "60", shot); err != nil {
-		fail(w, err)
-		return
-	}
-	raw, err := os.ReadFile(shot)
+	raw, err := s.run(ctx, d, nil, "sh", "-c", "scrot -o -q 60 /run/user/1000/screen.jpg && cat /run/user/1000/screen.jpg")
 	if err != nil {
 		fail(w, err)
 		return
@@ -408,8 +452,8 @@ func (s *Server) input(w http.ResponseWriter, r *http.Request, d *desktop) {
 var keyPattern = regexp.MustCompile(`^[A-Za-z0-9_+]{1,32}$`)
 
 // workspacePath gives the path of a file in the workspace folder of the
-// person. The file work itself runs as the person, so a link in the folder
-// gives the service no file that the person cannot read.
+// person. The file work runs in a container of the person, so a link in
+// the folder gives no file of another person.
 func workspacePath(raw string) (string, bool) {
 	clean := filepath.Clean("/" + raw)
 	if clean == "/" || strings.Contains(raw, "\x00") || len(raw) > 300 {
@@ -422,7 +466,7 @@ func (s *Server) files(w http.ResponseWriter, r *http.Request, d *desktop) {
 	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
 	defer cancel()
 	list := []map[string]any{}
-	if _, err := os.Stat(d.home(s.Homes)); err == nil {
+	if d.awake || s.hasHome(ctx, d) {
 		out, err := s.run(ctx, d, nil, "find", "workspace", "-type", "f", "-not", "-name", ".*", "-printf", `%P\t%s\t%T@\n`)
 		if err != nil && len(out) == 0 {
 			out = nil
@@ -448,16 +492,9 @@ func (s *Server) file(w http.ResponseWriter, r *http.Request, d *desktop) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
-	if _, err := os.Stat(d.home(s.Homes)); err != nil {
-		if r.Method == http.MethodGet {
-			http.NotFound(w, r)
-			return
-		}
-		// A file write needs the home of the person: the first start makes it.
-		if err := s.wake(ctx, d); err != nil {
-			fail(w, err)
-			return
-		}
+	if r.Method == http.MethodGet && !d.awake && !s.hasHome(ctx, d) {
+		http.NotFound(w, r)
+		return
 	}
 	switch r.Method {
 	case http.MethodGet:

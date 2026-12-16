@@ -971,8 +971,9 @@ Give OpenNeko the address and the same key, then start it again:
 export OPENNEKO_COMPUTER_URL=http://127.0.0.1:8092
 ```
 
-With no `OPENNEKO_COMPUTER_URL`, no bot has a computer. A desktop reaches
-public sites only. It gets no model key and no secret of OpenNeko. A person
+With no `OPENNEKO_COMPUTER_URL`, no bot has a computer. Each desktop is a
+container of its own, so the service needs the Docker socket to start them.
+A desktop reaches public sites only. It gets no model key and no secret of OpenNeko. A person
 saves a site login for their bots at You, Saved logins; OpenNeko types the
 password into the browser, and no screen shows it.
 `recipes/computer/README.md` has the settings and the limits.

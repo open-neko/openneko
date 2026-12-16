@@ -1,4 +1,7 @@
-# Build: docker build -t openneko-computer recipes/computer
+# Two images: "desktop" is the computer of one person, and "manager" starts
+# one desktop container for each person.
+#   docker build --target desktop -t openneko-computer-desktop recipes/computer
+#   docker build --target manager -t openneko-computer recipes/computer
 # The compiler libraries of the graphics stack go: the desktop draws in
 # software on a virtual display and loads none of them.
 
@@ -7,7 +10,7 @@ WORKDIR /src
 COPY go.mod *.go ./
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/openneko-computer .
 
-FROM debian:bookworm-slim AS runtime
+FROM debian:bookworm-slim AS desktop
 ARG TARGETARCH
 ARG AGENT_DESKTOP_VERSION=1.4.1
 ARG AGENT_DESKTOP_SHA256_ARM64=f249f9fe0ed4018eca51803b10d59a97daf9187c18c86d6b7d395b39f7dadc06
@@ -19,7 +22,7 @@ RUN printf 'Acquire::Retries "5";\nAcquire::http::Timeout "30";\n' > /etc/apt/ap
     && apt-get update && apt-get install -y --no-install-recommends \
       xvfb xauth openbox dbus dbus-daemon at-spi2-core libatk-bridge2.0-0 firefox-esr xdotool scrot x11-utils \
       fonts-dejavu-core fonts-noto-core python3-minimal python3-gi gir1.2-atspi-2.0 \
-      nftables iproute2 procps util-linux ca-certificates curl tini \
+      nftables iproute2 procps util-linux findutils ca-certificates curl tini \
     && case "$TARGETARCH" in \
          arm64) arch=aarch64; sum=$AGENT_DESKTOP_SHA256_ARM64 ;; \
          amd64) arch=x86_64; sum=$AGENT_DESKTOP_SHA256_AMD64 ;; \
@@ -38,12 +41,21 @@ RUN printf 'Acquire::Retries "5";\nAcquire::http::Timeout "30";\n' > /etc/apt/ap
     && rm -rf /var/lib/apt/lists/* /var/cache/debconf/*-old /var/log/* /tmp/*
 COPY image/policies.json /usr/lib/firefox-esr/distribution/policies.json
 COPY image/openbox-rc.xml /etc/openneko-computer/openbox-rc.xml
-COPY image/desktop-start image/desktop-stop image/desktop-session image/net-limit image/page-text /usr/local/bin/
+COPY image/desktop-session image/net-limit image/page-text /usr/local/bin/
+RUN chmod 0755 /usr/local/bin/desktop-session /usr/local/bin/net-limit /usr/local/bin/page-text \
+    && useradd -U -u 1000 -m -d /home/desktop -s /bin/bash desktop && chmod 0700 /home/desktop \
+    && mkdir -p /run/user/1000 && chown desktop:desktop /run/user/1000
+ENV HOME=/home/desktop USER=desktop LANG=C.UTF-8 PATH=/usr/local/bin:/usr/bin:/bin \
+    DISPLAY=:1 XAUTHORITY=/run/user/1000/xauth XDG_RUNTIME_DIR=/run/user/1000 \
+    DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus GNOME_ACCESSIBILITY=1 NO_AT_BRIDGE=0 MOZ_ENABLE_WAYLAND=0
+USER desktop
+WORKDIR /home/desktop
+VOLUME /home/desktop
+ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/desktop-session"]
+
+FROM debian:bookworm-slim AS manager
+COPY --from=docker:28-cli /usr/local/bin/docker /usr/local/bin/docker
 COPY --from=build /out/openneko-computer /usr/local/bin/openneko-computer
-RUN chmod 0755 /usr/local/bin/desktop-* /usr/local/bin/net-limit /usr/local/bin/page-text \
-    && mkdir -p /data/homes /tmp/.X11-unix && chmod 1777 /tmp/.X11-unix
-VOLUME /data/homes
+ENV DOCKER_CONFIG=/tmp/docker
 EXPOSE 8092
-# Root only to give each person their own user and to set the network limit
-# of those users at start.
-ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/openneko-computer"]
+ENTRYPOINT ["/usr/local/bin/openneko-computer"]

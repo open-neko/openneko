@@ -4,38 +4,43 @@
 name: openneko-computer
 
 services:
+  # The manager starts one desktop container for each person. It needs the
+  # Docker socket for that. It opens no web page itself.
   openneko-computer:
     image: ${OPENNEKO_COMPUTER_IMAGE:-openneko-computer}
-    build: .
+    build:
+      context: .
+      target: manager
     restart: unless-stopped
+    depends_on:
+      desktop-image:
+        condition: service_completed_successfully
     environment:
       OPENNEKO_COMPUTER_KEY: ${OPENNEKO_COMPUTER_KEY:?set a computer key of at least 32 characters}
       OPENNEKO_COMPUTER_IDLE: ${OPENNEKO_COMPUTER_IDLE:-15m}
       OPENNEKO_COMPUTER_MAX_AWAKE: ${OPENNEKO_COMPUTER_MAX_AWAKE:-4}
+      OPENNEKO_COMPUTER_MEMORY: ${OPENNEKO_COMPUTER_MEMORY:-1g}
+      OPENNEKO_COMPUTER_CPUS: ${OPENNEKO_COMPUTER_CPUS:-1}
+      OPENNEKO_COMPUTER_NAME: ${OPENNEKO_COMPUTER_NAME:-openneko-desktop}
+      OPENNEKO_COMPUTER_DESKTOP_IMAGE: ${OPENNEKO_COMPUTER_DESKTOP_IMAGE:-openneko-computer-desktop}
     volumes:
-      - openneko-computer-homes:/data/homes
+      - /var/run/docker.sock:/var/run/docker.sock
     ports:
       - "127.0.0.1:8092:8092"
-    networks:
-      - openneko-computer
+    read_only: true
+    tmpfs:
+      - /tmp
     cap_drop:
       - ALL
-    cap_add:
-      # NET_ADMIN sets the network limit of the desktops at start. The
-      # others give each person their own Linux user with no capability.
-      - NET_ADMIN
-      - SETUID
-      - SETGID
-      - SETPCAP
-      - CHOWN
-      - DAC_OVERRIDE
-      - KILL
-    shm_size: 512mb
+    security_opt:
+      - no-new-privileges
 
-networks:
-  # A network of its own: the desktops share no network with OpenNeko, its
-  # database or the sandbox.
-  openneko-computer:
-
-volumes:
-  openneko-computer-homes:
+  # Builds the image of a desktop. It starts no desktop.
+  desktop-image:
+    image: ${OPENNEKO_COMPUTER_DESKTOP_IMAGE:-openneko-computer-desktop}
+    build:
+      context: .
+      target: desktop
+    entrypoint: ["/bin/true"]
+    restart: "no"
+    network_mode: none

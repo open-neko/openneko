@@ -1,5 +1,3 @@
-//go:build linux
-
 package main
 
 import (
@@ -57,5 +55,29 @@ func TestRef(t *testing.T) {
 	}
 	if _, err := d.ref("e2; rm -rf /"); err == nil {
 		t.Fatal("a ref with other characters passed")
+	}
+}
+
+func TestDesktopLimits(t *testing.T) {
+	s := &Server{Name: "openneko-desktop", Image: "img", Memory: "1g", CPUs: "1"}
+	d := &desktop{name: "openneko-desktop-abc"}
+	for name, args := range map[string][]string{"desktop": s.desktopArgs(d), "files": s.fileArgs(d, true, "cat")} {
+		line := " " + strings.Join(args, " ") + " "
+		for _, want := range []string{" --cap-drop ALL ", " --security-opt no-new-privileges ", " --user 1000:1000 ", " --read-only ", " --memory ", " -v openneko-desktop-abc:/home/desktop "} {
+			if !strings.Contains(line, want) {
+				t.Errorf("%s: missing %q in %q", name, want, line)
+			}
+		}
+		for _, bad := range []string{"docker.sock", "--privileged", "--cap-add", "--network host", "OPENNEKO_COMPUTER_KEY"} {
+			if strings.Contains(line, bad) {
+				t.Errorf("%s: %q in %q", name, bad, line)
+			}
+		}
+	}
+	if line := strings.Join(s.fileArgs(d, false, "cat"), " "); !strings.Contains(line, "--network none") {
+		t.Errorf("file work has a network: %q", line)
+	}
+	if line := strings.Join(s.limitArgs(d), " "); !strings.Contains(line, "--network container:openneko-desktop-abc") || strings.Contains(line, " -v ") {
+		t.Errorf("limit: %q", line)
 	}
 }
