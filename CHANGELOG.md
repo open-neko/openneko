@@ -1,5 +1,41 @@
 # Changelog
 
+## [7.2.0](https://github.com/open-neko/openneko/compare/v7.1.0...v7.2.0) (2026-12-16)
+
+
+### Features
+
+* **bots:** a bot asks for a secret with a form in the chat ([844bbd5](https://github.com/open-neko/openneko/commit/844bbd5f47b9c04a1798d58c0f4f48580cd90ba4))
+* **bots:** a bot keeps notes, searches its chat and runs routines ([a45b709](https://github.com/open-neko/openneko/commit/a45b709e35391624a876ee994b4f835587f0d069))
+* **bots:** a bot shows the cards of the server agent ([f0d90d5](https://github.com/open-neko/openneko/commit/f0d90d5731e0853e1b2c001c1141149e7d8e6c41))
+* **bots:** a bot uses a browser on a computer of its person ([f380866](https://github.com/open-neko/openneko/commit/f380866a6b1127fc1607d9d8e58cbd2eaee5cc1d))
+* **bots:** a Docker install starts the computer service ([a9e2de0](https://github.com/open-neko/openneko/commit/a9e2de0f64e59baaf045b2221db721d085c02d1b))
+* **bots:** a person saves site logins in a vault ([1124815](https://github.com/open-neko/openneko/commit/1124815eb8be47c69c2861ef003d72ab0fbc68ac))
+* **bots:** a skill works in a bot chat, and mentions show in color ([a042deb](https://github.com/open-neko/openneko/commit/a042deb93d612e1abcd0eaad34fbc92bcbb8fd9d))
+* **bots:** an MCP client signs in to the endpoint with OAuth ([49434a5](https://github.com/open-neko/openneko/commit/49434a5e9de0b34c13c7205c6d31c3f0daa0c277))
+* **bots:** each person's computer is a container of its own ([bbc29b2](https://github.com/open-neko/openneko/commit/bbc29b2a46934b942f104b3026c5ae1d10733528))
+* **bots:** group chats of several bots ([fbb03c9](https://github.com/open-neko/openneko/commit/fbb03c934f25c1ddc441585fd6db89169be1e4e6))
+* **bots:** notes, group chats, a computer, saved logins, and OAuth for MCP clients ([83d083b](https://github.com/open-neko/openneko/commit/83d083b352976127534ab165e5373499af7a6ab9))
+* **bots:** the server pushes changes to each client ([2b8566d](https://github.com/open-neko/openneko/commit/2b8566d5015d1c1277b34de1f420e35e73757981))
+* **bots:** the status page shows the computer service, and the docs cover the bots ([b6e7ebd](https://github.com/open-neko/openneko/commit/b6e7ebd53583fb342ecfe95a8738f59a3cb95e79))
+* **cli:** openneko mcp add connects Claude Code or Codex to the endpoint ([549fb90](https://github.com/open-neko/openneko/commit/549fb90da80eb357192fb7fd391ede4a16c28e75))
+* **web:** an answer shows less around it ([a8c3b50](https://github.com/open-neko/openneko/commit/a8c3b508ddd481878318b6a333386f46d77212a6))
+* **web:** pages follow server events, not timers ([d9af28f](https://github.com/open-neko/openneko/commit/d9af28ff87e4b2f082278d621d9e2f1fc4e74d3b))
+
+
+### Bug Fixes
+
+* **ax-harness:** name the path to the full value of a saved result ([abb4ded](https://github.com/open-neko/openneko/commit/abb4ded516bb96adf90753cbd2ad22aeb7bef07b))
+* **bots:** a bot chat shows no row for the steps of a finished answer ([ad9bf31](https://github.com/open-neko/openneko/commit/ad9bf310cdc2091153d8c49ebc1dd858e6ff09b8))
+* **bots:** a routine can run at one time only ([452a557](https://github.com/open-neko/openneko/commit/452a557c6151665b3197c180f66c9d4e2e9fac83))
+* **bots:** a sign-in stays when the computer sleeps ([9c79eb3](https://github.com/open-neko/openneko/commit/9c79eb3cb59bc8985e2b506af33b0040f15d655a))
+* **bots:** group chat hints and list refresh ([c89257d](https://github.com/open-neko/openneko/commit/c89257d39401bc732e528d92852e4bef0a50a3c8))
+* **bots:** the browser of a bot reads large pages ([cbef84a](https://github.com/open-neko/openneko/commit/cbef84a9a984f108465284020eb4a963cdd22e05))
+* **bots:** the computer page shows a still screen and keeps its buttons right ([640a275](https://github.com/open-neko/openneko/commit/640a2755c040d507b7df301d7c262dcd4561cc08))
+* **ci:** contract cases for the OAuth routes, and the certificate check of the desktop image ([2b7b86b](https://github.com/open-neko/openneko/commit/2b7b86b56bfc7f3dd434e204d4c50eb7a93a2b1a))
+* **web:** the gap under the message box hides the page behind it ([30c3d3b](https://github.com/open-neko/openneko/commit/30c3d3b82f8096c9f4a1aab8d261425d12b9ff91))
+* **web:** the Save button shows its own state ([dbc2b46](https://github.com/open-neko/openneko/commit/dbc2b464d354d81fc73053c4a08e6bf6f6106cde))
+
 ## [7.1.0](https://github.com/open-neko/openneko/compare/v7.0.1...v7.1.0) (2026-12-15)
 
 
