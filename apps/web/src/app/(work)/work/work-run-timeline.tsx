@@ -258,7 +258,9 @@ export function RunTimeline({
   const trail = presentation.items
     .map((item, index) => ({ item, index }))
     .filter(({ item }) => TRAIL_KINDS.has(item.kind) && (showTools || item.kind !== "tools"));
-  const foldTrail = !reasoningExpanded && !pending && trail.length > 0 && (hasText || hasSurface || Boolean(persistedText));
+  const answered = !pending && trail.length > 0 && (hasText || hasSurface || Boolean(persistedText));
+  const dropTrail = answered && !showTools;
+  const foldTrail = answered && showTools && !reasoningExpanded;
   const liveFold = !reasoningExpanded && pending ? liveFoldIndexes(presentation.items) : new Set<number>();
   const firstLiveFold = liveFold.size ? Math.min(...liveFold) : -1;
 
@@ -292,7 +294,7 @@ export function RunTimeline({
         }
         if (liveFold.has(index)) return null;
         if (!pending && (item.kind === "surface" || item.kind === "secret_request")) return null;
-        return foldTrail && TRAIL_KINDS.has(item.kind) ? null : renderItem(item, index);
+        return (foldTrail || dropTrail) && TRAIL_KINDS.has(item.kind) ? null : renderItem(item, index);
       })}
 
       {fallbackIsTechnicalFailure ? (
