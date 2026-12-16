@@ -337,7 +337,7 @@ func (s *Supervisor) WriteImageVersion(version string) error {
 
 // optionalSecrets feed compose secrets that may be empty. Compose refuses
 // to start a service whose secret variable is unset.
-var optionalSecrets = []string{"OPENNEKO_SANDBOX_KEY", "NEKO_EMBEDDING_API_KEY"}
+var optionalSecrets = []string{"OPENNEKO_SANDBOX_KEY", "OPENNEKO_COMPUTER_KEY", "NEKO_EMBEDDING_API_KEY"}
 
 // ComposeEnv sets each optional secret variable that env lacks to empty.
 func ComposeEnv(env []string) []string {

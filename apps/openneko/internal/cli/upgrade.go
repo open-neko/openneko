@@ -28,6 +28,7 @@ func newUpgradeCmd() *cobra.Command {
 	var skipBackup bool
 	var from, installedExe string
 	var sandboxOn, sandboxOff bool
+	var computerOn, computerOff bool
 
 	cmd := &cobra.Command{
 		Use:   "upgrade",
@@ -59,6 +60,9 @@ OpenNeko again if it ran; the start applies the migrations.`,
 			ctx, cancel := context.WithCancel(cmd.Context())
 			defer cancel()
 			if err := applySandboxFlags(sandboxOn, sandboxOff); err != nil {
+				return err
+			}
+			if err := applyComputerFlags(computerOn, computerOff); err != nil {
 				return err
 			}
 			if settings, ok := nativeInstall(); ok {
@@ -114,6 +118,8 @@ OpenNeko again if it ran; the start applies the migrations.`,
 	cmd.Flags().BoolVar(&skipBackup, "skip-backup", false, "Upgrade the stack without taking a backup first")
 	cmd.Flags().BoolVar(&sandboxOff, "no-sandbox", false, "Docker: run no built-in sandbox; OpenNeko saves the choice")
 	cmd.Flags().BoolVar(&sandboxOn, "sandbox", false, "Docker: run the built-in sandbox again after --no-sandbox")
+	cmd.Flags().BoolVar(&computerOff, "no-computer", false, "Docker: run no computer service for the bots; OpenNeko saves the choice")
+	cmd.Flags().BoolVar(&computerOn, "computer", false, "Docker: run the computer service again after --no-computer")
 	cmd.Flags().StringVar(&from, "from", "", "Native: upgrade from this release folder (bin/openneko and share/openneko) instead of a download")
 	cmd.Flags().StringVar(&installedExe, "exe", "", "Native: the installed executable to replace (install-native.sh --upgrade runs the new executable)")
 	_ = cmd.Flags().MarkHidden("exe")
@@ -477,13 +483,15 @@ func oldOpenNekoImageRefs(imageListOutput, targetTag string) []string {
 
 func openNekoImageRepos() map[string]bool {
 	return map[string]bool{
-		"ghcr.io/open-neko/neko-cli":       true,
-		"ghcr.io/open-neko/neko-serve":     true,
-		"ghcr.io/open-neko/neko-db":        true,
-		"ghcr.io/open-neko/neko-web":       true,
-		"ghcr.io/open-neko/neko-worker":    true,
-		"ghcr.io/open-neko/neko-embedding": true,
-		sandboxImageRepo:                   true,
+		"ghcr.io/open-neko/neko-cli":              true,
+		"ghcr.io/open-neko/neko-serve":            true,
+		"ghcr.io/open-neko/neko-db":               true,
+		"ghcr.io/open-neko/neko-web":              true,
+		"ghcr.io/open-neko/neko-worker":           true,
+		"ghcr.io/open-neko/neko-embedding":        true,
+		sandboxImageRepo:                          true,
+		"ghcr.io/open-neko/neko-computer":         true,
+		"ghcr.io/open-neko/neko-computer-desktop": true,
 		// Legacy images kept so the first upgrade after their removal prunes them.
 		"ghcr.io/open-neko/neko-graphjin":        true,
 		"ghcr.io/open-neko/records-db":           true,

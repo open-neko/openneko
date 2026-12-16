@@ -20,6 +20,7 @@ func newStartCmd() *cobra.Command {
 	var skipMigrate bool
 	var pullPolicy, webDir, databaseURLFlag string
 	var runNative, sandboxOn, sandboxOff bool
+	var computerOn, computerOff bool
 	cmd := &cobra.Command{
 		Use:   "start",
 		Short: "Bring up the OpenNeko stack",
@@ -44,6 +45,9 @@ saves the choice for later starts and upgrades.`,
 				return startNative(cmd, webDir, databaseURLFlag, detach, skipMigrate)
 			}
 			if err := applySandboxFlags(sandboxOn, sandboxOff); err != nil {
+				return err
+			}
+			if err := applyComputerFlags(computerOn, computerOff); err != nil {
 				return err
 			}
 			ctx, cancel := context.WithCancel(cmd.Context())
@@ -76,6 +80,8 @@ saves the choice for later starts and upgrades.`,
 	cmd.Flags().StringVar(&webDir, "web-dir", "", "Native: folder of the built web app (default: share/openneko/web beside the release's bin folder)")
 	cmd.Flags().BoolVar(&sandboxOff, "no-sandbox", false, "Docker: run no built-in sandbox; OpenNeko saves the choice")
 	cmd.Flags().BoolVar(&sandboxOn, "sandbox", false, "Docker: run the built-in sandbox again after --no-sandbox")
+	cmd.Flags().BoolVar(&computerOff, "no-computer", false, "Docker: run no computer service for the bots; OpenNeko saves the choice")
+	cmd.Flags().BoolVar(&computerOn, "computer", false, "Docker: run the computer service again after --no-computer")
 	cmd.Flags().StringVar(&pullPolicy, "pull", "", "Override compose pull policy: always|missing|never (default: compose decides)")
 	return cmd
 }

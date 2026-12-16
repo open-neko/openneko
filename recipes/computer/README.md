@@ -10,9 +10,15 @@ desktops hold no secret of OpenNeko and no model key.
 
 ## Run
 
+A Docker install of OpenNeko starts this service itself. `openneko start
+--no-computer` turns it off (see INSTALL.md, "A computer for the bots").
+
+Beside a native install, run the recipe with the release tag of the install:
+
 ```sh
+export OPENNEKO_VERSION=v7.2.0
 export OPENNEKO_COMPUTER_KEY=$(openssl rand -hex 32)
-docker compose -f recipes/computer/compose.yml up -d --build
+docker compose -f recipes/computer/compose.yml up -d
 ```
 
 Then give OpenNeko the address and the same key, and start it again:
@@ -22,7 +28,15 @@ export OPENNEKO_COMPUTER_URL=http://127.0.0.1:8092
 export OPENNEKO_COMPUTER_KEY=...
 ```
 
-With no `OPENNEKO_COMPUTER_URL`, no bot has a computer.
+With no `OPENNEKO_COMPUTER_URL`, no bot of a native install has a computer.
+
+To build both images from source, name them and add `--build`:
+
+```sh
+export OPENNEKO_COMPUTER_IMAGE=openneko-computer
+export OPENNEKO_COMPUTER_DESKTOP_IMAGE=openneko-computer-desktop
+docker compose -f recipes/computer/compose.yml up -d --build
+```
 
 ## What a person gets
 
@@ -49,7 +63,9 @@ web page, and it runs with no capability on a read-only file system. No
 desktop gets the socket.
 
 To run a second install on one host, give each manager its own
-`OPENNEKO_COMPUTER_NAME` (default `openneko-desktop`) and port.
+`OPENNEKO_COMPUTER_NAME` (default `openneko-desktop`) and port. A Docker
+install names its desktops after its compose project, so two instances on
+one host stay apart.
 
 ## Network
 

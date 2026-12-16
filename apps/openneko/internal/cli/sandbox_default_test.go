@@ -50,7 +50,7 @@ func writeOperatorOverride(t *testing.T, body string) string {
 
 func TestStackStartsTheBuiltInSandboxWithAKeyItMakes(t *testing.T) {
 	sup := isolateStackDatabase(t)
-	if got := demoFiles(t, sup); got != "core.yml,bundled-db.yml,demo.yml,sandbox.yml" {
+	if got := demoFiles(t, sup); got != "core.yml,bundled-db.yml,demo.yml,sandbox.yml,computer.yml" {
 		t.Fatalf("files = %s", got)
 	}
 	key := os.Getenv(compose.SandboxKeyEnv)
@@ -62,7 +62,7 @@ func TestStackStartsTheBuiltInSandboxWithAKeyItMakes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := materializedNames(files); got != "core.yml,bundled-db.yml,demo.yml,sandbox.yml" {
+	if got := materializedNames(files); got != "core.yml,bundled-db.yml,demo.yml,sandbox.yml,computer.yml" {
 		t.Fatalf("stop, status and logs see other files than start: %s", got)
 	}
 	if os.Getenv(compose.SandboxKeyEnv) != key {
@@ -87,7 +87,7 @@ func TestHandMadeSandboxKeepsItsServicesAndItsKey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := materializedNames(files); got != "core.yml,bundled-db.yml,demo.yml,compose.override.yml" || files[len(files)-1] != path {
+	if got := materializedNames(files); got != "core.yml,bundled-db.yml,demo.yml,computer.yml,compose.override.yml" || files[len(files)-1] != path {
 		t.Fatalf("files = %v; want the operator's own file and no built-in sandbox", files)
 	}
 	if os.Getenv(compose.SandboxKeyEnv) != "the-key-of-the-existing-install" {
@@ -116,7 +116,7 @@ func TestHandMadeSandboxKeepsItsServicesAndItsKey(t *testing.T) {
 func TestRemoteSandboxURLSkipsTheBuiltInSandbox(t *testing.T) {
 	sup := isolateStackDatabase(t)
 	t.Setenv("OPENNEKO_SANDBOX_URL", "https://sandbox.internal:8443")
-	if got := demoFiles(t, sup); got != "core.yml,bundled-db.yml,demo.yml" {
+	if got := demoFiles(t, sup); got != "core.yml,bundled-db.yml,demo.yml,computer.yml" {
 		t.Fatalf("files = %s", got)
 	}
 	if os.Getenv(compose.SandboxKeyEnv) != "" {
@@ -137,7 +137,7 @@ func TestNoSandboxFlagStaysUntilTheSandboxFlag(t *testing.T) {
 	if err := applySandboxFlags(false, true); err != nil {
 		t.Fatal(err)
 	}
-	if got := demoFiles(t, sup); got != "core.yml,bundled-db.yml,demo.yml" {
+	if got := demoFiles(t, sup); got != "core.yml,bundled-db.yml,demo.yml,computer.yml" {
 		t.Fatalf("--no-sandbox: files = %s", got)
 	}
 	if os.Getenv(compose.SandboxKeyEnv) != "" {
@@ -147,7 +147,7 @@ func TestNoSandboxFlagStaysUntilTheSandboxFlag(t *testing.T) {
 	if err := applySandboxFlags(false, false); err != nil {
 		t.Fatal(err)
 	}
-	if got := demoFiles(t, sup); got != "core.yml,bundled-db.yml,demo.yml" {
+	if got := demoFiles(t, sup); got != "core.yml,bundled-db.yml,demo.yml,computer.yml" {
 		t.Fatalf("a later start with no flag: files = %s", got)
 	}
 	var notice bytes.Buffer
@@ -158,11 +158,11 @@ func TestNoSandboxFlagStaysUntilTheSandboxFlag(t *testing.T) {
 	if err := applySandboxFlags(true, false); err != nil {
 		t.Fatal(err)
 	}
-	if got := demoFiles(t, sup); got != "core.yml,bundled-db.yml,demo.yml,sandbox.yml" {
+	if got := demoFiles(t, sup); got != "core.yml,bundled-db.yml,demo.yml,sandbox.yml,computer.yml" {
 		t.Fatalf("--sandbox: files = %s", got)
 	}
 	t.Setenv(compose.SandboxSwitchEnv, "")
-	if got := demoFiles(t, sup); got != "core.yml,bundled-db.yml,demo.yml,sandbox.yml" {
+	if got := demoFiles(t, sup); got != "core.yml,bundled-db.yml,demo.yml,sandbox.yml,computer.yml" {
 		t.Fatalf("after --sandbox: files = %s", got)
 	}
 }

@@ -953,16 +953,45 @@ skills and adds the new ones. An admin's changed copy stays as that
 organization's own skill, and the new skill does not replace it. To get the
 new skill, delete the changed copy in Skills.
 
-### A computer for the bots (optional)
+### A computer for the bots
 
 A bot can use a web browser on a Linux desktop of its own. Each person gets
 one desktop for their bots. The person watches the screen at Chat, Your
-computer, and can take over. The recipe in `recipes/computer` runs the
-desktops:
+computer, and can take over. A desktop reaches public sites only. It gets no
+model key and no secret of OpenNeko. A person saves a site login for their
+bots at You, Saved logins; OpenNeko types the password into the browser, and
+no screen shows it.
+
+Each desktop is a container of its own. A small service, the manager, starts
+and stops them, so the manager needs the Docker socket of the host. The
+socket gives full control of Docker on that host. The manager opens no web
+page and has no port on the host.
+
+**Docker install.** `openneko start` and `openneko upgrade` add the
+`openneko-computer` service to the stack in every mode. You need no override
+and no key: OpenNeko makes a random key on the first start and saves it
+encrypted in `.optional-secrets.json` in the runtime folder. The first start
+pulls two images, about 275 MiB. A desktop starts when a bot first uses it.
+
+OpenNeko does not start the built-in service in these cases. `openneko
+start` and `openneko upgrade` then print one line that gives the reason.
+
+| Case | What OpenNeko does |
+|---|---|
+| You ran `openneko start --no-computer` or `openneko upgrade --no-computer`, or set `OPENNEKO_COMPUTER=off` | It saves the choice in the runtime folder. Later starts and upgrades keep the service off, and no bot has a computer. |
+| `OPENNEKO_COMPUTER_URL` is set in the environment | It uses the service at that URL, with `OPENNEKO_COMPUTER_KEY`. |
+| `compose.override.yml` defines the `openneko-computer` service | It uses your override as it is. |
+
+To turn the service on again, run `openneko start --computer` or set
+`OPENNEKO_COMPUTER=on` for one start.
+
+**Native install.** A native install starts no container. Run the recipe
+with the release tag of your install, on a host with Docker:
 
 ```sh
+export OPENNEKO_VERSION=v7.2.0
 export OPENNEKO_COMPUTER_KEY=$(openssl rand -hex 32)
-docker compose -f recipes/computer/compose.yml up -d --build
+docker compose -f recipes/computer/compose.yml up -d
 ```
 
 Give OpenNeko the address and the same key, then start it again:
@@ -971,11 +1000,7 @@ Give OpenNeko the address and the same key, then start it again:
 export OPENNEKO_COMPUTER_URL=http://127.0.0.1:8092
 ```
 
-With no `OPENNEKO_COMPUTER_URL`, no bot has a computer. Each desktop is a
-container of its own, so the service needs the Docker socket to start them.
-A desktop reaches public sites only. It gets no model key and no secret of OpenNeko. A person
-saves a site login for their bots at You, Saved logins; OpenNeko types the
-password into the browser, and no screen shows it.
+With no `OPENNEKO_COMPUTER_URL`, no bot of a native install has a computer.
 `recipes/computer/README.md` has the settings and the limits.
 
 ### Semantic search (optional)

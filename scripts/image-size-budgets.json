@@ -4,5 +4,7 @@
   "neko-serve": 90,
   "neko-db": 165,
   "neko-sandbox": 132,
+  "neko-computer": 60,
+  "neko-computer-desktop": 260,
   "uniqueStack": 2500
 }

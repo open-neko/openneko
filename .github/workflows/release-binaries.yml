@@ -29,8 +29,8 @@ jobs:
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
-      # All ten builders run at once; the registry cache keeps the GHCR pushes small.
-      max-parallel: 10
+      # All fourteen builders run at once; the registry cache keeps the GHCR pushes small.
+      max-parallel: 14
       matrix:
         include:
           - image: neko-web
@@ -73,6 +73,30 @@ jobs:
           - image: neko-sandbox
             context: recipes/sandbox
             file: recipes/sandbox/Dockerfile
+            platform: linux/arm64
+            runner: ubuntu-24.04-arm
+          - image: neko-computer
+            context: recipes/computer
+            file: recipes/computer/Dockerfile
+            target: manager
+            platform: linux/amd64
+            runner: ubuntu-22.04
+          - image: neko-computer
+            context: recipes/computer
+            file: recipes/computer/Dockerfile
+            target: manager
+            platform: linux/arm64
+            runner: ubuntu-24.04-arm
+          - image: neko-computer-desktop
+            context: recipes/computer
+            file: recipes/computer/Dockerfile
+            target: desktop
+            platform: linux/amd64
+            runner: ubuntu-22.04
+          - image: neko-computer-desktop
+            context: recipes/computer
+            file: recipes/computer/Dockerfile
+            target: desktop
             platform: linux/arm64
             runner: ubuntu-24.04-arm
     steps:
@@ -161,7 +185,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        image: [neko-web, neko-cli, neko-serve, neko-db, neko-sandbox]
+        image: [neko-web, neko-cli, neko-serve, neko-db, neko-sandbox, neko-computer, neko-computer-desktop]
     steps:
       - name: Resolve release tag
         id: tag
@@ -244,7 +268,7 @@ jobs:
             "${{ matrix.arch }}" \
             "$MAX_MIB" \
             neko-web neko-cli neko-serve \
-            neko-db neko-sandbox postgres:16-alpine
+            neko-db neko-sandbox neko-computer neko-computer-desktop postgres:16-alpine
 
   goreleaser:
     name: goreleaser

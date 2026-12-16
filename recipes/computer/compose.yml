@@ -1,13 +1,18 @@
-# Runs the computer service for the bots of one OpenNeko install.
-#   OPENNEKO_COMPUTER_KEY=$(openssl rand -hex 32) docker compose -f compose.yml up -d --build
+# Runs the computer service for the bots of one native OpenNeko install. A
+# Docker install starts the service itself.
+#   OPENNEKO_VERSION=v7.2.0 OPENNEKO_COMPUTER_KEY=$(openssl rand -hex 32) docker compose -f compose.yml up -d
 # OpenNeko then uses OPENNEKO_COMPUTER_URL=http://127.0.0.1:8092 and the same key.
+# To build from source, name both images and add --build:
+#   OPENNEKO_COMPUTER_IMAGE=openneko-computer OPENNEKO_COMPUTER_DESKTOP_IMAGE=openneko-computer-desktop \
+#     OPENNEKO_COMPUTER_KEY=... docker compose -f compose.yml up -d --build
+# apps/openneko/assets/compose/computer.yml runs the same service in a Docker install.
 name: openneko-computer
 
 services:
   # The manager starts one desktop container for each person. It needs the
   # Docker socket for that. It opens no web page itself.
   openneko-computer:
-    image: ${OPENNEKO_COMPUTER_IMAGE:-openneko-computer}
+    image: ${OPENNEKO_COMPUTER_IMAGE:-ghcr.io/open-neko/neko-computer:${OPENNEKO_VERSION:?set OPENNEKO_VERSION to the release tag, for example v7.2.0 (a source build in OPENNEKO_COMPUTER_IMAGE may set any value)}}
     build:
       context: .
       target: manager
@@ -22,7 +27,7 @@ services:
       OPENNEKO_COMPUTER_MEMORY: ${OPENNEKO_COMPUTER_MEMORY:-1g}
       OPENNEKO_COMPUTER_CPUS: ${OPENNEKO_COMPUTER_CPUS:-1}
       OPENNEKO_COMPUTER_NAME: ${OPENNEKO_COMPUTER_NAME:-openneko-desktop}
-      OPENNEKO_COMPUTER_DESKTOP_IMAGE: ${OPENNEKO_COMPUTER_DESKTOP_IMAGE:-openneko-computer-desktop}
+      OPENNEKO_COMPUTER_DESKTOP_IMAGE: ${OPENNEKO_COMPUTER_DESKTOP_IMAGE:-ghcr.io/open-neko/neko-computer-desktop:${OPENNEKO_VERSION:-latest}}
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
     ports:
@@ -37,7 +42,7 @@ services:
 
   # Builds the image of a desktop. It starts no desktop.
   desktop-image:
-    image: ${OPENNEKO_COMPUTER_DESKTOP_IMAGE:-openneko-computer-desktop}
+    image: ${OPENNEKO_COMPUTER_DESKTOP_IMAGE:-ghcr.io/open-neko/neko-computer-desktop:${OPENNEKO_VERSION:-latest}}
     build:
       context: .
       target: desktop
