@@ -12,7 +12,7 @@ import (
 )
 
 // personEvent is one notice on the person_event channel: a chat, a run, a
-// bot or a computer changed. It names ids only; the client reads the change
+// bot, a computer, a workflow run, an approval or the profile changed. It names ids only; the client reads the change
 // through the API.
 type personEvent struct {
 	Org    string `json:"o"`
@@ -37,6 +37,10 @@ type eventSub struct {
 }
 
 const personEventBuffer = 256
+
+// orgEvents are the notices that each signed-in person of the organization
+// gets. They carry the type only.
+var orgEvents = map[string]bool{"resync": true, "workflow_runs": true, "approvals": true, "profile": true}
 
 func (a *API) subscribePerson(org string) (*eventSub, func()) {
 	h := &a.personHub
@@ -186,7 +190,7 @@ func (a *API) personEventStream(w http.ResponseWriter, r *http.Request) {
 					continue
 				}
 				out["threadId"] = e.Thread
-			} else if e.User == "" && e.Type != "resync" {
+			} else if e.User == "" && !orgEvents[e.Type] {
 				continue
 			}
 			if e.Run != "" {

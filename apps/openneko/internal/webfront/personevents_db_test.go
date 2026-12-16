@@ -45,6 +45,19 @@ func TestPersonEvents(t *testing.T) {
 		t.Fatalf("computer change: %+v", e)
 	}
 
+	seed(t, db, `insert into processing_job (org_id, kind, trigger) values ('org', 'business_profile_build', 'test')`)
+	if e := next("profile"); e.User != "" || e.Thread != "" {
+		t.Fatalf("profile build: %+v", e)
+	}
+	seed(t, db, `insert into processing_job (org_id, kind, trigger) values ('org', 'other_kind', 'test')`)
+	select {
+	case e := <-sub.events:
+		if e.Type == "profile" {
+			t.Fatal("a job of another kind sent a profile event")
+		}
+	case <-time.After(2 * time.Second):
+	}
+
 	other, stopOther := a.subscribePerson("other-org")
 	t.Cleanup(stopOther)
 	a.notifyPerson(t.Context(), "org", "member", "computer")

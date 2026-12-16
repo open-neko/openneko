@@ -1,9 +1,10 @@
 // One stream of server-sent events tells this client that a chat, a run, a
-// bot or the computer of the person changed. A listener reads the change
+// bot, the computer of the person, a workflow run, an approval or the
+// business profile changed. A listener reads the change
 // through the API. "resync" means: read everything again.
 
 export type PersonEvent = {
-  type: "resync" | "run" | "message" | "bots" | "computer";
+  type: "resync" | "run" | "message" | "bots" | "computer" | "workflow_runs" | "approvals" | "profile";
   threadId?: string;
   runId?: string;
   status?: string;
@@ -58,4 +59,11 @@ export function onPersonEvent(listener: Listener): () => void {
       retry = null;
     }
   };
+}
+
+/** Calls refresh for each event of the given types, and after a reconnect. */
+export function onChange(types: PersonEvent["type"][], refresh: () => void): () => void {
+  return onPersonEvent((event) => {
+    if (event.type === "resync" || types.includes(event.type)) refresh();
+  });
 }

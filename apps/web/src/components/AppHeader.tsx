@@ -7,10 +7,10 @@ import { ArrowLeft } from "lucide-react";
 import DensityToggle from "@/components/DensityToggle";
 import { Button } from "@/components/ui/button";
 import { signOut as handleSignOut } from "@/lib/sign-out";
+import { onChange } from "@/lib/person-events";
 
 const MARKETING_URL = "https://openneko.app";
 const APP_VERSION = process.env.NEXT_PUBLIC_APP_VERSION ?? "0.0.0";
-const VERSION_POLL_MS = 60_000;
 
 export type AppHeaderProps = {
   back?: { href: string; label: string };
@@ -38,10 +38,11 @@ export default function AppHeader({ back, children }: AppHeaderProps) {
       }
     };
     void check();
-    const id = setInterval(check, VERSION_POLL_MS);
+    // A new version starts the server again, and the stream then connects again.
+    const stop = onChange([], () => void check());
     return () => {
       cancelled = true;
-      clearInterval(id);
+      stop();
     };
   }, []);
 

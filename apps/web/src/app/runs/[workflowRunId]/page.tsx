@@ -21,6 +21,7 @@ import { Field, Textarea } from "@/components/ui/field";
 import { Badge, type BadgeVariant } from "@/components/ui/badge";
 import { cn } from "@/lib/cn";
 import { createApprovalPasskeyAssertion, sendApproval, type PasskeyAssertionPayload } from "@/lib/passkey";
+import { onChange } from "@/lib/person-events";
 
 type RunDetailPayload = {
   workflow: {
@@ -305,18 +306,8 @@ export default function RunPage() {
     void load();
   }, [load]);
 
-  // Poll while the run isn't terminal so users can watch live progress.
-  useEffect(() => {
-    const status = data?.run?.status;
-    if (!status) return;
-    if (status === "completed" || status === "failed" || status === "cancelled") {
-      return;
-    }
-    const id = setInterval(() => {
-      void load();
-    }, 3000);
-    return () => clearInterval(id);
-  }, [data?.run?.status, load]);
+  // The server tells this page when a run or an approval changes.
+  useEffect(() => onChange(["workflow_runs", "approvals"], () => void load()), [load]);
 
   const actOnRequest = useCallback(
     async (

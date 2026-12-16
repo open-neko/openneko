@@ -12,6 +12,7 @@ import { Badge, type BadgeVariant } from "@/components/ui/badge";
 import { SearchInput } from "@/components/ui/search-input";
 import { Segment, SegmentedControl } from "@/components/ui/tabs";
 import { matchesListSearch } from "@/lib/list-search";
+import { onChange } from "@/lib/person-events";
 
 type StatusFilter = "active" | "completed" | "failed" | "all";
 
@@ -171,16 +172,7 @@ function RunsPageInner() {
     return () => window.clearTimeout(initialLoadId);
   }, [load]);
 
-  useEffect(() => {
-    const active = data?.runs.some((r) =>
-      ["queued", "running", "needs_input", "waiting_approval"].includes(
-        r.status,
-      ),
-    );
-    if (!active) return;
-    const id = setInterval(() => void load(), 3000);
-    return () => clearInterval(id);
-  }, [data?.runs, load]);
+  useEffect(() => onChange(["workflow_runs", "approvals"], () => void load()), [load]);
 
   const switchFilter = useCallback((next: StatusFilter) => {
     setFilter(next);

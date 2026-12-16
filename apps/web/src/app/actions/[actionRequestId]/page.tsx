@@ -19,6 +19,7 @@ import { createApprovalPasskeyAssertion, sendApproval, type PasskeyAssertionPayl
 import { Button } from "@/components/ui/button";
 import { SkeletonList } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
+import { onChange } from "@/lib/person-events";
 
 function actionStatusClasses(status: string): string {
   switch (status) {
@@ -156,19 +157,8 @@ export default function ActionPage() {
     return () => window.clearTimeout(initialLoadId);
   }, [load]);
 
-  // Poll while pending so an auto-approval or executor result lands without
-  // reload. Stop once the action reaches a terminal state.
-  useEffect(() => {
-    const status = data?.actionRequest?.status;
-    if (!status) return;
-    if (status === "executed" || status === "rejected" || status === "failed") {
-      return;
-    }
-    const id = setInterval(() => {
-      void load();
-    }, 3000);
-    return () => clearInterval(id);
-  }, [data?.actionRequest?.status, load]);
+  // An approval by a rule or a result of the executor arrives as an event.
+  useEffect(() => onChange(["approvals"], () => void load()), [load]);
 
   const submitDecision = useCallback(
     async (decision: "approve" | "reject" | "retry", reason?: string) => {

@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/field";
 import { createApprovalPasskeyAssertion, sendApproval, type PasskeyAssertionPayload } from "@/lib/passkey";
 import { ToolDetail } from "./work-tool-detail";
 import type { ApprovalItem, ToolItem } from "./work-types";
+import { onChange } from "@/lib/person-events";
 
 type ActionRequestSnapshot = {
   status: string;
@@ -104,7 +105,6 @@ export function ActionApprovalRow({
   useEffect(() => {
     if (approval.result) return;
     let cancelled = false;
-    let timer: ReturnType<typeof setTimeout> | null = null;
     const sync = async () => {
       const snapshot = await fetchActionRequestSnapshot(
         approval.actionRequestId,
@@ -114,14 +114,13 @@ export function ActionApprovalRow({
       setLocalFacts(snapshot.facts);
       setLocalStatus(snapshot.status);
       setLocalResult(snapshot.result);
-      if (snapshot.status === "approved") {
-        timer = setTimeout(() => void sync(), 1_000);
-      }
     };
     void sync();
+    // The result of an approved action arrives as an event.
+    const stop = onChange(["approvals"], () => void sync());
     return () => {
       cancelled = true;
-      if (timer) clearTimeout(timer);
+      stop();
     };
   }, [
     approval.actionKind,

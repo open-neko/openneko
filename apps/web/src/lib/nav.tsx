@@ -11,6 +11,7 @@ import {
   Settings,
   Users,
 } from "lucide-react";
+import { onChange } from "@/lib/person-events";
 
 export type NavPage = {
   href: string;
@@ -171,10 +172,10 @@ export function useApprovalsCount(enabled = true) {
     };
 
     void tick();
-    const id = setInterval(tick, 30_000);
+    const stop = onChange(["approvals"], () => void tick());
     return () => {
       cancelled = true;
-      clearInterval(id);
+      stop();
     };
   }, [enabled]);
 
