@@ -505,7 +505,7 @@ html[data-density="compact"] .operations-root .operations-layout {
 }
 
 .work-command-surface > .work-composer::before {
-  inset: -44px -18px -10px;
+  inset: -44px -18px -18px;
 }
 
 .work-command-surface .work-composer-shell {
