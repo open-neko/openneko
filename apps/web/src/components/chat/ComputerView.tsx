@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ActionGroup } from "@/components/ui/action-group";
 import { EmptyState } from "@/components/ui/empty";
@@ -32,8 +32,12 @@ export default function ComputerView() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // A read that started before a change must not undo what the change showed.
+  const turn = useRef(0);
   const load = useCallback(async () => {
+    const mine = ++turn.current;
     const res = await fetch("/api/v1/my/computer", { cache: "no-store" }).catch(() => null);
+    if (mine !== turn.current) return;
     if (res?.ok) setComputer((await res.json()) as Computer);
     else setError("The computer did not answer. Try again.");
   }, []);
@@ -70,6 +74,7 @@ export default function ComputerView() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     }).catch(() => null);
+    turn.current += 1;
     if (res?.ok) setComputer((await res.json()) as Computer);
     else setError("The computer did not answer. Try again.");
     if (body.awake === true) setStream((n) => n + 1);

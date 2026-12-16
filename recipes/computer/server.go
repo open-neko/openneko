@@ -456,6 +456,12 @@ func (s *Server) screenStream(w http.ResponseWriter, r *http.Request, d *desktop
 	w.WriteHeader(http.StatusOK)
 	rc := http.NewResponseController(w)
 	in := bufio.NewReader(out)
+	// A browser shows a picture when it has read the head of the part after
+	// it, so that head goes out with the picture and not with the next one.
+	const partHead = "--frame\r\nContent-Type: image/jpeg\r\n\r\n"
+	if _, err := w.Write([]byte(partHead)); err != nil {
+		return
+	}
 	for {
 		line, err := in.ReadString('\n')
 		if err != nil {
@@ -477,13 +483,10 @@ func (s *Server) screenStream(w http.ResponseWriter, r *http.Request, d *desktop
 		if size == 0 {
 			continue
 		}
-		if _, err := fmt.Fprintf(w, "--frame\r\nContent-Type: image/jpeg\r\nContent-Length: %d\r\n\r\n", size); err != nil {
-			return
-		}
 		if _, err := io.CopyN(w, in, int64(size)); err != nil {
 			return
 		}
-		if _, err := w.Write([]byte("\r\n")); err != nil || rc.Flush() != nil {
+		if _, err := w.Write([]byte("\r\n" + partHead)); err != nil || rc.Flush() != nil {
 			return
 		}
 	}

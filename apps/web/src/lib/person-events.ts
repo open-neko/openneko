@@ -13,9 +13,12 @@ export type PersonEvent = {
 type Listener = (event: PersonEvent) => void;
 
 const RECONNECT_MS = 5_000;
+const SHARED = "openneko-person-events";
 const listeners = new Set<Listener>();
 let source: EventSource | null = null;
 let retry: number | null = null;
+let channel: BroadcastChannel | null = null;
+let release: (() => void) | null = null;
 
 function emit(event: PersonEvent) {
   for (const listener of [...listeners]) listener(event);
@@ -27,8 +30,10 @@ function connect() {
   source = es;
   es.onmessage = (message) => {
     try {
-      const event = JSON.parse(message.data) as PersonEvent | { type: "hello" };
-      emit(event.type === "hello" ? { type: "resync" } : event);
+      const read = JSON.parse(message.data) as PersonEvent | { type: "hello" };
+      const event: PersonEvent = read.type === "hello" ? { type: "resync" } : read;
+      channel?.postMessage(event);
+      emit(event);
     } catch {
       // A line that is not JSON carries no change.
     }
@@ -46,18 +51,45 @@ function connect() {
   };
 }
 
+// A browser gives one site only a few connections. The tabs of one browser
+// share one stream: the tab that holds the lock reads it and tells the rest.
+function start() {
+  if (typeof BroadcastChannel === "undefined" || !navigator.locks) {
+    connect();
+    return;
+  }
+  if (channel) return;
+  const own = new BroadcastChannel(SHARED);
+  channel = own;
+  own.onmessage = (message) => emit(message.data as PersonEvent);
+  void navigator.locks.request(SHARED, () => {
+    if (channel !== own) return;
+    connect();
+    return new Promise<void>((resolve) => {
+      release = resolve;
+    });
+  });
+}
+
+function stop() {
+  source?.close();
+  source = null;
+  channel?.close();
+  channel = null;
+  release?.();
+  release = null;
+  if (retry !== null) {
+    window.clearTimeout(retry);
+    retry = null;
+  }
+}
+
 export function onPersonEvent(listener: Listener): () => void {
   listeners.add(listener);
-  connect();
+  start();
   return () => {
     listeners.delete(listener);
-    if (listeners.size > 0) return;
-    source?.close();
-    source = null;
-    if (retry !== null) {
-      window.clearTimeout(retry);
-      retry = null;
-    }
+    if (listeners.size === 0) stop();
   };
 }
 
