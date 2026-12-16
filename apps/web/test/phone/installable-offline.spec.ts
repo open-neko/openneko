@@ -115,7 +115,7 @@ test.describe("4.3 installable app and offline shell", () => {
       const pageErrors: string[] = [];
       page.on("pageerror", (err) => pageErrors.push(err.message));
 
-      await page.goto("/chat", { waitUntil: "networkidle" });
+      await page.goto("/chat", { waitUntil: "load" });
       await waitForController(page);
 
       const cdp = await page.context().newCDPSession(page);
@@ -190,7 +190,7 @@ test.describe("4.3 installable app and offline shell", () => {
       const context = await browser.newContext({ viewport: { width: 400, height: 860 } });
       const page = await context.newPage();
 
-      await page.goto(`${origin}/chat`, { waitUntil: "networkidle" });
+      await page.goto(`${origin}/chat`, { waitUntil: "load" });
       await waitForController(page);
 
       const initialCaches = await page.evaluate(() => caches.keys());
@@ -209,7 +209,7 @@ test.describe("4.3 installable app and offline shell", () => {
         readFileSync(swPath, "utf8").replace(/const SHELL_VERSION = "[^"]+";/, 'const SHELL_VERSION = "5.0.1-next";'),
       );
 
-      await page.reload({ waitUntil: "networkidle" });
+      await page.reload({ waitUntil: "load" });
       await expect(page.locator('meta[name="openneko-release"]')).toHaveAttribute("content", "5.0.1-next");
 
       await expect

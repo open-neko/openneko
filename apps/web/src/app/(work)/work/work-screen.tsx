@@ -1660,6 +1660,7 @@ export default function WorkScreen() {
                     pending={isPending}
                     fallbackContent={message.content}
                     reasoningExpanded={reasoningExpanded}
+                    showTools={!inBotChat}
                     avatar={
                       face ? (
                         <BotAvatar

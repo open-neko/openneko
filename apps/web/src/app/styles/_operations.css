@@ -250,16 +250,6 @@ html[data-density="compact"] .operations-root .operations-layout {
   padding-left: 30px;
 }
 
-.work-timeline::before {
-  content: "";
-  position: absolute;
-  top: 6px;
-  bottom: 6px;
-  left: 6px;
-  width: 1px;
-  background: var(--border);
-}
-
 .work-timeline::after {
   content: "";
   position: absolute;

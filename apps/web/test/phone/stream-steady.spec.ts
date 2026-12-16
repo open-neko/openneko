@@ -180,7 +180,7 @@ test.describe("STREAM1c steady answer stream at phone width", () => {
         .toBe(true);
       const context = await browser.newContext({ baseURL: origin, viewport: { width: 400, height: 860 } });
       const page = await context.newPage();
-      await page.goto(`/work/${threadId}`, { waitUntil: "networkidle" });
+      await page.goto(`/work/${threadId}`, { waitUntil: "load" });
       await page.evaluate(() => {
         const w = window as unknown as { textSamples: Array<{ at: number; text: string }> };
         w.textSamples = [];
@@ -198,11 +198,10 @@ test.describe("STREAM1c steady answer stream at phone width", () => {
       await composer.press("Enter");
 
       await thoughtsDone;
-      const note = page.locator(".work-progress-summary");
+      const note = page.locator(".work-status-row");
       await expect(note).toBeVisible();
       await expect(note).toContainText("Reading the weeks");
-      await expect(note).toContainText("The query returned twelve weeks. Sales stay level in every week.");
-      await expect(page.locator(".work-progress-summary")).toHaveCount(1);
+      await expect(page.locator(".work-progress-summary")).toHaveCount(0);
       await expect(page.locator(".work-transcript")).not.toContainText("Week 1 sales");
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(400);
       releaseAnswer();

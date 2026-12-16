@@ -109,7 +109,7 @@ for (const width of [400, 360, 1280]) {
     test.use({ viewport: { width, height: 860 } });
     for (const [path, heading, wideText] of screens) {
       test(path, async ({ page }) => {
-        await page.goto(path, { waitUntil: "networkidle" });
+        await page.goto(path, { waitUntil: "load" });
         await page.waitForTimeout(400);
         expect(new URL(page.url()).pathname.startsWith(path.split("?")[0])).toBe(true);
         await expect(page.getByText("Page not found")).toHaveCount(0);
@@ -139,7 +139,7 @@ test.describe("answer cards at 400 px", () => {
   test.use({ viewport: { width: 400, height: 860 } });
   for (const card of cardThreads) {
     test(`${card.key}: tables scroll inside the card and words stay whole`, async ({ page }) => {
-      await page.goto(`/work/${card.threadId}`, { waitUntil: "networkidle" });
+      await page.goto(`/work/${card.threadId}`, { waitUntil: "load" });
       await page.waitForTimeout(400);
       await expect(page.locator(".work-surface")).toHaveCount(1);
       await expect(page.locator(".work-surface").locator("table, .answer-compare")).toHaveCount(cardTables[card.key] ?? 0);

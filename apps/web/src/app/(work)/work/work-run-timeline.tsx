@@ -84,6 +84,7 @@ export function RunTimeline({
   pending,
   fallbackContent,
   reasoningExpanded,
+  showTools = true,
   avatar,
 }: {
   threadId: string;
@@ -93,6 +94,8 @@ export function RunTimeline({
   fallbackContent: string;
   /** Show every reasoning note and tool call in full, in every run. */
   reasoningExpanded: boolean;
+  /** A bot chat hides tool calls; an approval still shows. */
+  showTools?: boolean;
   /** The bot's neko at the head of the turn, in place of the route dot. */
   avatar?: React.ReactNode;
 }) {
@@ -187,6 +190,8 @@ export function RunTimeline({
       );
     }
     if (item.kind === "progress") {
+      // The status row shows the newest note of a run at work as one line.
+      if (pending && !reasoningExpanded && index === lastProgress) return null;
       return (
         <ProviderProgress
           key={`progress-${item.id}-${index}`}
@@ -199,7 +204,7 @@ export function RunTimeline({
     if (item.kind === "tools") {
       // Approvals render on their own below, never inside a collapsible group.
       const tools = item.tools.filter((tool) => !tool.approval);
-      if (tools.length === 0) return null;
+      if (tools.length === 0 || !showTools) return null;
       return (
         <ToolGroup
           key={`tools-${index}`}
@@ -242,7 +247,7 @@ export function RunTimeline({
   // and interim notes) into one row, so the answer leads.
   const trail = presentation.items
     .map((item, index) => ({ item, index }))
-    .filter(({ item }) => TRAIL_KINDS.has(item.kind));
+    .filter(({ item }) => TRAIL_KINDS.has(item.kind) && (showTools || item.kind !== "tools"));
   const foldTrail = !reasoningExpanded && !pending && trail.length > 0 && (hasText || hasSurface || Boolean(persistedText));
   const liveFold = !reasoningExpanded && pending ? liveFoldIndexes(presentation.items) : new Set<number>();
   const firstLiveFold = liveFold.size ? Math.min(...liveFold) : -1;
@@ -265,7 +270,10 @@ export function RunTimeline({
       ))}
       {presentation.items.map((item, index) => {
         if (index === firstLiveFold) {
-          const folded = [...liveFold].map((i) => ({ item: presentation.items[i], index: i }));
+          const folded = [...liveFold]
+            .map((i) => ({ item: presentation.items[i], index: i }))
+            .filter(({ item }) => showTools || item.kind !== "tools");
+          if (folded.length === 0) return null;
           return (
             <WorkTrail key="live-trail" run={null} items={folded.map((f) => f.item)} title="Earlier steps" className="work-trail work-live-trail">
               {folded.map((f) => renderItem(f.item, f.index))}
@@ -297,14 +305,13 @@ export function RunTimeline({
       {pending && !hasSurface ? (
         <AnswerInProgress
           since={run?.createdAt}
-          step={liveStep(presentation.items, presentation.lastStatus, presentation.statusIsNewest)}
           sources={presentation.sources}
         />
       ) : null}
       {pending ? (
         <div className="work-status-row">
           <Loader2 className="work-status-spin" size={12} />
-          <span>{presentation.lastStatus ?? "Running…"}</span>
+          <span>{liveStep(presentation.items, presentation.lastStatus, presentation.statusIsNewest) ?? "Working…"}</span>
           {elapsed ? <span className="work-status-elapsed">{elapsed}</span> : null}
         </div>
       ) : null}

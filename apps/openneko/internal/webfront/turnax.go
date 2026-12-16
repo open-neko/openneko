@@ -581,7 +581,7 @@ func runAxOnce(ctx context.Context, cfg *llm.AxBackendConfig, o axTurnOptions, n
 		skillsRoot = o.Workspace.SkillsRoot
 	}
 	mapper := &axEventMapper{emit: emit, route: cfg.Route, skillsRoot: skillsRoot, debug: o.Debug, textVersion: -1.0,
-		trace: traceBinding{OrgID: o.OrgID, RunID: o.RunID, Kind: o.RunKind}, responderEffort: responderEffort, thoughtCount: *notes}
+		trace: traceBinding{OrgID: o.OrgID, RunID: o.RunID, Kind: o.RunKind}, responderEffort: responderEffort, thoughtCount: *notes, question: jsTrim(o.UserMessage)}
 	defer func() { *notes = mapper.thoughtCount }()
 	var result *jsObj
 	protocolError := ""
@@ -976,6 +976,7 @@ type axEventMapper struct {
 	responderEffort string
 	wroteState      bool
 	toolNames       map[string]string
+	question        string
 }
 
 func (m *axEventMapper) handle(ev axEvent) {
@@ -1029,7 +1030,8 @@ func (m *axEventMapper) handle(ev axEvent) {
 		}
 	case "actor.step", "step.quiet":
 		m.closeThought()
-		if isText && jsTrim(text) != "" {
+		// A step title that repeats the question tells the person nothing.
+		if isText && jsTrim(text) != "" && jsTrim(text) != m.question {
 			m.emit(jsObjOf("type", "status", "message", jsTrim(text)))
 		}
 	case "tool.started":

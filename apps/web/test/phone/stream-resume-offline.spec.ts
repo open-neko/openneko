@@ -131,7 +131,7 @@ test.describe("4.6 stream resume and offline question queue", () => {
         },
       );
 
-      await page.goto(`/work/${threadId}`, { waitUntil: "networkidle" });
+      await page.goto(`/work/${threadId}`, { waitUntil: "load" });
       const composer = page.locator("textarea.work-input");
       await expect(composer).toBeVisible();
 
@@ -411,7 +411,7 @@ test.describe("4.6 stream resume and offline question queue", () => {
 
       await watch(page, "A");
       const sessionLoaded = page.waitForResponse((r) => r.url().includes("/api/v1/auth/session") && r.ok());
-      await page.goto(`/work/${threadId}`, { waitUntil: "networkidle" });
+      await page.goto(`/work/${threadId}`, { waitUntil: "load" });
       await sessionLoaded;
 
       // 1. The server makes the run but the response is lost; the resend gets the same run.
@@ -476,7 +476,8 @@ test.describe("4.6 stream resume and offline question queue", () => {
       // 3. Two tabs on one thread: one tab sends the question, once.
       const second = await context.newPage();
       await watch(second, "B");
-      await second.goto(`/work/${threadId}`, { waitUntil: "networkidle" });
+      await second.goto(`/work/${threadId}`, { waitUntil: "load" });
+      await expect(second.locator(".work-transcript")).toBeVisible();
       await goOffline();
       await ask(page, "Two tabs question");
       await expect(second.getByTestId("offline-queued-question")).toContainText("Two tabs question");
@@ -613,7 +614,7 @@ test.describe("4.6 stream resume and offline question queue", () => {
       };
       const keyA = `openneko.work.offlineQueue.user.${userA}`;
 
-      await page.goto(`/work/${threadId}`, { waitUntil: "networkidle" });
+      await page.goto(`/work/${threadId}`, { waitUntil: "load" });
 
       // Solo mode: the session names the solo admin, and a queued question sends once.
       await goOffline(page);
@@ -639,7 +640,7 @@ test.describe("4.6 stream resume and offline question queue", () => {
       );
       await context.setOffline(false);
       const tabB = await context.newPage();
-      await tabB.goto(`/work/${threadId}`, { waitUntil: "networkidle" });
+      await tabB.goto(`/work/${threadId}`, { waitUntil: "load" });
       await expect(page.getByTestId("offline-queued-question")).toHaveCount(0, { timeout: 20_000 });
       await page.waitForTimeout(3_000);
       await expect(tabB.getByTestId("offline-queued-question")).toHaveCount(0);
@@ -650,7 +651,7 @@ test.describe("4.6 stream resume and offline question queue", () => {
 
       // User A signs in again: the question of user A left the browser when user B was confirmed.
       await context.unroute("**/api/v1/auth/session");
-      await page.reload({ waitUntil: "networkidle" });
+      await page.reload({ waitUntil: "load" });
       await page.waitForTimeout(3_000);
       expect(await runsFor("Private question of user A")).toBe("0");
       await expect(page.getByTestId("offline-queued-question")).toHaveCount(0);
@@ -671,7 +672,7 @@ test.describe("4.6 stream resume and offline question queue", () => {
             : { status: 403, contentType: "application/json", body: JSON.stringify({ error: "not allowed" }) },
         );
       });
-      await page.goto("/work", { waitUntil: "networkidle" });
+      await page.goto("/work", { waitUntil: "load" });
       await goOffline(page);
       await ask(page, "New thread question");
       await context.setOffline(false);
@@ -738,7 +739,7 @@ test.describe("4.6 stream resume and offline question queue", () => {
       });
       const composer = page.locator("textarea.work-input");
 
-      await page.goto(`/work/${threadId}`, { waitUntil: "networkidle" });
+      await page.goto(`/work/${threadId}`, { waitUntil: "load" });
       await expect(composer).toBeEnabled({ timeout: 20_000 });
       await composer.fill("Online while a run ends");
       await composer.press("Enter");
@@ -848,7 +849,7 @@ test.describe("4.6 stream resume and offline question queue", () => {
           ],
         },
       );
-      await page.reload({ waitUntil: "networkidle" });
+      await page.reload({ waitUntil: "load" });
       await expect.poll(async () => (await userMessages(["First new-chat question"])).length, { timeout: 20_000 }).toBe(1);
       const [{ thread_id: newThread }] = await userMessages(["First new-chat question"]);
       expect(newThread).not.toBe(threadId);
@@ -930,7 +931,7 @@ test.describe("4.6 offline question notices, Retry and the send timeout (FIX20)"
       const old = new Date(Date.now() - 8 * 24 * 60 * 60 * 1000).toISOString();
 
       // 3. Questions removed unsent show one notice with the count.
-      await page.goto(`/work/${here}`, { waitUntil: "networkidle" });
+      await page.goto(`/work/${here}`, { waitUntil: "load" });
       await page.evaluate(
         ({ myKey, otherKey, items, others }) => {
           localStorage.setItem(myKey, JSON.stringify(items));
@@ -949,13 +950,13 @@ test.describe("4.6 offline question notices, Retry and the send timeout (FIX20)"
           ],
         },
       );
-      await page.reload({ waitUntil: "networkidle" });
+      await page.reload({ waitUntil: "load" });
       const lost = page.getByTestId("offline-lost-notice");
       await expect(lost).toContainText("1 question that waited for the network was not sent and removed after 7 days.");
       await expect(lost).toContainText("2 questions that another user typed in this browser were not sent and removed.");
       await lost.getByRole("button", { name: "Dismiss" }).click();
       await expect(lost).toHaveCount(0);
-      await page.reload({ waitUntil: "networkidle" });
+      await page.reload({ waitUntil: "load" });
       await expect(page.getByTestId("offline-queued-question")).toHaveCount(0);
       await expect(lost).toHaveCount(0);
 
@@ -987,7 +988,7 @@ test.describe("4.6 offline question notices, Retry and the send timeout (FIX20)"
         }
         return route.continue();
       });
-      await page.goto(`/work/${here}`, { waitUntil: "networkidle" });
+      await page.goto(`/work/${here}`, { waitUntil: "load" });
       const composer = page.locator("textarea.work-input");
       await expect(composer).toBeEnabled({ timeout: 20_000 });
       await context.setOffline(true);
@@ -1090,7 +1091,7 @@ async function checkQueuedAfterRun(
         [orgId, threadId, liveRunId],
       );
     }
-    await page.goto(`/work/${threadId}`, { waitUntil: liveRunFirst ? "domcontentloaded" : "networkidle" });
+    await page.goto(`/work/${threadId}`, { waitUntil: liveRunFirst ? "domcontentloaded" : "load" });
     if (liveRunFirst) {
       await expect(page.getByRole("button", { name: "Stop" })).toBeVisible({ timeout: 20_000 });
     } else {

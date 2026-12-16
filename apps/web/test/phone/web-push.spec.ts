@@ -393,7 +393,7 @@ test.describe("4.4 Web Push for approval waiting, run finished, and workflow nee
       page.on("pageerror", (err) => pageErrors.push(err.message));
 
       // 2. Open /profile at 400 px width, verify Push notifications UI, and opt in for this device.
-      await page.goto(`${origin}/profile`, { waitUntil: "networkidle" });
+      await page.goto(`${origin}/profile`, { waitUntil: "load" });
       await waitForController(page);
 
       let swWorker: Worker | undefined = context
@@ -589,7 +589,7 @@ test.describe("4.4 Web Push for approval waiting, run finished, and workflow nee
 
       // 6. Reload /profile, re-enable, and then turn off from the profile UI.
       gonePaths.delete("/push/phone-1");
-      await page.goto(`${origin}/profile`, { waitUntil: "networkidle" });
+      await page.goto(`${origin}/profile`, { waitUntil: "load" });
       await expect(page.getByTestId("push-status")).toHaveText("Notifications are off in this browser.");
 
       await page.getByRole("button", { name: "Turn on notifications" }).click();

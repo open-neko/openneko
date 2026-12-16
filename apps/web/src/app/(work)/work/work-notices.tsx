@@ -16,7 +16,7 @@ const ANSWER_CARD_PLACEHOLDER_MS = 60_000;
  * A long run shows where its answer will appear, with the step it is on and
  * the data it has read, until the agent sends its card.
  */
-export function AnswerInProgress({ since, step, sources }: { since?: string; step: string | null; sources: string[] }) {
+export function AnswerInProgress({ since, sources }: { since?: string; sources: string[] }) {
   const [shown, setShown] = useState(false);
   useEffect(() => {
     const started = since ? Date.parse(since) : Date.now();
@@ -32,7 +32,6 @@ export function AnswerInProgress({ since, step, sources }: { since?: string; ste
           <span className="answer-draft-pulse" aria-hidden="true" />
           Preparing the answer
         </div>
-        {step ? <div className="answer-in-progress-step">{step}</div> : null}
         {sources.length > 0 ? (
           <div className="answer-in-progress-sources">
             <span>Read so far</span>

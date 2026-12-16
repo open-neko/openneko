@@ -79,7 +79,7 @@ test.describe("4.5 passkey action approval on the phone", () => {
       // 1. Open the action detail screen on a 400 px phone viewport and approve with passkey.
       // Because the user has no passkey yet, this enrolls a passkey on the virtual authenticator
       // and then signs the approval challenge with it.
-      await page.goto(`${origin}/actions/${AR_DETAIL_ID}`, { waitUntil: "networkidle" });
+      await page.goto(`${origin}/actions/${AR_DETAIL_ID}`, { waitUntil: "load" });
       await expect(page.getByRole("heading", { name: "Hold shipment", exact: true })).toBeVisible();
       await expect(page.getByText("Hold inbound shipment #451 for inspection")).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= 400)).toBe(true);
@@ -105,7 +105,7 @@ test.describe("4.5 passkey action approval on the phone", () => {
 
       // 2. Open the Approvals queue (/actions) at 400 px width and approve the second action
       // using the already-registered passkey on the virtual authenticator.
-      await page.goto(`${origin}/actions`, { waitUntil: "networkidle" });
+      await page.goto(`${origin}/actions`, { waitUntil: "load" });
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= 400)).toBe(true);
       expect(await page.evaluate(() => window.scrollX)).toBe(0);
 
@@ -131,7 +131,7 @@ test.describe("4.5 passkey action approval on the phone", () => {
 
       // F3b: with a passkey registered, the plain Approve button gets 403 passkey_required,
       // and the client then signs the approval challenge with the passkey.
-      await page.goto(`${origin}/actions/${AR_PLAIN_ID}`, { waitUntil: "networkidle" });
+      await page.goto(`${origin}/actions/${AR_PLAIN_ID}`, { waitUntil: "load" });
       await expect(page.getByRole("heading", { name: "Recount bin", exact: true })).toBeVisible();
       await expect(page.getByText("Recount bin A-453")).toBeVisible();
       await page.getByRole("button", { name: "Approve", exact: true }).click();
@@ -139,7 +139,7 @@ test.describe("4.5 passkey action approval on the phone", () => {
 
       // On the queue, the approval waits for the undo window; the 403 then shows a notice
       // with a button that asks for the passkey.
-      await page.goto(`${origin}/actions`, { waitUntil: "networkidle" });
+      await page.goto(`${origin}/actions`, { waitUntil: "load" });
       const toastRow = page.locator("li", { hasText: "Move pallet" });
       await expect(toastRow).toBeVisible();
       await toastRow.getByRole("button", { name: "Approve", exact: true }).click();
@@ -149,7 +149,7 @@ test.describe("4.5 passkey action approval on the phone", () => {
       await expect.poll(() => status(AR_TOAST_ID)).toBe("approved");
 
       // 3. Check /profile at 400 px phone width shows the registered passkey with no sideways scroll.
-      await page.goto(`${origin}/profile`, { waitUntil: "networkidle" });
+      await page.goto(`${origin}/profile`, { waitUntil: "load" });
       await expect(page.getByRole("heading", { name: "Passkeys", exact: true })).toBeVisible();
       await expect(page.getByText("This device")).toBeVisible();
       await expect(page.getByText("Used for approval")).toBeVisible();
@@ -214,7 +214,7 @@ test.describe("4.5 passkey action approval on the phone", () => {
       }
 
       // 5. Removing the last passkey asks for the passkey first.
-      await page.goto(`${origin}/profile`, { waitUntil: "networkidle" });
+      await page.goto(`${origin}/profile`, { waitUntil: "load" });
       await page.getByRole("button", { name: "Remove", exact: true }).click();
       await expect
         .poll(async () => (await client.query(`select 1 from app_passkey where org_id = $1`, [orgId])).rowCount)

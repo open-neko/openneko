@@ -186,7 +186,7 @@ test.describe("STREAM2b tool steps in plain words at phone width", () => {
         .toBe(true);
       const context = await browser.newContext({ baseURL: origin, viewport: { width: 400, height: 860 } });
       const page = await context.newPage();
-      await page.goto(`/work/${threadId}`, { waitUntil: "networkidle" });
+      await page.goto(`/work/${threadId}`, { waitUntil: "load" });
 
       const composer = page.locator("textarea.work-input");
       await composer.fill("How did sales move in 2024?");
@@ -194,7 +194,7 @@ test.describe("STREAM2b tool steps in plain words at phone width", () => {
       const transcript = page.locator(".work-transcript");
 
       await note.atGate;
-      await expect(page.locator(".work-progress-summary .work-markdown")).toHaveText("Analyzing Sales Data");
+      await expect(page.locator(".work-status-row")).toContainText("Analyzing Sales Data");
       await noSidewaysScroll(page);
       note.open();
 
