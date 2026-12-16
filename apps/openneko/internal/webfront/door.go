@@ -63,7 +63,7 @@ func (a *API) door(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if act.UserID == "" {
-		w.Header().Set("WWW-Authenticate", "Bearer")
+		w.Header().Set("WWW-Authenticate", doorChallenge(a.publicBaseURL(r), r.Header.Get("Authorization") != ""))
 		sendError(w, http.StatusUnauthorized, "sign in first")
 		return
 	}

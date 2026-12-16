@@ -5979,6 +5979,142 @@ paths:
                     type: string
                   message:
                     type: string
+  /auth/oauth/register:
+    post:
+      operationId: postAuthOauthRegister
+      tags:
+      - auth
+      summary: Register an MCP client (RFC 7591)
+      x-access: public
+      security: []
+      description: The client is public. It gets no secret and proves itself with PKCE.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - redirect_uris
+              properties:
+                client_name:
+                  type: string
+                redirect_uris:
+                  type: array
+                  items:
+                    type: string
+      responses:
+        '201':
+          description: The registered client
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  client_id:
+                    type: string
+                  client_id_issued_at:
+                    type: integer
+                  client_name:
+                    type: string
+                  redirect_uris:
+                    type: array
+                    items:
+                      type: string
+                  grant_types:
+                    type: array
+                    items:
+                      type: string
+                  response_types:
+                    type: array
+                    items:
+                      type: string
+                  token_endpoint_auth_method:
+                    type: string
+        '400':
+          description: An OAuth error name and its description
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+                  error_description:
+                    type: string
+        '429':
+          description: Too many clients wait for approval
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+                  error_description:
+                    type: string
+  /auth/oauth/token:
+    post:
+      operationId: postAuthOauthToken
+      tags:
+      - auth
+      summary: Trade an authorization code or a refresh token for tokens of the MCP endpoint
+      x-access: public
+      security: []
+      description: Each answer holds a new refresh token. The earlier refresh token stops.
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required:
+              - grant_type
+              properties:
+                grant_type:
+                  type: string
+                  enum:
+                  - authorization_code
+                  - refresh_token
+                code:
+                  type: string
+                code_verifier:
+                  type: string
+                redirect_uri:
+                  type: string
+                client_id:
+                  type: string
+                refresh_token:
+                  type: string
+                resource:
+                  type: string
+      responses:
+        '200':
+          description: The tokens
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  access_token:
+                    type: string
+                  token_type:
+                    type: string
+                  expires_in:
+                    type: integer
+                  refresh_token:
+                    type: string
+        '400':
+          description: An OAuth error name and its description
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+                  error_description:
+                    type: string
   /auth/logout:
     post:
       operationId: postAuthLogout
@@ -7746,6 +7882,143 @@ paths:
                 type: string
         '401':
           description: The session or device token is not valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /my/oauth/authorize:
+    get:
+      operationId: getMyOauthAuthorize
+      tags:
+      - my
+      summary: Check an MCP client's authorization request and name the client
+      x-access: signed-in
+      security:
+      - session: []
+      description: The query is the query of the authorization request. The route needs a browser session.
+      parameters:
+      - name: client_id
+        in: query
+        required: true
+        schema:
+          type: string
+      - name: redirect_uri
+        in: query
+        required: true
+        schema:
+          type: string
+      - name: response_type
+        in: query
+        required: true
+        schema:
+          type: string
+      - name: code_challenge
+        in: query
+        required: true
+        schema:
+          type: string
+      - name: code_challenge_method
+        in: query
+        required: true
+        schema:
+          type: string
+      - name: state
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: resource
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The client and the host that gets the answer
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - clientName
+                - redirectHost
+                - local
+                additionalProperties: false
+                properties:
+                  clientName:
+                    type: string
+                  redirectHost:
+                    type: string
+                  local:
+                    type: boolean
+        '400':
+          description: The request is not valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: The session is not valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The request came with a device token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    post:
+      operationId: postMyOauthAuthorize
+      tags:
+      - my
+      summary: Approve or deny an MCP client
+      x-access: signed-in
+      security:
+      - session: []
+      description: The route needs a browser session.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - approve
+              - query
+              properties:
+                approve:
+                  type: boolean
+                query:
+                  type: string
+      responses:
+        '200':
+          description: The address that the browser opens next
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - redirect
+                additionalProperties: false
+                properties:
+                  redirect:
+                    type: string
+        '400':
+          description: The request is not valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: The session is not valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The request came with a device token
           content:
             application/json:
               schema:

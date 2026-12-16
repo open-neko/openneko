@@ -37,7 +37,7 @@ const (
 )
 
 var (
-	bearerDevice = regexp.MustCompile(`(?i)^Bearer[ \t]+(onk_dev_\S+)$`)
+	bearerDevice = regexp.MustCompile(`(?i)^Bearer[ \t]+(onk_(?:dev|oat)_\S+)$`)
 	deviceToken  = regexp.MustCompile(`^(onk_dev_[0-9a-f]{12})_[A-Za-z0-9_-]{43}$`)
 )
 
@@ -121,7 +121,7 @@ func (g *Gate) Allow(w http.ResponseWriter, r *http.Request) bool {
 		userID = g.deviceUserID(r.Context(), authorization)
 	}
 	if userID == "" && pathname == doorPath {
-		w.Header().Set("WWW-Authenticate", "Bearer")
+		w.Header().Set("WWW-Authenticate", doorChallenge(requestBaseURL(r.Context(), g.DB, g.PublicURL, r), authorization != ""))
 		writeJSON(w, http.StatusUnauthorized, "sign in first")
 		return false
 	}
@@ -226,6 +226,9 @@ func (g *Gate) Device(ctx context.Context, authorization string) (deviceID, user
 		return "", "", nil
 	}
 	token := m[1]
+	if strings.HasPrefix(token, oauthAccessPrefix) {
+		return g.oauthDevice(ctx, token)
+	}
 	parsed := deviceToken.FindStringSubmatch(token)
 	if parsed == nil {
 		return "", "", nil

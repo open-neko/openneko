@@ -147,6 +147,8 @@ export function hideAppChrome(pathname: string) {
   return (
     pathname.startsWith("/signin") ||
     pathname.startsWith("/onboarding") ||
+    isActive(pathname, "/authorize") ||
+    isActive(pathname, "/device") ||
     isActive(pathname, "/chat") ||
     isActive(pathname, "/profile")
   );

@@ -147,6 +147,9 @@ var GoRoutes = map[string][]string{
 	"/api/v1/sso/setup/generate-portal-link":                      {"POST"},
 	"/api/v1/sso/setup/check":                                     {"POST"},
 	"/api/v1/profile":                                             {"GET", "PATCH"},
+	"/api/v1/auth/oauth/register":                                 {"POST"},
+	"/api/v1/auth/oauth/token":                                    {"POST"},
+	"/api/v1/my/oauth/authorize":                                  {"GET", "POST"},
 	"/api/v1/my/door-tokens":                                      {"GET", "POST"},
 	"/api/v1/my/door-tokens/{deviceId}":                           {"DELETE"},
 	"/api/v1/my/computer":                                         {"GET", "PATCH"},
@@ -336,6 +339,12 @@ func (a *API) table() map[string]map[string]http.HandlerFunc {
 			"/api/v1/sso/setup/generate-portal-link":                      {"POST": a.ssoSetupPortalLink},
 			"/api/v1/sso/setup/check":                                     {"POST": a.ssoSetupCheck},
 			"/api/v1/profile":                                             {"GET": a.profileGet, "PATCH": a.profilePatch},
+			oauthResourceMetaPath:                                         {"GET": a.oauthResourceMeta},
+			oauthResourceMetaPath + doorPath:                              {"GET": a.oauthResourceMeta},
+			oauthServerMetaPath:                                           {"GET": a.oauthServerMeta},
+			oauthRegisterPath:                                             {"POST": a.oauthRegister},
+			oauthTokenPath:                                                {"POST": a.oauthToken},
+			"/api/v1/my/oauth/authorize":                                  {"GET": a.oauthConsent, "POST": a.oauthDecide},
 			"/api/v1/my/door-tokens":                                      {"GET": a.doorTokens, "POST": a.doorTokenCreate},
 			"/api/v1/my/door-tokens/{deviceId}":                           {"DELETE": a.doorTokenDelete},
 			"/api/v1/my/computer":                                         {"GET": a.computerInfo, "PATCH": a.computerSet},
@@ -679,17 +688,7 @@ func (a *API) configuredAppURL() (string, bool) {
 }
 
 func (a *API) publicBaseURL(r *http.Request) string {
-	if c := a.publicURL(r.Context()); c != "" {
-		return c
-	}
-	if c := a.configuredPublicURL(); c != "" {
-		return c
-	}
-	scheme := "http"
-	if r.TLS != nil {
-		scheme = "https"
-	}
-	return scheme + "://" + r.Host
+	return requestBaseURL(r.Context(), a.DB, a.PublicURL, r)
 }
 
 var errNoOrg = errors.New("organization not found")

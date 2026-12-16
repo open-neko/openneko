@@ -97,7 +97,7 @@ func TestDoor(t *testing.T) {
 	t.Run("no sign-in is refused", func(t *testing.T) {
 		for _, header := range []map[string]string{nil, {"Authorization": "Bearer onk_dev_000000000000_" + strings.Repeat("a", 43)}} {
 			w := call(f, "POST", doorPath, `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`, header)
-			if w.Code != http.StatusUnauthorized || w.Header().Get("WWW-Authenticate") != "Bearer" {
+			if w.Code != http.StatusUnauthorized || !strings.Contains(w.Header().Get("WWW-Authenticate"), `resource_metadata="https://neko.example/.well-known/oauth-protected-resource/api/v1/mcp"`) {
 				t.Fatalf("%v: %d %s", header, w.Code, w.Body)
 			}
 		}
