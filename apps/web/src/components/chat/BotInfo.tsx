@@ -313,12 +313,11 @@ export default function BotInfo({ botId }: { botId: string }) {
             />
             <div className="bot-info-actions">
               <Button type="submit" variant="primary" disabled={!lookChanged || saving !== null}>
-                {saving === "look" ? "Saving…" : "Save look"}
+                {saving === "look" ? "Saving…" : notice?.part === "look" && !notice.error && !lookChanged ? "Saved" : "Save look"}
               </Button>
               <Button type="button" variant="ghost" onClick={() => setRenaming(false)}>
                 Close
               </Button>
-              {notice && !notice.error ? <span className="bot-info-copy">{notice.text}</span> : null}
             </div>
           </form>
         </section>
