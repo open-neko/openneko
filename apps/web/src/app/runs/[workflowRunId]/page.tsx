@@ -15,7 +15,9 @@ import PageHeading from "@/components/PageHeading";
 import SectionNav from "@/components/SectionNav";
 import { ActionGroup } from "@/components/ui/action-group";
 import { Button, ButtonLink } from "@/components/ui/button";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Card } from "@/components/ui/card";
+import { Section as SharedSection } from "@/components/ui/section";
 import { Disclosure } from "@/components/ui/disclosure";
 import { Field, Textarea } from "@/components/ui/field";
 import { Badge, type BadgeVariant } from "@/components/ui/badge";
@@ -179,6 +181,19 @@ function moodTone(mood: string): string {
       return "is-act";
     default:
       return "is-neutral";
+  }
+}
+
+function moodVariant(mood: string): BadgeVariant {
+  switch (mood) {
+    case "good":
+      return "success";
+    case "watch":
+      return "watch";
+    case "act":
+      return "danger";
+    default:
+      return "muted";
   }
 }
 
@@ -467,9 +482,9 @@ export default function RunPage() {
         {run.status === "completed" &&
           outputs.length === 0 &&
           actions.length === 0 && (
-            <div className="run-empty-summary">
+            <Card padding="compact" className="run-empty-summary">
               {run.summary?.trim() || "Looked at the data; nothing to flag."}
-            </div>
+            </Card>
           )}
 
         <Section
@@ -483,7 +498,9 @@ export default function RunPage() {
           ) : (
             <ul className="run-finding-list">
               {outputs.map((o) => (
-                <li
+                <Card
+                  as="li"
+                  padding="none"
                   key={o.id}
                   className={cn(
                     "run-finding-card run-output-card",
@@ -497,17 +514,15 @@ export default function RunPage() {
                       <time dateTime={o.createdAt}>{formatTime(o.createdAt)}</time>
                     </div>
                     {o.mood && (
-                      <span
-                        className={cn(
-                          "run-finding-status",
-                          moodTone(o.mood),
-                        )}
+                      <Badge
+                        variant={moodVariant(o.mood)}
+                        className="gap-1 [&_svg]:size-3"
                       >
                         {o.mood === "act" && (
                           <TriangleAlert aria-hidden="true" />
                         )}
                         {moodLabel(o.mood)}
-                      </span>
+                      </Badge>
                     )}
                   </div>
 
@@ -527,7 +542,7 @@ export default function RunPage() {
                       )}
                     </div>
                   </footer>
-                </li>
+                </Card>
               ))}
             </ul>
           )}
@@ -540,9 +555,11 @@ export default function RunPage() {
           >
             <ul className="list-none p-0 m-0 flex flex-col gap-2.5">
               {actions.map((a) => (
-                <li
+                <Card
+                  as="li"
+                  padding="compact"
                   key={a.id}
-                  className="run-action-card bg-card border border-border rounded-2xl px-4 py-3.5"
+                  className="run-action-card"
                 >
                   <div className="flex flex-wrap items-start justify-between gap-2 mb-1.5">
                     <Button
@@ -638,7 +655,7 @@ export default function RunPage() {
                       Rejected: {a.rejectionReason}
                     </p>
                   )}
-                </li>
+                </Card>
               ))}
             </ul>
           </Section>
@@ -649,82 +666,82 @@ export default function RunPage() {
           </p>
         ) : null}
 
-        <section className="run-trace" aria-labelledby="run-trace-title">
-          <header className="run-trace-head">
-            <div>
-              <h2 id="run-trace-title">Run details</h2>
-              <p>Execution trace and workflow origin.</p>
-            </div>
-          </header>
+        <SharedSection
+          title="Run details"
+          description="Execution trace and workflow origin."
+          className="run-trace"
+        >
+          <div>
 
-          <Disclosure
-            className="run-expander"
-            open={showEvents}
-            onToggle={(e) => setShowEvents(e.currentTarget.open)}
-            title="Execution trace"
-            meta={`${data.events.length} events`}
-          >
-            <div className="run-expander-content">
-              {data.events.length === 0 ? (
-                <p className="run-empty-state">No events recorded.</p>
-              ) : (
-                <EventStream events={data.events} />
-              )}
-            </div>
-          </Disclosure>
+            <Disclosure
+              className="run-expander"
+              open={showEvents}
+              onToggle={(e) => setShowEvents(e.currentTarget.open)}
+              title="Execution trace"
+              meta={`${data.events.length} events`}
+            >
+              <div className="run-expander-content">
+                {data.events.length === 0 ? (
+                  <p className="run-empty-state">No events recorded.</p>
+                ) : (
+                  <EventStream events={data.events} />
+                )}
+              </div>
+            </Disclosure>
 
-          <Disclosure
-            className="run-expander"
-            open={showLineage}
-            onToggle={(e) => setShowLineage(e.currentTarget.open)}
-            title="Origin"
-            meta={formatTrigger(run.triggerKind, run.executionMode)}
-          >
-            <div className="run-expander-content">
-              {!lineage.upstream && run.triggerKind === "manual" && (
-                <p className="run-empty-state">
-                  Started manually from the workflow drawer.
-                </p>
-              )}
-              {!lineage.upstream && run.triggerKind === "cron" && (
-                <p className="run-empty-state">
-                  Scheduled by cron · no upstream output.
-                </p>
-              )}
-              {lineage.upstream && (
-                <div className="text-ui-body leading-[1.55] text-text">
-                  <p>
-                    Triggered by{" "}
-                    {lineage.upstream.workflow ? (
-                      <>
-                        workflow{" "}
-                        <strong>{lineage.upstream.workflow.name}</strong>
-                      </>
-                    ) : (
-                      "an upstream workflow"
-                    )}{" "}
-                    on output{" "}
-                    <span className="italic text-text2">
-                      &ldquo;{lineage.upstream.output.title}&rdquo;
-                    </span>
+            <Disclosure
+              className="run-expander"
+              open={showLineage}
+              onToggle={(e) => setShowLineage(e.currentTarget.open)}
+              title="Origin"
+              meta={formatTrigger(run.triggerKind, run.executionMode)}
+            >
+              <div className="run-expander-content">
+                {!lineage.upstream && run.triggerKind === "manual" && (
+                  <p className="run-empty-state">
+                    Started manually from the workflow drawer.
                   </p>
-                  {lineage.upstream.workflowRunId && (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="mt-2"
-                      onClick={() =>
-                        router.push(`/runs/${lineage.upstream!.workflowRunId}`)
-                      }
-                    >
-                      Open the run that started this
-                    </Button>
-                  )}
-                </div>
-              )}
-            </div>
-          </Disclosure>
-        </section>
+                )}
+                {!lineage.upstream && run.triggerKind === "cron" && (
+                  <p className="run-empty-state">
+                    Scheduled by cron · no upstream output.
+                  </p>
+                )}
+                {lineage.upstream && (
+                  <div className="text-ui-body leading-[1.55] text-text">
+                    <p>
+                      Triggered by{" "}
+                      {lineage.upstream.workflow ? (
+                        <>
+                          workflow{" "}
+                          <strong>{lineage.upstream.workflow.name}</strong>
+                        </>
+                      ) : (
+                        "an upstream workflow"
+                      )}{" "}
+                      on output{" "}
+                      <span className="italic text-text2">
+                        &ldquo;{lineage.upstream.output.title}&rdquo;
+                      </span>
+                    </p>
+                    {lineage.upstream.workflowRunId && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="mt-2"
+                        onClick={() =>
+                          router.push(`/runs/${lineage.upstream!.workflowRunId}`)
+                        }
+                      >
+                        Open the run that started this
+                      </Button>
+                    )}
+                  </div>
+                )}
+              </div>
+            </Disclosure>
+          </div>
+        </SharedSection>
       </div>
 
       <CreatorCredit />
@@ -815,7 +832,7 @@ function ApiRunContext({
           </ActionGroup>
         </div>
 
-        <dl className="run-api-metrics">
+        <Card as="dl" variant="inset" padding="none" className="run-api-metrics">
           <div>
             <dt>Queue time</dt>
             <dd>{formatDuration(queueMs ?? null)}</dd>
@@ -840,13 +857,13 @@ function ApiRunContext({
             <dt>Provider spend</dt>
             <dd>{formatCost(cost)}</dd>
           </div>
-        </dl>
+        </Card>
 
         {run.error ? (
-          <div className="run-api-error" role="alert">
-            <Badge variant="danger">Execution error</Badge>
-            <p>{run.error}</p>
-          </div>
+          <Alert variant="destructive">
+            <AlertTitle>Execution error</AlertTitle>
+            <AlertDescription className="[overflow-wrap:anywhere]">{run.error}</AlertDescription>
+          </Alert>
         ) : null}
 
         {run.executionMode === "batch" ? (
@@ -908,7 +925,13 @@ function JsonPanel({
   return (
     <div className="run-api-json">
       <h3>{title}</h3>
-      {value ? <pre><code>{JSON.stringify(value, null, 2)}</code></pre> : <p>{empty}</p>}
+      {value ? (
+        <Card as="pre" variant="inset" padding="none">
+          <code>{JSON.stringify(value, null, 2)}</code>
+        </Card>
+      ) : (
+        <p>{empty}</p>
+      )}
     </div>
   );
 }
@@ -996,12 +1019,12 @@ function Section({
   children: React.ReactNode;
 }) {
   return (
-    <section className="run-section">
-      <header className="run-section-head">
-        <h2>{title}</h2>
-        {meta ? <span>{meta}</span> : null}
-      </header>
-      <div className="run-section-body">{children}</div>
-    </section>
+    <SharedSection
+      title={title}
+      action={meta ? <span className="text-ui-caption tabular-nums text-text3">{meta}</span> : undefined}
+      className="run-section"
+    >
+      <div>{children}</div>
+    </SharedSection>
   );
 }

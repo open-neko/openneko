@@ -97,7 +97,7 @@ export function WorkflowGatherPanel({ workflowId }: { workflowId: string }) {
 
   return (
     <section className="workflow-detail-section">
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex items-center justify-between gap-3 self-start">
         <h3>Learned data gathering</h3>
         <Badge variant={state.variant}>{state.label}</Badge>
       </div>

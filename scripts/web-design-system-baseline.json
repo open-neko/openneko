@@ -85,16 +85,13 @@
     "css-hand-card": 1
   },
   "apps/web/src/app/styles/_operations.css": {
-    "css-hand-card": 10
+    "css-hand-card": 8
   },
   "apps/web/src/app/styles/_profile-review.css": {
     "css-hand-card": 2
   },
   "apps/web/src/app/styles/_rail.css": {
     "css-hand-card": 3
-  },
-  "apps/web/src/app/styles/_run-replay.css": {
-    "css-hand-card": 5
   },
   "apps/web/src/app/styles/_toasts.css": {
     "css-hand-card": 4
@@ -103,7 +100,7 @@
     "css-hand-card": 7
   },
   "apps/web/src/app/styles/_workflows.css": {
-    "css-hand-card": 13
+    "css-hand-card": 2
   },
   "apps/web/src/components/ActCard.tsx": {
     "title-tooltip": 2

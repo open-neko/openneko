@@ -1,9 +1,5 @@
 .run-empty-summary {
   margin: 8px 0 24px;
-  padding: 14px 16px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--card);
   color: var(--text2);
   font-size: var(--type-body);
   font-style: italic;
@@ -34,12 +30,7 @@
 .run-api-metrics {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 1px;
   margin: 0;
-  overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-inner);
-  background: var(--border);
 }
 
 .run-api-metrics > div {
@@ -47,7 +38,14 @@
   display: grid;
   gap: 4px;
   padding: 11px 12px;
-  background: var(--card);
+}
+
+.run-api-metrics > div:not(:nth-child(3n + 1)) {
+  border-left: 1px solid var(--border);
+}
+
+.run-api-metrics > div:nth-child(n + 4) {
+  border-top: 1px solid var(--border);
 }
 
 .run-api-metrics dt {
@@ -63,25 +61,6 @@
   font-variant-numeric: tabular-nums;
   font-size: var(--type-body-sm);
   font-weight: var(--weight-bold);
-}
-
-.run-api-error {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  padding: 12px;
-  border: 1px solid color-mix(in srgb, var(--danger) 24%, var(--border));
-  border-radius: var(--radius-inner);
-  background: var(--danger-soft);
-}
-
-.run-api-error p {
-  min-width: 0;
-  margin: 0;
-  overflow-wrap: anywhere;
-  color: var(--danger);
-  font-size: var(--type-body-sm);
-  line-height: 1.5;
 }
 
 .run-api-progress {
@@ -157,9 +136,6 @@
   margin: 0;
   padding: 11px 12px;
   overflow: auto;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control);
-  background: var(--neutral-soft);
   color: var(--text2);
   font-family: var(--font-mono);
   font-size: var(--type-caption);
@@ -176,32 +152,6 @@
   margin-bottom: 32px;
 }
 
-.run-section-head,
-.run-trace-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 11px;
-}
-
-.run-section-head h2,
-.run-trace-head h2 {
-  margin: 0;
-  color: var(--text);
-  font-family: var(--font-display), "Archivo", sans-serif;
-  font-size: var(--type-section);
-  font-weight: var(--weight-heavy);
-  letter-spacing: -0.02em;
-  line-height: var(--leading-heading);
-}
-
-.run-section-head > span {
-  color: var(--text3);
-  font-variant-numeric: tabular-nums;
-  font-size: var(--type-label);
-}
-
 .run-finding-list {
   display: flex;
   flex-direction: column;
@@ -213,17 +163,8 @@
 
 .run-finding-card {
   position: relative;
-  overflow: hidden;
   padding: 20px 22px 17px 26px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-2xl);
-  background: var(--card);
-  box-shadow: var(--shadow);
   animation: run-card-reveal 320ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
-  transition:
-    border-color 180ms ease,
-    box-shadow 180ms ease,
-    transform 180ms ease;
 }
 
 .run-finding-card::before {
@@ -246,12 +187,6 @@
   background: var(--danger);
 }
 
-.run-finding-card:hover {
-  border-color: color-mix(in srgb, var(--text3) 52%, var(--border));
-  box-shadow: var(--shadow-h);
-  transform: translateY(-1px);
-}
-
 .run-finding-head {
   display: flex;
   align-items: center;
@@ -268,41 +203,6 @@
   color: var(--text3);
   font-variant-numeric: tabular-nums;
   font-size: var(--type-caption);
-}
-
-.run-finding-status {
-  display: inline-flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 5px;
-  min-height: 24px;
-  padding: 4px 8px;
-  border-radius: var(--radius-pill);
-  background: var(--neutral);
-  color: var(--text2);
-  font-size: var(--type-caption);
-  font-weight: var(--weight-heavy);
-  line-height: 1;
-}
-
-.run-finding-status svg {
-  width: 12px;
-  height: 12px;
-}
-
-.run-finding-status.is-good {
-  background: var(--success-soft);
-  color: var(--success-ink);
-}
-
-.run-finding-status.is-watch {
-  background: var(--watch-soft);
-  color: var(--warn-ink);
-}
-
-.run-finding-status.is-act {
-  background: var(--danger-soft);
-  color: var(--danger);
 }
 
 .run-finding-title {
@@ -396,21 +296,7 @@
 
 .run-trace {
   margin-top: 2px;
-  padding-top: 19px;
-  border-top: 1px solid var(--border);
   animation: run-card-reveal 360ms 80ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
-}
-
-.run-trace-head {
-  align-items: flex-end;
-  margin-bottom: 4px;
-}
-
-.run-trace-head p {
-  margin: 4px 0 0;
-  color: var(--text3);
-  font-size: var(--type-caption);
-  line-height: 1.4;
 }
 
 .run-expander {
@@ -555,13 +441,20 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
+  .run-api-metrics > div:not(:nth-child(3n + 1)) {
+    border-left: 0;
+  }
+
+  .run-api-metrics > div + div {
+    border-top: 1px solid var(--border);
+  }
+
   .run-section {
     margin-bottom: 27px;
   }
 
   .run-finding-card {
     padding: 17px 16px 14px 20px;
-    border-radius: var(--radius-xl);
   }
 
   .run-finding-head {
@@ -570,10 +463,6 @@
 
   .run-finding-context {
     padding-top: 5px;
-    font-size: var(--type-label);
-  }
-
-  .run-finding-status {
     font-size: var(--type-label);
   }
 
@@ -613,7 +502,6 @@
     animation: none;
   }
 
-  .run-finding-card,
   .run-followup-control svg,
   .run-api-progress-track > span {
     transition: none;

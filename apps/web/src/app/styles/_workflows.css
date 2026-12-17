@@ -1,41 +1,4 @@
 /* ─── WORKFLOWS PAGE ─── */
-/* All operating-loop surfaces share max-width: 1000px so the AppHeader nav
-   row sits at the same x-position across pages. Briefing (740) and Ask
-   (existing) intentionally stay narrower per their editorial intent. */
-
-.workflows-new-btn {
-  padding: 9px 16px;
-  border-radius: var(--radius-pill);
-  border: 1.5px solid var(--border);
-  background: color-mix(in srgb, var(--card) 60%, transparent);
-  font-family: var(--font-body), 'Manrope', sans-serif;
-  font-size: var(--type-body);
-  font-weight: var(--weight-semibold);
-  color: var(--text2);
-  cursor: pointer;
-  transition: border-color 0.18s, color 0.18s, background 0.18s, transform 0.18s;
-}
-.workflows-new-btn:hover {
-  border-color: var(--accent);
-  color: var(--accent);
-  background: var(--accent-soft);
-  transform: translateY(-1px);
-}
-
-.workflows-row {
-  position: relative;
-  width: 100%;
-  background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  transition: border-color 0.18s, background 0.18s;
-}
-.workflows-row:hover {
-  border-color: var(--text3);
-}
-.workflows-row.is-active {
-  border-color: var(--accent);
-}
 
 .workflows-row-main {
   display: block;
@@ -102,96 +65,8 @@
   to { opacity: 1; transform: none; }
 }
 
-.workflow-drawer-actions {
-  display: flex;
-  gap: 8px;
-  margin-bottom: 20px;
-}
-.workflow-drawer-btn {
-  flex: 1;
-  padding: 8px 12px;
-  border-radius: var(--radius-inner);
-  border: 1px solid var(--border);
-  background: var(--card);
-  color: var(--text);
-  font-family: var(--font-body), 'Manrope', sans-serif;
-  font-size: var(--type-body-sm);
-  font-weight: var(--weight-semibold);
-  cursor: pointer;
-  transition: border-color 0.18s, background 0.18s, color 0.18s;
-}
-.workflow-drawer-btn:hover:not(:disabled) {
-  border-color: var(--text3);
-}
-.workflow-drawer-btn:disabled {
-  cursor: not-allowed;
-  opacity: 0.55;
-}
-.workflow-drawer-btn.is-primary {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--on-accent);
-}
-.workflow-drawer-btn.is-primary:hover:not(:disabled) {
-  background: var(--accent-hover);
-  border-color: var(--accent-hover);
-}
-
-.workflow-drawer-run-link {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  width: 100%;
-  padding: 4px 0;
-  background: none;
-  border: none;
-  cursor: pointer;
-  font: inherit;
-  color: inherit;
-  text-align: left;
-}
-.workflow-drawer-run-link:hover .workflow-drawer-run-meta { color: var(--accent); }
-.workflow-drawer-run-link:hover .workflow-drawer-run-arrow { color: var(--accent); transform: translateX(2px); }
-
-/* The workflow index is a master/detail surface. A selected row never changes
-   height; its operating detail lives in the adjacent inspector. */
-.workflows-new-btn {
-  min-height: 42px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  padding: 9px 15px;
-  border: 1px solid var(--accent);
-  border-radius: var(--radius-inner);
-  background: var(--accent);
-  color: var(--on-accent);
-  font-size: var(--type-body-sm);
-  font-weight: var(--weight-heavy);
-}
-
-.workflows-new-btn svg {
-  width: 15px;
-  height: 15px;
-}
-
-.workflows-new-btn:hover {
-  border-color: var(--accent-hover);
-  background: var(--accent-hover);
-  color: var(--on-accent);
-}
-
-.workflows-new-btn:active {
-  transform: translateY(1px);
-}
-
-.workflows-new-btn:focus-visible,
 .workflows-row-main:focus-visible,
-.workflows-row-delete:focus-visible,
-.workflow-inspector-close:focus-visible,
-.workflow-drawer-btn:focus-visible,
-.workflow-page-state button:focus-visible,
-.workflow-detail-state button:focus-visible {
+.workflows-row-delete:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
@@ -397,41 +272,6 @@
   animation: workflow-inspector-in 0.2s ease both;
 }
 
-.workflow-inspector.is-empty {
-  min-height: 320px;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  padding-right: 24px;
-  color: var(--text3);
-  animation: none;
-}
-
-.workflow-inspector-empty-mark {
-  width: 24px;
-  height: 3px;
-  margin-bottom: 16px;
-  border-radius: var(--radius-2xs);
-  background: var(--accent);
-}
-
-.workflow-inspector.is-empty h2 {
-  margin: 0;
-  color: var(--text);
-  font-family: var(--font-display), "Archivo", sans-serif;
-  font-size: var(--type-section);
-  font-weight: var(--weight-heavy);
-  letter-spacing: -0.025em;
-}
-
-.workflow-inspector.is-empty p {
-  max-width: 38ch;
-  margin: 8px 0 0;
-  color: var(--text2);
-  font-size: var(--type-body-sm);
-  line-height: var(--leading-body);
-}
-
 .workflow-inspector-head {
   position: sticky;
   top: 0;
@@ -505,29 +345,6 @@
   line-height: var(--leading-compact);
 }
 
-.workflow-inspector-close {
-  width: 36px;
-  height: 36px;
-  flex: 0 0 auto;
-  display: grid;
-  place-items: center;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-inner);
-  background: var(--card);
-  color: var(--text2);
-  cursor: pointer;
-}
-
-.workflow-inspector-close:hover {
-  border-color: var(--text3);
-  color: var(--text);
-}
-
-.workflow-inspector-close svg {
-  width: 16px;
-  height: 16px;
-}
-
 .workflow-inspector-scrim {
   display: none;
 }
@@ -535,45 +352,6 @@
 .workflow-detail {
   padding: 20px 0 40px;
   border-top: 0;
-}
-
-.workflow-drawer-actions {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-  margin-bottom: 24px;
-}
-
-.workflow-drawer-btn {
-  min-height: 42px;
-  padding: 8px 10px;
-  font-size: var(--type-caption);
-  font-weight: var(--weight-bold);
-  transition:
-    border-color 0.16s ease,
-    background 0.16s ease,
-    color 0.16s ease,
-    transform 0.16s ease;
-}
-
-.workflow-drawer-btn:hover:not(:disabled) {
-  transform: translateY(-1px);
-}
-
-.workflow-drawer-btn:active:not(:disabled) {
-  transform: translateY(1px);
-}
-
-.workflow-drawer-btn:disabled {
-  opacity: 0.45;
-}
-
-.workflow-drawer-btn.is-primary {
-  color: var(--on-accent);
-}
-
-.workflow-drawer-run-link {
-  padding-block: 5px;
 }
 
 .workflow-page-state,
@@ -593,35 +371,6 @@
 .workflow-detail-state {
   min-height: 140px;
   padding-inline: 0;
-}
-
-.workflow-page-state strong,
-.workflow-detail-state strong {
-  color: var(--text);
-  font-family: var(--font-display), "Archivo", sans-serif;
-  font-size: var(--type-subsection);
-  font-weight: var(--weight-heavy);
-}
-
-.workflow-page-state button,
-.workflow-detail-state button {
-  min-height: 38px;
-  margin-top: 4px;
-  padding: 7px 13px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--card);
-  color: var(--accent);
-  font: inherit;
-  font-size: var(--type-caption);
-  font-weight: var(--weight-heavy);
-  cursor: pointer;
-}
-
-.workflow-page-state.is-error,
-.workflow-detail-state.is-error {
-  border-color: color-mix(in srgb, var(--danger) 30%, var(--border));
-  color: var(--danger);
 }
 
 .workflow-loading-line {
@@ -653,10 +402,6 @@
 @media (max-width: 900px) {
   .workflows-workspace {
     display: block;
-  }
-
-  .workflow-inspector.is-empty {
-    display: none;
   }
 
   .workflow-inspector-scrim {
@@ -721,14 +466,6 @@
   .workflow-inspector-head h2 {
     font-size: var(--type-page);
   }
-
-  .workflow-drawer-actions {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .workflow-drawer-btn.is-primary {
-    grid-column: 1 / -1;
-  }
 }
 
 @keyframes workflow-sheet-in {
@@ -750,74 +487,9 @@
 
   .workflows-row,
   .workflows-row-arrow,
-  .workflows-row-delete,
-  .workflow-drawer-btn,
-  .workflows-new-btn {
+  .workflows-row-delete {
     transition: none;
   }
-}
-
-/* ─── WORKFLOW BUILDER (authoring chat) ─── */
-
-.builder-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
-  gap: 24px;
-  align-items: start;
-}
-
-/* Chat pane */
-.builder-chat {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-xl);
-  padding: 18px 18px 14px;
-  min-height: 520px;
-}
-.builder-msgs {
-  flex: 1;
-  list-style: none;
-  padding: 0;
-  margin: 0 0 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  max-height: 600px;
-  overflow-y: auto;
-}
-.builder-msg {
-  font-size: var(--type-body);
-  line-height: 1.55;
-  padding: 10px 14px;
-  border-radius: var(--radius);
-  max-width: 88%;
-  white-space: pre-wrap;
-  word-break: break-word;
-  text-align: left;
-}
-.builder-msg-user {
-  align-self: flex-end;
-  background: var(--accent);
-  color: var(--on-accent);
-}
-.builder-msg-assistant {
-  align-self: flex-start;
-  background: var(--neutral-soft);
-  color: var(--text);
-}
-
-/* Standalone rule-save event card — lives as its own row in the chat,
-   not inside the assistant bubble. Reads as a system notification. */
-.rule-event-row {
-  list-style: none;
-  align-self: stretch;
-  display: flex;
-  justify-content: center;
-  padding: 4px 0;
-  text-align: left;
 }
 .rule-event {
   display: flex;
@@ -947,51 +619,6 @@
   color: var(--text);
 }
 
-.builder-input {
-  flex: 1;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: 10px 12px;
-  font-family: var(--font-body), 'Manrope', sans-serif;
-  font-size: var(--type-body);
-  color: var(--text);
-  background: var(--card);
-  resize: none;
-  outline: none;
-}
-.builder-input:focus { border-color: var(--accent); }
-.builder-input:disabled { opacity: 0.6; cursor: not-allowed; }
-
-/* Live workflow card (right pane) */
-.builder-card {
-  position: sticky;
-  top: 24px;
-}
-
-@media (max-width: 900px) {
-  .builder-layout { grid-template-columns: minmax(0, 1fr); }
-  .builder-card { position: static; }
-}
-
-/* ─── WORKFLOW API ACCESS ─── */
-.workflow-drawer-run-link {
-  min-height: 0;
-  justify-content: flex-start;
-  padding-block: 5px;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-  white-space: normal;
-  transform: none;
-}
-
-.workflow-drawer-run-link:hover,
-.workflow-drawer-run-link:active {
-  background: transparent;
-  transform: none;
-}
-
 .workflow-api-panel { scroll-margin-top: 16px; }
 
 /* On the settings page the panel sits inside a card, so it drops the
@@ -1009,6 +636,7 @@
 
 .workflow-api-heading {
   display: flex;
+  align-self: start;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -1019,11 +647,6 @@
 .workflow-api-facts {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1px;
-  overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-inner);
-  background: var(--border);
 }
 
 .workflow-api-facts > div {
@@ -1031,7 +654,14 @@
   display: grid;
   gap: 4px;
   padding: 11px 12px;
-  background: var(--card);
+}
+
+.workflow-api-facts > div:nth-child(even) {
+  border-left: 1px solid var(--border);
+}
+
+.workflow-api-facts > div:nth-child(n + 3) {
+  border-top: 1px solid var(--border);
 }
 
 .workflow-api-facts span,
@@ -1079,9 +709,6 @@
   max-width: 100%;
   padding: 10px 11px;
   overflow-wrap: anywhere;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control);
-  background: var(--card);
   color: var(--text);
   font-family: var(--font-mono);
   font-size: var(--type-caption);
@@ -1090,7 +717,6 @@
 }
 
 .workflow-api-token p,
-.workflow-api-message,
 .workflow-api-dates {
   margin: 0;
   line-height: 1.5;
@@ -1102,20 +728,6 @@
 }
 
 .workflow-api-token > .ui-button { justify-self: start; }
-
-.workflow-api-message {
-  padding: 9px 11px;
-  border-left: 3px solid var(--success-mid);
-  background: var(--success-soft);
-  color: var(--success-ink);
-  font-size: var(--type-caption);
-}
-
-.workflow-api-message.is-error {
-  border-left-color: var(--danger);
-  background: var(--danger-soft);
-  color: var(--danger);
-}
 
 .workflow-api-examples,
 .workflow-api-example {
@@ -1165,9 +777,6 @@
   padding: 11px 48px 11px 12px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control);
-  background: var(--neutral-soft);
   color: var(--text2);
   font-family: var(--font-mono);
   font-size: var(--type-label);
@@ -1231,6 +840,14 @@
   .workflow-api-facts,
   .workflow-api-limit-grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .workflow-api-facts > div:nth-child(even) {
+    border-left: 0;
+  }
+
+  .workflow-api-facts > div + div {
+    border-top: 1px solid var(--border);
   }
 
   .workflow-api-token-head,
