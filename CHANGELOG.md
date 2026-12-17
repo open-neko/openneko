@@ -1,5 +1,12 @@
 # Changelog
 
+## [7.2.1](https://github.com/open-neko/openneko/compare/v7.2.0...v7.2.1) (2026-12-17)
+
+
+### Bug Fixes
+
+* **workflows:** a watcher or a metric card refuses a list that DeepORG cut ([dccf4f2](https://github.com/open-neko/openneko/commit/dccf4f2e63d852569895fecc6fef8e25bd6576ed))
+
 ## [7.2.0](https://github.com/open-neko/openneko/compare/v7.1.0...v7.2.0) (2026-12-16)
 
 
