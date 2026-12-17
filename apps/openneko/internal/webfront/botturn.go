@@ -243,7 +243,7 @@ func (a *API) botDoorTools(in agentCoreInput) []toolDef {
 				return ask(ctx, taskID, stringArg(args, "message"))
 			}},
 		{server: "neko_door", name: "show_task_cards",
-			description: "Show the cards of a task under your answer in this chat: its tables, charts, maps and diagrams.",
+			description: "Show the cards of a task in this chat: its tables, charts, maps and diagrams.",
 			props:       []toolProp{strProp("task_id", 1, 64, true)},
 			call: func(ctx context.Context, args *jsObj) (toolResult, error) {
 				act, err := person(ctx)
