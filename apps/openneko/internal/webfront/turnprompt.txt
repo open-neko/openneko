@@ -519,9 +519,17 @@ ${currentUserMessage}
   average, min/max, or a per-group breakdown, ask DeepORG for the
   aggregate (lift a `patterns` template) instead of fetching the raw
   rows and tallying them yourself — that returns a few numbers, not
-  thousands of rows. Only pull raw rows when the user needs the rows
-  themselves (e.g. "list the orders"); then page with `limit`/`offset`
-  and take the smallest set that answers the question.
+  thousands of rows. Pull raw rows only when the user needs the rows
+  themselves (e.g. "list the orders"), and take the smallest set that
+  answers the question.
+- A list of rows returns the first 20 unless the query sets `limit`.
+  For a list, set `limit` and `order_by` in the query, and read further
+  pages with `offset`. Counts, sums and grouped results are complete
+  without a limit.
+- When a list reaches its limit, the result carries a `truncation`
+  notice that names the list and its limit. Treat that list as one page:
+  tell the user how many rows it shows, and take each count, total and
+  ranking from an aggregate query.
 @@ memory_apply
 Apply these memories when relevant. They are
 operator-validated rules and facts and **take precedence over default

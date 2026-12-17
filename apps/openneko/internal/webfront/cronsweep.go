@@ -416,15 +416,9 @@ func (a *API) sweepWatchersCounted(ctx context.Context, orgID string, now time.T
 	if err := rows.Err(); err != nil || len(due) == 0 {
 		return 0, nil, err
 	}
-	var fallback *packSource
-	var url, mode *string
-	err = a.DB.QueryRow(ctx, `select graphql_url, auth_mode from data_source where org_id = $1 and enabled
-		order by is_default desc, created_at limit 1`, orgID).Scan(&url, &mode)
-	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+	fallback, err := a.defaultPackSource(ctx, orgID)
+	if err != nil {
 		return len(due), nil, err
-	}
-	if err == nil {
-		fallback = &packSource{GraphqlURL: deref(url), AuthMode: deref(mode)}
 	}
 
 	parse := func(raw []byte) any {
@@ -497,6 +491,19 @@ func (a *API) sweepWatchersCounted(ctx context.Context, orgID string, now time.T
 	return len(due), fired, nil
 }
 
+func (a *API) defaultPackSource(ctx context.Context, orgID string) (*packSource, error) {
+	var url, mode *string
+	err := a.DB.QueryRow(ctx, `select graphql_url, auth_mode from data_source where org_id = $1 and enabled
+		order by is_default desc, created_at limit 1`, orgID).Scan(&url, &mode)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &packSource{GraphqlURL: deref(url), AuthMode: deref(mode)}, nil
+}
+
 func (a *API) watcherQuery(ctx context.Context, orgID, watcherID, workflowID, query string, variables any, fallback *packSource, now time.Time) (any, error) {
 	src, err := a.packArtifactSource(ctx, orgID, "watcher", watcherID)
 	if err != nil {
@@ -531,7 +538,84 @@ func (a *API) watcherQuery(ctx context.Context, orgID, watcherID, workflowID, qu
 		}
 		header.Set("Authorization", "Bearer "+token)
 	}
-	return watcherGraphQL(ctx, endpoint, header, query, vars)
+	data, err := watcherGraphQL(ctx, endpoint, header, query, vars)
+	if err != nil {
+		return nil, err
+	}
+	return data, storedQueryCut(ctx, endpoint, header, query, vars, data)
+}
+
+// cutListError says that a stored query read a list which DeepORG cut at its
+// row limit, so a value taken from that list is not complete.
+type cutListError string
+
+func (e cutListError) Error() string { return string(e) }
+
+func holdsList(v any) bool {
+	switch t := v.(type) {
+	case []any:
+		if len(t) > 1 {
+			return true
+		}
+		for _, item := range t {
+			if holdsList(item) {
+				return true
+			}
+		}
+	case *jsObj:
+		for _, item := range t.vals {
+			if holdsList(item) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// storedQueryCut asks DeepORG whether a list in the result of a stored query
+// reached its row limit. DeepORG reports that only through its query tool.
+func storedQueryCut(ctx context.Context, endpoint string, header http.Header, query string, variables *jsObj, data any) error {
+	if !holdsList(data) {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	ep := graphjinEndpoint{url: strings.TrimSuffix(endpoint, "/api/v1/graphql") + "/api/v1/mcp",
+		headers: func(context.Context) (map[string]string, error) {
+			out := map[string]string{}
+			for _, name := range []string{"Authorization", "X-Role"} {
+				if v := header.Get(name); v != "" {
+					out[name] = v
+				}
+			}
+			return out, nil
+		}}
+	args := jsObjOf("query", query)
+	if variables != nil && len(variables.vals) > 0 {
+		args.set("variables", variables)
+	}
+	result, err := callGraphjinMCPTool(ctx, ep, "execute_graphql", args)
+	if err != nil {
+		return fmt.Errorf("the row limit of the query could not be checked: %w", err)
+	}
+	text := ""
+	for _, item := range jsArray(jsGet(result, "content")) {
+		if jsGet(item, "type") == "text" {
+			part, _ := jsGet(item, "text").(string)
+			text += part
+		}
+	}
+	parsed, err := jsParse([]byte(text))
+	if err != nil {
+		return nil
+	}
+	notice := jsGet(parsed, "truncation")
+	if !jsTruthy(notice) {
+		return nil
+	}
+	message, _ := jsGet(notice, "message").(string)
+	return cutListError("the query reads a list that the data source cut at its row limit, so its value is not complete. " +
+		"Use a count, a sum or a group in the query, or set limit and order_by. " + jsSlice(strings.ReplaceAll(message, "GraphJin", "DeepORG"), 300))
 }
 
 // checkLegacyPackOAuth is the one check of packUserConnectionHeaders() that
