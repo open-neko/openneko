@@ -72,6 +72,10 @@ export const settingsCases: Case[] = [
   { op: "GET /my/vault", name: "needs a browser session", status: 403 },
   { op: "POST /my/vault", name: "needs a browser session", status: 403, request: { body: { site: "supplier.example", login: "contract", password: "contract" } } },
   {
+    op: "PATCH /my/vault/{itemId}", name: "needs a browser session", status: 403,
+    request: (c) => ({ params: { itemId: c.ids.unknownId }, body: { login: "contract" } }),
+  },
+  {
     op: "DELETE /my/vault/{itemId}", name: "needs a browser session", status: 403,
     request: (c) => ({ params: { itemId: c.ids.unknownId } }),
   },

@@ -29,6 +29,7 @@ type RowProps = Omit<ComponentPropsWithoutRef<"li">, "title"> & {
   clampTitle?: boolean;
   href?: string;
   download?: string;
+  onSelect?: () => void;
 };
 
 const rowLayout =
@@ -42,6 +43,7 @@ export function Row({
   clampTitle = false,
   href,
   download,
+  onSelect,
   className,
   ...props
 }: RowProps) {
@@ -66,11 +68,20 @@ export function Row({
       ) : null}
     </>
   );
-  if (href) {
-    const linkClass = cn(
-      rowLayout,
-      "transition-colors hover:bg-neutral-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent",
+  const linkClass = cn(
+    rowLayout,
+    "transition-colors hover:bg-neutral-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent",
+  );
+  if (onSelect) {
+    return (
+      <li data-slot="row" className={className} {...props}>
+        <button type="button" className={cn(linkClass, "w-full cursor-pointer border-0 bg-transparent text-left font-body")} onClick={onSelect}>
+          {body}
+        </button>
+      </li>
     );
+  }
+  if (href) {
     return (
       <li data-slot="row" className={className} {...props}>
         {download !== undefined ? (

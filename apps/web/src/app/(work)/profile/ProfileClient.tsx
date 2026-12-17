@@ -18,7 +18,7 @@ import {
   unsubscribeDeviceFromWebPush,
 } from "@/lib/web-push";
 import { McpClients } from "./McpClients";
-import { SavedLogins } from "./SavedLogins";
+import { Vault } from "./Vault";
 import { Alert } from "@/components/ui/alert";
 import { Row, RowList } from "@/components/ui/row-list";
 import { Section } from "@/components/ui/section";
@@ -383,9 +383,9 @@ export function ProfileClient({
         </ButtonLink>
       </div>
 
-      <SavedLogins />
       <McpClients signInEnabled={signInEnabled} />
     </Section>
+    <Vault />
     </>
   );
 }

@@ -35,7 +35,7 @@ Every box, list and section heading uses one of these three compositions. Page C
 - `RowList` and `Row` show a list of like items with a hairline between rows. Each `Row` has a `title`, an optional `meta` line below it, an optional `leading` picture and optional `trailing` controls. A row is at least 44px high.
   - `<RowList framed>` puts the rows in one card. Use it in panels and beside other cards.
   - `<RowList>` with no frame is for a page that is itself a list, below a `Section` heading.
-  - Give `Row` an `href` to make the whole row a link; add `download` for a file. Put any other element inside a plain `li` when a row needs custom content, such as a `Disclosure`.
+  - Give `Row` an `href` to make the whole row a link; add `download` for a file. Give it `onSelect` to make the whole row a button that opens a detail view. Put any other element inside a plain `li` when a row needs custom content, such as a `Disclosure`.
 - `Section` is a titled block: the heading, an optional `description` line and an optional `action`. It labels the `section` element for screen readers.
   - `variant="default"`: a display heading with a hairline below, for the sections of a page.
   - `variant="label"`: a small grey heading with no line, for groups inside a narrow side panel.

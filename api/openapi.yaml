@@ -9070,6 +9070,92 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
   /my/vault/{itemId}:
+    patch:
+      operationId: patchMyVaultByItemId
+      tags:
+      - my
+      summary: Change the login name or the password of one of the signed-in user's saved site logins
+      x-access: signed-in
+      security:
+      - session: []
+      - deviceToken: []
+      description: The route needs a browser session or a token of the person's own app. A request with a door token gets 403.
+      parameters:
+      - name: itemId
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                login:
+                  type: string
+                password:
+                  type: string
+      responses:
+        '200':
+          description: The changed login, with no password
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - item
+                additionalProperties: false
+                properties:
+                  item:
+                    type: object
+                    required:
+                    - id
+                    - site
+                    - login
+                    - createdAt
+                    additionalProperties: false
+                    properties:
+                      id:
+                        type: string
+                      site:
+                        type: string
+                      login:
+                        type: string
+                      createdAt:
+                        type: string
+        '400':
+          description: The body has no login name and no password, or a value is not valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: The vault already holds this login name for the site
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: The session or device token is not valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The request came with a door token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such login
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
     delete:
       operationId: deleteMyVaultByItemId
       tags:
