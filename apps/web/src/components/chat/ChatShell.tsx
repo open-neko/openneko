@@ -115,7 +115,7 @@ function YouLink({ identity }: { identity?: RailIdentity }) {
 const PANEL_WIDE_QUERY = "(min-width: 1281px)";
 const PANEL_KEY = "openneko.bot-panel";
 
-/** The panel is a column on a wide screen and a sheet on a narrow one. A person's choice on a wide screen stays. */
+/** The panel is a column on a wide screen and a sheet on a narrow one. It starts closed. A person's choice on a wide screen stays. */
 function usePanel() {
   const [wide, setWide] = useState(false);
   const [open, setOpen] = useState(false);
@@ -123,7 +123,7 @@ function usePanel() {
     const query = window.matchMedia(PANEL_WIDE_QUERY);
     const read = () => {
       setWide(query.matches);
-      setOpen(query.matches && window.localStorage.getItem(PANEL_KEY) !== "closed");
+      setOpen(query.matches && window.localStorage.getItem(PANEL_KEY) === "open");
     };
     read();
     query.addEventListener("change", read);
