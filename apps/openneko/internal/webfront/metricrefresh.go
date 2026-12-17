@@ -607,6 +607,9 @@ func (a *API) runSavedQueryMetric(ctx context.Context, jobID, orgID, metricID, s
 	if !jsTruthy(data) {
 		return errors.New("saved-query metric returned no data")
 	}
+	if err := storedQueryCut(ctx, endpoint, header, document, vars, data); err != nil {
+		return err
+	}
 	mapped, err := mapSavedQueryMetric(definition, data, baseline, now)
 	if err != nil {
 		return err

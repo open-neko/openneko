@@ -205,6 +205,22 @@ func (a *API) recordWorkflowChange(ctx context.Context, wf workflowRecord, verb 
 	a.insertConfigChange(ctx, c)
 }
 
+// watchQueryCut runs the query of a new watcher once and returns the reason
+// when DeepORG cut a list that the query reads.
+func (a *API) watchQueryCut(ctx context.Context, orgID, workflowID string, watch any) string {
+	query, _ := jsGet(watch, "query").(string)
+	fallback, err := a.defaultPackSource(ctx, orgID)
+	if err != nil || fallback == nil || query == "" {
+		return ""
+	}
+	_, err = a.watcherQuery(ctx, orgID, "", workflowID, query, nil, fallback, time.Now())
+	var cut cutListError
+	if errors.As(err, &cut) {
+		return string(cut)
+	}
+	return ""
+}
+
 var watcherOps = []string{"gt", "gte", "lt", "lte", "eq", "ne", "changed"}
 
 // upsertWatcher is upsertWatcher() in packages/llm/src/workflows/watchers.ts.
@@ -308,6 +324,10 @@ func (r *runTools) saveWorkflow(ctx context.Context, in *jsObj) (any, error) {
 	out := jsObjOf("action", action, "workflow", jsFromGo(saved))
 	triggers := in.vals["triggers"]
 	if watch := jsGet(triggers, "watch"); watch != nil {
+		if cut := a.watchQueryCut(ctx, orgID, saved.ID, watch); cut != "" {
+			out.set("triggerError", triggerFailure("watcher_query_cut", cut))
+			return out, nil
+		}
 		id, err := a.upsertWatcher(ctx, orgID, saved, watch)
 		if err != nil {
 			out.set("triggerError", triggerFailure("invalid_watcher", pgMessage(err)))
