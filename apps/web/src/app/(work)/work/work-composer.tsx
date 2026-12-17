@@ -224,6 +224,7 @@ export function WorkComposer({
   offline = false,
   mentions,
   placeholder,
+  busyLabel,
   assistantName,
   quote = null,
   quoteAuthorFallback = assistantName,
@@ -240,6 +241,7 @@ export function WorkComposer({
   offline?: boolean;
   mentions: ReturnType<typeof useWorkMentions>;
   placeholder: string;
+  busyLabel?: string;
   assistantName: string;
   /** The message that the draft replies to. */
   quote?: MessageQuote | null;
@@ -489,7 +491,7 @@ export function WorkComposer({
             </IconButton>
             <span className="work-composer-hint" aria-live="polite">
               {busy ? (
-                <span className="work-composer-pulse">OpenNeko is working</span>
+                <span className="work-composer-pulse">{busyLabel ?? "OpenNeko is working"}</span>
               ) : files.length > 0 ? (
                 <>{files.length} of {MAX_ATTACHMENTS} attached</>
               ) : (

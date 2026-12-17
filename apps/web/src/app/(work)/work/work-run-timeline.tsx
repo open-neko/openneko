@@ -33,6 +33,7 @@ import {
 } from "./work-notices";
 import { holdOpenBlock } from "./work-streaming-text";
 import { ProviderProgress, WorkTrail, liveStep, useElapsed } from "./work-progress";
+import { botLiveLine } from "./work-bot-status";
 import { SurfaceBlock } from "./work-surface";
 import { TRAIL_KINDS, buildRunTimeline, liveFoldIndexes } from "./work-timeline-model";
 import { ToolGroup } from "./work-tool-rows";
@@ -305,7 +306,7 @@ export function RunTimeline({
           const folded = [...liveFold]
             .map((i) => ({ item: presentation.items[i], index: i }))
             .filter(({ item }) => showTools || item.kind !== "tools");
-          if (folded.length === 0) return null;
+          if (folded.length === 0 || !showTools) return null;
           return (
             <WorkTrail key="live-trail" run={null} items={folded.map((f) => f.item)} title="Earlier steps" className="work-trail work-live-trail">
               {folded.map((f) => renderItem(f.item, f.index))}
@@ -314,7 +315,7 @@ export function RunTimeline({
         }
         if (liveFold.has(index)) return null;
         if (!pending && (item.kind === "surface" || item.kind === "secret_request" || item.kind === "authority_request")) return null;
-        return (foldTrail || dropTrail) && TRAIL_KINDS.has(item.kind) ? null : renderItem(item, index);
+        return (foldTrail || dropTrail || (pending && !showTools)) && TRAIL_KINDS.has(item.kind) ? null : renderItem(item, index);
       })}
 
       {fallbackIsTechnicalFailure ? (
@@ -346,13 +347,23 @@ export function RunTimeline({
         <SurfaceBlock messages={persistedVitals} />
       ) : null}
 
-      {pending && !hasSurface ? (
+      {pending && !hasSurface && showTools ? (
         <AnswerInProgress
           since={run?.createdAt}
           sources={presentation.sources}
         />
       ) : null}
-      {pending ? (
+      {pending && !showTools ? (
+        <div className="chat-typing" role="status" aria-live="polite">
+          <span className="chat-typing-dots" aria-hidden="true">
+            <i />
+            <i />
+            <i />
+          </span>
+          <span className="chat-typing-line">{botLiveLine(presentation.items, presentation.lastStatus, presentation.statusIsNewest)}</span>
+        </div>
+      ) : null}
+      {pending && showTools ? (
         <div className="work-status-row">
           <Loader2 className="work-status-spin" size={12} />
           <span>{liveStep(presentation.items, presentation.lastStatus, presentation.statusIsNewest) ?? "Working…"}</span>

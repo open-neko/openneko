@@ -1965,8 +1965,9 @@ export default function WorkScreen() {
           sending={sending}
           offline={!isOnline}
           mentions={mentions}
+          busyLabel={group ? "Writing an answer" : threadBot ? `${threadBot.name} is writing` : undefined}
           placeholder={
-            sending
+            sending && !threadBot && !group
               ? `${assistantName} is working…`
               : group
                 ? "Write to the group. Name a bot with @…"

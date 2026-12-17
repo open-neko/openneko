@@ -38,7 +38,7 @@ export function GroupList({
                   <LocalDateTime value={group.lastMessageAt} className="chat-row-time" relativeDay />
                 </span>
                 <span className="chat-row-preview">
-                  {group.running ? "Working…" : group.preview || group.members.map((m) => m.name).join(", ")}
+                  {group.running ? "Writing…" : group.preview || group.members.map((m) => m.name).join(", ")}
                 </span>
               </span>
             </Link>
