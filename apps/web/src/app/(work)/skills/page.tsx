@@ -11,6 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { shareSkill, type SkillScope } from "@/lib/skill-actions";
 import PageHeading from "@/components/PageHeading";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { MenuItem, OverflowMenu } from "@/components/ui/overflow-menu";
 import { EmptyState } from "@/components/ui/empty";
 import { SearchInput } from "@/components/ui/search-input";
@@ -233,7 +234,7 @@ export default function SkillsPage() {
           </div>
         ) : null}
 
-        <section className="library-section">
+        <Card as="section" padding="none" className="library-section">
           <header className="library-section-head">
             <div>
               <span>Installed skills</span>
@@ -325,7 +326,7 @@ export default function SkillsPage() {
               </ol>
             </>
           )}
-        </section>
+        </Card>
         {copySource ? (
           <SkillCopyDialog
             source={copySource}

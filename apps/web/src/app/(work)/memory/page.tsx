@@ -5,6 +5,7 @@ import { Archive, Pin } from "lucide-react";
 import { confirmDialog } from "@/components/ConfirmModal";
 import PageHeading from "@/components/PageHeading";
 import { Button, IconButton } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty";
 import { SearchInput } from "@/components/ui/search-input";
 import { matchesListSearch } from "@/lib/list-search";
@@ -217,7 +218,7 @@ export default function MemoryPage() {
         ) : null}
 
         {visiblePending.length > 0 ? (
-          <section className="library-section memory-review">
+          <Card as="section" padding="none" className="library-section memory-review">
             <header className="library-section-head">
               <div>
                 <span>Needs review</span>
@@ -260,10 +261,10 @@ export default function MemoryPage() {
                 </li>
               ))}
             </ol>
-          </section>
+          </Card>
         ) : null}
 
-        <section className="library-section memory-saved">
+        <Card as="section" padding="none" className="library-section memory-saved">
           <header className="library-section-head">
             <div>
               <span>Agent context</span>
@@ -341,7 +342,7 @@ export default function MemoryPage() {
               </ol>
             </>
           )}
-        </section>
+        </Card>
       </main>
     </div>
   );

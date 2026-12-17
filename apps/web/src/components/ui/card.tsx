@@ -1,4 +1,4 @@
-import type { ComponentPropsWithoutRef, ElementType } from "react";
+import type { ComponentProps, ComponentPropsWithoutRef, ElementType } from "react";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/cn";
 
@@ -23,7 +23,7 @@ type CardProps<T extends ElementType> = {
   as?: T;
   className?: string;
 } & VariantProps<typeof cardVariants> &
-  Omit<ComponentPropsWithoutRef<T>, "as" | "className">;
+  Omit<ComponentProps<T>, "as" | "className">;
 
 export function Card<T extends ElementType = "div">({
   as,

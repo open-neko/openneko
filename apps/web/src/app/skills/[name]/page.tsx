@@ -13,6 +13,7 @@ import { SkillCopyDialog } from "@/components/SkillCopyDialog";
 import { Badge } from "@/components/ui/badge";
 import { shareSkill, type SkillScope } from "@/lib/skill-actions";
 import { Button, buttonClassName } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
 
 function stripFrontmatter(markdown: string): string {
@@ -466,9 +467,9 @@ function SkillWorkspace({
           </>
         ) : (
           <>
-            <pre className="skill-code">
+            <Card as="pre" variant="inset" padding="compact" className="skill-code">
               <code>{file.text}</code>
-            </pre>
+            </Card>
             {file.truncated ? (
               <p className="skill-file-note">
                 Shown truncated. The full file is larger than the editor limit.

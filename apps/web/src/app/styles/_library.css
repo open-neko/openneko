@@ -16,10 +16,6 @@
 .library-browser-toolbar > .library-browser-search { flex: 1 1 300px; }
 .library-browser-workspace { display: grid; min-width: 0; gap: 20px; align-items: start; }
 .library-browser-workspace[data-detail-open="true"] { grid-template-columns: minmax(0, 1fr) minmax(320px, 0.9fr); }
-.library-browser-results, .library-browser-detail {
-  min-width: 0; border: 1px solid var(--border); border-radius: var(--radius);
-  background: var(--card); box-shadow: var(--shadow);
-}
 .library-browser-results { overflow: clip; }
 .library-browser-results-head, .library-browser-pagination {
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
@@ -46,7 +42,7 @@
 .library-browser-row-copy > small { font-size: var(--type-caption); }
 .library-browser-detail {
   position: sticky; top: 16px; max-height: calc(100dvh - 32px); overflow-y: auto;
-  overscroll-behavior: contain; padding: var(--panel-padding); display: grid; gap: 20px;
+  overscroll-behavior: contain; display: grid; gap: 20px;
   overflow-wrap: anywhere; scroll-margin-top: 16px;
 }
 .library-browser-detail > .ui-button { justify-self: start; }
@@ -178,11 +174,6 @@
 
 .library-section {
   width: 100%;
-  overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--card);
-  box-shadow: var(--shadow);
 }
 
 .library-section + .library-section {
@@ -831,11 +822,7 @@ section.library-empty [data-ui-empty-state-body] {
 .skill-code {
   max-width: 100%;
   margin: 0;
-  padding: 18px 20px;
   overflow-x: auto;
-  background: var(--neutral-soft);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-inner);
   font-family: var(--font-mono);
   font-size: var(--type-body-sm);
   line-height: 1.6;
@@ -1625,14 +1612,6 @@ section.library-empty [data-ui-empty-state-body] {
 
 .document-library .library-main > :where(.library-error, .library-pending, .library-documents, .library-admin) {
   grid-column: 1 / -1;
-}
-
-.document-library .library-section {
-  overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--card);
-  box-shadow: var(--shadow);
 }
 
 .document-library .library-section + .library-section {
