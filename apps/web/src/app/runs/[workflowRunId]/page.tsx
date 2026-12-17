@@ -24,6 +24,7 @@ import { Badge, type BadgeVariant } from "@/components/ui/badge";
 import { cn } from "@/lib/cn";
 import { createApprovalPasskeyAssertion, sendApproval, type PasskeyAssertionPayload } from "@/lib/passkey";
 import { onChange } from "@/lib/person-events";
+import { Tooltip } from "@/components/ui/tooltip";
 
 type RunDetailPayload = {
   workflow: {
@@ -451,26 +452,28 @@ export default function RunPage() {
           actions={
             <ActionGroup>
               {data.canStop ? (
+                <Tooltip content="Stop this run now">
+                  <Button
+                    size="sm"
+                    variant="danger"
+                    onClick={stopRun}
+                    disabled={stopping}
+                  >
+                    <Square aria-hidden="true" />
+                    <span>{stopping ? "Stopping…" : "Stop"}</span>
+                  </Button>
+                </Tooltip>
+              ) : null}
+              <Tooltip content="Open an Ask thread pre-loaded with this run's context">
                 <Button
                   size="sm"
-                  variant="danger"
-                  onClick={stopRun}
-                  disabled={stopping}
-                  title="Stop this run now"
+                  className="run-followup-control"
+                  onClick={askFollowUp}
                 >
-                  <Square aria-hidden="true" />
-                  <span>{stopping ? "Stopping…" : "Stop"}</span>
+                  <MessageCircle aria-hidden="true" />
+                  <span>Ask about this run</span>
                 </Button>
-              ) : null}
-              <Button
-                size="sm"
-                className="run-followup-control"
-                onClick={askFollowUp}
-                title="Open an Ask thread pre-loaded with this run's context"
-              >
-                <MessageCircle aria-hidden="true" />
-                <span>Ask about this run</span>
-              </Button>
+              </Tooltip>
             </ActionGroup>
           }
         />
@@ -562,15 +565,16 @@ export default function RunPage() {
                   className="run-action-card"
                 >
                   <div className="flex flex-wrap items-start justify-between gap-2 mb-1.5">
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      className="min-w-0 whitespace-normal font-semibold text-sm text-text leading-[1.4] bg-transparent border-0 p-0 text-left cursor-pointer hover:underline hover:underline-offset-[3px]"
-                      onClick={() => router.push(`/actions/${a.id}`)}
-                      title="Open action receipt"
-                    >
-                      {a.summary || a.kind}
-                    </Button>
+                    <Tooltip content="Open action receipt">
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="min-w-0 whitespace-normal font-semibold text-sm text-text leading-[1.4] bg-transparent border-0 p-0 text-left cursor-pointer hover:underline hover:underline-offset-[3px]"
+                        onClick={() => router.push(`/actions/${a.id}`)}
+                      >
+                        {a.summary || a.kind}
+                      </Button>
+                    </Tooltip>
                     <Badge variant={actionPillVariant(a.status)}>
                       {actionStatusLabel(a.status)}
                     </Badge>

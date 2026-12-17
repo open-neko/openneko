@@ -17,6 +17,7 @@ import { EmptyState } from "@/components/ui/empty";
 import { SearchInput } from "@/components/ui/search-input";
 import { Input } from "@/components/ui/input";
 import { matchesListSearch } from "@/lib/list-search";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 
 type SkillSummary = {
   name: string;
@@ -218,10 +219,10 @@ export default function SkillsPage() {
         />
 
         {error ? (
-          <div className="library-error" role="alert">
-            <div>
-              <strong>Skills unavailable</strong>
-              <span>{error}</span>
+          <Alert variant="destructive" className="library-error flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+            <div className="grid min-w-0 gap-0.5">
+              <AlertTitle>Skills unavailable</AlertTitle>
+              <AlertDescription>{error}</AlertDescription>
             </div>
             <Button
               variant="danger"
@@ -231,7 +232,7 @@ export default function SkillsPage() {
             >
               Retry
             </Button>
-          </div>
+          </Alert>
         ) : null}
 
         <Card as="section" padding="none" className="library-section">

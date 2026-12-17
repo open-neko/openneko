@@ -15,6 +15,7 @@ import { shareSkill, type SkillScope } from "@/lib/skill-actions";
 import { Button, buttonClassName } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 
 function stripFrontmatter(markdown: string): string {
   return markdown.replace(/^---\n[\s\S]*?\n---\n?/, "").trimStart();
@@ -139,14 +140,14 @@ export default function SkillDetailPage({ params }: PageProps) {
               <span />
             </div>
           ) : (
-            <div className="library-error" role="alert">
-              <div>
-                <strong>{state === "missing" ? "Skill not found" : "Load failed"}</strong>
-                <span>
+            <Alert variant="destructive" className="library-error flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+              <div className="grid min-w-0 gap-0.5">
+                <AlertTitle>{state === "missing" ? "Skill not found" : "Load failed"}</AlertTitle>
+                <AlertDescription>
                   {state === "missing"
                     ? "This skill is no longer in the organization workspace."
                     : "OpenNeko could not read this skill."}
-                </span>
+                </AlertDescription>
               </div>
               {state === "error" ? (
                 <Button
@@ -162,7 +163,7 @@ export default function SkillDetailPage({ params }: PageProps) {
                   All skills
                 </Link>
               )}
-            </div>
+            </Alert>
           )}
         </main>
       </div>

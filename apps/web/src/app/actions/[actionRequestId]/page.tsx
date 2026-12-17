@@ -21,6 +21,7 @@ import { SkeletonList } from "@/components/ui/skeleton";
 import { Field as FormField } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { onChange } from "@/lib/person-events";
+import { Tooltip } from "@/components/ui/tooltip";
 
 function actionStatusClasses(status: string): string {
   switch (status) {
@@ -313,14 +314,15 @@ export default function ActionPage() {
             .filter(Boolean)
             .join(" · ")}
           actions={
-            <Button
-              size="sm"
-              className="shrink-0"
-              onClick={askFollowUp}
-              title="Open an Ask thread pre-loaded with this action's context"
-            >
-              Ask a follow-up
-            </Button>
+            <Tooltip content="Open an Ask thread pre-loaded with this action's context">
+              <Button
+                size="sm"
+                className="shrink-0"
+                onClick={askFollowUp}
+              >
+                Ask a follow-up
+              </Button>
+            </Tooltip>
           }
         />
 
@@ -359,7 +361,9 @@ export default function ActionPage() {
                   <span className="tabular-nums">{formatTime(ar.approvedAt)}</span>
                   <span className="text-text3/70"> · </span>
                   {approverKind === "operator" && (
-                    <span title={ar.approvedByUserId ?? undefined}>by an operator</span>
+                    <Tooltip content={ar.approvedByUserId}>
+                      <span>by an operator</span>
+                    </Tooltip>
                   )}
                   {approverKind === "policy" && policy && (
                     <span>

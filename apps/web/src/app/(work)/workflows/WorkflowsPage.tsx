@@ -812,22 +812,22 @@ function WorkflowDetail({
   const budgetUsed = workflow.runsToday;
   const budgetCap = workflow.dailyRunBudget;
   const budgetPct = budgetCap ? Math.round((budgetUsed / budgetCap) * 100) : 0;
+  const runButton = (
+    <Button variant="primary" onClick={runNow} disabled={busy || !workflow.enabled}>
+      Run now
+    </Button>
+  );
 
   return (
     <div className="workflow-detail">
       <ActionGroup className="px-[var(--panel-padding)] pb-5">
-        <Button
-          variant="primary"
-          onClick={runNow}
-          disabled={busy || !workflow.enabled}
-          title={
-            !workflow.enabled
-              ? "Resume the workflow first"
-              : "Manually run this workflow now"
-          }
-        >
-          Run now
-        </Button>
+        {workflow.enabled ? (
+          <Tooltip content="Manually run this workflow now">{runButton}</Tooltip>
+        ) : (
+          <Tooltip content="Resume the workflow first">
+            <span className="inline-flex">{runButton}</span>
+          </Tooltip>
+        )}
         <Button onClick={togglePause} disabled={busy}>
           {workflow.enabled ? "Pause" : "Resume"}
         </Button>

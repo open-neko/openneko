@@ -22,12 +22,6 @@
     "alert-box": 3,
     "raw-element": 2
   },
-  "apps/web/src/app/(work)/workflows/WorkflowsPage.tsx": {
-    "title-tooltip": 1
-  },
-  "apps/web/src/app/actions/[actionRequestId]/page.tsx": {
-    "title-tooltip": 2
-  },
   "apps/web/src/app/admin/settings/graphjin/ApiOperationsPanel.tsx": {
     "raw-element": 1
   },
@@ -38,9 +32,6 @@
     "inline-style": 3,
     "raw-element": 1
   },
-  "apps/web/src/app/admin/users/UsersClient.tsx": {
-    "title-tooltip": 1
-  },
   "apps/web/src/app/business-profile/page.tsx": {
     "inline-style": 6
   },
@@ -49,9 +40,6 @@
   },
   "apps/web/src/app/onboarding/PersonaStep.tsx": {
     "raw-element": 3
-  },
-  "apps/web/src/app/runs/[workflowRunId]/page.tsx": {
-    "title-tooltip": 3
   },
   "apps/web/src/app/signin/page.tsx": {
     "raw-element": 1
@@ -80,9 +68,6 @@
   },
   "apps/web/src/app/styles/_entry.css": {
     "css-hand-card": 5
-  },
-  "apps/web/src/app/styles/_library.css": {
-    "css-hand-card": 1
   },
   "apps/web/src/app/styles/_operations.css": {
     "css-hand-card": 7

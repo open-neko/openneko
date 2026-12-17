@@ -18,6 +18,7 @@ import { SearchInput } from "@/components/ui/search-input";
 import { Field, Input, NativeSelect } from "@/components/ui/field";
 import { LocalDateTime } from "@/components/ui/local-date-time";
 import { validateLibraryUploadBatch } from "@/lib/library-upload-contract";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 
 type LibraryData = LibraryPage;
 
@@ -206,7 +207,7 @@ function LibraryBrowser() {
             </Field>
           </div>
         </div>
-        {error && <div className="library-error" role="alert"><span>{error}</span><Button size="sm" onClick={() => void refresh()}>Retry</Button></div>}
+        {error && <Alert variant="destructive" className="library-error flex flex-wrap items-center justify-between gap-x-4 gap-y-2"><AlertDescription className="min-w-0">{error}</AlertDescription><Button size="sm" onClick={() => void refresh()}>Retry</Button></Alert>}
         <div className="library-browser-workspace" data-detail-open={Boolean(selectedId)}>
           <Card as="section" padding="none" className="library-browser-results" aria-label="Documents" aria-busy={searching}>
             <header className="library-browser-results-head">

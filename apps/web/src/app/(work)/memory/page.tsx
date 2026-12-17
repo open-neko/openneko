@@ -9,6 +9,7 @@ import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty";
 import { SearchInput } from "@/components/ui/search-input";
 import { matchesListSearch } from "@/lib/list-search";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 
 type MemoryRow = {
   id: string;
@@ -201,10 +202,10 @@ export default function MemoryPage() {
         />
 
         {error ? (
-          <div className="library-error" role="alert">
-            <div>
-              <strong>Memory unavailable</strong>
-              <span>{error}</span>
+          <Alert variant="destructive" className="library-error flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+            <div className="grid min-w-0 gap-0.5">
+              <AlertTitle>Memory unavailable</AlertTitle>
+              <AlertDescription>{error}</AlertDescription>
             </div>
             <Button
               variant="danger"
@@ -214,7 +215,7 @@ export default function MemoryPage() {
             >
               Retry
             </Button>
-          </div>
+          </Alert>
         ) : null}
 
         {visiblePending.length > 0 ? (
