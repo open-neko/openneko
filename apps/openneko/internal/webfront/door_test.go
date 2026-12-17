@@ -34,6 +34,19 @@ func (c *doorClient) lines() []string {
 	return append([]string(nil), c.progress...)
 }
 
+// linesEnding waits for the progress lines to end with want. The client
+// library can handle a progress message after the call returns.
+func (c *doorClient) linesEnding(want string) string {
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		lines := strings.Join(c.lines(), "|")
+		if strings.HasSuffix(lines, want) || time.Now().After(deadline) {
+			return lines
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
 func connectDoor(t *testing.T, url string, header map[string]string) *doorClient {
 	t.Helper()
 	c := &doorClient{}
@@ -159,8 +172,8 @@ func TestDoor(t *testing.T) {
 		if doorText(res) != ("Five orders are open.\nThe largest is order 7.\n\n[status: completed; task_id: " + threadID + "]") {
 			t.Fatalf("text %q", doorText(res))
 		}
-		if lines := strings.Join(c.lines(), "|"); !strings.HasSuffix(lines, "|Reading the orders|Five orders are open.|The largest is order 7.") {
-			t.Fatalf("progress %q", lines)
+		if want := "|Reading the orders|Five orders are open.|The largest is order 7."; !strings.HasSuffix(c.linesEnding(want), want) {
+			t.Fatalf("progress %q", c.lines())
 		}
 		runID := got.RunID
 		if !strings.Contains(got.UserMessage, "Which orders are open?") {
