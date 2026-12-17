@@ -12,6 +12,7 @@ import { SOURCE_TYPES, sourceType } from "./sourceTypes";
 import { writeConfig, type WriteState } from "./configWrite";
 import { WriteStatus } from "./WriteStatus";
 import TableAccessPanel from "./TableAccessPanel";
+import { confirmDialog } from "@/components/ConfirmModal";
 
 export type ConfigSource = {
   name: string;
@@ -190,7 +191,13 @@ export default function SourcesPanel({ secrets, onChanged }: { secrets: SecretCh
 
   async function remove(source: ConfigSource) {
     const files = source.kind === "file" ? " OpenNeko also deletes the files uploaded for it." : "";
-    if (!window.confirm(`Remove the source ${source.name}? People and workflows can no longer read it.${files}`)) return;
+    const ok = await confirmDialog({
+      title: `Remove the source ${source.name}?`,
+      description: `People and workflows can no longer read it.${files}`,
+      confirmLabel: "Remove source",
+      destructive: true,
+    });
+    if (!ok) return;
     if (await writeConfig(SOURCES, { action: "remove_source", name: source.name }, setState)) await refresh();
   }
 

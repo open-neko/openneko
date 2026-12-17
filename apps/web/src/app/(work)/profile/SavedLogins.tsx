@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/field";
+import { Alert } from "@/components/ui/alert";
 
 type SavedLogin = { id: string; site: string; login: string; createdAt: string };
 
@@ -84,9 +85,9 @@ export function SavedLogins() {
       </p>
 
       {error ? (
-        <div className="mt-3 rounded-control bg-danger-soft px-3 py-2 text-sm text-danger" role="alert">
+        <Alert variant="destructive" className="mt-3">
           {error}
-        </div>
+        </Alert>
       ) : null}
 
       <form

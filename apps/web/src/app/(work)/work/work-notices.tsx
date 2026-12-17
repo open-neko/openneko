@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Alert } from "@/components/ui/alert";
 import { Disclosure } from "@/components/ui/disclosure";
 import { Skeleton } from "@/components/ui/skeleton";
 import { presentWorkFailure } from "@/lib/work-failure";
@@ -71,9 +72,9 @@ export function StreamingBlockPlaceholder({ block }: { block: HeldBlock }) {
 export function WorkFailureNotice({ message }: { message: string }) {
   const failure = presentWorkFailure(message);
   return (
-    <div
-      className="rounded-2xl border border-warn/40 bg-warn-soft px-3 py-2.5 text-ui-body-sm text-warn-ink"
-      role="alert"
+    <Alert
+      variant="warning"
+      className="gap-0 rounded-2xl border border-warn/40 py-2.5 text-ui-body-sm"
     >
       <p className="font-semibold">{failure.summary}</p>
       <Disclosure
@@ -84,7 +85,7 @@ export function WorkFailureNotice({ message }: { message: string }) {
           {failure.detail}
         </p>
       </Disclosure>
-    </div>
+    </Alert>
   );
 }
 

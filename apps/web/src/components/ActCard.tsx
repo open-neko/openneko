@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/field";
@@ -43,6 +43,9 @@ function formatTime(iso: string): string {
     hour12: true,
   }).toUpperCase();
 }
+
+const ROW_TARGET =
+  "act-row-target text-left text-inherit no-underline outline-none after:absolute after:inset-0 after:rounded-xl after:content-['']";
 
 const STATE_LABEL: Record<ActCardData["state"], string> = {
   live: "Auto-response live",
@@ -97,7 +100,6 @@ export default function ActCard({
   onBeginRejectRow?: (id: string) => void;
   rowRef?: (id: string, el: HTMLLIElement | null) => void;
 }) {
-  const router = useRouter();
   return (
     <Card
       as="article"
@@ -134,25 +136,12 @@ export default function ActCard({
               key={row.id}
               ref={(el) => rowRef?.(row.id, el)}
               className={cn(
-                "flex items-start gap-3 px-3.5 py-3 rounded-xl border border-border bg-card cursor-pointer",
+                "relative flex items-start gap-3 px-3.5 py-3 rounded-xl border border-border bg-card cursor-pointer",
                 "transition-[border-color,box-shadow] duration-150",
                 "hover:border-text3",
-                "focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2",
+                "has-[.act-row-target:focus-visible]:outline-2 has-[.act-row-target:focus-visible]:outline-accent has-[.act-row-target:focus-visible]:outline-offset-2",
                 isFocused && "border-text3 bg-neutral-soft",
               )}
-              onClick={() => {
-                if (isPending) onFocusRow?.(row.id);
-                else router.push(`/actions/${row.id}`);
-              }}
-              role="button"
-              tabIndex={0}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  if (isPending) onFocusRow?.(row.id);
-                  else router.push(`/actions/${row.id}`);
-                }
-              }}
             >
               <span
                 className={cn(
@@ -162,7 +151,21 @@ export default function ActCard({
               />
               <div className="flex-1 min-w-0 grid gap-1">
                 <p className="m-0 text-ui-body font-semibold text-text leading-snug tracking-[-0.005em]">
-                  {row.headline}
+                  {isPending ? (
+                    <button
+                      type="button"
+                      data-ui-bespoke-reason="The headline carries the click for the whole row and selects it"
+                      aria-pressed={isFocused}
+                      className={ROW_TARGET}
+                      onClick={() => onFocusRow?.(row.id)}
+                    >
+                      {row.headline}
+                    </button>
+                  ) : (
+                    <Link href={`/actions/${row.id}`} className={ROW_TARGET}>
+                      {row.headline}
+                    </Link>
+                  )}
                 </p>
                 {row.target && (
                   <p className="m-0 font-mono text-xs text-text2 break-all">
@@ -203,10 +206,7 @@ export default function ActCard({
                 )}
 
                 {isPending && isRejecting ? (
-                  <div
-                    className="flex flex-col gap-2 mt-2"
-                    onClick={(e) => e.stopPropagation()}
-                  >
+                  <div className="relative flex flex-col gap-2 mt-2">
                     <Textarea
                       className="min-h-[50px] text-ui-body-sm"
                       value={rejectReason ?? ""}
@@ -225,7 +225,7 @@ export default function ActCard({
                     </div>
                   </div>
                 ) : isPending ? (
-                  <div className="flex flex-wrap gap-2 mt-2">
+                  <div className="relative flex flex-wrap gap-2 mt-2">
                     <RowButton
                       tone="primary"
                       disabled={isBusy}

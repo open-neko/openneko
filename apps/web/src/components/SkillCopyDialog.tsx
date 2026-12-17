@@ -11,6 +11,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { copySkill, suggestedCopyName } from "@/lib/skill-actions";
 
@@ -57,17 +58,16 @@ export function SkillCopyDialog({
               The copy is yours. Only you see it, and you can edit it. {source} stays as it is.
             </AlertDialogDescription>
           </AlertDialogHeader>
-          <label className="mt-4 block text-ui-caption font-semibold text-text2" htmlFor="skill-copy-name">
-            Name of the copy
-          </label>
-          <Input
-            id="skill-copy-name"
-            className="mt-1 w-full"
-            value={name}
-            maxLength={64}
-            autoFocus
-            onChange={(event) => setName(event.target.value)}
-          />
+          <Field label="Name of the copy" htmlFor="skill-copy-name" className="mt-4">
+            <Input
+              id="skill-copy-name"
+              className="w-full"
+              value={name}
+              maxLength={64}
+              autoFocus
+              onChange={(event) => setName(event.target.value)}
+            />
+          </Field>
           {error ? (
             <p className="mt-2 text-ui-caption text-danger" role="alert">
               {error}

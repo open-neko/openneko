@@ -19,6 +19,7 @@ import {
 } from "@/lib/web-push";
 import { McpClients } from "./McpClients";
 import { SavedLogins } from "./SavedLogins";
+import { Alert } from "@/components/ui/alert";
 
 type Profile = {
   displayName: string | null;
@@ -205,9 +206,9 @@ export function ProfileClient({
       <h2 id="you-about" className="you-title">About you</h2>
 
       {error ? (
-        <div className="mb-3 rounded-control bg-danger-soft px-3 py-2 text-sm text-danger" role="alert">
+        <Alert variant="destructive" className="mb-3">
           {error}
-        </div>
+        </Alert>
       ) : null}
 
       <div className="flex flex-col gap-4">
@@ -263,9 +264,9 @@ export function ProfileClient({
         </p>
 
         {passkeyError ? (
-          <div className="mt-3 rounded-control bg-danger-soft px-3 py-2 text-sm text-danger" role="alert">
+          <Alert variant="destructive" className="mt-3">
             {passkeyError}
-          </div>
+          </Alert>
         ) : null}
 
         <div className="mt-3 flex flex-wrap items-end gap-2.5">
@@ -324,9 +325,9 @@ export function ProfileClient({
         </p>
 
         {pushError ? (
-          <div className="mt-3 rounded-control bg-danger-soft px-3 py-2 text-sm text-danger" role="alert">
+          <Alert variant="destructive" className="mt-3">
             {pushError}
-          </div>
+          </Alert>
         ) : null}
 
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2.5">

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { writeConfig, type WriteState } from "./configWrite";
 import { WriteStatus } from "./WriteStatus";
+import { confirmDialog } from "@/components/ConfirmModal";
 
 type Version = { id: string; actor: string; actorName: string; reason: string; createdAt: string };
 type Detail = { before: string; after: string; secretsChanged: boolean };
@@ -100,7 +101,12 @@ export default function ConfigHistory({ refreshKey, onRestored }: { refreshKey: 
   }
 
   async function restore(version: Version) {
-    if (!window.confirm(`Restore the configuration of ${when(version.createdAt)}? DeepORG loads it again.`)) return;
+    const ok = await confirmDialog({
+      title: `Restore the configuration of ${when(version.createdAt)}?`,
+      description: "DeepORG loads it again.",
+      confirmLabel: "Restore configuration",
+    });
+    if (!ok) return;
     if (await writeConfig(`${HISTORY}/${version.id}/restore`, {}, setState)) {
       setReload((n) => n + 1);
       onRestored?.();

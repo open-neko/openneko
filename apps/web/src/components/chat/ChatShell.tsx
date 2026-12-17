@@ -4,7 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { ChevronLeft, Monitor, PanelRight } from "lucide-react";
+import { ChevronLeft, Monitor, PanelRight, Trash2 } from "lucide-react";
 import type { RailIdentity } from "@/components/AppRail";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
@@ -46,6 +46,7 @@ function GroupChip({ threadId }: { threadId: string }) {
       {group.name}
       <OverflowMenu label={`More actions for ${group.name}`}>
         <MenuItem danger onSelect={() => void remove()}>
+          <Trash2 aria-hidden="true" strokeWidth={1.9} />
           Delete group
         </MenuItem>
       </OverflowMenu>

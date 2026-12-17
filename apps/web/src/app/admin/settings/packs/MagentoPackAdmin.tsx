@@ -13,6 +13,7 @@ import { Disclosure } from "@/components/ui/disclosure";
 import { Field, Input, NativeSelect, Textarea } from "@/components/ui/field";
 import { LocalDateTime } from "@/components/ui/local-date-time";
 import { Badge, type BadgeVariant } from "@/components/ui/badge";
+import { confirmDialog } from "@/components/ConfirmModal";
 
 type PackStatus = {
   packId: string;
@@ -290,7 +291,16 @@ export default function MagentoPackAdmin() {
   }, [refresh]);
 
   async function runAction(action: "doctor" | "upgrade" | "uninstall") {
-    if (action === "uninstall" && !window.confirm("Remove the Magento pack? Historical metrics and operation records will be kept.")) return;
+    if (
+      action === "uninstall" &&
+      !(await confirmDialog({
+        title: "Remove the Magento pack?",
+        description: "OpenNeko keeps the historical metrics and operation records.",
+        confirmLabel: "Remove pack",
+        destructive: true,
+      }))
+    )
+      return;
     setBusy(action);
     try {
       if (action === "doctor") {

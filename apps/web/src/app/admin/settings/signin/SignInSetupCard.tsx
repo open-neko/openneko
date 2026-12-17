@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Input, NativeSelect } from "@/components/ui/field";
+import { Field, Input, NativeSelect } from "@/components/ui/field";
+import { Alert } from "@/components/ui/alert";
 
 const MAGIC_LINK = "magic-link";
 
@@ -235,6 +236,7 @@ function DeliverySection({
   status: Status;
   onSaved: () => Promise<void>;
 }) {
+  const ids = useId();
   const configured = status.pending?.configuredEnv ?? [];
   const active = PROVIDERS.find((p) => configured.includes(p.key));
   const [provider, setProvider] = useState<ProviderId>(active?.id ?? "resend");
@@ -298,20 +300,20 @@ function DeliverySection({
       </div>
 
       {error ? (
-        <div className="mb-3 rounded-md bg-danger-soft px-3 py-2 text-sm text-danger" role="alert">
+        <Alert variant="destructive" className="mb-3">
           {error}
-        </div>
+        </Alert>
       ) : null}
       {saved ? (
-        <div className="mb-3 rounded-md bg-success-soft px-3 py-2 text-sm text-success-ink" role="status">
+        <Alert variant="success" role="status" className="mb-3">
           Delivery settings saved.
-        </div>
+        </Alert>
       ) : null}
 
       <form onSubmit={save} className="flex flex-wrap items-end gap-3">
-        <label className="flex flex-col gap-1 text-xs font-semibold text-text2">
-          Provider
+        <Field label="Provider" htmlFor={ids + "-provider"}>
           <NativeSelect
+            id={ids + "-provider"}
             value={provider}
             onChange={(event) => setProvider(event.target.value as ProviderId)}
           >
@@ -321,10 +323,10 @@ function DeliverySection({
               </option>
             ))}
           </NativeSelect>
-        </label>
-        <label className="flex flex-col gap-1 text-xs font-semibold text-text2">
-          API key
+        </Field>
+        <Field label="API key" htmlFor={ids + "-key"}>
           <Input
+            id={ids + "-key"}
             type="password"
             value={apiKey}
             onChange={(event) => setApiKey(event.target.value)}
@@ -332,10 +334,10 @@ function DeliverySection({
             autoComplete="off"
             spellCheck={false}
           />
-        </label>
-        <label className="flex flex-col gap-1 text-xs font-semibold text-text2">
-          From address
+        </Field>
+        <Field label="From address" htmlFor={ids + "-from"}>
           <Input
+            id={ids + "-from"}
             type="text"
             required
             value={from}
@@ -344,7 +346,7 @@ function DeliverySection({
             className="w-72"
             spellCheck={false}
           />
-        </label>
+        </Field>
         <Button
           type="submit"
           variant="primary"
@@ -368,6 +370,7 @@ function UsersSection({
   status: Status;
   onSaved: () => Promise<void>;
 }) {
+  const ids = useId();
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<"admin" | "member">(
     status.users.activeAdmins === 0 ? "admin" : "member",
@@ -439,15 +442,15 @@ function UsersSection({
         </p>
       ) : null}
       {error ? (
-        <div className="mb-3 rounded-md bg-danger-soft px-3 py-2 text-sm text-danger" role="alert">
+        <Alert variant="destructive" className="mb-3">
           {error}
-        </div>
+        </Alert>
       ) : null}
 
       <form onSubmit={addUser} className="flex flex-wrap items-end gap-3">
-        <label className="flex flex-col gap-1 text-xs font-semibold text-text2">
-          Email
+        <Field label="Email" htmlFor={ids + "-email"}>
           <Input
+            id={ids + "-email"}
             type="email"
             required
             value={email}
@@ -456,11 +459,11 @@ function UsersSection({
             className="w-72"
             autoComplete="email"
           />
-        </label>
+        </Field>
         {!status.selfNeedsEmail && (
-          <label className="flex flex-col gap-1 text-xs font-semibold text-text2">
-            Role
+          <Field label="Role" htmlFor={ids + "-role"}>
             <NativeSelect
+              id={ids + "-role"}
               value={role}
               onChange={(event) =>
                 setRole(event.target.value === "admin" ? "admin" : "member")
@@ -469,7 +472,7 @@ function UsersSection({
               <option value="admin">admin</option>
               <option value="member">member</option>
             </NativeSelect>
-          </label>
+          </Field>
         )}
         <Button
           type="submit"
@@ -484,6 +487,7 @@ function UsersSection({
 }
 
 function TestSection({ status }: { status: Status }) {
+  const ids = useId();
   const [email, setEmail] = useState(status.selfEmail ?? "");
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(
@@ -531,22 +535,19 @@ function TestSection({ status }: { status: Status }) {
       </div>
 
       {result ? (
-        <div
-          className={`mb-3 rounded-md px-3 py-2 text-sm ${
-            result.ok
-              ? "bg-success-soft text-success-ink"
-              : "bg-danger-soft text-danger"
-          }`}
+        <Alert
+          variant={result.ok ? "success" : "destructive"}
           role={result.ok ? "status" : "alert"}
+          className="mb-3"
         >
           {result.text}
-        </div>
+        </Alert>
       ) : null}
 
       <form onSubmit={sendTest} className="flex flex-wrap items-end gap-3">
-        <label className="flex flex-col gap-1 text-xs font-semibold text-text2">
-          Send to
+        <Field label="Send to" htmlFor={ids + "-send"}>
           <Input
+            id={ids + "-send"}
             type="email"
             required
             value={email}
@@ -555,7 +556,7 @@ function TestSection({ status }: { status: Status }) {
             className="w-72"
             autoComplete="email"
           />
-        </label>
+        </Field>
         <Button
           type="submit"
           disabled={busy}

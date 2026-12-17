@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { ActionGroup } from "@/components/ui/action-group";
+import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { useSession } from "@/lib/session-client";
 
@@ -80,9 +81,9 @@ export function AuthorityRequest({ request, onAnswered }: { request: Request; on
         With your go-ahead, I do this for the goal with no question each time: {request.goal}
       </p>
       {error ? (
-        <div className="rounded-control bg-danger-soft px-3 py-2 text-ui-body-sm text-danger" role="alert">
+        <Alert variant="destructive" className="text-ui-body-sm">
           {error}
-        </div>
+        </Alert>
       ) : null}
       <ActionGroup>
         <Button disabled={busy || state === null} onClick={() => void answer(true)}>

@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { toast } from "sonner";
-import { Plug } from "lucide-react";
+import { Plug, Unplug } from "lucide-react";
 import type { PackUserConnectionStatus } from "@neko/llm/graphjin/pack-user-connections";
 import { confirmDialog } from "@/components/ConfirmModal";
 import { ActionGroup } from "@/components/ui/action-group";
@@ -240,7 +240,7 @@ export default function IntegrationsList({ initial, isAdmin = true, variant = "p
           <CardFooter>
             <ActionGroup align="start">
               <Button size="md" variant={row.connected ? "secondary" : "primary"} disabled={busy !== null || !row.configured} onClick={() => void managePersonal(row)}>{busy === `${row.packId}:${row.key}` ? "Working…" : row.connected ? "Reconnect" : "Connect account"}</Button>
-              {row.connected && <OverflowMenu size="icon" label={`More actions for ${row.providerLabel}`} align="start"><MenuItem danger disabled={busy !== null} onSelect={() => void managePersonal(row, true)}>Disconnect</MenuItem></OverflowMenu>}
+              {row.connected && <OverflowMenu size="icon" label={`More actions for ${row.providerLabel}`} align="start"><MenuItem danger disabled={busy !== null} onSelect={() => void managePersonal(row, true)}><Unplug aria-hidden="true" strokeWidth={1.9} />Disconnect account</MenuItem></OverflowMenu>}
             </ActionGroup>
           </CardFooter>
           <Disclosure title="Permissions and help"><div className="grid min-w-0 gap-4"><ul className="min-w-0 text-ui-caption text-text2 break-all">{row.scopes.map(scope => <li key={scope}>{scope}</li>)}</ul>{row.experience?.helpUrl && <ButtonLink size="md" className="justify-self-start" href={row.experience.helpUrl} target="_blank" rel="noreferrer">Connection help</ButtonLink>}</div></Disclosure>

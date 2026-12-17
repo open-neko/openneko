@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/field";
+import { Alert } from "@/components/ui/alert";
 
 type DoorToken = { id: string; name: string; createdAt: string; lastUsedAt: string };
 type NewToken = { id: string; name: string; token: string; endpoint: string };
@@ -99,9 +100,9 @@ export function McpClients({ signInEnabled }: { signInEnabled: boolean }) {
       ) : null}
 
       {error ? (
-        <div className="mt-3 rounded-control bg-danger-soft px-3 py-2 text-sm text-danger" role="alert">
+        <Alert variant="destructive" className="mt-3">
           {error}
-        </div>
+        </Alert>
       ) : null}
 
       {signInEnabled ? (

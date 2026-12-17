@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/table";
 import { matchesListSearch } from "@/lib/list-search";
 import { EffectiveAccessSheet } from "./EffectiveAccessSheet";
+import { Alert } from "@/components/ui/alert";
 
 export interface AdminUserRow {
   id: string;
@@ -130,12 +131,9 @@ export function UsersClient({
   return (
     <>
       {error ? (
-        <div
-          className="mb-4 rounded-control bg-danger-soft px-3 py-2 text-sm text-danger"
-          role="alert"
-        >
+        <Alert variant="destructive" className="mb-4">
           {error}
-        </div>
+        </Alert>
       ) : null}
 
       {!identitySetup && <div className="mb-4 max-w-[520px]">

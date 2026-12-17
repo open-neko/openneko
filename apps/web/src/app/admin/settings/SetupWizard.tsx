@@ -11,6 +11,7 @@ import SourceSecretsPanel, { type SourceSecretSummary } from "./graphjin/SourceS
 import SourcesPanel from "./graphjin/SourcesPanel";
 import FirstSourceForm from "./FirstSourceForm";
 import { Disclosure } from "@/components/ui/disclosure";
+import { Alert } from "@/components/ui/alert";
 
 type ProviderOption = { value: string; label: string; description: string };
 type ProviderField = {
@@ -790,12 +791,12 @@ function Step({
 function InlineError({ message }: { message: string | null }) {
   if (!message) return null;
   return (
-    <div
-      role="alert"
-      className="rounded-2xl px-4 py-3.5 mt-3.5 text-ui-body leading-[1.5] bg-danger-soft border border-danger/30 text-danger"
+    <Alert
+      variant="destructive"
+      className="mt-3.5 rounded-2xl border border-danger/30 px-4 py-3.5 text-ui-body leading-[1.5]"
     >
       {message}
-    </div>
+    </Alert>
   );
 }
 

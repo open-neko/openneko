@@ -18,6 +18,7 @@ import { cn } from "@/lib/cn";
 import { createApprovalPasskeyAssertion, sendApproval, type PasskeyAssertionPayload } from "@/lib/passkey";
 import { Button } from "@/components/ui/button";
 import { SkeletonList } from "@/components/ui/skeleton";
+import { Field as FormField } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { onChange } from "@/lib/person-events";
 
@@ -493,17 +494,17 @@ export default function ActionPage() {
           <Section title="Decide">
             {rejecting ? (
               <div className="pt-3 border-t border-border mt-2.5 flex flex-col gap-2">
-                <label className="text-ui-caption font-semibold text-text3">
-                  Why are you rejecting this? (optional)
-                </label>
-                <Textarea
-                  className="border border-border rounded-[10px] px-3 py-2 font-body text-ui-body-sm text-text bg-card resize-y min-h-[50px] outline-none focus:border-accent"
-                  value={rejectReason}
-                  placeholder="e.g. wrong channel, retry tomorrow…"
-                  onChange={(e) => setRejectReason(e.target.value)}
-                  autoFocus
-                  rows={2}
-                />
+                <FormField label="Why are you rejecting this? (optional)" htmlFor="reject-reason">
+                  <Textarea
+                    id="reject-reason"
+                    className="border border-border rounded-[10px] px-3 py-2 font-body text-ui-body-sm text-text bg-card resize-y min-h-[50px] outline-none focus:border-accent"
+                    value={rejectReason}
+                    placeholder="e.g. wrong channel, retry tomorrow…"
+                    onChange={(e) => setRejectReason(e.target.value)}
+                    autoFocus
+                    rows={2}
+                  />
+                </FormField>
                 <div className="flex gap-2 mt-2.5">
                   <Button
                     variant="danger"
