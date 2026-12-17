@@ -1,3 +1,11 @@
+.chat-main {
+  overflow-y: clip;
+}
+
+.operations-root:has(.chat-frame) {
+  padding-bottom: 0;
+}
+
 .chat-shell {
   box-sizing: content-box;
   max-width: var(--form-max);
@@ -515,7 +523,11 @@ a.chat-bot-chip:hover {
 
 @media (max-width: 680px) {
   .chat-shell .work-command-surface > .work-composer {
-    bottom: env(safe-area-inset-bottom, 0px);
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 8px);
+  }
+
+  .chat-shell {
+    padding-bottom: 8px;
   }
 }
 

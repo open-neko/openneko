@@ -1370,6 +1370,10 @@ textarea.work-a2ui-input { resize: vertical; }
   border-radius: var(--radius-inner);
 }
 
+.work-user-attachments li:has(.work-user-picture) > span {
+  display: none;
+}
+
 .work-user-picture {
   display: block;
   max-width: 240px;

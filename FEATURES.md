@@ -184,6 +184,8 @@ approval policies as everything else. See [PACKS.md](PACKS.md).
 | Activity and Library beside the chat | A panel beside a bot's chat shows the bot's routines, each with an on/off switch, and the state of your computer. Its Library tab lists the files that the bot wrote and the files that you attached, as Files and Media. On a narrow screen the panel opens as a sheet. | Bots 9 |
 | A screenshot as proof | When a bot completes work in its browser, it saves a picture of the screen. The picture comes with the answer and stays in the bot's Library. | Bots 9 |
 | The computer in full screen | Open your computer in full screen to read it and to use it. The Take over control stays on top. | Bots 9 |
+| The bot's own files in its Library | The Library also lists each file that the bot wrote or downloaded on your computer. All your bots share one computer, so each bot shows only its own files. The browser saves each download to the bot's workspace folder with no question. | Bots 9 |
+| Pictures in a chat | Attach a PNG, JPEG, GIF or WebP picture in a chat. The chat shows it, and the bot's Library lists it under Media. | Bots 9 |
 | Pack actions as agent tools | Installed packs surface their actions directly to the assistant, governed by the same approval policies as everything else. | #24, #66 |
 | API changes through DeepORG go to approval | A run that calls a mutation on an API operation that DeepORG exposes gets an approval card with the source, operation, path and body. OpenNeko sends it once after the approval, as the person who asked. A mutation that can reach a database is refused. | 6.0.1 |
 | Per-person integrations | Each operator connects their own accounts (OAuth) on the /integrations page — tokens are stored per-person, never shared. | #42 |
