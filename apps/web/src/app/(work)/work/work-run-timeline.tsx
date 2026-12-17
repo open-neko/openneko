@@ -37,13 +37,16 @@ import { SurfaceBlock } from "./work-surface";
 import { TRAIL_KINDS, buildRunTimeline, liveFoldIndexes } from "./work-timeline-model";
 import { ToolGroup } from "./work-tool-rows";
 import type { RunRecord, TimelineItem, WorkEvent } from "./work-types";
+import { BotMessageFoot, type BotMessageActions } from "./work-message-actions";
 
 function FenceAwareBubble({
   keyPrefix,
   raw,
+  actions,
 }: {
   keyPrefix: string;
   raw: string;
+  actions?: BotMessageActions;
 }) {
   const text = stripNekoFences(raw);
   const ruleEvent = extractRuleSaveEvent(raw);
@@ -52,12 +55,13 @@ function FenceAwareBubble({
   return (
     <>
       {text ? (
-        <div key={`${keyPrefix}-text`} className="work-bubble-row">
+        <div key={`${keyPrefix}-text`} className={`work-bubble-row${actions ? " is-bot-message" : ""}`}>
           <div className="work-bubble">
             <div className="work-markdown">
               <ReactMarkdown remarkPlugins={REMARK_PLUGINS} components={MARKDOWN_COMPONENTS}>{linkifyWorkspacePaths(text)}</ReactMarkdown>
             </div>
           </div>
+          {actions ? <BotMessageFoot actions={actions} /> : null}
         </div>
       ) : null}
       {ruleEvent ? (
@@ -88,6 +92,7 @@ export function RunTimeline({
   reasoningExpanded,
   showTools = true,
   avatar,
+  actions,
 }: {
   threadId: string;
   run: RunRecord | null;
@@ -100,6 +105,8 @@ export function RunTimeline({
   showTools?: boolean;
   /** The bot's neko at the head of the turn, in place of the route dot. */
   avatar?: React.ReactNode;
+  /** Reply and React on a finished bot answer. */
+  actions?: BotMessageActions;
 }) {
   const { insertComposerRef, submitFollowUp } = useWorkShell();
   const presentation = useMemo(
@@ -148,6 +155,8 @@ export function RunTimeline({
     persistedVitals.length > 0;
 
   const kinds = presentation.items.map((item) => item.kind);
+  const answerActions = pending ? undefined : actions;
+  const lastText = kinds.lastIndexOf("text");
   const lastProgress = kinds.lastIndexOf("progress");
   const lastTools = kinds.lastIndexOf("tools");
   const elapsed = useElapsed(run?.createdAt, pending);
@@ -176,6 +185,7 @@ export function RunTimeline({
           key={`text-${index}`}
           keyPrefix={`text-${index}`}
           raw={item.content}
+          actions={index === lastText ? answerActions : undefined}
         />
       );
     }
@@ -315,6 +325,7 @@ export function RunTimeline({
         <FenceAwareBubble
           keyPrefix="persisted-answer"
           raw={persistedText}
+          actions={answerActions}
         />
       ) : null}
 
@@ -324,6 +335,12 @@ export function RunTimeline({
             item.kind === "surface" || item.kind === "secret_request" || item.kind === "authority_request" ? renderItem(item, index) : null,
           )
         : null}
+
+      {answerActions && lastText === -1 && !persistedText && hasContent ? (
+        <div className="work-bubble-row is-bot-message">
+          <BotMessageFoot actions={answerActions} />
+        </div>
+      ) : null}
 
       {persistedVitals.length > 0 ? (
         <SurfaceBlock messages={persistedVitals} />

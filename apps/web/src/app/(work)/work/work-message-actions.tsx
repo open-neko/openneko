@@ -1,0 +1,127 @@
+"use client";
+
+import { Reply, SmilePlus, X } from "lucide-react";
+import { useState } from "react";
+import { Button, IconButton } from "@/components/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Tooltip } from "@/components/ui/tooltip";
+import { REACTIONS, nextReaction } from "./work-reply";
+import type { MessageQuote } from "./work-types";
+
+export type BotMessageActions = {
+  reaction: string | null;
+  onReply: () => void;
+  onReact: (reaction: string | null) => void;
+};
+
+function quoteAuthor(quote: MessageQuote, assistantName: string) {
+  return quote.role === "user" ? "You" : quote.author || assistantName;
+}
+
+/** The message that a message replies to, above its text. */
+export function MessageQuoteBlock({
+  quote,
+  assistantName,
+  onOpen,
+}: {
+  quote: MessageQuote;
+  assistantName: string;
+  onOpen?: (id: string) => void;
+}) {
+  return (
+    <Button
+      variant="ghost"
+      className="chat-quote"
+      onClick={() => onOpen?.(quote.id)}
+      aria-label={`Show the message of ${quoteAuthor(quote, assistantName)}`}
+    >
+      <strong>{quoteAuthor(quote, assistantName)}</strong>
+      <span>{quote.excerpt}</span>
+    </Button>
+  );
+}
+
+/** The quote of the message that the person replies to, above the composer input. */
+export function ComposerQuote({
+  quote,
+  assistantName,
+  onClose,
+}: {
+  quote: MessageQuote;
+  assistantName: string;
+  onClose: () => void;
+}) {
+  return (
+    <div className="chat-composer-quote" role="group" aria-label="Reply to a message">
+      <div className="chat-composer-quote-text">
+        <strong>Reply to {quoteAuthor(quote, assistantName)}</strong>
+        <span>{quote.excerpt}</span>
+      </div>
+      <IconButton label="Close the reply" size="icon-sm" variant="ghost" onClick={onClose}>
+        <X size={14} />
+      </IconButton>
+    </div>
+  );
+}
+
+export function ReplyButton({ onReply }: { onReply: () => void }) {
+  return (
+    <IconButton label="Reply" size="icon-sm" variant="ghost" onClick={onReply}>
+      <Reply size={12} />
+    </IconButton>
+  );
+}
+
+function ReactButton({ reaction, onReact }: { reaction: string | null; onReact: (reaction: string | null) => void }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <IconButton label="React" size="icon-sm" variant="ghost">
+          <SmilePlus size={12} />
+        </IconButton>
+      </PopoverTrigger>
+      <PopoverContent className="chat-react-bar" side="top" align="start" aria-label="Reactions">
+        {REACTIONS.map(({ emoji, name }) => (
+          <Button
+            key={emoji}
+            variant="ghost"
+            size="icon"
+            className="chat-react-option"
+            aria-label={reaction === emoji ? `Remove reaction ${name}` : `React with ${name}`}
+            aria-pressed={reaction === emoji}
+            onClick={() => {
+              setOpen(false);
+              onReact(nextReaction(reaction, emoji));
+            }}
+          >
+            {emoji}
+          </Button>
+        ))}
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+/** The reaction chip, then Reply and React, below a bot message. */
+export function BotMessageFoot({ actions }: { actions: BotMessageActions }) {
+  return (
+    <div className="chat-message-foot">
+      {actions.reaction ? <ReactionChip emoji={actions.reaction} onRemove={() => actions.onReact(null)} /> : null}
+      <div className="work-bubble-actions chat-message-bar">
+        <ReplyButton onReply={actions.onReply} />
+        <ReactButton reaction={actions.reaction} onReact={actions.onReact} />
+      </div>
+    </div>
+  );
+}
+
+function ReactionChip({ emoji, onRemove }: { emoji: string; onRemove: () => void }) {
+  return (
+    <Tooltip content="Remove reaction">
+      <Button variant="secondary" size="sm" className="chat-reaction-chip" aria-label={`Remove reaction ${emoji}`} onClick={onRemove}>
+        {emoji}
+      </Button>
+    </Tooltip>
+  );
+}

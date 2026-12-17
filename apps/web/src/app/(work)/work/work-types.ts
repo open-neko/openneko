@@ -9,6 +9,13 @@ export type AnswerVital = {
   source?: string;
 };
 
+export type MessageQuote = {
+  id: string;
+  role: "user" | "assistant";
+  author: string;
+  excerpt: string;
+};
+
 export type MessageRecord = {
   id: string;
   runId: string | null;
@@ -16,6 +23,9 @@ export type MessageRecord = {
   content: string;
   createdAt: string;
   authorBotId?: string | null;
+  replyTo?: MessageQuote | null;
+  /** The reader's emoji on a bot message. */
+  reaction?: string | null;
 };
 
 export type RunRecord = {

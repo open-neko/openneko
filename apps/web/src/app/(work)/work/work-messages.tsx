@@ -15,6 +15,7 @@ import { LocalDateTime } from "@/components/ui/local-date-time";
 import { REMARK_PLUGINS } from "./work-markdown";
 import { isPicture } from "./work-attachments";
 import type { MessageRecord, PendingMemory } from "./work-types";
+import { MessageQuoteBlock, ReplyButton } from "./work-message-actions";
 import { Tooltip } from "@/components/ui/tooltip";
 
 const WATCH_PROMPT = { label: "Watch for a change", text: "Set up a workflow that " };
@@ -170,11 +171,17 @@ export function MessageBubble({
   onCopy,
   onRetry,
   onEdit,
+  onReply,
+  onOpenQuote,
+  assistantName = "OpenNeko",
 }: {
   message: MessageRecord;
   onCopy?: () => void;
   onRetry?: () => void;
   onEdit?: (text: string) => void;
+  onReply?: () => void;
+  onOpenQuote?: (id: string) => void;
+  assistantName?: string;
 }) {
   // What the operator sees: the raw content minus the machine-readable
   // workflow-mention block (the agent still reads the full content).
@@ -257,10 +264,13 @@ export function MessageBubble({
     );
   }
 
-  const showActions = onCopy || onRetry || onEdit || message.createdAt;
+  const showActions = onCopy || onRetry || onEdit || onReply || message.createdAt;
   return (
     <div className="work-bubble-row is-user has-actions">
       <div className="work-bubble is-user">
+        {message.replyTo ? (
+          <MessageQuoteBlock quote={message.replyTo} assistantName={assistantName} onOpen={onOpenQuote} />
+        ) : null}
         {clarificationReply ? (
           <div className="work-markdown user-copy">
             <div className="text-ui-caption font-semibold opacity-60 mb-2">Your answers</div>
@@ -280,6 +290,7 @@ export function MessageBubble({
       {showActions ? (
         <div className="work-bubble-actions">
           {message.createdAt ? <LocalDateTime value={message.createdAt} className="work-bubble-time" /> : null}
+          {onReply ? <ReplyButton onReply={onReply} /> : null}
           {onCopy ? (
             <IconButton
               label={copied ? "Copied" : "Copy"}

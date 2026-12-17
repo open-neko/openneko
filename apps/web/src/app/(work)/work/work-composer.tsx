@@ -20,6 +20,8 @@ import {
   MAX_ATTACHMENT_SIZE,
   fileExtension,
 } from "./work-attachments";
+import { ComposerQuote } from "./work-message-actions";
+import type { MessageQuote } from "./work-types";
 
 export function useWorkMentions(
   draft: string,
@@ -223,6 +225,9 @@ export function WorkComposer({
   mentions,
   placeholder,
   assistantName,
+  quote = null,
+  quoteAuthorFallback = assistantName,
+  onDropQuote,
   onSend,
   onStop,
   onAttachError,
@@ -236,6 +241,10 @@ export function WorkComposer({
   mentions: ReturnType<typeof useWorkMentions>;
   placeholder: string;
   assistantName: string;
+  /** The message that the draft replies to. */
+  quote?: MessageQuote | null;
+  quoteAuthorFallback?: string;
+  onDropQuote?: () => void;
   onSend: () => void;
   onStop: () => void;
   onAttachError: (message: string | null) => void;
@@ -365,6 +374,9 @@ export function WorkComposer({
             ) : null}
           </div>
         ) : null}
+        {quote && onDropQuote ? (
+          <ComposerQuote quote={quote} assistantName={quoteAuthorFallback} onClose={onDropQuote} />
+        ) : null}
         {files.length > 0 ? (
           <div className="flex flex-wrap gap-1.5 px-2 pt-2 pb-1">
             {files.map((file, index) => (
@@ -442,6 +454,11 @@ export function WorkComposer({
                 event.preventDefault();
                 return;
               }
+            }
+            if (event.key === "Escape" && quote && onDropQuote) {
+              event.preventDefault();
+              onDropQuote();
+              return;
             }
             if (event.key === "Enter" && !event.shiftKey && !busy) {
               event.preventDefault();

@@ -955,3 +955,133 @@ a.chat-bot-chip:hover {
     background: var(--neutral-soft);
   }
 }
+
+/* Reply and react on a chat message. */
+.work-bubble-row.is-bot-message {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.chat-message-foot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--control-sm);
+}
+
+.work-bubble-row.is-bot-message:hover .work-bubble-actions,
+.work-bubble-row.is-bot-message:focus-within .work-bubble-actions,
+.chat-message-bar:has([data-state="open"]) {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .work-bubble-actions.chat-message-bar {
+    opacity: 0.7;
+  }
+}
+
+.chat-react-bar {
+  display: flex;
+  gap: 2px;
+  width: auto;
+  padding: 4px;
+  border-radius: var(--radius-pill);
+}
+
+.chat-react-option {
+  font-size: var(--type-title-sm);
+  border-radius: var(--radius-pill);
+}
+
+.chat-react-option[aria-pressed="true"] {
+  background: var(--accent-soft);
+}
+
+.chat-reaction-chip {
+  padding-inline: 10px;
+  border-radius: var(--radius-pill);
+  font-size: var(--type-body);
+}
+
+.chat-quote {
+  display: flex;
+  width: 100%;
+  height: auto;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  margin-bottom: 6px;
+  padding: 6px 10px;
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius-sm);
+  background: var(--hover-wash);
+  white-space: normal;
+  text-align: left;
+}
+
+.chat-quote:hover {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+
+.chat-quote strong,
+.chat-composer-quote strong {
+  color: var(--accent);
+  font-size: var(--type-caption);
+  font-weight: var(--weight-semibold);
+}
+
+.chat-quote span,
+.chat-composer-quote span {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: var(--text2);
+  font-size: var(--type-body-sm);
+  font-weight: var(--weight-regular);
+  line-height: var(--leading-compact);
+}
+
+.work-bubble.is-user .chat-quote {
+  border-left-color: var(--success);
+  background: color-mix(in srgb, var(--bg) 12%, transparent);
+}
+
+.work-bubble.is-user .chat-quote:hover {
+  background: color-mix(in srgb, var(--bg) 20%, transparent);
+}
+
+.work-bubble.is-user .chat-quote strong {
+  color: var(--success);
+}
+
+.work-bubble.is-user .chat-quote span {
+  color: var(--on-dark-2);
+}
+
+.chat-composer-quote {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 8px 0;
+  padding: 6px 4px 6px 10px;
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius-sm);
+  background: var(--neutral);
+}
+
+.chat-composer-quote-text {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.chat-message-marked {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+}
+
