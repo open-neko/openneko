@@ -873,21 +873,11 @@
   line-height: var(--leading-compact);
 }
 
-/* In-thread KPI card. The dashboard's .icard is a standalone grid tile —
-   heavy border, shadow, hover-lift, big "01" ordinal — which reads as a
-   box-in-a-box once it sits inside an answer card. Re-skin it as a flat
-   mood-tinted callout that belongs to the briefing around it. */
+/* In-thread KPI card: a flat mood-tinted callout. */
 .work-timeline .icard {
   margin: 0;
-  cursor: default;
   padding: 18px 20px 18px 24px;
   background: color-mix(in srgb, var(--mood-tint, var(--card)) 45%, var(--card));
-  border: 1px solid color-mix(in srgb, var(--mood-color, var(--border)) 16%, transparent);
-  box-shadow: none;
-}
-.work-timeline .icard:hover {
-  transform: none;
-  box-shadow: none;
   border-color: color-mix(in srgb, var(--mood-color, var(--border)) 16%, transparent);
 }
 .work-timeline .icard .inum {

@@ -155,10 +155,8 @@
 }
 /* ─── INSIGHT CARD ─── */
 .icard {
-  background: var(--card); border-radius: var(--radius); padding: 22px 24px;
-  margin-bottom: 12px; box-shadow: var(--shadow); cursor: pointer;
-  transition: box-shadow 0.3s cubic-bezier(0.4,0,0.2,1), transform 0.3s cubic-bezier(0.4,0,0.2,1), border-color 0.3s;
-  border: 1px solid var(--border);
+  padding: 22px 24px;
+  margin-bottom: 12px;
   position: relative; overflow: hidden;
 }
 .icard::after {
@@ -171,8 +169,6 @@
   border-radius: inherit;
 }
 .icard:has([data-ui-menu-trigger][aria-expanded="true"]) { overflow: visible; }
-.icard:hover { box-shadow: var(--shadow-h); transform: translateY(-1px); border-color: var(--mood-color, var(--accent)); }
-.icard.exp { border-color: var(--border); }
 .itop { display: flex; align-items: flex-start; gap: 14px; position: relative; z-index: 1; }
 .mdot { display: none; }
 .inum {

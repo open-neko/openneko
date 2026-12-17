@@ -72,7 +72,7 @@
     "css-hand-card": 7
   },
   "apps/web/src/app/styles/_dashboard.css": {
-    "css-hand-card": 2,
+    "css-hand-card": 1,
     "css-raw-value": 1
   },
   "apps/web/src/app/styles/_dock.css": {

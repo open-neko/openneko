@@ -106,7 +106,7 @@ html body[data-scroll-locked] { overflow: visible !important; }
   .briefing-tributary-title { font-size: var(--type-label); }
 
   /* Insight card — keep the left mood-bar but reclaim horizontal room. */
-  .icard { padding: 18px 18px 18px 22px; border-radius: var(--radius-xl); }
+  .icard { padding: 18px 18px 18px 22px; }
   .inum { font-size: var(--type-title); min-width: 32px; }
   .itext { font-size: var(--type-body-lg); }
   .iactions { top: 10px; right: 10px; }

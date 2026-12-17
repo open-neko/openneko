@@ -6,6 +6,7 @@ import Chart from "./Chart";
 import type { ChartDataPoint } from "./Chart";
 import KpiHeadline from "./KpiHeadline";
 import { Button, IconButton } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { MenuItem, OverflowMenu } from "@/components/ui/overflow-menu";
 import { copyText } from "@/lib/copy-text";
 
@@ -88,7 +89,8 @@ export default function BriefingCard({
   };
 
   return (
-    <div
+    <Card
+      padding="none"
       className={`icard exp${state === "failed" ? " icard-failed" : ""}${state === "pending" ? " icard-pending" : ""}`}
       data-mood={moodKey}
       style={{ animation: `fadeUp 0.5s ease ${index * 0.07}s both` }}
@@ -197,6 +199,6 @@ export default function BriefingCard({
           </div>
         )}
       </div>
-    </div>
+    </Card>
   );
 }
