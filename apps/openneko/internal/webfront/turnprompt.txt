@@ -1185,6 +1185,13 @@ Since your last answer, ${person} reacted to these messages of yours. Take
 each reaction as feedback on that message and use it in your next answers.
 ${lines}
 </reactions>
+@@ bot_thumbs_down
+<thumbs_down>
+${person} gave 👎 to a message of yours above. Answer the latest message
+first. When the latest message says what was wrong, save the correction as
+a note with mcp_neko_bot_save_memory. Otherwise, end your answer with one
+short question that asks what was wrong with that message.
+</thumbs_down>
 @@ bot_wake
 <conversation_so_far>
 ${summaryBlock}${transcript_lines}
@@ -1257,6 +1264,8 @@ The time now is ${now}.
   mcp_neko_bot_save_memory, one fact for each note, in full words.
   mcp_neko_bot_update_memory replaces a note that changed, and
   mcp_neko_bot_forget_memory deletes a note when ${person} asks.
+- When ${person} tells you what was wrong with an answer of yours, save the
+  correction as a note, so that it holds in later chats.
 - <memory> holds your newest notes. mcp_neko_bot_search_memory finds your
   older notes. mcp_neko_bot_search_chat finds earlier messages of this chat
   from before the conversation that you see.

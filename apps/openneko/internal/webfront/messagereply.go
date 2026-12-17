@@ -202,6 +202,9 @@ func botFeedbackSections(in botPromptInput) string {
 			lines[i] = "- " + r.Emoji + " on: \"" + r.Text + "\""
 		}
 		parts = append(parts, section("bot_reactions", "person", orDefault(in.Person, "the operator"), "lines", strings.Join(lines, "\n")))
+		if slices.ContainsFunc(in.Reactions, func(r botReaction) bool { return r.Emoji == "👎" }) {
+			parts = append(parts, section("bot_thumbs_down", "person", orDefault(in.Person, "the operator")))
+		}
 	}
 	if len(parts) == 0 {
 		return ""

@@ -186,8 +186,11 @@ func TestMessageReplyAndReaction(t *testing.T) {
 				t.Errorf("the prompt lacks %q", want)
 			}
 		}
+		if !strings.Contains(prompt, "<thumbs_down>") || !strings.Contains(prompt, "short question that asks what was wrong with that message") {
+			t.Errorf("a 👎 lacks the question rule: %s", prompt)
+		}
 		send(threadMine, `{"message":"And again."}`)
-		if strings.Contains(lastPrompt(), "<reactions>") {
+		if strings.Contains(lastPrompt(), "<reactions>") || strings.Contains(lastPrompt(), "<thumbs_down>") {
 			t.Fatalf("a reaction reached the prompt twice")
 		}
 		if code := reaction("PUT", answer, `{"emoji":"👍"}`, member); code != 200 {
@@ -196,6 +199,9 @@ func TestMessageReplyAndReaction(t *testing.T) {
 		send(threadMine, `{"message":"Once more."}`)
 		if !strings.Contains(lastPrompt(), `- 👍 on: "Order 4411`) || strings.Contains(lastPrompt(), "👎") {
 			t.Fatalf("a changed reaction: %s", lastPrompt())
+		}
+		if strings.Contains(lastPrompt(), "<thumbs_down>") {
+			t.Fatalf("a 👍 got the question rule")
 		}
 	})
 
