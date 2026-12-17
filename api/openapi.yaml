@@ -7368,7 +7368,7 @@ paths:
                   type: string
                 replyTo:
                   type: string
-                  description: The id of the message of this chat that the new message replies to
+                  description: The id of the message of this chat that the new message replies to. An id of a removed message gives no quote.
               required:
               - message
       responses:
@@ -7383,7 +7383,7 @@ paths:
                   ok:
                     type: boolean
         '400':
-          description: No message, or replyTo names no message of this chat
+          description: No message, or replyTo names a message of another chat
           content:
             application/json:
               schema:
@@ -14217,7 +14217,7 @@ paths:
                   description: The user that the client sends for
                 replyTo:
                   type: string
-                  description: The id of the message of this thread that the new message replies to
+                  description: The id of the message of this thread that the new message replies to. An id of a removed message gives no quote.
               required:
               - message
       responses:
@@ -14238,7 +14238,7 @@ paths:
                   actorRole:
                     type: string
         '400':
-          description: message is missing, or replyTo names no message of this thread
+          description: message is missing, or replyTo names a message of another thread
           content:
             application/json:
               schema:

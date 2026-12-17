@@ -84,13 +84,23 @@ func TestMessageReplyAndReaction(t *testing.T) {
 
 	t.Run("a reply to a message of another thread is refused", func(t *testing.T) {
 		before := runs()
-		for _, id := range []string{elsewhere, unknownUUID, "nope"} {
+		for _, id := range []string{elsewhere, "nope"} {
 			if w := call(f, "POST", "/api/v1/work/threads/"+threadMine+"/runs", `{"message":"why?","replyTo":"`+id+`"}`, member); w.Code != 400 {
 				t.Fatalf("reply to %s: %d %s", id, w.Code, w.Body)
 			}
 		}
 		if runs() != before {
 			t.Fatalf("a refused reply made a run")
+		}
+	})
+
+	t.Run("a reply to a removed message goes out with no quote", func(t *testing.T) {
+		runID := send(threadMine, `{"message":"And this?","replyTo":"`+unknownUUID+`"}`)
+		if got := rowText(t, db, `select coalesce(reply_to_id::text, '') from work_message where run_id = $1 and role = 'user'`, runID); got != "" {
+			t.Fatalf("reply_to_id %q", got)
+		}
+		if strings.Contains(lastPrompt(), "<reply>") {
+			t.Fatalf("a removed message got a quote")
 		}
 	})
 

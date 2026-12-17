@@ -76,6 +76,7 @@ import {
   useOfflineQueueLosses,
   useOfflineStorageBroken,
   withOfflineQueueLock,
+  queuedMessage,
   type QueuedQuestion,
 } from "./work-offline-queue";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -693,6 +694,7 @@ export default function WorkScreen() {
     content: string,
     targetThreadId: string | null,
     clientRequestId?: string,
+    replyTo: MessageQuote | null = null,
   ) {
     reportNetworkOffline();
     enqueueOfflineQuestion({
@@ -700,7 +702,9 @@ export default function WorkScreen() {
       threadId: targetThreadId,
       threadBase,
       content,
+      replyTo,
     });
+    setReplyQuote(null);
     setDraft("");
     setFiles([]);
     setDraftMentions([]);
@@ -748,7 +752,7 @@ export default function WorkScreen() {
 
     if (!isBrowserOnline() && files.length === 0) {
       const offlineMessage = appendWorkMentionBlock(trimmed, selectedMentions);
-      queueQuestionOffline(offlineMessage, initialThreadId);
+      queueQuestionOffline(offlineMessage, initialThreadId, undefined, replyQuote);
       return;
     }
 
@@ -816,10 +820,10 @@ export default function WorkScreen() {
       message,
       submittedAt,
       tempMessageId,
-      { clientRequestId, ...(replyTo ? { replyTo: replyTo.id } : {}) },
+      { clientRequestId, replyTo },
     );
     if (!dispatched) {
-      queueQuestionOffline(message, threadId, clientRequestId);
+      queueQuestionOffline(message, threadId, clientRequestId, replyTo);
     }
   }
 
@@ -910,13 +914,7 @@ export default function WorkScreen() {
       }
       tempMessageId = `temp-${Date.now()}`;
       const now = new Date().toISOString();
-      const tempMessage: MessageRecord = {
-        id: tempMessageId,
-        runId: null,
-        role: "user",
-        content: claimed.content,
-        createdAt: claimed.createdAt || now,
-      };
+      const tempMessage = queuedMessage(claimed, tempMessageId);
       const bundleThreadId = threadId;
       setBundle((prev) =>
         prev
@@ -939,7 +937,7 @@ export default function WorkScreen() {
         claimed.content,
         performance.now(),
         tempMessageId,
-        { clientRequestId: claimed.id, claimed: true, onPosted: releaseLock, expectedUserId: queueUser },
+        { clientRequestId: claimed.id, claimed: true, onPosted: releaseLock, expectedUserId: queueUser, replyTo: claimed.replyTo },
       );
       if (!dispatched) {
         deferAfterNetworkFailure(claimed.id, threadId);
@@ -999,6 +997,7 @@ export default function WorkScreen() {
           message: claimed.content,
           clientRequestId: claimed.id,
           expectedUserId: queueUser,
+          ...(claimed.replyTo ? { replyTo: claimed.replyTo.id } : {}),
         }),
       });
       reportNetworkOnline();
@@ -1170,6 +1169,7 @@ export default function WorkScreen() {
   async function retryOrEditUserMessage(
     messageId: string,
     text: string,
+    replyTo: MessageQuote | null = null,
   ): Promise<void> {
     if (sending) return;
     if (!activeThreadId || !text.trim()) return;
@@ -1206,12 +1206,13 @@ export default function WorkScreen() {
                 role: "user",
                 content: text,
                 createdAt: new Date().toISOString(),
+                replyTo,
               },
             ],
           }
         : prev,
     );
-    await postAndStreamRun(threadId, text, performance.now(), tempMessageId);
+    await postAndStreamRun(threadId, text, performance.now(), tempMessageId, replyTo ? { replyTo } : undefined);
   }
 
   async function postAndStreamRun(
@@ -1220,11 +1221,11 @@ export default function WorkScreen() {
     submittedAt = performance.now(),
     tempMessageId?: string,
     request?: {
-      clientRequestId: string;
+      clientRequestId?: string;
       claimed?: boolean;
       onPosted?: () => void;
       expectedUserId?: string;
-      replyTo?: string;
+      replyTo?: MessageQuote | null;
     },
   ): Promise<boolean> {
     // Every entry point must expose the live-run controls. Retry/edit reloads
@@ -1234,8 +1235,8 @@ export default function WorkScreen() {
     const expectedUserId = request?.expectedUserId ?? sessionUserId;
     const body = JSON.stringify({
       message,
-      ...(request ? { clientRequestId: request.clientRequestId } : {}),
-      ...(request?.replyTo ? { replyTo: request.replyTo } : {}),
+      ...(request?.clientRequestId ? { clientRequestId: request.clientRequestId } : {}),
+      ...(request?.replyTo ? { replyTo: request.replyTo.id } : {}),
       ...(expectedUserId ? { expectedUserId } : {}),
     });
     let res: Response;
@@ -1285,12 +1286,13 @@ export default function WorkScreen() {
     if (!res.ok) {
       const error = refusal?.error ?? `HTTP ${res.status}`;
       const code = refusal?.code;
-      if (request && !request.claimed && offlineSendOutcome(res.status, code) === "retry") {
+      if (request?.clientRequestId && !request.claimed && offlineSendOutcome(res.status, code) === "retry") {
         enqueueOfflineQuestion({
           id: request.clientRequestId,
           threadId,
           threadBase,
           content: message,
+          replyTo: request.replyTo,
         });
         settleOfflineRefusal(
           request.clientRequestId,
@@ -1302,7 +1304,7 @@ export default function WorkScreen() {
         await loadThread(threadId);
         return true;
       }
-      const outcome = request?.claimed
+      const outcome = request?.claimed && request.clientRequestId
         ? settleOfflineRefusal(
             request.clientRequestId,
             { status: res.status, headers: res.headers, code },
@@ -1319,7 +1321,7 @@ export default function WorkScreen() {
       await loadThread(threadId);
       return true;
     }
-    if (request?.claimed) {
+    if (request?.claimed && request.clientRequestId) {
       completeOfflineQuestion(request.clientRequestId);
     }
     request?.onPosted?.();
@@ -1816,13 +1818,14 @@ export default function WorkScreen() {
                             void retryOrEditUserMessage(
                               message.id,
                               message.content,
+                              message.replyTo ?? null,
                             )
                         : undefined
                     }
                     onEdit={
                       isPersistedUser && !sending && !clarificationReply && !bundle?.readOnly
                         ? (text) =>
-                            void retryOrEditUserMessage(message.id, text)
+                            void retryOrEditUserMessage(message.id, text, message.replyTo ?? null)
                         : undefined
                     }
                   />
@@ -1869,13 +1872,8 @@ export default function WorkScreen() {
             className="flex flex-col gap-2"
           >
             <MessageBubble
-              message={{
-                id: item.id,
-                runId: null,
-                role: "user",
-                content: item.content,
-                createdAt: item.createdAt,
-              }}
+              message={queuedMessage(item)}
+              assistantName={threadBot?.name ?? assistantName}
             />
             {item.status === "failed" ? (
               <div

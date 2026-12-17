@@ -46,26 +46,28 @@ func messageExcerpt(content string, max int) string {
 	return line
 }
 
-// replyInThread reports whether messageID is a message of the thread.
-func (a *API) replyInThread(ctx context.Context, orgID, threadID, messageID string) (bool, error) {
-	if !isUUID(messageID) || !isUUID(threadID) {
-		return false, nil
-	}
-	var ok bool
-	err := a.DB.QueryRow(ctx, `select exists (select 1 from work_message where org_id = $1 and thread_id = $2::uuid and id = $3::uuid)`,
-		orgID, threadID, messageID).Scan(&ok)
-	return ok, err
-}
-
 // replyField reads the optional replyTo of a request body. ok is false when
-// it names no message of the thread.
+// replyTo is no message id or names a message of another thread. A replyTo
+// that names no message gives no quote: an edit can remove the quoted
+// message before a queued message goes out.
 func (a *API) replyField(ctx context.Context, body any, orgID, threadID string) (replyTo string, ok bool, err error) {
 	replyTo, _ = fieldString(body, "replyTo")
 	if replyTo == "" {
 		return "", true, nil
 	}
-	ok, err = a.replyInThread(ctx, orgID, threadID, replyTo)
-	return replyTo, ok, err
+	if !isUUID(replyTo) || !isUUID(threadID) {
+		return "", false, nil
+	}
+	var here bool
+	err = a.DB.QueryRow(ctx, `select thread_id = $3::uuid from work_message where org_id = $1 and id = $2::uuid`,
+		orgID, replyTo, threadID).Scan(&here)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", true, nil
+	}
+	if err != nil || !here {
+		return "", false, err
+	}
+	return replyTo, true, nil
 }
 
 func setReplyTo(ctx context.Context, db execer, runID, replyTo string) error {
