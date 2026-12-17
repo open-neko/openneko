@@ -4,6 +4,9 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { Settings, X } from "lucide-react";
 import { Button, ButtonLink } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Row, RowList } from "@/components/ui/row-list";
+import { Section } from "@/components/ui/section";
 import { SkeletonList } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { Tab, Tabs } from "@/components/ui/tabs";
@@ -42,20 +45,25 @@ function ComputerRow() {
   const awake = computer.state === "awake";
   const state = !awake ? "Asleep" : computer.held ? "You hold it" : computer.title ? `Awake · ${computer.title}` : "Awake";
   return (
-    <section className="chat-panel-section" aria-labelledby="chat-panel-computer">
-      <h3 id="chat-panel-computer" className="chat-panel-label">Computer</h3>
-      <Link href="/chat/computer" className="chat-panel-card chat-panel-computer">
-        <span className="chat-panel-copy">
-          <span className="chat-panel-name">Your computer</span>
-          <span className="chat-panel-meta">{state}</span>
+    <Section variant="label" level={3} title="Computer">
+      <Card
+        as={Link}
+        href="/chat/computer"
+        variant="interactive"
+        padding="none"
+        className="flex min-h-[var(--control-touch)] items-center justify-between gap-3 px-4 py-2.5"
+      >
+        <span className="flex min-w-0 flex-col gap-0.5">
+          <span className="font-medium">Your computer</span>
+          <span className="text-ui-body-sm text-text2">{state}</span>
         </span>
         {awake ? (
-          <img className="chat-panel-screen" src={`/api/v1/my/computer/screen?frame=${frame}`} alt="" />
+          <img className="h-[45px] w-[72px] shrink-0 rounded-[var(--radius-sm)] border border-border bg-neutral-soft object-cover" src={`/api/v1/my/computer/screen?frame=${frame}`} alt="" />
         ) : (
-          <span className="chat-panel-screen is-asleep" aria-hidden="true" />
+          <span className="h-[45px] w-[72px] shrink-0 rounded-[var(--radius-sm)] border border-border bg-neutral-soft" aria-hidden="true" />
         )}
-      </Link>
-    </section>
+      </Card>
+    </Section>
   );
 }
 
@@ -69,59 +77,56 @@ function Activity({ botId }: { botId: string }) {
   const goals = detail.goals ?? [];
   return (
     <>
-      <section className="chat-panel-section" aria-labelledby="chat-panel-goals">
-        <h3 id="chat-panel-goals" className="chat-panel-label">Goals</h3>
+      <Section variant="label" level={3} title="Goals">
         {goals.length === 0 ? (
           <p className="bot-info-copy">No goals yet. Tell me an outcome that you want reached or kept, and I work on it by myself.</p>
         ) : (
           <BotGoals goals={goals} busy={busy} onChange={(id, change) => void changeGoal(id, change)} />
         )}
-      </section>
-      <section className="chat-panel-section" aria-labelledby="chat-panel-routines">
-        <h3 id="chat-panel-routines" className="chat-panel-label">Routines</h3>
+      </Section>
+      <Section variant="label" level={3} title="Routines">
         {empty ? (
           <p className="bot-info-copy">No routines yet. Ask the bot to do something on a schedule, or to watch a workflow.</p>
         ) : (
-          <ul className="chat-panel-card chat-panel-rows">
+          <RowList framed>
             {schedules.map((schedule) => (
-              <li key={schedule.id} className="chat-panel-row">
-                <span className="chat-panel-copy">
-                  <span className="chat-panel-name">{schedule.instruction}</span>
-                  <span className="chat-panel-meta">{schedule.enabled ? schedule.schedule : "Paused"}</span>
-                </span>
-                <Switch
-                  checked={schedule.enabled}
-                  disabled={busy === schedule.id}
-                  aria-label={`Run the routine: ${schedule.instruction}`}
-                  onCheckedChange={(on) => void setEnabled("schedules", schedule.id, on)}
-                />
-              </li>
+              <Row
+                key={schedule.id}
+                clampTitle
+                title={schedule.instruction}
+                meta={schedule.enabled ? schedule.schedule : "Paused"}
+                trailing={
+                  <Switch
+                    checked={schedule.enabled}
+                    disabled={busy === schedule.id}
+                    aria-label={`Run the routine: ${schedule.instruction}`}
+                    onCheckedChange={(on) => void setEnabled("schedules", schedule.id, on)}
+                  />
+                }
+              />
             ))}
             {detail.routines.map((routine) => (
-              <li key={routine.id} className="chat-panel-row">
-                <span className="chat-panel-copy">
-                  <span className="chat-panel-name">{routine.name}</span>
-                  <span className="chat-panel-meta">{routine.enabled ? routine.schedule : "Paused"}</span>
-                </span>
-                <Switch
-                  checked={routine.enabled}
-                  disabled={busy === routine.id}
-                  aria-label={`Run the routine: ${routine.name}`}
-                  onCheckedChange={(on) => void setEnabled("routines", routine.id, on)}
-                />
-              </li>
+              <Row
+                key={routine.id}
+                clampTitle
+                title={routine.name}
+                meta={routine.enabled ? routine.schedule : "Paused"}
+                trailing={
+                  <Switch
+                    checked={routine.enabled}
+                    disabled={busy === routine.id}
+                    aria-label={`Run the routine: ${routine.name}`}
+                    onCheckedChange={(on) => void setEnabled("routines", routine.id, on)}
+                  />
+                }
+              />
             ))}
             {watches.map((watch) => (
-              <li key={watch.workflowId} className="chat-panel-row">
-                <span className="chat-panel-copy">
-                  <span className="chat-panel-name">Watch {watch.workflow}</span>
-                  <span className="chat-panel-meta">On each new result</span>
-                </span>
-              </li>
+              <Row key={watch.workflowId} clampTitle title={`Watch ${watch.workflow}`} meta="On each new result" />
             ))}
-          </ul>
+          </RowList>
         )}
-      </section>
+      </Section>
       <ComputerRow />
     </>
   );
@@ -197,13 +202,12 @@ export function GroupPanel({ group, onClose }: { group: GroupChat; onClose?: () 
         <h2 className="chat-panel-title">{group.name}</h2>
         <p className="chat-panel-meta">{group.members.map((member) => member.name).join(", ")}</p>
       </div>
-      <section className="chat-panel-section" aria-label="Library">
-        <h3 className="chat-panel-label">Library</h3>
+      <Section variant="label" level={3} title="Library">
         <BotLibrary
           src={`/api/v1/group-chats/${group.threadId}/files`}
           empty="No files yet. The files that you attach in this group and the files that its bots make here show here."
         />
-      </section>
+      </Section>
     </div>
   );
 }

@@ -4,6 +4,7 @@ import { Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { LocalDateTime } from "@/components/ui/local-date-time";
 import { MenuItem, OverflowMenu } from "@/components/ui/overflow-menu";
+import { RowList } from "@/components/ui/row-list";
 import { Switch } from "@/components/ui/switch";
 import { Segment, SegmentedControl } from "@/components/ui/tabs";
 import { goalChange, goalPauseLabel, splitGoal, type BotGoal } from "@/lib/bots";
@@ -37,14 +38,14 @@ export function BotGoals({
   onRemove?: (goal: BotGoal) => void;
 }) {
   return (
-    <ul className={plain ? "goal-list is-plain" : "goal-list chat-panel-card"}>
+    <RowList framed={!plain}>
       {goals.map((goal) => {
         const { title, rest } = splitGoal(goal.text);
         const active = goal.state === "active";
         const note = goal.progress[0];
         const change = goalChange(goal.progress);
         return (
-          <li key={goal.id} className="goal">
+          <li key={goal.id} className={plain ? "goal py-4" : "goal p-4"}>
             <div className="goal-head">
               <Badge variant={active ? "success" : goal.pausedReason === "no_progress" ? "watch" : "muted"}>
                 {active ? "Active" : "Paused"}
@@ -115,6 +116,6 @@ export function BotGoals({
           </li>
         );
       })}
-    </ul>
+    </RowList>
   );
 }

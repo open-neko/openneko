@@ -23,6 +23,26 @@ Use the default 40px button size beside inputs and selects. Reserve 32px actions
 - Search groups and composers own their outer focus treatment; do not draw a second outline on their inner field. Standalone fields and buttons retain visible keyboard focus.
 - Keep metadata in sentence case. Counts must remain fully readable rather than shrink or truncate.
 
+## Cards, rows and sections
+
+Every box, list and section heading uses one of these three compositions. Page CSS may set layout (grid, gap, width) on them. It must not draw a border, a radius or a background of its own.
+
+- `Card` is the one surface. It has one radius (`--radius`), one hairline border and no shadow.
+  - `variant="default"`: a white panel for a self-contained item or form.
+  - `variant="inset"`: a quiet grey box inside a white panel, for a token, a code sample or read-only detail.
+  - `variant="interactive"`: a whole card that is one link. Use `as={Link}` and `href`. It shows a hover wash and a focus ring.
+  - `padding="default"` (`--panel-padding`), `padding="compact"` (16px) for small cards in a feed or a side panel, `padding="none"` when the content sets its own padding.
+- `RowList` and `Row` show a list of like items with a hairline between rows. Each `Row` has a `title`, an optional `meta` line below it, an optional `leading` picture and optional `trailing` controls. A row is at least 44px high.
+  - `<RowList framed>` puts the rows in one card. Use it in panels and beside other cards.
+  - `<RowList>` with no frame is for a page that is itself a list, below a `Section` heading.
+  - Give `Row` an `href` to make the whole row a link; add `download` for a file. Put any other element inside a plain `li` when a row needs custom content, such as a `Disclosure`.
+- `Section` is a titled block: the heading, an optional `description` line and an optional `action`. It labels the `section` element for screen readers.
+  - `variant="default"`: a display heading with a hairline below, for the sections of a page.
+  - `variant="label"`: a small grey heading with no line, for groups inside a narrow side panel.
+  - Use `SectionHeader` alone when the wrapper element is not a `section`.
+
+Do not put a card inside a card. Use `RowList` inside a `Card padding="none"`, or `variant="inset"` for a box inside a panel.
+
 ## Selection and input
 
 Portalled sheets and confirmations own viewport positioning; shared overlay/menu stacking lives in `_ui.css`, above the rail, header, and workflow inspector. Consumer classes must not override their `position` or `z-index`. Never position or stack every `body > *`: Radix appends portals there. Scroll locking must preserve the responsive rail offset. The design-system browser gate checks these contracts at desktop, tablet, and phone widths, including nested confirmation and navigation sheets.

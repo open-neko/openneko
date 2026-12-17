@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { ActionGroup } from "@/components/ui/action-group";
 import { Alert } from "@/components/ui/alert";
+import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { useSession } from "@/lib/session-client";
 
@@ -74,7 +75,7 @@ export function AuthorityRequest({ request, onAnswered }: { request: Request; on
     );
   }
   return (
-    <div className="secret-request" role="group" aria-label={`${request.bot} asks for your go-ahead`}>
+    <Card padding="compact" className="secret-request" role="group" aria-label={`${request.bot} asks for your go-ahead`}>
       <p className="secret-request-title">May I do this from now on?</p>
       <p className="authority-request-text">{request.authority}</p>
       <p className="secret-request-copy">
@@ -93,6 +94,6 @@ export function AuthorityRequest({ request, onAnswered }: { request: Request; on
           Keep asking me
         </Button>
       </ActionGroup>
-    </div>
+    </Card>
   );
 }

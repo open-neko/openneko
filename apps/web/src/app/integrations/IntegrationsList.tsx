@@ -16,6 +16,7 @@ import AppHeader from "@/components/AppHeader";
 import PageHeading from "@/components/PageHeading";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty";
+import { SectionHeader } from "@/components/ui/section";
 import { SearchInput } from "@/components/ui/search-input";
 import { matchesListSearch } from "@/lib/list-search";
 import Image from "next/image";
@@ -194,12 +195,13 @@ export default function IntegrationsList({ initial, isAdmin = true, variant = "p
 
   const Wrapper = variant === "chat" ? "section" : "div";
   return (
-    <Wrapper className={variant === "chat" ? "you-section" : "root is-narrow"} aria-labelledby={variant === "chat" ? "you-connections" : undefined}>
+    <Wrapper className={variant === "chat" ? "flex min-w-0 flex-col gap-3" : "root is-narrow"} aria-labelledby={variant === "chat" ? "you-connections" : undefined}>
       {variant === "chat" ? (
-        <div>
-          <h2 id="you-connections" className="you-title">Connections</h2>
-          <p className="you-copy">Connect your own accounts. Your bots can use everything you connect.</p>
-        </div>
+        <SectionHeader
+          title="Connections"
+          titleId="you-connections"
+          description="Connect your own accounts. Your bots can use everything you connect."
+        />
       ) : (
         <>
           <AppHeader />

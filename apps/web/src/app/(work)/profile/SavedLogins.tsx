@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/field";
 import { Alert } from "@/components/ui/alert";
+import { Row, RowList } from "@/components/ui/row-list";
 
 type SavedLogin = { id: string; site: string; login: string; createdAt: string };
 
@@ -135,22 +136,20 @@ export function SavedLogins() {
       </form>
 
       {items.length > 0 ? (
-        <ul className="m-0 mt-3 grid list-none gap-2 p-0">
+        <RowList framed className="mt-3">
           {items.map((item) => (
-            <li
+            <Row
               key={item.id}
-              className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-border bg-bg px-3 py-2 text-ui-body-sm"
-            >
-              <div className="min-w-0">
-                <span className="font-semibold text-text">{item.site}</span>
-                <span className="ml-2 break-all text-text2">{item.login}</span>
-              </div>
-              <Button size="sm" variant="ghost" disabled={busy} onClick={() => void remove(item.id)}>
-                Remove
-              </Button>
-            </li>
+              title={item.site}
+              meta={item.login}
+              trailing={
+                <Button size="sm" variant="ghost" disabled={busy} onClick={() => void remove(item.id)}>
+                  Remove
+                </Button>
+              }
+            />
           ))}
-        </ul>
+        </RowList>
       ) : null}
     </div>
   );

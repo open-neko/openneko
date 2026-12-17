@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useState } from "react";
+import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Alert } from "@/components/ui/alert";
 import { Field, Input } from "@/components/ui/field";
@@ -89,7 +90,9 @@ export function SecretRequest({ request, onSaved }: { request: Request; onSaved:
   }
   const ready = request.fields.every((field) => (values[field.name] ?? "").trim() !== "");
   return (
-    <form
+    <Card
+      as="form"
+      padding="compact"
       className="secret-request"
       autoComplete="off"
       onSubmit={(event) => {
@@ -124,6 +127,6 @@ export function SecretRequest({ request, onSaved }: { request: Request; onSaved:
           {busy ? "Saving…" : "Save to vault"}
         </Button>
       </div>
-    </form>
+    </Card>
   );
 }

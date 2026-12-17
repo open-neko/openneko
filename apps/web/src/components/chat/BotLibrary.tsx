@@ -2,7 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { FileText } from "lucide-react";
+import { Row, RowList } from "@/components/ui/row-list";
 import { SearchInput } from "@/components/ui/search-input";
+import { Section } from "@/components/ui/section";
 import { SkeletonList } from "@/components/ui/skeleton";
 import { Segment, SegmentedControl } from "@/components/ui/tabs";
 import { fileSizeLabel, groupBotFiles, type BotFile, type BotFileFilter } from "@/lib/bot-files";
@@ -17,28 +19,27 @@ const FILTERS: { value: BotFileFilter; label: string }[] = [
 function FileRows({ title, files }: { title: string; files: BotFile[] }) {
   if (files.length === 0) return null;
   return (
-    <section className="chat-panel-section" aria-label={title}>
-      <h3 className="chat-panel-label">{title}</h3>
-      <ul className="chat-panel-card chat-panel-rows">
+    <Section variant="label" level={3} title={title}>
+      <RowList framed>
         {files.map((file) => (
-          <li key={file.href}>
-            <a className="chat-panel-row chat-panel-file" href={file.href} download={file.name}>
-              {file.kind === "media" ? (
+          <Row
+            key={file.href}
+            href={file.href}
+            download={file.name}
+            clampTitle
+            leading={
+              file.kind === "media" ? (
                 <img className="chat-panel-thumb" src={file.href} alt="" loading="lazy" />
               ) : (
                 <FileText className="chat-panel-thumb is-icon" aria-hidden="true" strokeWidth={1.75} />
-              )}
-              <span className="chat-panel-copy">
-                <span className="chat-panel-name">{file.name}</span>
-                <span className="chat-panel-meta">
-                  {file.from === "you" ? "From you" : "From the bot"} · {fileSizeLabel(file.sizeBytes)}
-                </span>
-              </span>
-            </a>
-          </li>
+              )
+            }
+            title={file.name}
+            meta={`${file.from === "you" ? "From you" : "From the bot"} · ${fileSizeLabel(file.sizeBytes)}`}
+          />
         ))}
-      </ul>
-    </section>
+      </RowList>
+    </Section>
   );
 }
 
