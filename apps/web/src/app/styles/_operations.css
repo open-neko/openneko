@@ -66,7 +66,7 @@ html[data-density="compact"] .operations-root .operations-layout {
   color: var(--text);
   font-family: var(--font-display), "Archivo", sans-serif;
   font-size: var(--type-section);
-  font-weight: 700;
+  font-weight: var(--weight-bold);
   letter-spacing: -0.02em;
 }
 
@@ -97,7 +97,7 @@ html[data-density="compact"] .operations-root .operations-layout {
   overflow: hidden;
   border-bottom: 1px solid var(--text);
   background:
-    linear-gradient(90deg, transparent calc(100% - 1px), rgba(45, 42, 36, 0.055) calc(100% - 1px)),
+    linear-gradient(90deg, transparent calc(100% - 1px), color-mix(in srgb, var(--text) 5.5%, transparent) calc(100% - 1px)),
     var(--bg);
   background-size: 74px 100%;
   animation: operations-head-in 0.5s cubic-bezier(0.2, 0.72, 0.2, 1) both;
@@ -111,7 +111,7 @@ html[data-density="compact"] .operations-root .operations-layout {
   color: var(--text3);
   font-variant-numeric: tabular-nums;
   font-size: var(--type-label);
-  font-weight: 700;
+  font-weight: var(--weight-bold);
   letter-spacing: 0.17em;
 }
 
@@ -127,7 +127,7 @@ html[data-density="compact"] .operations-root .operations-layout {
   color: var(--text2);
   font-family: var(--font-display), "Archivo", sans-serif;
   font-size: var(--type-caption);
-  font-weight: 800;
+  font-weight: var(--weight-heavy);
 }
 
 .work-command-eyebrow > span:last-child {
@@ -141,7 +141,7 @@ html[data-density="compact"] .operations-root .operations-layout {
   width: 7px;
   height: 7px;
   border: 1px solid currentColor;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
 }
 
 .work-command-eyebrow > span:last-child[data-phase="running"] {
@@ -151,7 +151,7 @@ html[data-density="compact"] .operations-root .operations-layout {
 .work-command-eyebrow > span:last-child[data-phase="running"]::before {
   border-color: var(--success-mid);
   background: var(--success);
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--success) 20%, transparent);
+  box-shadow: var(--ring-success);
   animation: operations-signal 1.35s ease-in-out infinite;
 }
 
@@ -174,8 +174,8 @@ html[data-density="compact"] .operations-root .operations-layout {
   overflow-wrap: anywhere;
   color: var(--text);
   font-family: var(--font-display), "Archivo", sans-serif;
-  font-size: clamp(46px, 6.2vw, 84px);
-  font-weight: 900;
+  font-size: var(--type-fluid-command);
+  font-weight: var(--weight-heavy);
   letter-spacing: -0.065em;
   line-height: 0.88;
 }
@@ -257,9 +257,9 @@ html[data-density="compact"] .operations-root .operations-layout {
   left: 3px;
   width: 7px;
   height: 7px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--accent);
-  box-shadow: 0 0 0 4px var(--accent-soft);
+  box-shadow: var(--ring-accent);
 }
 
 .work-bubble-row.is-user {
@@ -386,7 +386,7 @@ html[data-density="compact"] .operations-root .operations-layout {
   color: var(--text3);
   font-family: var(--font-display), 'Archivo', sans-serif;
   font-size: var(--type-caption);
-  font-weight: 700;
+  font-weight: var(--weight-bold);
   white-space: nowrap;
 }
 
@@ -419,7 +419,7 @@ html[data-density="compact"] .operations-root .operations-layout {
   cursor: pointer;
   font: inherit;
   font-size: var(--type-caption);
-  font-weight: 700;
+  font-weight: var(--weight-bold);
   padding: 7px 11px;
   transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
 }
@@ -488,7 +488,7 @@ html[data-density="compact"] .operations-root .operations-layout {
 
 .work-action-row-decision input:focus-visible {
   border-color: var(--accent);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 16%, transparent);
+  box-shadow: var(--ring-focus);
 }
 
 .work-action-row-error {
@@ -526,7 +526,7 @@ html[data-density="compact"] .operations-root .operations-layout {
 
 .work-command-surface .work-composer-shell:focus-within {
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--focus-ring), var(--shadow-lift);
+  box-shadow: var(--ring-focus), var(--shadow-lift);
   transform: none;
 }
 
@@ -633,7 +633,7 @@ html[data-density="compact"] .operations-root .operations-layout {
 }
 
 .operations-root .wcr-vital-v {
-  font-size: 26px;
+  font-size: var(--type-figure);
   letter-spacing: -0.05em;
 }
 
@@ -663,7 +663,7 @@ html[data-density="compact"] .operations-root .operations-layout {
 .operations-root .wcr-ic {
   width: 28px;
   height: 28px;
-  border-radius: 2px 8px 2px 8px;
+  border-radius: var(--radius-2xs) var(--radius-md) var(--radius-2xs) var(--radius-md);
 }
 
 .operations-root .wcr-source {
@@ -685,8 +685,8 @@ html[data-density="compact"] .operations-root .operations-layout {
   position: absolute;
   left: 1px;
   z-index: 1;
-  border-radius: 999px;
-  box-shadow: 0 0 0 3px var(--card);
+  border-radius: var(--radius-pill);
+  box-shadow: var(--ring-gap);
 }
 
 .operations-root .wcr-memo {
@@ -715,7 +715,7 @@ html[data-density="compact"] .operations-root .operations-layout {
   left: 26px;
   width: 7px;
   height: 7px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--accent);
 }
 
@@ -758,11 +758,9 @@ html[data-density="compact"] .operations-root .operations-layout {
   bottom: -104px;
   width: 260px;
   height: 260px;
-  border: 1px solid rgba(250, 250, 247, 0.12);
-  border-radius: 999px;
-  box-shadow:
-    0 0 0 42px rgba(250, 250, 247, 0.035),
-    0 0 0 84px rgba(250, 250, 247, 0.02);
+  border: 1px solid color-mix(in srgb, var(--bg) 12%, transparent);
+  border-radius: var(--radius-pill);
+  box-shadow: var(--shadow-halo-dark);
 }
 
 .workflows-ops-eyebrow {
@@ -775,7 +773,7 @@ html[data-density="compact"] .operations-root .operations-layout {
   color: var(--text3);
   font-family: var(--font-display), "Archivo", sans-serif;
   font-size: var(--type-caption);
-  font-weight: 800;
+  font-weight: var(--weight-heavy);
 }
 
 .workflows-ops-eyebrow > span:last-child {
@@ -788,9 +786,9 @@ html[data-density="compact"] .operations-root .operations-layout {
 .workflows-live-mark {
   width: 8px;
   height: 8px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--success);
-  box-shadow: 0 0 0 4px rgba(108, 255, 127, 0.12);
+  box-shadow: var(--ring-success-soft);
 }
 
 .workflows-ops-head h1 {
@@ -799,8 +797,8 @@ html[data-density="compact"] .operations-root .operations-layout {
   margin: 0;
   color: var(--bg);
   font-family: var(--font-display), "Archivo", sans-serif;
-  font-size: clamp(58px, 7.4vw, 108px);
-  font-weight: 900;
+  font-size: var(--type-fluid-display);
+  font-weight: var(--weight-heavy);
   letter-spacing: -0.075em;
   line-height: 0.78;
 }
@@ -821,7 +819,7 @@ html[data-density="compact"] .operations-root .operations-layout {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   grid-template-rows: 1fr 70px;
-  border-left: 1px solid rgba(250, 250, 247, 0.16);
+  border-left: 1px solid color-mix(in srgb, var(--bg) 16%, transparent);
 }
 
 .workflows-ops-status > div {
@@ -831,7 +829,7 @@ html[data-density="compact"] .operations-root .operations-layout {
   justify-content: flex-end;
   gap: 8px;
   padding: 30px 22px;
-  border-right: 1px solid rgba(250, 250, 247, 0.12);
+  border-right: 1px solid color-mix(in srgb, var(--bg) 12%, transparent);
 }
 
 .workflows-ops-status > div:last-of-type {
@@ -841,8 +839,8 @@ html[data-density="compact"] .operations-root .operations-layout {
 .workflows-ops-status strong {
   color: var(--bg);
   font-family: var(--font-display), "Archivo", sans-serif;
-  font-size: clamp(36px, 4vw, 58px);
-  font-weight: 900;
+  font-size: var(--type-fluid-hero-lg);
+  font-weight: var(--weight-heavy);
   letter-spacing: -0.06em;
   line-height: 0.8;
 }
@@ -859,7 +857,7 @@ html[data-density="compact"] .operations-root .operations-layout {
   color: var(--text3);
   font-family: var(--font-display), "Archivo", sans-serif;
   font-size: var(--type-caption);
-  font-weight: 800;
+  font-weight: var(--weight-heavy);
 }
 
 .workflows-ops-status .workflows-new-btn {
@@ -874,7 +872,7 @@ html[data-density="compact"] .operations-root .operations-layout {
   background: var(--success);
   color: var(--success-ink);
   font-size: var(--type-body-sm);
-  font-weight: 800;
+  font-weight: var(--weight-heavy);
 }
 
 .workflows-ops-status .workflows-new-btn svg {
@@ -976,19 +974,19 @@ html[data-density="compact"] .operations-root .operations-layout {
   margin-top: 27px;
   justify-self: center;
   border: 2px solid var(--bg);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--text3);
-  box-shadow: 0 0 0 1px var(--text3);
+  outline: 1px solid var(--text3);
 }
 
 .operations-root.is-workflows .wf-grid > li[data-state="active"] .workflows-route-node {
   background: var(--success-mid);
-  box-shadow: 0 0 0 1px var(--success-mid);
+  outline: 1px solid var(--success-mid);
 }
 
 .operations-root.is-workflows .wf-grid > li[data-state="broken"] .workflows-route-node {
   background: var(--danger);
-  box-shadow: 0 0 0 1px var(--danger);
+  outline: 1px solid var(--danger);
 }
 
 .operations-root.is-workflows .workflows-row.is-active .workflows-route-node {
@@ -997,9 +995,8 @@ html[data-density="compact"] .operations-root .operations-layout {
   margin-top: 25px;
   border-width: 3px;
   background: var(--accent);
-  box-shadow:
-    0 0 0 1px var(--accent),
-    0 0 0 6px var(--accent-soft);
+  outline: 1px solid var(--accent);
+  box-shadow: var(--ring-accent-wide);
 }
 
 .operations-root.is-workflows .workflows-row-main {
@@ -1037,7 +1034,7 @@ html[data-density="compact"] .operations-root .operations-layout {
 .operations-root.is-workflows .workflows-row-title {
   padding-right: 18px;
   font-size: var(--type-subsection);
-  font-weight: 800;
+  font-weight: var(--weight-heavy);
   letter-spacing: -0.03em;
 }
 
@@ -1100,7 +1097,7 @@ html[data-density="compact"] .operations-root .operations-layout {
   color: var(--success);
   font-variant-numeric: tabular-nums;
   font-size: var(--type-label);
-  font-weight: 800;
+  font-weight: var(--weight-heavy);
   letter-spacing: 0.08em;
 }
 
@@ -1108,7 +1105,7 @@ html[data-density="compact"] .operations-root .operations-layout {
   color: var(--success-mid);
   font-family: var(--font-body), Manrope, sans-serif;
   font-size: var(--type-caption);
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
   letter-spacing: 0;
   text-transform: none;
 }
@@ -1124,7 +1121,7 @@ html[data-density="compact"] .operations-root .operations-layout {
 .operations-root.is-workflows .workflow-inspector-head h2 {
   max-width: 16ch;
   color: var(--text);
-  font-size: clamp(32px, 4.4vw, 58px);
+  font-size: var(--type-fluid-hero-lg);
   letter-spacing: -0.06em;
   line-height: 0.9;
 }
@@ -1137,7 +1134,7 @@ html[data-density="compact"] .operations-root .operations-layout {
 .operations-root.is-workflows .workflow-inspector-close {
   width: 38px;
   height: 38px;
-  border-color: rgba(250, 250, 247, 0.2);
+  border-color: color-mix(in srgb, var(--bg) 20%, transparent);
   border-radius: 0;
   background: transparent;
   color: var(--bg);
@@ -1164,7 +1161,7 @@ html[data-density="compact"] .operations-root .operations-layout {
   right: 0;
   left: 0;
   height: 1px;
-  background: rgba(250, 250, 247, 0.18);
+  background: color-mix(in srgb, var(--bg) 18%, transparent);
 }
 
 .workflow-stage-trace span {
@@ -1173,19 +1170,19 @@ html[data-density="compact"] .operations-root .operations-layout {
   width: 9px;
   height: 9px;
   border: 2px solid var(--text);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--accent);
-  box-shadow: 0 0 0 1px var(--accent);
+  outline: 1px solid var(--accent);
 }
 
 .workflow-stage-trace span:nth-child(2) {
   background: var(--success);
-  box-shadow: 0 0 0 1px var(--success);
+  outline: 1px solid var(--success);
 }
 
 .workflow-stage-trace span:nth-child(3) {
   background: var(--bg);
-  box-shadow: 0 0 0 1px var(--bg);
+  outline: 1px solid var(--bg);
 }
 
 .operations-root.is-workflows .workflow-detail {
@@ -1212,7 +1209,7 @@ html[data-density="compact"] .operations-root .operations-layout {
   border-radius: 0;
   background: var(--card);
   font-size: var(--type-body-sm);
-  font-weight: 800;
+  font-weight: var(--weight-heavy);
 }
 
 .operations-root.is-workflows .workflow-drawer-btn:last-child {
@@ -1248,7 +1245,7 @@ html[data-density="compact"] .operations-root .operations-layout {
   color: var(--text2);
   font-family: var(--font-display), "Archivo", sans-serif;
   font-size: var(--type-caption);
-  font-weight: 700;
+  font-weight: var(--weight-bold);
   letter-spacing: 0;
   line-height: 1.45;
   text-transform: none;
@@ -1269,8 +1266,8 @@ html[data-density="compact"] .operations-root .operations-layout {
 .workflow-impact-value {
   color: var(--accent);
   font-family: var(--font-display), "Archivo", sans-serif;
-  font-size: clamp(34px, 4vw, 52px);
-  font-weight: 900;
+  font-size: var(--type-fluid-hero);
+  font-weight: var(--weight-heavy);
   letter-spacing: -0.06em;
   line-height: 0.9;
 }
@@ -1316,7 +1313,7 @@ html[data-density="compact"] .operations-root .operations-layout {
   display: grid;
   place-items: center;
   border: 1px solid var(--accent);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--card);
   color: transparent;
   font-size: 0;
@@ -1377,7 +1374,7 @@ html[data-density="compact"] .operations-root .operations-layout {
   min-width: 0;
   color: var(--text);
   font-size: var(--type-body-sm);
-  font-weight: 750;
+  font-weight: var(--weight-heavy);
   overflow-wrap: anywhere;
 }
 
@@ -1435,7 +1432,7 @@ html[data-density="compact"] .operations-root .operations-layout {
   .workflows-ops-status {
     min-height: 166px;
     grid-template-rows: 1fr 62px;
-    border-top: 1px solid rgba(250, 250, 247, 0.16);
+    border-top: 1px solid color-mix(in srgb, var(--bg) 16%, transparent);
     border-left: 0;
   }
 
@@ -1478,9 +1475,9 @@ html[data-density="compact"] .operations-root .operations-layout {
     max-height: min(88svh, 820px);
     padding: 0;
     border: 0;
-    border-radius: 18px 18px 0 0;
+    border-radius: var(--radius-2xl) var(--radius-2xl) 0 0;
     background: var(--card);
-    box-shadow: 0 -28px 80px -30px rgba(20, 18, 12, 0.58);
+    box-shadow: var(--shadow-sheet-up);
     animation: workflow-sheet-in 0.26s cubic-bezier(0.2, 0.72, 0.2, 1) both;
   }
 
@@ -1489,7 +1486,7 @@ html[data-density="compact"] .operations-root .operations-layout {
     min-height: 184px;
     grid-template-columns: 38px minmax(0, 1fr) auto;
     padding: 28px 22px 24px;
-    border-radius: 18px 18px 0 0;
+    border-radius: var(--radius-2xl) var(--radius-2xl) 0 0;
   }
 
   .operations-root.is-workflows .workflow-inspector-head::before {
@@ -1498,7 +1495,7 @@ html[data-density="compact"] .operations-root .operations-layout {
   }
 
   .operations-root.is-workflows .workflow-inspector-head h2 {
-    font-size: 34px;
+    font-size: var(--type-hero-sm);
   }
 
   .operations-root.is-workflows .workflow-drawer-actions {
@@ -1528,7 +1525,7 @@ html[data-density="compact"] .operations-root .operations-layout {
   }
 
   .work-command-head h1 {
-    font-size: 48px;
+    font-size: var(--type-hero-lg);
   }
 
   .work-transcript,
@@ -1592,7 +1589,7 @@ html[data-density="compact"] .operations-root .operations-layout {
   }
 
   .work-command-surface .work-composer-shell:focus-within {
-    box-shadow: 0 0 0 3px var(--focus-ring), var(--shadow-lift);
+    box-shadow: var(--ring-focus), var(--shadow-lift);
   }
 
   .work-command-surface .work-input {
@@ -1609,7 +1606,7 @@ html[data-density="compact"] .operations-root .operations-layout {
   }
 
   .workflows-ops-head h1 {
-    font-size: 64px;
+    font-size: var(--type-hero-2xl);
   }
 
   .workflows-ops-status {
@@ -1621,7 +1618,7 @@ html[data-density="compact"] .operations-root .operations-layout {
   }
 
   .workflows-ops-status strong {
-    font-size: 34px;
+    font-size: var(--type-hero-sm);
   }
 
   .workflows-ops-status .workflows-new-btn {
@@ -1687,7 +1684,7 @@ html[data-density="compact"] .operations-root .operations-layout {
 
 @media (max-width: 440px) {
   .work-command-head h1 {
-    font-size: 42px;
+    font-size: var(--type-hero-md);
   }
 
   .work-command-head p {
@@ -1699,7 +1696,7 @@ html[data-density="compact"] .operations-root .operations-layout {
   }
 
   .workflows-ops-head h1 {
-    font-size: 56px;
+    font-size: var(--type-hero-xl);
   }
 
   .operations-root.is-workflows .workflow-inspector-head {
@@ -1709,7 +1706,7 @@ html[data-density="compact"] .operations-root .operations-layout {
   }
 
   .operations-root.is-workflows .workflow-inspector-head h2 {
-    font-size: 29px;
+    font-size: var(--type-figure);
   }
 }
 
@@ -1756,10 +1753,10 @@ html[data-density="compact"] .operations-root .operations-layout {
 @keyframes operations-signal {
   0%,
   100% {
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--success) 12%, transparent);
+    box-shadow: var(--ring-success-pulse);
   }
   50% {
-    box-shadow: 0 0 0 7px color-mix(in srgb, var(--success) 2%, transparent);
+    box-shadow: var(--ring-success-pulse-out);
   }
 }
 
@@ -1821,7 +1818,7 @@ html[data-density="compact"] .operations-root .operations-layout {
   order: 1;
   font-family: var(--font-body), "Manrope", sans-serif;
   font-size: var(--type-caption);
-  font-weight: 500;
+  font-weight: var(--weight-medium);
   letter-spacing: 0;
   text-transform: none;
 }
@@ -1836,7 +1833,7 @@ html[data-density="compact"] .operations-root .operations-layout {
   overflow: visible;
   color: var(--text);
   font-size: var(--type-page);
-  font-weight: 800;
+  font-weight: var(--weight-heavy);
   letter-spacing: -0.025em;
   line-height: var(--leading-page);
   display: -webkit-box;
@@ -1887,7 +1884,7 @@ html[data-density="compact"] .operations-root .operations-layout {
 .work-history-scrim {
   inset: 0;
   border: 0;
-  background: rgba(24, 22, 18, 0.34);
+  background: color-mix(in srgb, var(--text) 34%, transparent);
   cursor: default;
   animation: work-history-scrim-in 0.16s ease both;
 }
@@ -1900,7 +1897,7 @@ html[data-density="compact"] .operations-root .operations-layout {
   overflow: hidden;
   border-left: 1px solid var(--text);
   background: var(--card);
-  box-shadow: -24px 0 64px -38px rgba(20, 18, 12, 0.72);
+  box-shadow: var(--shadow-sheet-side);
   animation: work-history-drawer-in 0.22s cubic-bezier(0.2, 0.72, 0.2, 1) both;
 }
 
@@ -1913,7 +1910,7 @@ html[data-density="compact"] .operations-root .operations-layout {
   padding: 25px 25px 22px;
   border-bottom: 1px solid var(--text);
   background:
-    linear-gradient(90deg, transparent calc(100% - 1px), rgba(45, 42, 36, 0.06) calc(100% - 1px)),
+    linear-gradient(90deg, transparent calc(100% - 1px), color-mix(in srgb, var(--text) 6%, transparent) calc(100% - 1px)),
     var(--bg);
   background-size: 58px 100%;
 }
@@ -1922,7 +1919,7 @@ html[data-density="compact"] .operations-root .operations-layout {
   color: var(--accent);
   font-variant-numeric: tabular-nums;
   font-size: var(--type-caption);
-  font-weight: 800;
+  font-weight: var(--weight-heavy);
 }
 
 .work-history-drawer-head h2 {
@@ -1930,7 +1927,7 @@ html[data-density="compact"] .operations-root .operations-layout {
   color: var(--text);
   font-family: var(--font-display), "Archivo", sans-serif;
   font-size: var(--type-page);
-  font-weight: 900;
+  font-weight: var(--weight-heavy);
   letter-spacing: -0.05em;
   line-height: var(--leading-page);
 }
@@ -1986,7 +1983,7 @@ html[data-density="compact"] .operations-root .operations-layout {
   min-height: 36px;
   padding-inline: 11px;
   border-color: var(--text);
-  border-radius: 2px 10px 2px 10px;
+  border-radius: var(--radius-2xs) var(--radius-inner) var(--radius-2xs) var(--radius-inner);
   background: var(--text);
   color: var(--bg);
 }
@@ -2009,7 +2006,7 @@ html[data-density="compact"] .operations-root .operations-layout {
 
 .work-history-panel .ask-history-row.is-active {
   background: var(--accent-soft);
-  box-shadow: inset 3px 0 0 var(--accent);
+  box-shadow: var(--bar-accent);
 }
 
 .work-history-panel .ask-history-row-main {
@@ -2237,7 +2234,7 @@ html[data-density="compact"] .operations-root .operations-layout {
 
 .workflows-ops-head h1 {
   flex: 0 0 auto;
-  font-size: 27px;
+  font-size: var(--type-figure);
   letter-spacing: -0.045em;
   line-height: 1;
 }
@@ -2276,7 +2273,7 @@ html[data-density="compact"] .operations-root .operations-layout {
 }
 
 .workflows-ops-status strong {
-  font-size: 24px;
+  font-size: var(--type-title-md);
   letter-spacing: -0.04em;
   line-height: 1;
 }
@@ -2329,7 +2326,7 @@ html[data-density="compact"] .operations-root .operations-layout {
       color-mix(in srgb, var(--accent-soft) 82%, var(--bg)),
       transparent 92%
     );
-  box-shadow: inset 3px 0 0 var(--accent);
+  box-shadow: var(--bar-accent);
 }
 
 .operations-root.is-workflows .workflow-inspector-head {
@@ -2395,7 +2392,7 @@ html[data-density="compact"] .operations-root .operations-layout {
     grid-template-columns: repeat(3, minmax(64px, 76px)) minmax(132px, auto);
     grid-template-rows: 76px;
     border-top: 0;
-    border-left: 1px solid rgba(250, 250, 247, 0.16);
+    border-left: 1px solid color-mix(in srgb, var(--bg) 16%, transparent);
   }
 
   .workflows-ops-status > div {
@@ -2424,16 +2421,16 @@ html[data-density="compact"] .operations-root .operations-layout {
   }
 
   .workflows-ops-head h1 {
-    font-size: 24px;
+    font-size: var(--type-title-md);
   }
 
   .workflows-ops-status {
     grid-template-columns: repeat(3, minmax(54px, 1fr)) minmax(136px, 1.35fr);
     grid-template-rows: 54px;
     margin: 0 10px 10px;
-    border-top: 1px solid rgba(250, 250, 247, 0.16);
-    border-right: 1px solid rgba(250, 250, 247, 0.16);
-    border-bottom: 1px solid rgba(250, 250, 247, 0.16);
+    border-top: 1px solid color-mix(in srgb, var(--bg) 16%, transparent);
+    border-right: 1px solid color-mix(in srgb, var(--bg) 16%, transparent);
+    border-bottom: 1px solid color-mix(in srgb, var(--bg) 16%, transparent);
     border-left: 0;
   }
 
@@ -2445,7 +2442,7 @@ html[data-density="compact"] .operations-root .operations-layout {
     min-height: 124px;
     grid-template-columns: minmax(0, 1fr) auto;
     padding: 24px var(--panel-padding) 18px;
-    border-radius: 18px 18px 0 0;
+    border-radius: var(--radius-2xl) var(--radius-2xl) 0 0;
   }
 
   .operations-root.is-workflows .workflow-inspector-head::before {
@@ -2477,7 +2474,7 @@ html[data-density="compact"] .operations-root .operations-layout {
   }
 
   .workflows-ops-status strong {
-    font-size: 21px;
+    font-size: var(--type-title-sm);
   }
 
   .workflows-ops-status .workflows-new-btn {
@@ -2627,7 +2624,7 @@ html[data-density="compact"] .operations-root .operations-layout {
 .operations-root.is-workflows .page-heading .workflows-ops-status strong {
   color: var(--text);
   font-size: var(--type-subsection);
-  font-weight: 850;
+  font-weight: var(--weight-heavy);
   letter-spacing: -0.035em;
   line-height: 1;
 }
@@ -2647,7 +2644,7 @@ html[data-density="compact"] .operations-root .operations-layout {
   span {
   color: var(--text3);
   font-size: var(--type-caption);
-  font-weight: 500;
+  font-weight: var(--weight-medium);
   letter-spacing: 0;
   text-transform: none;
 }
@@ -2666,7 +2663,7 @@ html[data-density="compact"] .operations-root .operations-layout {
   margin-left: 8px;
   padding: 0 14px;
   border: 1px solid color-mix(in srgb, var(--success-mid) 38%, var(--border));
-  border-radius: 10px;
+  border-radius: var(--radius-inner);
   background: var(--success);
   color: var(--success-ink);
   font-size: var(--type-body-sm);
@@ -2771,8 +2768,8 @@ html[data-density="compact"] .operations-root .operations-layout {
 }
 
 .ask-start-title {
-  font-size: clamp(26px, 2.6vw, 32px);
-  font-weight: 800;
+  font-size: var(--type-fluid-heading);
+  font-weight: var(--weight-heavy);
   letter-spacing: -0.025em;
   line-height: var(--leading-page);
 }
@@ -2808,13 +2805,13 @@ html[data-density="compact"] .operations-root .operations-layout {
 
 .ask-start-prompt strong {
   font-size: var(--type-body);
-  font-weight: 700;
+  font-weight: var(--weight-bold);
   color: var(--text);
 }
 
 .ask-start-prompt span {
   font-size: var(--type-body-sm);
-  font-weight: 400;
+  font-weight: var(--weight-regular);
   color: var(--text2);
   line-height: var(--leading-compact);
 }
@@ -2826,7 +2823,7 @@ html[data-density="compact"] .operations-root .operations-layout {
   }
 
   .ask-start-title {
-    font-size: 22px;
+    font-size: var(--type-title);
   }
 
   .ask-start-copy {

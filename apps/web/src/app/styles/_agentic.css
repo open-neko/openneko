@@ -27,7 +27,7 @@
   color: var(--text2);
   font-family: var(--font-body), "Manrope", sans-serif;
   font-size: var(--type-caption);
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
   line-height: var(--leading-compact);
   white-space: nowrap;
 }
@@ -53,7 +53,7 @@
   color: var(--text);
   font-family: var(--font-display), "Archivo", sans-serif;
   font-size: var(--page-head-title-size);
-  font-weight: 800;
+  font-weight: var(--weight-heavy);
   letter-spacing: -0.025em;
   line-height: var(--leading-page);
   overflow-wrap: anywhere;
@@ -137,7 +137,7 @@
   margin-top: 48px;
   padding: 22px;
   border: 1px solid var(--border);
-  border-radius: 16px;
+  border-radius: var(--radius-xl);
   background: var(--card);
   color: var(--text2);
 }
@@ -152,7 +152,7 @@
   color: var(--text);
   font-family: var(--font-display), "Archivo", sans-serif;
   font-size: var(--type-body);
-  font-weight: 800;
+  font-weight: var(--weight-heavy);
   letter-spacing: -0.01em;
 }
 
@@ -162,7 +162,7 @@
   height: 34px;
   display: grid;
   place-items: center;
-  border-radius: 11px;
+  border-radius: var(--radius-inner);
 }
 
 .dash-system-mark {
@@ -170,7 +170,7 @@
   background: var(--danger-soft);
   color: var(--danger);
   font-family: var(--font-display), "Archivo", sans-serif;
-  font-weight: 900;
+  font-weight: var(--weight-heavy);
 }
 
 .dash-system-loader {
@@ -182,7 +182,7 @@
   content: "";
   width: 8px;
   height: 8px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--accent);
   animation: agent-breathe 1.4s ease-in-out infinite;
 }
@@ -218,7 +218,7 @@
   color: var(--text3);
   font-family: var(--font-display), "Archivo", sans-serif;
   font-size: var(--type-caption);
-  font-weight: 800;
+  font-weight: var(--weight-heavy);
 }
 
 .dash-role-list {
@@ -234,7 +234,7 @@
   padding: 22px;
   overflow: hidden;
   border: 1px solid color-mix(in srgb, var(--accent) 22%, var(--border));
-  border-radius: 18px;
+  border-radius: var(--radius-2xl);
   background:
     linear-gradient(
       118deg,
@@ -254,7 +254,7 @@
   color: var(--text);
   font-family: var(--font-display), "Archivo", sans-serif;
   font-size: var(--type-section);
-  font-weight: 800;
+  font-weight: var(--weight-heavy);
   letter-spacing: -0.025em;
   line-height: 1.2;
 }
@@ -274,9 +274,9 @@
   gap: 10px;
   padding: 6px 6px 6px 15px;
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: var(--radius);
   background: var(--bg);
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--card) 70%, transparent);
+  box-shadow: var(--inset-highlight);
   transition:
     border-color 0.16s ease,
     box-shadow 0.16s ease,
@@ -286,7 +286,7 @@
 .agent-launcher-form:focus-within {
   border-color: var(--accent);
   background: var(--card);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent);
+  box-shadow: var(--ring-focus);
 }
 
 .agent-launcher-form textarea {
@@ -316,7 +316,7 @@
   display: grid;
   place-items: center;
   border: 1px solid var(--accent);
-  border-radius: 11px;
+  border-radius: var(--radius-inner);
   background: var(--accent);
   color: var(--on-accent);
   cursor: pointer;
@@ -329,7 +329,7 @@
 
 .agent-launcher-submit:hover:not(:disabled) {
   background: var(--accent-hover);
-  box-shadow: 0 6px 16px color-mix(in srgb, var(--accent) 24%, transparent);
+  box-shadow: var(--shadow-accent-hover);
   transform: translateY(-1px);
 }
 
@@ -373,12 +373,12 @@
   min-height: 30px;
   padding: 5px 9px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: transparent;
   color: var(--text2);
   font-family: var(--font-body), "Manrope", sans-serif;
   font-size: var(--type-caption);
-  font-weight: 650;
+  font-weight: var(--weight-bold);
   cursor: pointer;
   transition:
     color 0.15s ease,

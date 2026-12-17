@@ -41,11 +41,9 @@
     var(--card) 100%
   );
   border: 1px solid var(--border);
-  border-radius: 22px;
+  border-radius: var(--radius-3xl);
   padding: 4px 6px 6px;
-  box-shadow:
-    0 1px 2px rgba(20,18,12,0.04),
-    0 12px 32px -16px rgba(20,18,12,0.12);
+  box-shadow: var(--shadow-raised);
   transition:
     border-color 0.2s ease,
     box-shadow 0.25s ease,
@@ -56,10 +54,7 @@
 }
 .work-composer-shell:focus-within {
   border-color: color-mix(in srgb, var(--success-mid) 55%, var(--border));
-  box-shadow:
-    0 0 0 3px color-mix(in srgb, var(--success) 22%, transparent),
-    0 2px 4px rgba(20,18,12,0.04),
-    0 18px 40px -18px rgba(20,18,12,0.16);
+  box-shadow: var(--ring-success-focus), var(--shadow-raised-hover);
 }
 
 .work-mention-picker {
@@ -84,7 +79,7 @@
   border-bottom: 1px solid var(--border);
   color: var(--text3);
   font-size: var(--type-caption);
-  font-weight: 700;
+  font-weight: var(--weight-bold);
 }
 .work-mention-layout {
   display: grid;
@@ -138,7 +133,7 @@
   overflow: hidden;
   color: var(--text);
   font-size: var(--type-body-sm);
-  font-weight: 700;
+  font-weight: var(--weight-bold);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -210,7 +205,7 @@
     transparent 100%
   );
   background-size: 200% 100%;
-  border-radius: 1px;
+  border-radius: var(--radius-2xs);
   animation: work-composer-shimmer 1.8s linear infinite;
   pointer-events: none;
 }
@@ -228,7 +223,7 @@
   color: var(--text2);
   background: color-mix(in srgb, var(--neutral-soft) 70%, var(--card));
   border: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   padding: 4px 4px 4px 8px;
   max-width: 240px;
   animation: work-file-chip-in 0.22s ease-out;
@@ -242,7 +237,7 @@
   width: 18px; height: 18px;
   display: inline-flex; align-items: center; justify-content: center;
   border: 0;
-  border-radius: 5px;
+  border-radius: var(--radius-xs);
   background: transparent;
   color: var(--text3);
   cursor: pointer;
@@ -292,7 +287,7 @@
   padding: 0 4px;
   border: 1px solid var(--border);
   border-bottom-width: 1.5px;
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
   background: color-mix(in srgb, var(--neutral-soft) 50%, var(--card));
   color: var(--text2);
   font-family: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -314,7 +309,7 @@
   position: absolute;
   right: 0; top: 50%;
   width: 6px; height: 6px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--success-mid);
   transform: translateY(-50%);
   animation: work-composer-pulse 1.2s ease-in-out infinite;
@@ -328,7 +323,7 @@
   width: 32px; height: 32px;
   display: inline-flex; align-items: center; justify-content: center;
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--radius-inner);
   background: transparent;
   color: var(--text3);
   cursor: pointer;
@@ -347,7 +342,7 @@
   gap: 6px;
   height: 32px;
   padding: 0 12px 0 14px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   border: 1px solid color-mix(in srgb, var(--success-mid) 35%, var(--success));
   background: linear-gradient(
     180deg,
@@ -356,13 +351,10 @@
   );
   color: var(--success-ink);
   font-size: var(--type-body-sm);
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
   letter-spacing: 0.01em;
   cursor: pointer;
-  box-shadow:
-    0 1px 0 rgba(255,255,255,0.6) inset,
-    0 1px 2px rgba(17,55,25,0.12),
-    0 6px 18px -6px rgba(108,255,127,0.55);
+  box-shadow: var(--shadow-glow);
   transition:
     transform 0.18s ease,
     box-shadow 0.22s ease,
@@ -371,10 +363,7 @@
 }
 .work-send-btn:hover:not(:disabled) {
   transform: translateY(-1px);
-  box-shadow:
-    0 1px 0 rgba(255,255,255,0.7) inset,
-    0 2px 4px rgba(17,55,25,0.14),
-    0 12px 26px -8px rgba(108,255,127,0.7);
+  box-shadow: var(--shadow-glow-hover);
 }
 .work-send-btn:active:not(:disabled) {
   transform: translateY(0);
@@ -394,10 +383,7 @@
   background: var(--text);
   border-color: var(--text);
   color: var(--bg);
-  box-shadow:
-    0 1px 0 rgba(255,255,255,0.08) inset,
-    0 1px 2px rgba(20,18,12,0.18),
-    0 8px 22px -10px rgba(20,18,12,0.45);
+  box-shadow: var(--shadow-dark-raised);
 }
 .work-send-btn.is-stop:hover { transform: translateY(-1px); filter: brightness(1.08); }
 
@@ -408,7 +394,7 @@
   .work-composer {
     padding-bottom: env(safe-area-inset-bottom, 0px);
   }
-  .work-composer-shell { border-radius: 18px; }
+  .work-composer-shell { border-radius: var(--radius-2xl); }
   .work-mention-picker {
     right: -1px;
     left: -1px;
@@ -425,12 +411,12 @@
   .work-mention-detail { display: none; }
   .work-input {
     /* 16px minimum prevents iOS Safari from zooming the viewport on focus. */
-    font-size: 16px;
+    font-size: var(--type-subsection);
     min-height: 52px;
     padding: 12px 10px 4px;
   }
   /* 36px is the practical touch-target floor with surrounding padding. */
-  .work-icon-btn { width: 38px; height: 38px; border-radius: 12px; }
+  .work-icon-btn { width: 38px; height: 38px; border-radius: var(--radius-lg); }
   .work-send-btn { height: 38px; padding: 0 14px 0 16px; font-size: var(--type-body); }
   .work-file-chip { padding: 5px 5px 5px 9px; font-size: var(--type-caption); }
   .work-file-chip button { width: 22px; height: 22px; }
@@ -452,10 +438,7 @@
   .work-send-btn.is-stop:hover {
     transform: none;
     filter: none;
-    box-shadow:
-      0 1px 0 rgba(255,255,255,0.6) inset,
-      0 1px 2px rgba(17,55,25,0.12),
-      0 6px 18px -6px rgba(108,255,127,0.55);
+    box-shadow: var(--shadow-glow);
   }
   .work-send-btn:hover:not(:disabled) > svg { transform: none; }
   .work-icon-btn:hover:not(:disabled) { background: transparent; color: var(--text3); }
@@ -500,13 +483,13 @@
 }
 .ipin {
   width: 30px; height: 30px;
-  border-radius: 9px; border: 1px solid transparent; background: transparent; cursor: pointer;
+  border-radius: var(--radius-md); border: 1px solid transparent; background: transparent; cursor: pointer;
   display: inline-flex; align-items: center; justify-content: center;
   font-size: var(--type-body-sm); color: var(--text3);
   transition: background 0.15s, color 0.15s, border-color 0.15s;
 }
 .ipin.on { color: var(--accent); background: var(--accent-soft); }
-.ipin:hover:not(:disabled) { background: rgba(20,18,12,0.05); color: var(--text); border-color: var(--border); }
+.ipin:hover:not(:disabled) { background: color-mix(in srgb, var(--text) 5%, transparent); color: var(--text); border-color: var(--border); }
 .ipin:disabled { cursor: default; opacity: 0.5; }
 /* "Deep dive" action — the headline gesture on a card. Slightly tinted so
    it reads as the primary action when actions are revealed. */
@@ -532,7 +515,7 @@
 .dchart {
   background: color-mix(in srgb, var(--mood-tint, var(--bg)) 50%, var(--bg));
   border: 1px solid color-mix(in srgb, var(--mood-color, var(--border)) 18%, var(--border));
-  border-radius: 14px;
+  border-radius: var(--radius);
   padding: 14px 12px 8px 12px;
 }
 

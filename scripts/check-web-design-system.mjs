@@ -173,6 +173,7 @@ function stripCssComments(source) {
 const onlyTokens = (value) =>
   value
     .replace(/var\(--[\w-]+\)/g, "")
+    .replace(/(^|[\s,])0(?=$|[\s,])/g, "$1")
     .replace(/[\s,]|!important/g, "") === "";
 
 export function inspectCss(file, source) {

@@ -32,7 +32,7 @@
   color: var(--text);
   font-family: var(--font-display), "Archivo", sans-serif;
   font-size: var(--type-subsection);
-  font-weight: 800;
+  font-weight: var(--weight-heavy);
   letter-spacing: -0.01em;
   line-height: var(--leading-heading);
   text-overflow: ellipsis;

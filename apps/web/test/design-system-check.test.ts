@@ -52,7 +52,8 @@ describe("web design-system check", () => {
     const source = `
       .a { border-radius: 8px; box-shadow: 0 1px 2px rgba(0,0,0,.1); font-size: 13px; font-weight: 650; }
       .b { border-radius: var(--radius); box-shadow: var(--shadow-lift); font-size: var(--type-body); font-weight: var(--weight-bold); }
-      .c { border-radius: 50%; box-shadow: none; }`;
+      .c { border-radius: 50%; box-shadow: none; }
+      .d { border-radius: var(--radius-lg) var(--radius-lg) 0 0; box-shadow: var(--ring-focus), var(--shadow-lift); }`;
     const found = rules(inspectCss(css, source));
     expect(found.filter((rule) => rule === "css-raw-value")).toHaveLength(4);
     expect(found.filter((rule) => rule === "css-raw-color")).toHaveLength(1);

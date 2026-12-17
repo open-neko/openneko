@@ -56,103 +56,60 @@
   "apps/web/src/app/signin/page.tsx": {
     "raw-element": 1
   },
-  "apps/web/src/app/styles/_act-card.css": {
-    "css-raw-value": 2
-  },
   "apps/web/src/app/styles/_agentic.css": {
-    "css-hand-card": 5,
-    "css-raw-value": 17
+    "css-hand-card": 5
   },
   "apps/web/src/app/styles/_answer-blocks.css": {
-    "css-hand-card": 2,
-    "css-raw-value": 21
-  },
-  "apps/web/src/app/styles/_answer-diagram.css": {
-    "css-raw-value": 4
+    "css-hand-card": 2
   },
   "apps/web/src/app/styles/_answer-map.css": {
-    "css-hand-card": 1,
-    "css-raw-value": 8
+    "css-hand-card": 1
   },
   "apps/web/src/app/styles/_answer-tool.css": {
-    "css-hand-card": 1,
-    "css-raw-value": 1
+    "css-hand-card": 1
   },
   "apps/web/src/app/styles/_chat.css": {
-    "css-hand-card": 6,
-    "css-raw-value": 36
+    "css-hand-card": 6
   },
   "apps/web/src/app/styles/_chrome.css": {
-    "css-hand-card": 4,
-    "css-raw-color": 3,
-    "css-raw-value": 9
+    "css-hand-card": 4
   },
   "apps/web/src/app/styles/_composer.css": {
-    "css-hand-card": 9,
-    "css-raw-color": 16,
-    "css-raw-value": 21
+    "css-hand-card": 9
   },
   "apps/web/src/app/styles/_dashboard.css": {
     "css-hand-card": 2,
-    "css-raw-color": 2,
-    "css-raw-value": 34
-  },
-  "apps/web/src/app/styles/_dock.css": {
-    "css-hand-card": 6,
-    "css-raw-color": 5,
-    "css-raw-value": 19
-  },
-  "apps/web/src/app/styles/_entry.css": {
-    "css-hand-card": 7,
-    "css-raw-value": 31
-  },
-  "apps/web/src/app/styles/_library.css": {
-    "css-hand-card": 7,
-    "css-raw-color": 4,
-    "css-raw-value": 41
-  },
-  "apps/web/src/app/styles/_operations.css": {
-    "css-hand-card": 18,
-    "css-raw-color": 18,
-    "css-raw-value": 82
-  },
-  "apps/web/src/app/styles/_print.css": {
     "css-raw-value": 1
   },
+  "apps/web/src/app/styles/_dock.css": {
+    "css-hand-card": 6
+  },
+  "apps/web/src/app/styles/_entry.css": {
+    "css-hand-card": 7
+  },
+  "apps/web/src/app/styles/_library.css": {
+    "css-hand-card": 7
+  },
+  "apps/web/src/app/styles/_operations.css": {
+    "css-hand-card": 18
+  },
   "apps/web/src/app/styles/_profile-review.css": {
-    "css-hand-card": 5,
-    "css-raw-color": 3,
-    "css-raw-value": 12
+    "css-hand-card": 5
   },
   "apps/web/src/app/styles/_rail.css": {
-    "css-hand-card": 6,
-    "css-raw-color": 1,
-    "css-raw-value": 38
-  },
-  "apps/web/src/app/styles/_responsive.css": {
-    "css-raw-value": 9
+    "css-hand-card": 6
   },
   "apps/web/src/app/styles/_run-replay.css": {
-    "css-hand-card": 5,
-    "css-raw-value": 17
+    "css-hand-card": 5
   },
   "apps/web/src/app/styles/_toasts.css": {
-    "css-hand-card": 4,
-    "css-raw-color": 6,
-    "css-raw-value": 11
-  },
-  "apps/web/src/app/styles/_ui.css": {
-    "css-raw-value": 2
+    "css-hand-card": 4
   },
   "apps/web/src/app/styles/_work.css": {
-    "css-hand-card": 17,
-    "css-raw-color": 2,
-    "css-raw-value": 57
+    "css-hand-card": 17
   },
   "apps/web/src/app/styles/_workflows.css": {
-    "css-hand-card": 19,
-    "css-raw-color": 5,
-    "css-raw-value": 45
+    "css-hand-card": 19
   },
   "apps/web/src/components/ActCard.tsx": {
     "title-tooltip": 2

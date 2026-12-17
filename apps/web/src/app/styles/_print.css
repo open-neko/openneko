@@ -120,7 +120,7 @@ html[data-printing] .work-tool-body iframe {
     color: var(--text);
     font-family: var(--font-display), "Archivo", sans-serif;
     font-size: 18pt;
-    font-weight: 850;
+    font-weight: var(--weight-heavy);
     letter-spacing: -0.02em;
     line-height: 1.15;
   }

@@ -30,7 +30,7 @@ body {
   color: var(--text2);
   font-family: var(--font-display), "Archivo", sans-serif;
   font-size: var(--type-caption);
-  font-weight: 800;
+  font-weight: var(--weight-heavy);
 }
 
 .ask-history-count {
@@ -39,11 +39,11 @@ body {
   min-width: 19px;
   height: 19px;
   padding-inline: 5px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--neutral);
   color: var(--text2);
   font-size: var(--type-label);
-  font-weight: 700;
+  font-weight: var(--weight-bold);
 }
 
 .ask-history-new {
@@ -55,12 +55,12 @@ body {
   gap: 5px;
   padding: 5px 8px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: var(--card);
   color: var(--accent);
   font-family: var(--font-body), "Manrope", sans-serif;
   font-size: var(--type-caption);
-  font-weight: 750;
+  font-weight: var(--weight-heavy);
   cursor: pointer;
 }
 
@@ -82,7 +82,7 @@ body {
   position: relative;
   display: flex;
   align-items: center;
-  border-radius: 9px;
+  border-radius: var(--radius-md);
 }
 
 .ask-history-row:hover,
@@ -91,7 +91,7 @@ body {
 }
 
 .ask-history-row.is-active {
-  box-shadow: inset 2px 0 0 var(--accent);
+  box-shadow: var(--bar-accent);
 }
 
 .ask-history-row-main {
@@ -109,7 +109,7 @@ body {
   width: 5px;
   height: 5px;
   flex: 0 0 auto;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--text3);
 }
 
@@ -127,7 +127,7 @@ body {
   overflow: hidden;
   color: var(--text2);
   font-size: var(--type-body-sm);
-  font-weight: 650;
+  font-weight: var(--weight-bold);
   line-height: 1.25;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -135,7 +135,7 @@ body {
 
 .ask-history-row.is-active .ask-history-row-title {
   color: var(--text);
-  font-weight: 750;
+  font-weight: var(--weight-heavy);
 }
 
 .ask-history-row-time {
@@ -151,7 +151,7 @@ body {
   display: grid;
   place-items: center;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: transparent;
   color: var(--text3);
   cursor: pointer;
@@ -195,7 +195,7 @@ body {
     padding: 16px 9px 14px;
     background: color-mix(in srgb, var(--card) 96%, transparent);
     border-right: 1px solid var(--border);
-    box-shadow: 1px 0 0 rgba(20, 18, 12, 0.02);
+    box-shadow: var(--shadow-edge);
   }
 
   .app-rail-brand {
@@ -211,7 +211,7 @@ body {
     align-items: center;
     color: inherit;
     text-decoration: none;
-    border-radius: 8px;
+    border-radius: var(--radius-md);
   }
 
   .app-rail-brand-link:focus-visible {
@@ -265,7 +265,7 @@ body {
     position: relative;
     width: 64px;
     min-height: 62px;
-    border-radius: 14px;
+    border-radius: var(--radius);
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -284,7 +284,7 @@ body {
 
   .app-rail-short {
     font-size: var(--type-label);
-    font-weight: 700;
+    font-weight: var(--weight-bold);
     line-height: 1;
     color: currentColor;
   }
@@ -311,7 +311,7 @@ body {
     top: 50%;
     width: 3px;
     height: 22px;
-    border-radius: 0 3px 3px 0;
+    border-radius: 0 var(--radius-2xs) var(--radius-2xs) 0;
     background: var(--accent);
     transform: translateY(-50%);
   }
@@ -323,14 +323,14 @@ body {
     min-width: 16px;
     height: 16px;
     padding: 0 4px;
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
     display: grid;
     place-items: center;
     background: var(--accent);
     color: var(--on-accent);
     border: 1.5px solid var(--card);
     font-size: var(--type-label);
-    font-weight: 700;
+    font-weight: var(--weight-bold);
     line-height: 1;
   }
 
@@ -394,7 +394,7 @@ body {
   }
 
   .app-rail-nav::-webkit-scrollbar-thumb {
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
     background: var(--border);
   }
 
@@ -446,7 +446,7 @@ body {
     display: grid;
     font-family: var(--font-display), "Archivo", sans-serif;
     font-size: var(--type-section);
-    font-weight: 800;
+    font-weight: var(--weight-heavy);
     letter-spacing: -0.02em;
     line-height: 1;
     color: var(--text);
@@ -457,13 +457,13 @@ body {
     display: inline-flex;
     align-items: center;
     border: 0;
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
     background: var(--neutral);
     color: var(--text2);
     padding: 2px 7px;
     font-family: var(--font-body), "Manrope", sans-serif;
     font-size: var(--type-label);
-    font-weight: 700;
+    font-weight: var(--weight-bold);
     line-height: 1.4;
     white-space: nowrap;
   }
@@ -491,7 +491,7 @@ body {
     justify-content: flex-start;
     gap: 11px;
     padding: 9px 11px;
-    border-radius: 10px;
+    border-radius: var(--radius-inner);
     color: var(--text2);
   }
 
@@ -507,7 +507,7 @@ body {
     text-overflow: ellipsis;
     white-space: nowrap;
     font-size: var(--type-body);
-    font-weight: 600;
+    font-weight: var(--weight-semibold);
   }
 
   .app-rail-short {
@@ -515,7 +515,7 @@ body {
   }
 
   .app-rail-link.is-active {
-    font-weight: 700;
+    font-weight: var(--weight-bold);
   }
 
   .app-rail-link.is-active::before {
@@ -550,7 +550,7 @@ body {
     color: var(--text2);
     font-family: var(--font-display), "Archivo", sans-serif;
     font-size: var(--type-caption);
-    font-weight: 800;
+    font-weight: var(--weight-heavy);
   }
 
   .ask-history-count {
@@ -559,11 +559,11 @@ body {
     min-width: 19px;
     height: 19px;
     padding-inline: 5px;
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
     background: var(--neutral);
     color: var(--text2);
     font-size: var(--type-label);
-    font-weight: 700;
+    font-weight: var(--weight-bold);
   }
 
   .ask-history-new {
@@ -575,12 +575,12 @@ body {
     gap: 5px;
     padding: 5px 8px;
     border: 1px solid var(--border);
-    border-radius: 8px;
+    border-radius: var(--radius-md);
     background: var(--card);
     color: var(--accent);
     font-family: var(--font-body), "Manrope", sans-serif;
     font-size: var(--type-caption);
-    font-weight: 750;
+    font-weight: var(--weight-heavy);
     cursor: pointer;
   }
 
@@ -602,7 +602,7 @@ body {
     position: relative;
     display: flex;
     align-items: center;
-    border-radius: 9px;
+    border-radius: var(--radius-md);
   }
 
   .ask-history-row:hover,
@@ -611,7 +611,7 @@ body {
   }
 
   .ask-history-row.is-active {
-    box-shadow: inset 2px 0 0 var(--accent);
+    box-shadow: var(--bar-accent);
   }
 
   .ask-history-row-main {
@@ -629,7 +629,7 @@ body {
     width: 5px;
     height: 5px;
     flex: 0 0 auto;
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
     background: var(--text3);
   }
 
@@ -647,7 +647,7 @@ body {
     overflow: hidden;
     color: var(--text2);
     font-size: var(--type-body-sm);
-    font-weight: 650;
+    font-weight: var(--weight-bold);
     line-height: 1.25;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -655,7 +655,7 @@ body {
 
   .ask-history-row.is-active .ask-history-row-title {
     color: var(--text);
-    font-weight: 750;
+    font-weight: var(--weight-heavy);
   }
 
   .ask-history-row-time {
@@ -671,7 +671,7 @@ body {
     display: grid;
     place-items: center;
     border: 0;
-    border-radius: 8px;
+    border-radius: var(--radius-md);
     background: transparent;
     color: var(--text3);
     cursor: pointer;
@@ -777,10 +777,10 @@ body {
   align-items: center;
   min-height: var(--control-sm);
   padding: 0 12px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   color: var(--text2);
   font-size: var(--type-body-sm);
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
   text-decoration: none;
 }
 

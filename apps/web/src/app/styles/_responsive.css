@@ -100,7 +100,7 @@ html body[data-scroll-locked] { overflow: visible !important; }
   .pill { padding: 9px 14px; font-size: var(--type-body); }
 
   /* Greeting / eyebrow scale down so the headline doesn't crush. */
-  .greet { font-size: 34px; margin-bottom: 6px; }
+  .greet { font-size: var(--type-hero-sm); margin-bottom: 6px; }
   .greet-sub { font-size: var(--type-body-lg); margin-bottom: 26px; }
   .greet-sub-quote { font-size: var(--type-subsection); margin-bottom: 26px; padding-left: 12px; }
   .greet-eyebrow { font-size: var(--type-label); gap: 10px; }
@@ -110,8 +110,8 @@ html body[data-scroll-locked] { overflow: visible !important; }
   .briefing-tributary-title { font-size: var(--type-label); }
 
   /* Insight card — keep the left mood-bar but reclaim horizontal room. */
-  .icard { padding: 18px 18px 18px 22px; border-radius: 16px; }
-  .inum { font-size: 22px; min-width: 32px; }
+  .icard { padding: 18px 18px 18px 22px; border-radius: var(--radius-xl); }
+  .inum { font-size: var(--type-title); min-width: 32px; }
   .itext { font-size: var(--type-body-lg); }
   .iactions { top: 10px; right: 10px; }
   .ipin { width: 34px; height: 34px; }
@@ -132,12 +132,12 @@ html body[data-scroll-locked] { overflow: visible !important; }
   .run-followup-btn { align-self: flex-start; }
   .run-header-meta { font-size: var(--type-body-sm); }
   .run-phase-strip { flex-wrap: wrap; gap: 6px; }
-  .run-output-card, .run-action-card { padding: 16px 16px; border-radius: 14px; }
+  .run-output-card, .run-action-card { padding: 16px 16px; border-radius: var(--radius); }
 
   /* Actions — row buttons wrap so primary/destructive stay full-tappable
      instead of stretching past the card. */
-  .act-card { padding: 14px 14px; border-radius: 14px; }
-  .act-row { padding: 12px 12px; border-radius: 12px; }
+  .act-card { padding: 14px 14px; border-radius: var(--radius); }
+  .act-row { padding: 12px 12px; border-radius: var(--radius-lg); }
   .act-row-actions { flex-wrap: wrap; row-gap: 8px; }
   .act-row-btn { flex: 1 1 auto; min-width: 0; text-align: center; }
 
@@ -148,10 +148,10 @@ html body[data-scroll-locked] { overflow: visible !important; }
   /* Builder chat min-height was 520px — too tall to be useful on a phone. */
   .builder-chat { min-height: 360px; padding: 14px 14px 12px; }
   .builder-msgs { max-height: 460px; }
-  .builder-input { font-size: 16px; }
+  .builder-input { font-size: var(--type-subsection); }
 
   /* Modal — full-width with comfortable side gutters. */
-  .modal-card { width: calc(100vw - 24px); max-width: 100%; padding: 22px; border-radius: 18px; }
+  .modal-card { width: calc(100vw - 24px); max-width: 100%; padding: 22px; border-radius: var(--radius-2xl); }
   .modal-actions { flex-wrap: wrap; }
   .modal-btn { flex: 1 1 auto; }
 
@@ -164,7 +164,7 @@ html body[data-scroll-locked] { overflow: visible !important; }
 /* ── SMALL PHONE POLISH ── */
 @media (max-width: 380px) {
   .root { padding-left: 14px; padding-right: 14px; }
-  .greet { font-size: 30px; }
+  .greet { font-size: var(--type-figure); }
   .pill { padding: 8px 12px; font-size: var(--type-body); }
   .icard { padding: 16px 14px 16px 18px; }
   .act-row-btn { font-size: var(--type-body-sm); padding: 10px 12px; }

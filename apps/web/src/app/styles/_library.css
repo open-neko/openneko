@@ -38,7 +38,7 @@
 .library-browser-list > li[data-selected="true"] { background: var(--accent-soft); }
 .library-browser-list > li > svg { flex-shrink: 0; color: var(--text3); }
 .library-browser-row-copy { display: grid; gap: 4px; min-width: 0; flex: 1; }
-.library-browser-row-copy > a { font-weight: 700; color: var(--text); text-decoration: none; overflow-wrap: anywhere; }
+.library-browser-row-copy > a { font-weight: var(--weight-bold); color: var(--text); text-decoration: none; overflow-wrap: anywhere; }
 .library-browser-row-copy > a:hover { color: var(--accent); text-decoration: underline; }
 .library-browser-row-copy > span, .library-browser-row-copy > small {
   color: var(--text2); font-size: var(--type-body-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
@@ -89,7 +89,7 @@
   overflow: hidden;
   border-bottom: 1px solid var(--text);
   background:
-    linear-gradient(90deg, transparent calc(100% - 1px), rgba(255, 255, 255, 0.055) calc(100% - 1px)),
+    linear-gradient(90deg, transparent calc(100% - 1px), color-mix(in srgb, var(--card) 5.5%, transparent) calc(100% - 1px)),
     var(--text);
   background-size: 78px 100%;
   color: var(--bg);
@@ -109,7 +109,7 @@
   margin: 0;
   color: color-mix(in srgb, var(--bg) 58%, var(--text));
   font-size: var(--type-caption);
-  font-weight: 800;
+  font-weight: var(--weight-heavy);
   line-height: 1.35;
 }
 
@@ -122,8 +122,8 @@
   overflow-wrap: anywhere;
   color: var(--bg);
   font-family: var(--font-display), "Archivo", sans-serif;
-  font-size: clamp(34px, 4vw, 52px);
-  font-weight: 900;
+  font-size: var(--type-fluid-hero);
+  font-weight: var(--weight-heavy);
   letter-spacing: -0.055em;
   line-height: 0.94;
 }
@@ -141,15 +141,15 @@
   flex-direction: column;
   justify-content: center;
   padding: 14px 20px;
-  border-left: 1px solid rgba(255, 255, 255, 0.14);
+  border-left: 1px solid color-mix(in srgb, var(--card) 14%, transparent);
 }
 
 .library-head-stats strong {
   overflow-wrap: anywhere;
   color: var(--bg);
   font-family: var(--font-display), "Archivo", sans-serif;
-  font-size: 28px;
-  font-weight: 900;
+  font-size: var(--type-figure);
+  font-weight: var(--weight-heavy);
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.05em;
   line-height: 0.9;
@@ -159,7 +159,7 @@
   margin-top: 7px;
   color: color-mix(in srgb, var(--bg) 56%, var(--text));
   font-size: var(--type-caption);
-  font-weight: 800;
+  font-weight: var(--weight-heavy);
   line-height: 1;
 }
 
@@ -209,7 +209,7 @@
   display: block;
   color: var(--text3);
   font-size: var(--type-caption);
-  font-weight: 500;
+  font-weight: var(--weight-medium);
   line-height: var(--leading-compact);
 }
 
@@ -219,7 +219,7 @@
   color: var(--text);
   font-family: var(--font-display), "Archivo", sans-serif;
   font-size: var(--type-section);
-  font-weight: 800;
+  font-weight: var(--weight-heavy);
   letter-spacing: -0.035em;
   line-height: 1.1;
 }
@@ -228,7 +228,7 @@
   color: var(--text3);
   font-variant-numeric: tabular-nums;
   font-size: var(--type-caption);
-  font-weight: 700;
+  font-weight: var(--weight-bold);
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.1em;
 }
@@ -237,7 +237,7 @@
   color: var(--text3);
   font-family: var(--font-mono);
   font-size: var(--type-label);
-  font-weight: 700;
+  font-weight: var(--weight-bold);
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.04em;
 }
@@ -264,7 +264,7 @@
 .library-error strong {
   color: var(--danger);
   font-size: var(--type-body-sm);
-  font-weight: 800;
+  font-weight: var(--weight-heavy);
 }
 
 .library-error span {
@@ -330,7 +330,7 @@ section.library-empty [data-ui-empty-state-title] {
   color: var(--text);
   font-family: var(--font-display), "Archivo", sans-serif;
   font-size: var(--type-section);
-  font-weight: 800;
+  font-weight: var(--weight-heavy);
   letter-spacing: -0.03em;
 }
 
@@ -388,14 +388,14 @@ section.library-empty [data-ui-empty-state-body] {
   color: var(--warn-ink);
   font-variant-numeric: tabular-nums;
   font-size: var(--type-caption);
-  font-weight: 700;
+  font-weight: var(--weight-bold);
 }
 
 .memory-review-copy p {
   margin: 0;
   color: var(--text);
   font-size: var(--type-subsection);
-  font-weight: 700;
+  font-weight: var(--weight-bold);
   line-height: var(--leading-heading);
 }
 
@@ -439,7 +439,7 @@ section.library-empty [data-ui-empty-state-body] {
 .skills-table-head span {
   color: var(--text3);
   font-size: var(--type-caption);
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
 }
 
 .memory-index,
@@ -496,7 +496,7 @@ section.library-empty [data-ui-empty-state-body] {
   overflow: hidden;
   color: var(--text);
   font-size: var(--type-body-sm);
-  font-weight: 800;
+  font-weight: var(--weight-heavy);
   text-overflow: ellipsis;
   text-transform: capitalize;
   white-space: nowrap;
@@ -516,7 +516,7 @@ section.library-empty [data-ui-empty-state-body] {
   overflow: hidden;
   color: var(--text3);
   font-size: var(--type-caption);
-  font-weight: 700;
+  font-weight: var(--weight-bold);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -535,7 +535,7 @@ section.library-empty [data-ui-empty-state-body] {
   margin: 0;
   color: var(--text);
   font-size: var(--type-body);
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
   line-height: 1.52;
 }
 
@@ -581,7 +581,7 @@ section.library-empty [data-ui-empty-state-body] {
   color: var(--text);
   font-family: var(--font-display), "Archivo", sans-serif;
   font-size: var(--type-subsection);
-  font-weight: 800;
+  font-weight: var(--weight-heavy);
   letter-spacing: -0.025em;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -659,7 +659,7 @@ section.library-empty [data-ui-empty-state-body] {
   color: color-mix(in srgb, var(--bg) 76%, var(--text));
   font-family: var(--font-body), "Manrope", sans-serif;
   font-size: var(--type-body);
-  font-weight: 550;
+  font-weight: var(--weight-semibold);
   letter-spacing: 0;
   line-height: 1.52;
   text-overflow: clip;
@@ -676,7 +676,7 @@ section.library-empty [data-ui-empty-state-body] {
   margin-bottom: 5px;
   color: var(--success);
   font-size: var(--type-caption);
-  font-weight: 800;
+  font-weight: var(--weight-heavy);
   text-decoration: none;
 }
 
@@ -726,7 +726,7 @@ section.library-empty [data-ui-empty-state-body] {
   padding: 5px 8px 5px 4px;
   background: none;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   color: inherit;
   text-align: left;
   cursor: pointer;
@@ -744,7 +744,7 @@ section.library-empty [data-ui-empty-state-body] {
 
 .skill-file-btn[aria-pressed="true"] {
   background: var(--card);
-  box-shadow: inset 2.5px 0 0 var(--accent);
+  box-shadow: var(--bar-accent);
 }
 
 .skill-file-btn > svg {
@@ -762,7 +762,7 @@ section.library-empty [data-ui-empty-state-body] {
   overflow: hidden;
   color: var(--text);
   font-size: var(--type-caption);
-  font-weight: 700;
+  font-weight: var(--weight-bold);
   line-height: 1.35;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -801,14 +801,14 @@ section.library-empty [data-ui-empty-state-body] {
   color: var(--text3);
   font-family: var(--font-display), "Archivo", sans-serif;
   font-size: var(--type-caption);
-  font-weight: 800;
+  font-weight: var(--weight-heavy);
 }
 
 .skill-file-id > strong {
   min-width: 0;
   font-family: var(--font-mono);
   font-size: var(--type-subsection);
-  font-weight: 700;
+  font-weight: var(--weight-bold);
   letter-spacing: -0.01em;
   color: var(--text);
   overflow-wrap: anywhere;
@@ -868,7 +868,7 @@ section.library-empty [data-ui-empty-state-body] {
   margin-bottom: 16px;
   color: var(--danger);
   font-size: var(--type-body-sm);
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
 }
 
 .skill-instructions {
@@ -881,7 +881,7 @@ section.library-empty [data-ui-empty-state-body] {
   margin: 0 0 24px;
   color: var(--text2);
   font-size: var(--type-body);
-  font-weight: 550;
+  font-weight: var(--weight-semibold);
   line-height: 1.58;
 }
 
@@ -917,7 +917,7 @@ section.library-empty [data-ui-empty-state-body] {
   margin: 1.65em 0 0.55em;
   color: var(--text);
   font-family: var(--font-display), "Archivo", sans-serif;
-  font-weight: 800;
+  font-weight: var(--weight-heavy);
   letter-spacing: -0.035em;
   line-height: 1.15;
 }
@@ -1024,7 +1024,7 @@ section.library-empty [data-ui-empty-state-body] {
 .library-markdown th {
   color: var(--text2);
   font-size: var(--type-caption);
-  font-weight: 800;
+  font-weight: var(--weight-heavy);
   white-space: nowrap;
 }
 
@@ -1113,7 +1113,7 @@ section.library-empty [data-ui-empty-state-body] {
     min-width: 0;
     margin: 0 10px 10px;
     padding-right: 0;
-    border: 1px solid rgba(255, 255, 255, 0.14);
+    border: 1px solid color-mix(in srgb, var(--card) 14%, transparent);
   }
 
   .library-head-stats > div {
@@ -1123,11 +1123,11 @@ section.library-empty [data-ui-empty-state-body] {
   }
 
   .library-head-stats > div + div {
-    border-left: 1px solid rgba(255, 255, 255, 0.14);
+    border-left: 1px solid color-mix(in srgb, var(--card) 14%, transparent);
   }
 
   .library-head-stats strong {
-    font-size: 22px;
+    font-size: var(--type-title);
   }
 
   .library-head-stats span {
@@ -1176,7 +1176,7 @@ section.library-empty [data-ui-empty-state-body] {
   }
 
   .library-head-title h1 {
-    font-size: 34px;
+    font-size: var(--type-hero-sm);
   }
 
   .library-main {
@@ -1378,7 +1378,7 @@ section.library-empty [data-ui-empty-state-body] {
   flex-shrink: 0;
   color: var(--text);
   font-size: var(--type-subsection);
-  font-weight: 850;
+  font-weight: var(--weight-heavy);
   letter-spacing: -0.035em;
   line-height: 1;
   white-space: nowrap;
@@ -1388,7 +1388,7 @@ section.library-empty [data-ui-empty-state-body] {
   margin: 0;
   color: var(--text3);
   font-size: var(--type-caption);
-  font-weight: 500;
+  font-weight: var(--weight-medium);
   letter-spacing: 0;
   text-transform: none;
 }
@@ -1505,7 +1505,7 @@ section.library-empty [data-ui-empty-state-body] {
   margin-top: 5px;
   color: var(--text2);
   font-size: var(--type-caption);
-  font-weight: 500;
+  font-weight: var(--weight-medium);
   line-height: var(--leading-compact);
 }
 
@@ -1566,7 +1566,7 @@ section.library-empty [data-ui-empty-state-body] {
 .document-library .library-concept-body :where(h3, h4, h5) {
   margin: 1.3em 0 0.45em;
   font-family: var(--font-display), "Archivo", sans-serif;
-  font-weight: 750;
+  font-weight: var(--weight-heavy);
   letter-spacing: -0.02em;
   line-height: var(--leading-heading);
 }
@@ -1596,7 +1596,7 @@ section.library-empty [data-ui-empty-state-body] {
 .document-library .library-concept-evidence > div > span {
   color: var(--text3);
   font-size: var(--type-label);
-  font-weight: 700;
+  font-weight: var(--weight-bold);
 }
 
 .document-library .library-concept-evidence p {
@@ -1646,7 +1646,7 @@ section.library-empty [data-ui-empty-state-body] {
 
 .document-library .library-section-head span {
   font-family: var(--font-body), "Manrope", sans-serif;
-  font-weight: 650;
+  font-weight: var(--weight-bold);
   letter-spacing: 0;
   text-transform: none;
 }
@@ -1680,14 +1680,14 @@ section.library-empty [data-ui-empty-state-body] {
   color: var(--text2);
   font-family: var(--font-body), "Manrope", sans-serif;
   font-size: var(--type-caption);
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
   letter-spacing: 0;
   text-transform: none;
 }
 
 .document-library .memory-review-meta span:first-child {
   color: var(--text);
-  font-weight: 700;
+  font-weight: var(--weight-bold);
 }
 
 .document-library section.library-empty {

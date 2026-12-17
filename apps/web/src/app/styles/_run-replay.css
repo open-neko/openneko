@@ -2,7 +2,7 @@
   margin: 8px 0 24px;
   padding: 14px 16px;
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: var(--radius);
   background: var(--card);
   color: var(--text2);
   font-size: var(--type-body);
@@ -53,7 +53,7 @@
 .run-api-metrics dt {
   color: var(--text3);
   font-size: var(--type-caption);
-  font-weight: 750;
+  font-weight: var(--weight-heavy);
 }
 
 .run-api-metrics dd {
@@ -62,7 +62,7 @@
   color: var(--text);
   font-variant-numeric: tabular-nums;
   font-size: var(--type-body-sm);
-  font-weight: 700;
+  font-weight: var(--weight-bold);
 }
 
 .run-api-error {
@@ -110,7 +110,7 @@
 .run-api-progress-track {
   height: 7px;
   overflow: hidden;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--neutral);
 }
 
@@ -148,7 +148,7 @@
   margin: 0;
   color: var(--text2);
   font-size: var(--type-caption);
-  font-weight: 750;
+  font-weight: var(--weight-heavy);
 }
 
 .run-api-json pre {
@@ -191,7 +191,7 @@
   color: var(--text);
   font-family: var(--font-display), "Archivo", sans-serif;
   font-size: var(--type-section);
-  font-weight: 800;
+  font-weight: var(--weight-heavy);
   letter-spacing: -0.02em;
   line-height: var(--leading-heading);
 }
@@ -216,7 +216,7 @@
   overflow: hidden;
   padding: 20px 22px 17px 26px;
   border: 1px solid var(--border);
-  border-radius: 18px;
+  border-radius: var(--radius-2xl);
   background: var(--card);
   box-shadow: var(--shadow);
   animation: run-card-reveal 320ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
@@ -277,11 +277,11 @@
   gap: 5px;
   min-height: 24px;
   padding: 4px 8px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--neutral);
   color: var(--text2);
   font-size: var(--type-caption);
-  font-weight: 800;
+  font-weight: var(--weight-heavy);
   line-height: 1;
 }
 
@@ -311,7 +311,7 @@
   color: var(--text);
   font-family: var(--font-display), "Archivo", sans-serif;
   font-size: var(--type-page);
-  font-weight: 800;
+  font-weight: var(--weight-heavy);
   letter-spacing: -0.035em;
   line-height: var(--leading-page);
   overflow-wrap: anywhere;
@@ -390,7 +390,7 @@
 .run-no-actions > span {
   width: 6px;
   height: 6px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--border);
 }
 
@@ -423,7 +423,7 @@
   padding: 11px 2px;
   color: var(--text2);
   font-size: var(--type-body-sm);
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
   list-style: none;
   display: flex;
   align-items: center;
@@ -435,7 +435,7 @@
   color: var(--text3);
   font-variant-numeric: tabular-nums;
   font-size: var(--type-label);
-  font-weight: 500;
+  font-weight: var(--weight-medium);
 }
 
 .run-expander-summary::-webkit-details-marker { display: none; }
@@ -464,12 +464,12 @@
 .run-evt-message li { margin-bottom: 2px; }
 .run-evt-message code {
   background: var(--neutral);
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
   padding: 0 4px;
   font-family: var(--font-mono);
   font-size: var(--type-body-sm);
 }
-.run-evt-message strong { font-weight: 700; }
+.run-evt-message strong { font-weight: var(--weight-bold); }
 .run-evt-message em { font-style: italic; }
 .run-evt-message a { color: var(--accent); }
 .run-evt-message pre {
@@ -492,7 +492,7 @@
 }
 .run-evt-message thead th {
   text-align: left;
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
   color: var(--text2);
   border-bottom: 1px solid var(--border);
   padding: 5px 12px 5px 0;
@@ -561,7 +561,7 @@
 
   .run-finding-card {
     padding: 17px 16px 14px 20px;
-    border-radius: 16px;
+    border-radius: var(--radius-xl);
   }
 
   .run-finding-head {
