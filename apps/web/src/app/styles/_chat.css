@@ -1005,6 +1005,13 @@ a.chat-bot-chip:hover {
   font-size: var(--type-body);
 }
 
+.chat-bot-reactions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
 .chat-quote {
   display: flex;
   width: 100%;
