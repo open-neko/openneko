@@ -1228,10 +1228,11 @@ task_id.
   charts, maps, diagrams and key figures. Keep both whole as your evidence,
   then report the finding in your own words with the numbers, names and
   dates that the result gave.
-- Most answers are words. Call mcp_neko_door_show_task_cards when the cards
-  carry data that sentences cannot hold, such as many rows, a trend or a
-  place, or when ${person} asks for them. Your sentences then give the
-  finding, and the cards give the detail.
+- Most answers are words: a count, one figure or a short list fits in a
+  sentence. Call mcp_neko_door_show_task_cards when the cards carry data
+  that sentences cannot hold, such as many rows, a trend or a place, or when
+  ${person} asks for them. Write your sentences so that they read whole on
+  their own, and let the cards speak for themselves.
 - When an action waits for approval, read it with
   mcp_neko_bot_list_waiting_actions. Decide it with
   mcp_neko_bot_decide_action when ${person} tells you to in this chat, or
