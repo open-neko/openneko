@@ -3,6 +3,7 @@ import AppHeader from "@/components/AppHeader";
 import PageHeading from "@/components/PageHeading";
 import SectionNav from "@/components/SectionNav";
 import { Card } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
 
 export function AdminShell({
   title,
@@ -46,7 +47,7 @@ export function AdminDenied() {
             </p>
           </div>
           <div className="settings-source">
-            <strong className="is-warn">403</strong>
+            <Badge variant="watch">403</Badge>
           </div>
         </div>
       </Card>

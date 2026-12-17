@@ -1624,29 +1624,6 @@ html[data-density="compact"] .operations-root .operations-layout {
   font-size: var(--type-body-sm);
 }
 
-.work-history-close {
-  width: 38px;
-  height: 38px;
-  flex: 0 0 auto;
-  display: grid;
-  place-items: center;
-  border: 1px solid var(--border);
-  border-radius: 50%;
-  background: var(--card);
-  color: var(--text2);
-  cursor: pointer;
-}
-
-.work-history-close svg {
-  width: 17px;
-  height: 17px;
-}
-
-.work-history-close:hover {
-  border-color: var(--text);
-  color: var(--text);
-}
-
 .work-history-panel {
   min-height: 0;
   flex: 1;
@@ -1714,7 +1691,6 @@ html[data-density="compact"] .operations-root .operations-layout {
 }
 
 .work-command-action:focus-visible,
-.work-history-close:focus-visible,
 .work-history-panel :where(a, button):focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
@@ -1791,15 +1767,10 @@ html[data-density="compact"] .operations-root .operations-layout {
     );
   }
 
-  .work-command-surface .work-icon-btn,
   .work-command-surface .work-send-btn {
     min-width: var(--control-touch);
     height: var(--control-touch);
     min-height: var(--control-touch);
-  }
-
-  .work-command-surface .work-icon-btn {
-    width: var(--control-touch);
   }
 
   .work-history-scrim {
@@ -1827,15 +1798,8 @@ html[data-density="compact"] .operations-root .operations-layout {
 
 @media (pointer: coarse) {
   .work-command-action,
-  .work-command-surface .work-icon-btn,
   .work-command-surface .work-send-btn {
     min-height: var(--control-touch);
-  }
-
-  .work-command-surface .work-icon-btn {
-    width: var(--control-touch);
-    min-width: var(--control-touch);
-    height: var(--control-touch);
   }
 }
 

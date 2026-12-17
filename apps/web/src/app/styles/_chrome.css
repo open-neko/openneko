@@ -161,9 +161,6 @@ body:has(.app-rail-wrap) .app-header.has-context {
 .settings-backlink:hover .settings-backlink-arrow {
   transform: translateX(-3px);
 }
-
-/* ─── PILLS (segmented tab/selector — e.g. business-profile, role views) ─── */
-.pills { display: flex; flex-wrap: wrap; gap: 8px; }
 .pill {
   display: inline-flex;
   align-items: center;

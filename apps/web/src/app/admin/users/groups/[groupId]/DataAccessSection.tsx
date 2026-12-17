@@ -11,6 +11,7 @@ import { Field, Input, NativeSelect } from "@/components/ui/field";
 import { Segment, SegmentedControl } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Card } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
 
 export type DataAccessRuleView = {
   id: string;
@@ -146,7 +147,7 @@ export function DataAccessSection({
           </p>
         </div>
         <div className="settings-source">
-          <strong className={enabled ? "is-ok" : ""}>{enabled ? "On" : "Off"}</strong>
+          <Badge variant={enabled ? "success" : "muted"}>{enabled ? "On" : "Off"}</Badge>
         </div>
       </div>
 

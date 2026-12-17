@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Field, Input, NativeSelect } from "@/components/ui/field";
 import { Alert } from "@/components/ui/alert";
 import { Card } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
 
 const MAGIC_LINK = "magic-link";
 
@@ -190,7 +191,7 @@ function StatusBanner({ status }: { status: Status }) {
             </p>
           </div>
           <div className="settings-source">
-            <strong className="is-ok">Live</strong>
+            <Badge variant="success">Live</Badge>
           </div>
         </div>
       </Card>
@@ -223,7 +224,7 @@ function StatusBanner({ status }: { status: Status }) {
           </p>
         </div>
         <div className="settings-source">
-          <strong className="is-warn">Setup</strong>
+          <Badge variant="watch">Setup</Badge>
         </div>
       </div>
     </Card>
@@ -295,7 +296,7 @@ function DeliverySection({
         </div>
         {active ? (
           <div className="settings-source">
-            <strong className="is-ok">{active.label} configured</strong>
+            <Badge variant="success">{active.label} configured</Badge>
           </div>
         ) : null}
       </div>

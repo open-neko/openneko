@@ -9,6 +9,7 @@ import AdminLoad from "@/app/admin/AdminLoad";
 import type { AdminOverview, SigninStatus } from "@/app/admin/page";
 import SetupWizard from "./SetupWizard";
 import { Card } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
 
 type WizardInitial = Parameters<typeof SetupWizard>[0]["initial"];
 
@@ -241,12 +242,17 @@ function SettingsIndex({
                 <p className="settings-card-copy">{card.copy}</p>
                 {card.status ? (
                   <div className="settings-index-card-foot">
-                    <span
-                      className="settings-index-status"
-                      data-tone={card.statusTone ?? "neutral"}
+                    <Badge
+                      variant={
+                        card.statusTone === "success"
+                          ? "success"
+                          : card.statusTone === "watch"
+                            ? "watch"
+                            : "muted"
+                      }
                     >
                       {card.status}
-                    </span>
+                    </Badge>
                   </div>
                 ) : null}
               </Card>

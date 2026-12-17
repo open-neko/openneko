@@ -265,42 +265,6 @@ textarea.entry-control {
   resize: vertical;
 }
 
-.entry-chip-grid {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.entry-chip {
-  min-height: 42px;
-  padding: 8px 15px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-pill);
-  background: var(--card);
-  color: var(--text2);
-  font-family: var(--font-body), "Manrope", sans-serif;
-  font-size: var(--type-body-sm);
-  font-weight: var(--weight-bold);
-  cursor: pointer;
-  transition:
-    color 0.15s ease,
-    border-color 0.15s ease,
-    background 0.15s ease,
-    transform 0.15s ease;
-}
-
-.entry-chip:hover {
-  border-color: var(--accent);
-  color: var(--accent);
-  transform: translateY(-1px);
-}
-
-.entry-chip.is-selected {
-  border-color: var(--text);
-  background: var(--text);
-  color: var(--bg);
-}
-
 .entry-inline {
   display: flex;
   gap: 8px;
@@ -565,7 +529,6 @@ body:has(.setup-entry-shell) .cdock-wrap {
     animation: none;
   }
 
-  .entry-chip,
   [data-ui-button] {
     transition: none;
   }

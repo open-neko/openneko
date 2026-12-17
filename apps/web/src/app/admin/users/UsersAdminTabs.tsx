@@ -8,6 +8,7 @@ import { GroupsPanel } from "./GroupsPanel";
 import { IdpRulesPanel, type IdpRuleView } from "./IdpRulesPanel";
 import { UsersClient, type AdminUserRow } from "./UsersClient";
 import { Card } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
 
 export type UsersAdminTab = "users" | "groups" | "idp-rules" | "devices";
 
@@ -61,7 +62,7 @@ export function UsersAdminTabs({
               </p>
             </div>
             <div className="settings-source">
-              <strong>{users.length} total</strong>
+              <Badge variant="muted">{users.length} total</Badge>
             </div>
           </div>
           <UsersClient

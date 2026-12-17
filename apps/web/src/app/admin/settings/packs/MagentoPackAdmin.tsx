@@ -402,7 +402,7 @@ export default function MagentoPackAdmin() {
                 <p className="settings-card-copy">Version {status.version} · installed {status.installedAt ? <LocalDateTime value={status.installedAt} fallback="recently" /> : "recently"}</p>
               </div>
               <div className="settings-source">
-                <strong className={doctor?.status === "blocked" ? "is-warn" : "is-ok"}>{healthLabel(doctor?.status ?? status.status)}</strong>
+                <Badge variant={doctor?.status === "blocked" ? "watch" : "success"}>{healthLabel(doctor?.status ?? status.status)}</Badge>
               </div>
             </div>
             {status.lastError ? <p className="mt-3 text-sm text-danger">{status.lastError}</p> : null}

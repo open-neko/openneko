@@ -92,7 +92,6 @@ html body[data-scroll-locked] { overflow: visible !important; }
 
   /* Dashboard role pills — comfortable wrap, no overflow. */
   .dash-meta { gap: 8px; margin-bottom: 24px; }
-  .pills { gap: 6px; }
   .pill { padding: 9px 14px; font-size: var(--type-body); }
 
   /* Greeting / eyebrow scale down so the headline doesn't crush. */

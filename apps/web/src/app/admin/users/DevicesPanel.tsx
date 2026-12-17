@@ -48,7 +48,7 @@ export function DevicesPanel({ devices }: { devices: DeviceRow[] }) {
           </p>
         </div>
         <div className="settings-source">
-          <strong className="is-ok">{active} signed in</strong>
+          <Badge variant="success">{active} signed in</Badge>
         </div>
       </div>
       <AdminError message={error} />

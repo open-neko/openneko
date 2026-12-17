@@ -79,16 +79,13 @@
     "css-hand-card": 3
   },
   "apps/web/src/app/styles/_entry.css": {
-    "css-hand-card": 6
+    "css-hand-card": 5
   },
   "apps/web/src/app/styles/_library.css": {
     "css-hand-card": 1
   },
   "apps/web/src/app/styles/_operations.css": {
-    "css-hand-card": 8
-  },
-  "apps/web/src/app/styles/_profile-review.css": {
-    "css-hand-card": 2
+    "css-hand-card": 7
   },
   "apps/web/src/app/styles/_rail.css": {
     "css-hand-card": 3

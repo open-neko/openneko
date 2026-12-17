@@ -114,7 +114,7 @@ export function GroupDetailClient({
             </p>
           </div>
           <div className="settings-source">
-            <strong className="is-ok">{members.length} {members.length === 1 ? "member" : "members"}</strong>
+            <Badge variant="success">{members.length} {members.length === 1 ? "member" : "members"}</Badge>
           </div>
         </div>
         {!everyone && candidates.length > 0 && (
