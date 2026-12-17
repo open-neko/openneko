@@ -90,7 +90,7 @@ import {
   runWasCancelled,
   withAssistantTimelinePlaceholders,
 } from "./work-thread";
-import { isSavedMessage, quoteOf, withReaction } from "./work-reply";
+import { isSavedMessage, quoteOf, withReaction, withReactionsOf } from "./work-reply";
 import type {
   ActiveRunStream,
   MessageQuote,
@@ -376,7 +376,10 @@ export default function WorkScreen() {
         if (!data || routeThreadIdRef.current !== threadId || activeRunStreamRef.current || sendingRef.current) return;
         const latest = data.runs[data.runs.length - 1];
         const known = latestRunRef.current;
-        if (!latest || (known?.id === latest.id && known.status === latest.status)) return;
+        if (!latest || (known?.id === latest.id && known.status === latest.status)) {
+          setBundle((prev) => (prev ? withReactionsOf(prev, data) : prev));
+          return;
+        }
         const nextBundle = withAssistantTimelinePlaceholders(data);
         setBundle(nextBundle);
         resumeLatestInFlightRun(threadId, nextBundle);
@@ -384,11 +387,19 @@ export default function WorkScreen() {
         busy = false;
       }
     };
+    const refreshReactions = async () => {
+      const data = await fetchThreadPage<ThreadBundle>(threadId);
+      if (data && routeThreadIdRef.current === threadId) {
+        setBundle((prev) => (prev ? withReactionsOf(prev, data) : prev));
+      }
+    };
     const onVisible = () => void refresh();
     document.addEventListener("visibilitychange", onVisible);
     const stop = onPersonEvent((event) => {
       if (event.type === "resync" || ((event.type === "run" || event.type === "message") && event.threadId === threadId)) {
         void refresh();
+      } else if (event.type === "reactions" && event.threadId === threadId) {
+        void refreshReactions();
       }
     });
     return () => {

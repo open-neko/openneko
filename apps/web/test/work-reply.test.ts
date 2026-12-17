@@ -5,6 +5,7 @@ import {
   nextReaction,
   quoteOf,
   withReaction,
+  withReactionsOf,
 } from "../src/app/(work)/work/work-reply";
 import type { MessageRecord, ThreadBundle } from "../src/app/(work)/work/work-types";
 
@@ -55,5 +56,14 @@ describe("reply and reaction helpers", () => {
     const bundle = { messages: [message("a", "assistant", "x"), message("b", "assistant", "y")] } as ThreadBundle;
     const next = withReaction(bundle, "b", "❤️");
     expect(next.messages.map((m) => m.reaction ?? null)).toEqual([null, "❤️"]);
+  });
+  it("takes the reactions of a fresh page and keeps the rest", () => {
+    const bundle = {
+      messages: [message("a", "assistant", "x"), { ...message("b", "assistant", "y"), reaction: "👍" }, message("c", "assistant", "z")],
+    } as ThreadBundle;
+    const page = { messages: [{ ...message("a", "assistant", "x"), reaction: "🎉" }, message("b", "assistant", "y")] };
+    const next = withReactionsOf(bundle, page);
+    expect(next.messages.map((m) => m.reaction ?? null)).toEqual(["🎉", null, null]);
+    expect(withReactionsOf(next, page)).toBe(next);
   });
 });

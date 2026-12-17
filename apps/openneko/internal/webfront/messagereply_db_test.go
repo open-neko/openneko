@@ -5,6 +5,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 func TestMessageExcerpt(t *testing.T) {
@@ -242,4 +243,47 @@ func TestMessageReplyAndReaction(t *testing.T) {
 			t.Fatalf("Pixel did not get the reaction: %s", lastPrompt())
 		}
 	})
+}
+
+func TestMessageReactionEvent(t *testing.T) {
+	f, db := signedInChatFront(t)
+	const answer = "e0800000-0000-4000-8000-000000000011"
+	seed(t, db, `insert into work_message (id, org_id, thread_id, run_id, role, content) values ($1, 'org', $2, $3, 'assistant', 'Stock is fine.')`,
+		answer, threadMine, runMine)
+	sub, stop := f.API.subscribePerson("org")
+	t.Cleanup(stop)
+	next := func() (personEvent, bool) {
+		deadline := time.After(3 * time.Second)
+		for {
+			select {
+			case e := <-sub.events:
+				if e.Type == "reactions" {
+					return e, true
+				}
+			case <-deadline:
+				return personEvent{}, false
+			}
+		}
+	}
+	path := "/api/v1/work/threads/" + threadMine + "/messages/" + answer + "/reaction"
+	member := sessionCookie("member")
+	for _, step := range []struct{ method, body string }{{"PUT", `{"emoji":"👍"}`}, {"PUT", `{"emoji":"🎉"}`}, {"DELETE", ""}} {
+		if w := call(f, step.method, path, step.body, member); w.Code != 200 {
+			t.Fatalf("%s %s: %d %s", step.method, step.body, w.Code, w.Body)
+		}
+		e, ok := next()
+		if !ok || e.User != "member" || e.Thread != threadMine || e.Org != "org" {
+			t.Fatalf("%s %s: %+v %v", step.method, step.body, e, ok)
+		}
+	}
+	if w := call(f, "PUT", path, `{"emoji":"❤️"}`, member); w.Code != 200 {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	if _, ok := next(); !ok {
+		t.Fatal("no event for a new reaction")
+	}
+	seed(t, db, `update work_message_reaction set seen_at = now() where message_id = $1`, answer)
+	if e, ok := next(); ok {
+		t.Fatalf("the bot read a reaction and sent %+v", e)
+	}
 }
