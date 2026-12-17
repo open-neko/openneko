@@ -15,6 +15,10 @@
   z-index: 210;
 }
 
+[data-slot="tooltip-content"] {
+  z-index: 220;
+}
+
 [data-ui-field-control] {
   min-height: var(--control-md);
 }

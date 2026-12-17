@@ -78,6 +78,7 @@ import {
   withOfflineQueueLock,
   type QueuedQuestion,
 } from "./work-offline-queue";
+import { Tooltip } from "@/components/ui/tooltip";
 import { followRunEvents } from "./work-run-events";
 import { RunTimeline } from "./work-run-timeline";
 import {
@@ -1523,7 +1524,11 @@ export default function WorkScreen() {
               <span data-phase={workPhase}>{workStateLabel}</span>
             </div>
           ) : null}
-          {inBotChat ? null : <h1 title={threadTitle}>{threadTitle}</h1>}
+          {inBotChat ? null : (
+            <Tooltip content={threadTitle}>
+              <h1>{threadTitle}</h1>
+            </Tooltip>
+          )}
         </div>
         <div className="work-command-actions">
           {bundle?.messages.length ? (
@@ -1538,15 +1543,16 @@ export default function WorkScreen() {
             </Button>
           ) : null}
           {bundle?.messages.length ? (
-            <Button
-              variant="secondary"
-              className="work-command-action"
-              onClick={() => void loadAllOlder().then(() => printThread())}
-              title="Save this thread as a PDF"
-            >
-              <Printer aria-hidden="true" strokeWidth={1.9} />
-              <span>Save as PDF</span>
-            </Button>
+            <Tooltip content="Save this thread as a PDF">
+              <Button
+                variant="secondary"
+                className="work-command-action"
+                onClick={() => void loadAllOlder().then(() => printThread())}
+              >
+                <Printer aria-hidden="true" strokeWidth={1.9} />
+                <span>Save as PDF</span>
+              </Button>
+            </Tooltip>
           ) : null}
           {threadBase === "/work" ? (
           <Button

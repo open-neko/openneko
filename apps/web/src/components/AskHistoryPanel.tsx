@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
 import { matchesListSearch } from "@/lib/list-search";
 import { withRunEventFormat } from "@/lib/run-event-format";
+import { Tooltip } from "@/components/ui/tooltip";
 
 type ThreadSummary = {
   id: string;
@@ -141,38 +142,40 @@ export default function AskHistoryPanel({
                 key={thread.id}
                 className={cn("ask-history-row", active && "is-active")}
               >
-                <Link
-                  href={`/work/${thread.id}`}
-                  className="ask-history-row-main"
-                  title={displayThreadTitle(thread.title)}
-                  prefetch={false}
-                  onClick={onNavigate}
-                >
-                  <span className="ask-history-dot" aria-hidden="true" />
-                  <span className="ask-history-row-copy">
-                    <span className="ask-history-row-title">
-                      {displayThreadTitle(thread.title)}
+                <Tooltip content={displayThreadTitle(thread.title)}>
+                  <Link
+                    href={`/work/${thread.id}`}
+                    className="ask-history-row-main"
+                    prefetch={false}
+                    onClick={onNavigate}
+                  >
+                    <span className="ask-history-dot" aria-hidden="true" />
+                    <span className="ask-history-row-copy">
+                      <span className="ask-history-row-title">
+                        {displayThreadTitle(thread.title)}
+                      </span>
+                      <span className="ask-history-row-time">
+                        {[startedLine(thread), formatDate(thread.lastMessageAt)].filter(Boolean).join(" · ")}
+                      </span>
                     </span>
-                    <span className="ask-history-row-time">
-                      {[startedLine(thread), formatDate(thread.lastMessageAt)].filter(Boolean).join(" · ")}
-                    </span>
-                  </span>
-                </Link>
+                  </Link>
+                </Tooltip>
                 {thread.mine === false ? null : (
-                <Button
-                  variant="ghost"
-                  type="button"
-                  className="ask-history-delete"
-                  title="Delete thread"
-                  aria-label="Delete thread"
-                  onClick={(event) => {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    void deleteThread(thread.id);
-                  }}
-                >
-                  <Trash2 size={13} strokeWidth={2} aria-hidden="true" />
-                </Button>
+                <Tooltip content="Delete thread">
+                  <Button
+                    variant="ghost"
+                    type="button"
+                    className="ask-history-delete"
+                    aria-label="Delete thread"
+                    onClick={(event) => {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      void deleteThread(thread.id);
+                    }}
+                  >
+                    <Trash2 size={13} strokeWidth={2} aria-hidden="true" />
+                  </Button>
+                </Tooltip>
                 )}
               </div>
             );

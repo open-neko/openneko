@@ -15,6 +15,7 @@ import { LocalDateTime } from "@/components/ui/local-date-time";
 import { REMARK_PLUGINS } from "./work-markdown";
 import { isPicture } from "./work-attachments";
 import type { MessageRecord, PendingMemory } from "./work-types";
+import { Tooltip } from "@/components/ui/tooltip";
 
 const WATCH_PROMPT = { label: "Watch for a change", text: "Set up a workflow that " };
 const EMPTY_PROMPTS: Array<{ label: string; text: string }> = [
@@ -134,29 +135,30 @@ export function PendingMemoryPanel({
           size="icon-sm"
           variant="ghost"
           onClick={() => onDecide(item.id, "decline")}
-          title="Dismiss"
         >
           <X size={14} />
         </IconButton>
-        <Button
-          size="sm"
-          onClick={() => onDecide(item.id, "accept", { scope: "global" })}
-          title="Save globally"
-        >
-          <Check size={14} />
-          <span>Global</span>
-        </Button>
-        {threadId ? (
+        <Tooltip content="Save globally">
           <Button
             size="sm"
-            onClick={() =>
-              onDecide(item.id, "accept", { scope: "thread", scopeId: threadId })
-            }
-            title="Save for this thread only"
+            onClick={() => onDecide(item.id, "accept", { scope: "global" })}
           >
             <Check size={14} />
-            <span>Thread</span>
+            <span>Global</span>
           </Button>
+        </Tooltip>
+        {threadId ? (
+          <Tooltip content="Save for this thread only">
+            <Button
+              size="sm"
+              onClick={() =>
+                onDecide(item.id, "accept", { scope: "thread", scopeId: threadId })
+              }
+            >
+              <Check size={14} />
+              <span>Thread</span>
+            </Button>
+          </Tooltip>
         ) : null}
       </div>
     </div>
@@ -283,7 +285,6 @@ export function MessageBubble({
               label={copied ? "Copied" : "Copy"}
               size="icon-sm"
               variant="ghost"
-              title={copied ? "Copied" : "Copy"}
               onClick={() => {
                 onCopy();
                 setCopied(true);
@@ -298,7 +299,6 @@ export function MessageBubble({
               label="Retry"
               size="icon-sm"
               variant="ghost"
-              title="Retry"
               onClick={onRetry}
             >
               <RefreshCw size={12} />
@@ -309,7 +309,6 @@ export function MessageBubble({
               label="Edit"
               size="icon-sm"
               variant="ghost"
-              title="Edit"
               onClick={() => {
                 setEditText(display);
                 setEditing(true);

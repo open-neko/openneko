@@ -10,6 +10,7 @@ import { presentWorkFailure } from "@/lib/work-failure";
 import type { OfflineQueueLosses, QueuedQuestion } from "./work-offline-queue";
 import type { HeldBlock } from "./work-streaming-text";
 import type { WorkEvent } from "./work-types";
+import { Tooltip } from "@/components/ui/tooltip";
 
 const ANSWER_CARD_PLACEHOLDER_MS = 60_000;
 
@@ -143,9 +144,11 @@ export function OfflineFailedElsewhere({ items }: { items: readonly QueuedQuesti
       </span>
       {[...chats].map(([href, content]) => (
         <Button key={href} asChild size="sm" variant="secondary">
-          <Link href={href} title={content}>
-            Open “{content.length > 32 ? `${content.slice(0, 31)}…` : content}”
-          </Link>
+          <Tooltip content={content}>
+            <Link href={href}>
+              Open “{content.length > 32 ? `${content.slice(0, 31)}…` : content}”
+            </Link>
+          </Tooltip>
         </Button>
       ))}
     </div>

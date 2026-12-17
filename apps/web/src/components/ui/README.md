@@ -34,6 +34,7 @@ Portalled sheets and confirmations own viewport positioning; shared overlay/menu
 - Use `Field` with `Input`, `Textarea`, or `NativeSelect` for labelled form controls.
 - Use `Disclosure` for secondary detail that would otherwise make a page difficult to scan.
 - Use `Popover` for a small form that floats over the page, such as a list filter. It portals like menus and keeps the page layout still.
+- Use `Tooltip` for a short hint on hover or keyboard focus: the name of an icon-only control, or the full text of a truncated title. Wrap one element: `<Tooltip content="Close the panel"><Button …/></Tooltip>`. `IconButton` shows its `label` as a tooltip; pass `tooltip` for other text. Use `title=` only as a prop of a component, such as `Disclosure` or `EmptyState`. A tooltip does not show on touch screens, so never put needed information only in a tooltip.
 - Use `LocalDateTime` for timestamps in the browser's time zone.
 - Use `SearchInput` for instant filtering on row-heavy indexes so search geometry and labelling stay consistent.
 - Use `SkeletonList` while a list loads. Match the variant to the final layout so content does not shift when it arrives.

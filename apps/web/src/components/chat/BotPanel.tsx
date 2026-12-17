@@ -13,6 +13,7 @@ import { BotGoals } from "./BotGoals";
 import { BotLibrary } from "./BotLibrary";
 import { useBotDetail } from "./useBotDetail";
 import type { GroupChat } from "@/lib/bots";
+import { Tooltip } from "@/components/ui/tooltip";
 
 type Computer = { available: boolean; state: "awake" | "asleep" | "none"; title: string; held: boolean };
 
@@ -137,19 +138,22 @@ export function BotPanel({
   return (
     <div className="chat-panel-body">
       <div className="chat-panel-head">
-        <ButtonLink
-          href={`/chat/bots/${bot.id}`}
-          variant="ghost"
-          size="icon"
-          aria-label={`Settings of ${bot.name}`}
-          title={`Settings of ${bot.name}`}
-        >
-          <Settings aria-hidden="true" strokeWidth={2} />
-        </ButtonLink>
+        <Tooltip content={`Settings of ${bot.name}`}>
+          <ButtonLink
+            href={`/chat/bots/${bot.id}`}
+            variant="ghost"
+            size="icon"
+            aria-label={`Settings of ${bot.name}`}
+          >
+            <Settings aria-hidden="true" strokeWidth={2} />
+          </ButtonLink>
+        </Tooltip>
         {onClose ? (
-          <Button variant="ghost" size="icon" aria-label="Close the panel" title="Close the panel" onClick={onClose}>
-            <X aria-hidden="true" strokeWidth={2} />
-          </Button>
+          <Tooltip content="Close the panel">
+            <Button variant="ghost" size="icon" aria-label="Close the panel" onClick={onClose}>
+              <X aria-hidden="true" strokeWidth={2} />
+            </Button>
+          </Tooltip>
         ) : null}
       </div>
       <div className="chat-panel-who">
@@ -177,9 +181,11 @@ export function GroupPanel({ group, onClose }: { group: GroupChat; onClose?: () 
     <div className="chat-panel-body">
       <div className="chat-panel-head is-end">
         {onClose ? (
-          <Button variant="ghost" size="icon" aria-label="Close the panel" title="Close the panel" onClick={onClose}>
-            <X aria-hidden="true" strokeWidth={2} />
-          </Button>
+          <Tooltip content="Close the panel">
+            <Button variant="ghost" size="icon" aria-label="Close the panel" onClick={onClose}>
+              <X aria-hidden="true" strokeWidth={2} />
+            </Button>
+          </Tooltip>
         ) : null}
       </div>
       <div className="chat-panel-who">

@@ -467,7 +467,6 @@ export function WorkComposer({
               variant="ghost"
               className="work-icon-btn"
               onClick={() => fileInputRef.current?.click()}
-              title="Attach a file"
               disabled={sending || files.length >= MAX_ATTACHMENTS}
             >
               <Paperclip size={15} strokeWidth={2} />

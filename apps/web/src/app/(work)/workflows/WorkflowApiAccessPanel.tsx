@@ -17,6 +17,7 @@ import { Disclosure } from "@/components/ui/disclosure";
 import { Field, Input } from "@/components/ui/field";
 import { Badge } from "@/components/ui/badge";
 import { copyText as writeClipboard } from "@/lib/copy-text";
+import { Tooltip } from "@/components/ui/tooltip";
 
 type WorkflowApiLimits = {
   requestLimitPerMinute: number;
@@ -621,16 +622,17 @@ function ApiExample({
       </div>
       <div className="workflow-api-code">
         <pre><code>{value}</code></pre>
-        <Button
-          size="icon-sm"
-          variant="secondary"
-          className="workflow-api-copy"
-          aria-label={copied ? "Copied" : `Copy ${title.toLowerCase()}`}
-          title={copied ? "Copied" : "Copy"}
-          onClick={onCopy}
-        >
-          {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
-        </Button>
+        <Tooltip content={copied ? "Copied" : "Copy"}>
+          <Button
+            size="icon-sm"
+            variant="secondary"
+            className="workflow-api-copy"
+            aria-label={copied ? "Copied" : `Copy ${title.toLowerCase()}`}
+            onClick={onCopy}
+          >
+            {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
+          </Button>
+        </Tooltip>
       </div>
     </div>
   );

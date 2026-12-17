@@ -20,6 +20,7 @@ import { SearchInput } from "@/components/ui/search-input";
 import { matchesListSearch } from "@/lib/list-search";
 import { WorkflowApiAccessPanel } from "./WorkflowApiAccessPanel";
 import { WorkflowGatherPanel } from "./WorkflowGatherPanel";
+import { Tooltip } from "@/components/ui/tooltip";
 
 type WorkflowListItem = {
   id: string;
@@ -642,7 +643,6 @@ function WorkflowRow({
           size="icon-sm"
           variant="danger"
           className="workflows-row-delete"
-          title="Delete workflow"
           onClick={(event) => {
             event.stopPropagation();
             onDelete();
@@ -830,13 +830,14 @@ function WorkflowDetail({
           {workflow.enabled ? "Pause" : "Resume"}
         </Button>
         {workflow.enabled && (
-          <Button
-            onClick={pauseForToday}
-            disabled={busy}
-            title="Pause until midnight UTC; resumes automatically"
-          >
-            Pause for today
-          </Button>
+          <Tooltip content="Pause until midnight UTC; resumes automatically">
+            <Button
+              onClick={pauseForToday}
+              disabled={busy}
+            >
+              Pause for today
+            </Button>
+          </Tooltip>
         )}
       </ActionGroup>
 

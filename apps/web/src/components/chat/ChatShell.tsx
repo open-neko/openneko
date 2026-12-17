@@ -17,6 +17,7 @@ import { ChatSidebar } from "./ChatSidebar";
 import { NekoStyleProvider } from "./neko-style";
 import { initials } from "@/lib/initials";
 import { BotsProvider, useBots } from "./useBots";
+import { Tooltip } from "@/components/ui/tooltip";
 
 function GroupChip({ threadId }: { threadId: string }) {
   const { groups, reload } = useBots();
@@ -61,16 +62,18 @@ function BotChip({ threadId }: { threadId: string }) {
   if (!current && groups.some((g) => g.threadId === threadId)) return <GroupChip threadId={threadId} />;
   if (!current) return <span className="chat-bot-chip" />;
   return (
-    <Link href={`/chat/bots/${current.id}`} className="chat-bot-chip" title={`About ${current.name}`}>
-      <BotAvatar
-        coat={current.coat}
-        pattern={current.pattern}
-        size={32}
-        state={state}
-        aria-hidden
-      />
-      {current.name}
-    </Link>
+    <Tooltip content={`About ${current.name}`}>
+      <Link href={`/chat/bots/${current.id}`} className="chat-bot-chip">
+        <BotAvatar
+          coat={current.coat}
+          pattern={current.pattern}
+          size={32}
+          state={state}
+          aria-hidden
+        />
+        {current.name}
+      </Link>
+    </Tooltip>
   );
 }
 
@@ -90,18 +93,22 @@ function ComputerLink() {
   }, []);
   if (!available) return null;
   return (
-    <ButtonLink href="/chat/computer" variant="ghost" size="icon" aria-label="Your computer" title="Your computer">
-      <Monitor aria-hidden="true" strokeWidth={2} />
-    </ButtonLink>
+    <Tooltip content="Your computer">
+      <ButtonLink href="/chat/computer" variant="ghost" size="icon" aria-label="Your computer">
+        <Monitor aria-hidden="true" strokeWidth={2} />
+      </ButtonLink>
+    </Tooltip>
   );
 }
 
 function YouLink({ identity }: { identity?: RailIdentity }) {
   const label = identity?.user?.name || identity?.user?.email || "You";
   return (
-    <Link href="/profile" className="chat-you-chip chat-you-phone" aria-label="You" title="You">
-      <span className="chat-you-avatar" aria-hidden="true">{initials(label)}</span>
-    </Link>
+    <Tooltip content="You">
+      <Link href="/profile" className="chat-you-chip chat-you-phone" aria-label="You">
+        <span className="chat-you-avatar" aria-hidden="true">{initials(label)}</span>
+      </Link>
+    </Tooltip>
   );
 }
 
@@ -151,16 +158,17 @@ function ChatFrame({ identity, children }: { identity?: RailIdentity; children: 
       <div className="chat-main">
         <header className={`chat-topbar${threadId ? "" : " is-bare"}`}>
           {inSubpage ? (
-            <ButtonLink
-              href="/chat"
-              variant="ghost"
-              size="icon"
-              className={inThread ? "chat-back-phone" : undefined}
-              aria-label="Back to chats"
-              title="Back to chats"
-            >
-              <ChevronLeft aria-hidden="true" strokeWidth={2} />
-            </ButtonLink>
+            <Tooltip content="Back to chats">
+              <ButtonLink
+                href="/chat"
+                variant="ghost"
+                size="icon"
+                className={inThread ? "chat-back-phone" : undefined}
+                aria-label="Back to chats"
+              >
+                <ChevronLeft aria-hidden="true" strokeWidth={2} />
+              </ButtonLink>
+            </Tooltip>
           ) : (
             <Link href="/chat" className="chat-brand chat-brand-phone">
               <Image src="/cat.png" alt="" width={24} height={25} />
@@ -170,16 +178,17 @@ function ChatFrame({ identity, children }: { identity?: RailIdentity; children: 
           {threadId ? <BotChip threadId={threadId} /> : null}
           {threadId && !hasPanel ? <ComputerLink /> : null}
           {hasPanel && !docked ? (
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label={title}
-              title={bot ? "Activity and library" : "Library"}
-              aria-expanded={panel.open}
-              onClick={() => panel.change(true)}
-            >
-              <PanelRight aria-hidden="true" strokeWidth={2} />
-            </Button>
+            <Tooltip content={bot ? "Activity and library" : "Library"}>
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={title}
+                aria-expanded={panel.open}
+                onClick={() => panel.change(true)}
+              >
+                <PanelRight aria-hidden="true" strokeWidth={2} />
+              </Button>
+            </Tooltip>
           ) : null}
           {onYou ? null : <YouLink identity={identity} />}
         </header>

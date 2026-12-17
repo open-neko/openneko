@@ -6,6 +6,7 @@ import {
 } from "react";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/cn";
+import { Tooltip } from "@/components/ui/tooltip";
 
 export const buttonVariants = cva(
   [
@@ -108,22 +109,21 @@ export const ButtonLink = forwardRef<HTMLAnchorElement, ButtonLinkProps>(
   },
 );
 
-type IconButtonProps = Omit<ButtonProps, "aria-label" | "children" | "size"> & {
+type IconButtonProps = Omit<ButtonProps, "aria-label" | "children" | "size" | "title"> & {
   label: string;
+  tooltip?: ReactNode;
   size?: Extract<ButtonSize, "icon-sm" | "icon">;
   children: ReactNode;
 };
 
-export function IconButton({
-  label,
-  size = "icon",
-  title,
-  children,
-  ...props
-}: IconButtonProps) {
-  return (
-    <Button aria-label={label} title={title ?? label} size={size} {...props}>
-      {children}
-    </Button>
-  );
-}
+export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(
+  function IconButton({ label, tooltip, size = "icon", children, ...props }, ref) {
+    return (
+      <Tooltip content={tooltip ?? label}>
+        <Button ref={ref} aria-label={label} size={size} {...props}>
+          {children}
+        </Button>
+      </Tooltip>
+    );
+  },
+);

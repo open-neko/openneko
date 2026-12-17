@@ -14,6 +14,7 @@ import {
   type NavDestination,
 } from "@/lib/nav";
 import { onChange } from "@/lib/person-events";
+import { Tooltip } from "@/components/ui/tooltip";
 
 const APP_VERSION = process.env.NEXT_PUBLIC_APP_VERSION ?? "0.0.0";
 type SessionUser = {
@@ -41,24 +42,25 @@ function RailLink({
 
   return (
     <div className="app-rail-link-wrap">
-      <Link
-        href={item.href}
-        className={`app-rail-link${active ? " is-active" : ""}`}
-        aria-current={active ? "page" : undefined}
-        title={item.label}
-      >
-        <Icon aria-hidden="true" strokeWidth={2} />
-        <span className="app-rail-label">{item.label}</span>
-        <span className="app-rail-short">{item.shortLabel}</span>
-        {isActions && pending > 0 && (
-          <span
-            className="app-rail-badge tabular-nums"
-            aria-label={`${pending} pending`}
-          >
-            {pending}
-          </span>
-        )}
-      </Link>
+      <Tooltip content={item.label}>
+        <Link
+          href={item.href}
+          className={`app-rail-link${active ? " is-active" : ""}`}
+          aria-current={active ? "page" : undefined}
+        >
+          <Icon aria-hidden="true" strokeWidth={2} />
+          <span className="app-rail-label">{item.label}</span>
+          <span className="app-rail-short">{item.shortLabel}</span>
+          {isActions && pending > 0 && (
+            <span
+              className="app-rail-badge tabular-nums"
+              aria-label={`${pending} pending`}
+            >
+              {pending}
+            </span>
+          )}
+        </Link>
+      </Tooltip>
     </div>
   );
 }
@@ -152,33 +154,35 @@ export default function AppRail({ initial }: { initial?: RailIdentity }) {
   return (
     <aside className="app-rail-wrap" aria-label="Company">
       <div className="app-rail-brand">
-        <a
-          className="app-rail-brand-link"
-          href="https://openneko.app"
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label={`OpenNeko ${APP_VERSION}: open the website in a new tab`}
-          title={`OpenNeko ${APP_VERSION}`}
-        >
-          <Image
-            className="app-rail-logo"
-            src="/cat.png"
-            alt=""
-            width={26}
-            height={27}
-          />
-          <span className="app-rail-name">Company</span>
-        </a>
-        {updateAvailable ? (
-          <Button
-            variant="ghost"
-            type="button"
-            className="app-rail-version is-update"
-            onClick={() => window.location.reload()}
-            title={`Version ${latestVersion} is ready. Reload to update.`}
+        <Tooltip content={`OpenNeko ${APP_VERSION}`}>
+          <a
+            className="app-rail-brand-link"
+            href="https://openneko.app"
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={`OpenNeko ${APP_VERSION}: open the website in a new tab`}
           >
-            Update
-          </Button>
+            <Image
+              className="app-rail-logo"
+              src="/cat.png"
+              alt=""
+              width={26}
+              height={27}
+            />
+            <span className="app-rail-name">Company</span>
+          </a>
+        </Tooltip>
+        {updateAvailable ? (
+          <Tooltip content={`Version ${latestVersion} is ready. Reload to update.`}>
+            <Button
+              variant="ghost"
+              type="button"
+              className="app-rail-version is-update"
+              onClick={() => window.location.reload()}
+            >
+              Update
+            </Button>
+          </Tooltip>
         ) : null}
       </div>
 
@@ -192,11 +196,13 @@ export default function AppRail({ initial }: { initial?: RailIdentity }) {
 
       <div className="app-rail-foot">
         <div className="app-rail-link-wrap">
-          <Link href="/chat" className="app-rail-link" title="Back to chats">
-            <ChevronLeft aria-hidden="true" strokeWidth={2} />
-            <span className="app-rail-label">Back to chats</span>
-            <span className="app-rail-short">Chats</span>
-          </Link>
+          <Tooltip content="Back to chats">
+            <Link href="/chat" className="app-rail-link">
+              <ChevronLeft aria-hidden="true" strokeWidth={2} />
+              <span className="app-rail-label">Back to chats</span>
+              <span className="app-rail-short">Chats</span>
+            </Link>
+          </Tooltip>
         </div>
       </div>
     </aside>

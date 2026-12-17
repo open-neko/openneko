@@ -1,4 +1,4 @@
-import { createElement } from "react";
+import { createElement, type ComponentProps } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { Button, IconButton } from "@/components/ui/button";
@@ -22,12 +22,13 @@ describe("shared UI contracts", () => {
     const icon = renderToStaticMarkup(
       createElement(
         IconButton,
-        { label: "More actions" } as Parameters<typeof IconButton>[0],
+        { label: "More actions" } as ComponentProps<typeof IconButton>,
         "…",
       ),
     );
     expect(icon).toContain('aria-label="More actions"');
-    expect(icon).toContain('title="More actions"');
+    expect(icon).toContain('data-slot="button"');
+    expect(icon).not.toContain("title=");
   });
 
   it("exposes selection state consistently for tabs and segments", () => {
