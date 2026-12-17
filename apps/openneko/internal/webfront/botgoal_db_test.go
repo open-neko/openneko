@@ -40,6 +40,7 @@ func TestBotGoals(t *testing.T) {
 		return rowText(t, db, `select level || '|' || state || '|' || paused_reason || '|' || same_checks from bot_goal where id = $1`, goal)
 	}
 
+	seed(t, db, `insert into bot_goal (org_id, bot_id, text, origin, state) values ('org', $1, 'Keep overdue invoices low.', 'bot', 'offered')`, botID)
 	res := tool("set_goal", "goal", "Keep overdue invoices under 10. I count them each day.")
 	i := strings.Index(res.text, `"goal_id":"`)
 	if res.isError || i < 0 {
@@ -48,6 +49,9 @@ func TestBotGoals(t *testing.T) {
 	goal := res.text[i+11 : i+47]
 	if got := row(goal); got != "2|active||0" {
 		t.Fatalf("a new goal: %s", got)
+	}
+	if got := rowText(t, db, `select count(*)::text from bot_goal where bot_id = $1 and state = 'offered'`, botID); got != "0" {
+		t.Fatalf("the open offer stays after the bot set the goal: %s", got)
 	}
 
 	t.Run("the bot records a check and sets the next one within the limits", func(t *testing.T) {

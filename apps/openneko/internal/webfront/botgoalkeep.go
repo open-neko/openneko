@@ -3,6 +3,7 @@ package webfront
 import (
 	"context"
 	"errors"
+	"log"
 	"strings"
 	"time"
 
@@ -102,6 +103,7 @@ func (a *API) botGoalStep(ctx context.Context, in botGoalStepInput) (string, err
 	}
 	step := jsValueString(res.Outputs["step"])
 	goal := jsSlice(jsTrim(jsValueString(res.Outputs["goal"])), botGoalMaxChars)
+	log.Printf("[bot-goal] bot %s: step %q", in.Bot.ID, step)
 	switch step {
 	case "refuse":
 		if offerID != "" {

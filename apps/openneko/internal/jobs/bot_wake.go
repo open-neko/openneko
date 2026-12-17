@@ -53,7 +53,7 @@ func (w *botWake) Work(ctx context.Context, job *river.Job[BotWakeArgs]) error {
 		return errors.New("the bot wake has no runner")
 	}
 	a := job.Args
-	if a.OrgID == "" || a.BotID == "" || (a.ObservationID == "" && a.RoutineID == "" && a.WorkflowRunID == "" && a.MessageID == "") {
+	if a.OrgID == "" || a.BotID == "" || (a.ObservationID == "" && a.RoutineID == "" && a.GoalID == "" && a.WorkflowRunID == "" && a.MessageID == "") {
 		return river.JobCancel(errors.New("the job names no org, bot or cause"))
 	}
 	err := w.run(ctx, a)

@@ -430,7 +430,7 @@ func (t *chatTurn) finish(ctx context.Context, res axRunResult) (chatTurnResult,
 		}
 		text = structuredTurnSummary(vitals, surfaces, append(notes, stripDanglingToolCalls(answer.String())))
 	}
-	if tc.Bot != nil && tc.Group == nil && res.Status == "completed" && text != "" && jsTrim(o.Message) != "" && st.question() == nil {
+	if tc.Bot != nil && len(tc.Group) == 0 && res.Status == "completed" && text != "" && jsTrim(o.Message) != "" && st.question() == nil {
 		step := o.goalStep
 		if step == nil {
 			step = a.botGoalStep
@@ -461,12 +461,12 @@ func (t *chatTurn) finish(ctx context.Context, res axRunResult) (chatTurnResult,
 	if err := a.finishWorkRun(ctx, o.RunID, res.Status, runErr); err != nil {
 		return t.fail(ctx, err)
 	}
-	if tc.Group != nil && tc.Bot != nil && res.Status == "completed" {
+	if len(tc.Group) > 0 && tc.Bot != nil && res.Status == "completed" {
 		if err := a.afterGroupAnswer(ctx, o.OrgID, o.ThreadID, o.RunID, tc.Bot.ID, text, tc.Group); err != nil {
 			log.Printf("[group-chat] the bots that run %s names did not wake: %v", o.RunID, err)
 		}
 	}
-	if tc.Bot != nil && tc.Group == nil && res.Status == "completed" && o.Event == "" && o.Routine == "" && o.Goal == "" {
+	if tc.Bot != nil && len(tc.Group) == 0 && res.Status == "completed" && o.Event == "" && o.Routine == "" && o.Goal == "" {
 		var earlier []string
 		for _, m := range tc.Messages {
 			if m.Role == "user" && deref(m.RunID) != o.RunID {

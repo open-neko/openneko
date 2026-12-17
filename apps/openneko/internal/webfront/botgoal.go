@@ -181,7 +181,8 @@ func (a *API) botGoalTools(in agentCoreInput) []toolDef {
 				}
 				next := time.Now().Add(botGoalDefaultGap)
 				var id string
-				err := a.DB.QueryRow(ctx, `insert into bot_goal (org_id, bot_id, text, next_check_at) values ($1, $2::uuid, $3, $4)
+				err := a.DB.QueryRow(ctx, `with answered as (delete from bot_goal where bot_id = $2::uuid and state = 'offered')
+					insert into bot_goal (org_id, bot_id, text, next_check_at) values ($1, $2::uuid, $3, $4)
 					returning id::text`, orgID, botID, text, next).Scan(&id)
 				return botJSON(map[string]any{"goal_id": id, "next_check": jsTime(next)}, err)
 			}},
