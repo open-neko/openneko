@@ -86,7 +86,7 @@ function Activity({ botId }: { botId: string }) {
       </Section>
       <Section variant="label" level={3} title="Routines">
         {empty ? (
-          <p className="bot-info-copy">No routines yet. Ask the bot to do something on a schedule, or to watch a workflow.</p>
+          <p className="bot-info-copy">No routines yet. Ask me to do something on a schedule, or to watch a workflow.</p>
         ) : (
           <RowList framed>
             {schedules.map((schedule) => (
@@ -174,7 +174,8 @@ export function BotPanel({
       ) : (
         <BotLibrary
           src={`/api/v1/bots/${bot.id}/files`}
-          empty="No files yet. The files that the bot writes, the pictures that it takes of its work and the files that you attach show here."
+          empty="No files yet. The files that I write, the pictures that I take of my work and the files that you attach show here."
+          fromBot="From me"
         />
       )}
     </div>

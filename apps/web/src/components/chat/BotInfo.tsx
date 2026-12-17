@@ -141,7 +141,7 @@ export default function BotInfo({ botId }: { botId: string }) {
   async function removeSchedule(schedule: BotSchedule) {
     const ok = await confirmDialog({
       title: "Remove this routine?",
-      description: `${bot.name} stops this work: ${schedule.instruction}`,
+      description: `I stop this work: ${schedule.instruction}`,
       confirmLabel: "Remove routine",
       destructive: true,
     });
@@ -155,7 +155,7 @@ export default function BotInfo({ botId }: { botId: string }) {
   async function dropGoal(goal: BotGoal) {
     const ok = await confirmDialog({
       title: "Remove this goal?",
-      description: `${bot.name} stops this work: ${goal.text}`,
+      description: `I stop this work: ${goal.text}`,
       confirmLabel: "Remove goal",
       destructive: true,
     });
@@ -165,7 +165,7 @@ export default function BotInfo({ botId }: { botId: string }) {
   async function forgetMemory(memory: BotMemory) {
     const ok = await confirmDialog({
       title: "Forget this note?",
-      description: `${bot.name} loses this note: ${memory.text}`,
+      description: `I forget this note: ${memory.text}`,
       confirmLabel: "Forget note",
       destructive: true,
     });
@@ -278,7 +278,7 @@ export default function BotInfo({ botId }: { botId: string }) {
 
       <Section title="Instructions">
         <p className={bot.instructions.trim() ? "bot-info-text" : "bot-info-copy"}>
-          {bot.instructions.trim() || "Nothing yet. Tell the bot in the chat what you want from it."}
+          {bot.instructions.trim() || "Nothing yet. Tell me in the chat what you want from me."}
         </p>
       </Section>
 
@@ -299,7 +299,7 @@ export default function BotInfo({ botId }: { botId: string }) {
       <Section title="Routines">
         {routines.length === 0 && watches.length === 0 && schedules.length === 0 ? (
           <p className="bot-info-copy">
-            No routines yet. Ask the bot to do something on a schedule, or to watch a workflow.
+            No routines yet. Ask me to do something on a schedule, or to watch a workflow.
           </p>
         ) : (
           <RowList>
@@ -395,7 +395,7 @@ export default function BotInfo({ botId }: { botId: string }) {
       <Section title="Rules">
         {rules.length === 0 ? (
           <p className="bot-info-copy">
-            No rules yet. Tell the bot what it may do without asking, and what it must ask you first.
+            No rules yet. Tell me what I may do without asking, and what I must ask you first.
           </p>
         ) : (
           <RowList>
@@ -416,7 +416,7 @@ export default function BotInfo({ botId }: { botId: string }) {
 
       <Section title="Memory">
         {memories.length === 0 ? (
-          <p className="bot-info-copy">No notes yet. Tell the bot what it must remember.</p>
+          <p className="bot-info-copy">No notes yet. Tell me what I must remember.</p>
         ) : (
           <RowList>
             {memories.map((memory) => (
@@ -437,7 +437,7 @@ export default function BotInfo({ botId }: { botId: string }) {
         )}
       </Section>
 
-      <p className="bot-info-copy">To change anything here, tell the bot in the chat.</p>
+      <p className="bot-info-copy">To change anything here, tell me in the chat.</p>
     </main>
   );
 }

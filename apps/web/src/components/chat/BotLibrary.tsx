@@ -16,7 +16,7 @@ const FILTERS: { value: BotFileFilter; label: string }[] = [
   { value: "file", label: "Files" },
 ];
 
-function FileRows({ title, files }: { title: string; files: BotFile[] }) {
+function FileRows({ title, files, fromBot }: { title: string; files: BotFile[]; fromBot: string }) {
   if (files.length === 0) return null;
   return (
     <Section variant="label" level={3} title={title}>
@@ -35,7 +35,7 @@ function FileRows({ title, files }: { title: string; files: BotFile[] }) {
               )
             }
             title={file.name}
-            meta={`${file.from === "you" ? "From you" : "From the bot"} · ${fileSizeLabel(file.sizeBytes)}`}
+            meta={`${file.from === "you" ? "From you" : fromBot} · ${fileSizeLabel(file.sizeBytes)}`}
           />
         ))}
       </RowList>
@@ -43,7 +43,7 @@ function FileRows({ title, files }: { title: string; files: BotFile[] }) {
   );
 }
 
-export function BotLibrary({ src, empty }: { src: string; empty: string }) {
+export function BotLibrary({ src, empty, fromBot = "From the bot" }: { src: string; empty: string; fromBot?: string }) {
   const [files, setFiles] = useState<BotFile[] | null>(null);
   const [more, setMore] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -95,8 +95,8 @@ export function BotLibrary({ src, empty }: { src: string; empty: string }) {
         ))}
       </SegmentedControl>
       {recent.length === 0 && older.length === 0 ? <p className="bot-info-copy">No file matches.</p> : null}
-      <FileRows title="This week" files={recent} />
-      <FileRows title="Older" files={older} />
+      <FileRows title="This week" files={recent} fromBot={fromBot} />
+      <FileRows title="Older" files={older} fromBot={fromBot} />
       {more ? <p className="bot-info-copy">The list shows the newest 200 files.</p> : null}
     </>
   );
