@@ -63,10 +63,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 # Pinned DeepORG binary for the backend eval. The release names it deeporg. The customer DeepORG runs inside openneko serve, linked from
-# serv/v3 v3.28.24 (upstream commit 3f105de9f4a8, the replace lines in
+# serv/v3 v3.28.50 (upstream commit 6354bbbf9a03, the replace lines in
 # apps/openneko/go.mod); bump both together.
 FROM debian:bookworm-slim AS graphjin-bin
-ARG GRAPHJIN_VERSION=3.28.24
+ARG GRAPHJIN_VERSION=3.28.50
 ARG TARGETARCH
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl \
     && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' ca-certificates)" ge 20250419~deb12u2 \

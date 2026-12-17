@@ -1006,7 +1006,7 @@ points the same services at it.
 ## The customer DeepORG
 
 The network part of serve runs the customer DeepORG from the pinned
-DeepORG module (v3.28.24) as a child process of the same executable:
+DeepORG module (v3.28.50) as a child process of the same executable:
 `openneko graphjin serve --child`. The child keeps the network part's
 confinement.
 A DeepORG crash ends only the child. Serve listens on port 8080 and answers as `graphjin` on the

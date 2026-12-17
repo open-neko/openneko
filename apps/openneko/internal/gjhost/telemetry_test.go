@@ -2,6 +2,10 @@ package gjhost
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/base64"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -21,6 +25,16 @@ const (
 	callerTrace = "4bf92f3577b34da6a3ce929d0e0e4736"
 	traceparent = "00-" + callerTrace + "-00f067aa0ba902b7-01"
 )
+
+func testToken() string {
+	enc := base64.RawURLEncoding
+	now := time.Now().Unix()
+	unsigned := enc.EncodeToString([]byte(`{"alg":"HS256","typ":"JWT"}`)) + "." +
+		enc.EncodeToString(fmt.Appendf(nil, `{"sub":"u1","role":"admin","org_id":"o1","iat":%d,"exp":%d}`, now, now+300))
+	mac := hmac.New(sha256.New, []byte(testJWTSecret))
+	mac.Write([]byte(unsigned))
+	return unsigned + "." + enc.EncodeToString(mac.Sum(nil))
+}
 
 func TestTelemetryEnabledFollowsTheWorkerRule(t *testing.T) {
 	cases := []struct {
@@ -105,6 +119,7 @@ func TestServeExportsGraphJinSpansInTheCallersTraceWithoutErrorText(t *testing.T
 	req, _ := http.NewRequest(http.MethodPost, "http://"+addr+"/api/v1/graphql?planted=secret-value", strings.NewReader(`{"query":"{ no_such_table_planted { id } }"}`))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("traceparent", traceparent)
+	req.Header.Set("Authorization", "Bearer "+testToken())
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatal(err)
