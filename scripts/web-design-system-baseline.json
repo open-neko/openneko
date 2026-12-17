@@ -1,0 +1,257 @@
+{
+  "apps/web/src/a2ui/answer-blocks.tsx": {
+    "raw-element": 2
+  },
+  "apps/web/src/a2ui/answer-map.tsx": {
+    "title-tooltip": 2
+  },
+  "apps/web/src/a2ui/ask.tsx": {
+    "title-tooltip": 1
+  },
+  "apps/web/src/a2ui/components.tsx": {
+    "raw-element": 5,
+    "title-tooltip": 2
+  },
+  "apps/web/src/app/(work)/profile/McpClients.tsx": {
+    "alert-box": 1
+  },
+  "apps/web/src/app/(work)/profile/ProfileClient.tsx": {
+    "alert-box": 3
+  },
+  "apps/web/src/app/(work)/profile/SavedLogins.tsx": {
+    "alert-box": 1
+  },
+  "apps/web/src/app/(work)/profile/page.tsx": {
+    "raw-element": 1
+  },
+  "apps/web/src/app/(work)/work/work-answer-footer.tsx": {
+    "title-tooltip": 1
+  },
+  "apps/web/src/app/(work)/work/work-composer.tsx": {
+    "title-tooltip": 1
+  },
+  "apps/web/src/app/(work)/work/work-messages.tsx": {
+    "title-tooltip": 6
+  },
+  "apps/web/src/app/(work)/work/work-notices.tsx": {
+    "alert-box": 2,
+    "title-tooltip": 1
+  },
+  "apps/web/src/app/(work)/work/work-screen.tsx": {
+    "alert-box": 3,
+    "raw-element": 2,
+    "title-tooltip": 2
+  },
+  "apps/web/src/app/(work)/workflows/WorkflowApiAccessPanel.tsx": {
+    "title-tooltip": 1
+  },
+  "apps/web/src/app/(work)/workflows/WorkflowsPage.tsx": {
+    "title-tooltip": 3
+  },
+  "apps/web/src/app/actions/[actionRequestId]/page.tsx": {
+    "raw-element": 1,
+    "title-tooltip": 2
+  },
+  "apps/web/src/app/admin/settings/SetupWizard.tsx": {
+    "alert-box": 1
+  },
+  "apps/web/src/app/admin/settings/graphjin/ApiOperationsPanel.tsx": {
+    "raw-element": 1
+  },
+  "apps/web/src/app/admin/settings/graphjin/ConfigHistory.tsx": {
+    "browser-dialog": 1
+  },
+  "apps/web/src/app/admin/settings/graphjin/SourcesPanel.tsx": {
+    "browser-dialog": 1
+  },
+  "apps/web/src/app/admin/settings/graphjin/TableAccessPanel.tsx": {
+    "raw-element": 1
+  },
+  "apps/web/src/app/admin/settings/graphjin/page.tsx": {
+    "inline-style": 3,
+    "raw-element": 1
+  },
+  "apps/web/src/app/admin/settings/packs/MagentoPackAdmin.tsx": {
+    "browser-dialog": 1
+  },
+  "apps/web/src/app/admin/settings/signin/SignInSetupCard.tsx": {
+    "alert-box": 3,
+    "raw-element": 6
+  },
+  "apps/web/src/app/admin/users/DevicesPanel.tsx": {
+    "browser-dialog": 1
+  },
+  "apps/web/src/app/admin/users/UsersClient.tsx": {
+    "alert-box": 1,
+    "title-tooltip": 1
+  },
+  "apps/web/src/app/business-profile/page.tsx": {
+    "inline-style": 6
+  },
+  "apps/web/src/app/device/DeviceApproval.tsx": {
+    "raw-element": 1
+  },
+  "apps/web/src/app/integrations/IntegrationsList.tsx": {
+    "menu-item-icon": 1
+  },
+  "apps/web/src/app/onboarding/PersonaStep.tsx": {
+    "raw-element": 3
+  },
+  "apps/web/src/app/runs/[workflowRunId]/page.tsx": {
+    "title-tooltip": 3
+  },
+  "apps/web/src/app/signin/page.tsx": {
+    "raw-element": 1
+  },
+  "apps/web/src/app/styles/_act-card.css": {
+    "css-raw-value": 2
+  },
+  "apps/web/src/app/styles/_agentic.css": {
+    "css-hand-card": 5,
+    "css-raw-value": 17
+  },
+  "apps/web/src/app/styles/_answer-blocks.css": {
+    "css-hand-card": 2,
+    "css-raw-value": 21
+  },
+  "apps/web/src/app/styles/_answer-diagram.css": {
+    "css-raw-value": 4
+  },
+  "apps/web/src/app/styles/_answer-map.css": {
+    "css-hand-card": 1,
+    "css-raw-value": 8
+  },
+  "apps/web/src/app/styles/_answer-tool.css": {
+    "css-hand-card": 1,
+    "css-raw-value": 1
+  },
+  "apps/web/src/app/styles/_chat.css": {
+    "css-hand-card": 6,
+    "css-raw-value": 36
+  },
+  "apps/web/src/app/styles/_chrome.css": {
+    "css-hand-card": 4,
+    "css-raw-color": 3,
+    "css-raw-value": 9
+  },
+  "apps/web/src/app/styles/_composer.css": {
+    "css-hand-card": 9,
+    "css-raw-color": 16,
+    "css-raw-value": 21
+  },
+  "apps/web/src/app/styles/_dashboard.css": {
+    "css-hand-card": 2,
+    "css-raw-color": 2,
+    "css-raw-value": 34
+  },
+  "apps/web/src/app/styles/_dock.css": {
+    "css-hand-card": 6,
+    "css-raw-color": 5,
+    "css-raw-value": 19
+  },
+  "apps/web/src/app/styles/_entry.css": {
+    "css-hand-card": 7,
+    "css-raw-value": 31
+  },
+  "apps/web/src/app/styles/_library.css": {
+    "css-hand-card": 7,
+    "css-raw-color": 4,
+    "css-raw-value": 41
+  },
+  "apps/web/src/app/styles/_operations.css": {
+    "css-hand-card": 18,
+    "css-raw-color": 18,
+    "css-raw-value": 82
+  },
+  "apps/web/src/app/styles/_print.css": {
+    "css-raw-value": 1
+  },
+  "apps/web/src/app/styles/_profile-review.css": {
+    "css-hand-card": 5,
+    "css-raw-color": 3,
+    "css-raw-value": 12
+  },
+  "apps/web/src/app/styles/_rail.css": {
+    "css-hand-card": 6,
+    "css-raw-color": 1,
+    "css-raw-value": 38
+  },
+  "apps/web/src/app/styles/_responsive.css": {
+    "css-raw-value": 9
+  },
+  "apps/web/src/app/styles/_run-replay.css": {
+    "css-hand-card": 5,
+    "css-raw-value": 17
+  },
+  "apps/web/src/app/styles/_toasts.css": {
+    "css-hand-card": 4,
+    "css-raw-color": 6,
+    "css-raw-value": 11
+  },
+  "apps/web/src/app/styles/_ui.css": {
+    "css-raw-value": 2
+  },
+  "apps/web/src/app/styles/_work.css": {
+    "css-hand-card": 17,
+    "css-raw-color": 2,
+    "css-raw-value": 57
+  },
+  "apps/web/src/app/styles/_workflows.css": {
+    "css-hand-card": 19,
+    "css-raw-color": 5,
+    "css-raw-value": 45
+  },
+  "apps/web/src/components/ActCard.tsx": {
+    "clickable-element": 2,
+    "title-tooltip": 2
+  },
+  "apps/web/src/components/AppHeader.tsx": {
+    "title-tooltip": 3
+  },
+  "apps/web/src/components/AppRail.tsx": {
+    "title-tooltip": 4
+  },
+  "apps/web/src/components/AskHistoryPanel.tsx": {
+    "title-tooltip": 2
+  },
+  "apps/web/src/components/EntryShell.tsx": {
+    "raw-element": 1
+  },
+  "apps/web/src/components/SkillCopyDialog.tsx": {
+    "raw-element": 1
+  },
+  "apps/web/src/components/admin/AdminError.tsx": {
+    "alert-box": 1
+  },
+  "apps/web/src/components/chat/AuthorityRequest.tsx": {
+    "alert-box": 1
+  },
+  "apps/web/src/components/chat/BotInfo.tsx": {
+    "raw-element": 1
+  },
+  "apps/web/src/components/chat/BotPanel.tsx": {
+    "title-tooltip": 3
+  },
+  "apps/web/src/components/chat/ChatHome.tsx": {
+    "raw-element": 1
+  },
+  "apps/web/src/components/chat/ChatShell.tsx": {
+    "menu-item-icon": 1,
+    "title-tooltip": 5
+  },
+  "apps/web/src/components/chat/ComputerView.tsx": {
+    "raw-element": 3
+  },
+  "apps/web/src/components/chat/CreateBot.tsx": {
+    "raw-element": 1
+  },
+  "apps/web/src/components/chat/CreateGroup.tsx": {
+    "raw-element": 2
+  },
+  "apps/web/src/components/chat/NewChatMenu.tsx": {
+    "menu-item-icon": 2
+  },
+  "apps/web/src/components/chat/SecretRequest.tsx": {
+    "alert-box": 1
+  }
+}

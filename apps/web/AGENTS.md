@@ -29,4 +29,4 @@ Before handoff:
 2. Inspect the live rendered UI at desktop and phone widths, including loading, empty, success, error, focus, and disabled states that the change touches.
 3. Include screenshots or exact computed-style/geometry evidence in the PR. Do not call a UI change complete from source inspection alone.
 
-CI enforces new and modified TSX through `scripts/check-web-design-system.mjs`.
+CI runs `scripts/check-web-design-system.mjs` on every TSX file and every file in `src/app/styles`. It compares each count with `scripts/web-design-system-baseline.json` and fails when a count goes up. When you lower a count, run `pnpm ui:check --update-baseline` and commit the baseline.
