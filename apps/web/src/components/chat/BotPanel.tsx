@@ -71,7 +71,7 @@ function Activity({ botId }: { botId: string }) {
       <section className="chat-panel-section" aria-labelledby="chat-panel-goals">
         <h3 id="chat-panel-goals" className="chat-panel-label">Goals</h3>
         {goals.length === 0 ? (
-          <p className="bot-info-copy">No goals yet. Tell the bot an outcome that you want reached or kept, and it works on it by itself.</p>
+          <p className="bot-info-copy">No goals yet. Tell me an outcome that you want reached or kept, and I work on it by myself.</p>
         ) : (
           <BotGoals goals={goals} busy={busy} onChange={(id, change) => void changeGoal(id, change)} />
         )}

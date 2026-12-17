@@ -1,5 +1,6 @@
 "use client";
 
+import { Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { LocalDateTime } from "@/components/ui/local-date-time";
 import { MenuItem, OverflowMenu } from "@/components/ui/overflow-menu";
@@ -58,7 +59,8 @@ export function BotGoals({
                 {onRemove ? (
                   <OverflowMenu label={`More actions for the goal: ${title}`}>
                     <MenuItem danger onSelect={() => onRemove(goal)}>
-                      Remove
+                      <Trash2 aria-hidden="true" strokeWidth={1.9} />
+                      Remove goal
                     </MenuItem>
                   </OverflowMenu>
                 ) : null}
@@ -92,11 +94,11 @@ export function BotGoals({
                   ) : null}
                 </p>
               ) : null}
-              <p className="goal-note">{note ? note.text : "The bot has not checked this goal yet."}</p>
+              <p className="goal-note">{note ? note.text : "I have not checked this goal yet."}</p>
             </div>
             <div className="goal-authority">
-              <p className="goal-label">Before the bot acts</p>
-              <SegmentedControl aria-label={`What the bot may do for the goal: ${title}`}>
+              <p className="goal-label">Before I act</p>
+              <SegmentedControl aria-label={`Before I act on the goal: ${title}`}>
                 <Segment selected={goal.level === 2} disabled={busy === goal.id} onClick={() => onChange(goal.id, { level: 2 })}>
                   Ask me first
                 </Segment>
@@ -106,8 +108,8 @@ export function BotGoals({
               </SegmentedControl>
               <p className="goal-meta">
                 {goal.level === 3
-                  ? "The bot does what you allowed before, and asks you about each other step."
-                  : "The bot proposes each step and waits for your yes."}
+                  ? "I do what you allowed before, and I ask you about each other step."
+                  : "I propose each step and wait for your yes."}
               </p>
             </div>
           </li>

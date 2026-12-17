@@ -1,5 +1,6 @@
 "use client";
 
+import { Pencil, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 
@@ -213,9 +214,11 @@ export default function BotInfo({ botId }: { botId: string }) {
                 setRenaming(true);
               }}
             >
+              <Pencil aria-hidden="true" strokeWidth={1.9} />
               Change the name or the look
             </MenuItem>
             <MenuItem danger disabled={deleting} onSelect={() => void removeBot()}>
+              <Trash2 aria-hidden="true" strokeWidth={1.9} />
               Delete bot
             </MenuItem>
           </OverflowMenu>
@@ -281,7 +284,7 @@ export default function BotInfo({ botId }: { botId: string }) {
       <section className="bot-info-section" aria-labelledby="bot-goals-title">
         <h2 id="bot-goals-title" className="bot-info-title">Goals</h2>
         {(detail.goals ?? []).length === 0 ? (
-          <p className="bot-info-copy">No goals yet. Tell the bot an outcome that you want reached or kept, and it works on it by itself.</p>
+          <p className="bot-info-copy">No goals yet. Tell me an outcome that you want reached or kept, and I work on it by myself.</p>
         ) : (
           <BotGoals
             goals={detail.goals ?? []}
@@ -314,7 +317,8 @@ export default function BotInfo({ botId }: { botId: string }) {
                   />
                   <OverflowMenu label={`More actions for the routine: ${schedule.instruction}`}>
                     <MenuItem danger onSelect={() => void removeSchedule(schedule)}>
-                      Remove
+                      <Trash2 aria-hidden="true" strokeWidth={1.9} />
+                      Remove routine
                     </MenuItem>
                   </OverflowMenu>
                 </span>
@@ -421,7 +425,8 @@ export default function BotInfo({ botId }: { botId: string }) {
                 <span className="bot-row-side bot-row-menu">
                   <OverflowMenu label={`More actions for the note: ${memory.text}`}>
                     <MenuItem danger onSelect={() => void forgetMemory(memory)}>
-                      Forget
+                      <Trash2 aria-hidden="true" strokeWidth={1.9} />
+                      Forget note
                     </MenuItem>
                   </OverflowMenu>
                 </span>

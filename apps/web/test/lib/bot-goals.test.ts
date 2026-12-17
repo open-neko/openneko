@@ -11,7 +11,7 @@ describe("goalPauseLabel", () => {
     expect(goalPauseLabel({ state: "paused", pausedReason: "person" })).toBe("You paused this goal.");
   });
   it("says why the server paused a goal and what to do", () => {
-    expect(goalPauseLabel({ state: "paused", pausedReason: "no_progress" })).toContain("switch the goal on again");
+    expect(goalPauseLabel({ state: "paused", pausedReason: "no_progress" })).toContain("switch this goal on again");
   });
 });
 

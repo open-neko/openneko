@@ -77,7 +77,7 @@ export type BotGoal = {
 export function goalPauseLabel(goal: Pick<BotGoal, "state" | "pausedReason">): string | null {
   if (goal.state !== "paused") return null;
   return goal.pausedReason === "no_progress"
-    ? "5 checks in a row had no new step. Tell the bot what to try, or switch the goal on again."
+    ? "I found no new step in 5 checks. Tell me what to try, or switch this goal on again."
     : "You paused this goal.";
 }
 

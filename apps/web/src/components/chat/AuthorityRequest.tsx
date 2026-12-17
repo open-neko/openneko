@@ -68,16 +68,16 @@ export function AuthorityRequest({ request, onAnswered }: { request: Request; on
   if (state === "declined") {
     return (
       <p className="secret-request-note" role="status">
-        {request.bot} keeps asking you before this: {request.authority}
+        I keep asking you before this: {request.authority}
       </p>
     );
   }
   return (
     <div className="secret-request" role="group" aria-label={`${request.bot} asks for your go-ahead`}>
-      <p className="secret-request-title">{request.bot} asks for your go-ahead</p>
+      <p className="secret-request-title">May I do this from now on?</p>
       <p className="authority-request-text">{request.authority}</p>
       <p className="secret-request-copy">
-        With your go-ahead, {request.bot} does this for the goal with no question each time: {request.goal}
+        With your go-ahead, I do this for the goal with no question each time: {request.goal}
       </p>
       {error ? (
         <div className="rounded-control bg-danger-soft px-3 py-2 text-ui-body-sm text-danger" role="alert">
