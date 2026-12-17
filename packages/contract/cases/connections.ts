@@ -42,6 +42,7 @@ export const connectionCases: Case[] = [
   { op: "GET /group-chats", name: "lists the group chats", status: 200 },
   { op: "POST /group-chats", name: "needs two bots", status: 400, request: (c) => ({ body: { name: "Desk", botIds: [c.ids.botId] } }) },
   { op: "GET /group-chats/{threadId}", name: "reports a thread that is no group chat", status: 200, request: (c) => ({ params: { threadId: c.ids.adminThreadId } }) },
+  { op: "GET /group-chats/{threadId}/files", name: "refuses a thread that is no group chat", status: 404, request: (c) => ({ params: { threadId: c.ids.adminThreadId } }) },
   { op: "DELETE /group-chats/{threadId}", name: "refuses an unknown group chat", status: 404, request: (c) => ({ params: { threadId: c.ids.unknownId } }) },
   {
     op: "POST /group-chats/{threadId}/messages", name: "refuses an unknown group chat", status: 404,

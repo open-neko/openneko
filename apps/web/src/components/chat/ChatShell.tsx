@@ -12,7 +12,7 @@ import { MenuItem, OverflowMenu } from "@/components/ui/overflow-menu";
 import { confirmDialog } from "@/components/ConfirmModal";
 import { BotAvatar } from "./BotAvatar";
 import { BotMoodProvider, useBotMood } from "./bot-mood";
-import { BotPanel } from "./BotPanel";
+import { BotPanel, GroupPanel } from "./BotPanel";
 import { ChatSidebar } from "./ChatSidebar";
 import { NekoStyleProvider } from "./neko-style";
 import { initials } from "@/lib/initials";
@@ -134,10 +134,15 @@ function ChatFrame({ identity, children }: { identity?: RailIdentity; children: 
   const onYou = pathname.startsWith("/profile");
   const inSubpage = inThread || onYou || pathname.startsWith("/chat/bots") || pathname.startsWith("/chat/groups") || pathname.startsWith("/chat/computer");
   const threadId = pathname.match(/^\/chat\/t\/([^/]+)/)?.[1] ?? null;
-  const { bots } = useBots();
+  const { bots, groups } = useBots();
   const bot = threadId ? (bots?.find((b) => b.threadId === threadId) ?? null) : null;
+  const group = threadId && !bot ? (groups.find((g) => g.threadId === threadId) ?? null) : null;
   const panel = usePanel();
-  const docked = Boolean(bot) && panel.wide && panel.open;
+  const hasPanel = Boolean(bot || group);
+  const docked = hasPanel && panel.wide && panel.open;
+  const title = bot ? `Activity and library of ${bot.name}` : group ? `Library of ${group.name}` : "";
+  const body = (onClose?: () => void) =>
+    bot ? <BotPanel key={bot.id} bot={bot} onClose={onClose} /> : group ? <GroupPanel key={group.threadId} group={group} onClose={onClose} /> : null;
 
   return (
     <div className={`chat-frame${docked ? " has-panel" : ""}`}>
@@ -162,13 +167,13 @@ function ChatFrame({ identity, children }: { identity?: RailIdentity; children: 
             </Link>
           )}
           {threadId ? <BotChip threadId={threadId} /> : null}
-          {threadId && !bot ? <ComputerLink /> : null}
-          {bot && !docked ? (
+          {threadId && !hasPanel ? <ComputerLink /> : null}
+          {hasPanel && !docked ? (
             <Button
               variant="ghost"
               size="icon"
-              aria-label={`Activity and library of ${bot.name}`}
-              title="Activity and library"
+              aria-label={title}
+              title={bot ? "Activity and library" : "Library"}
               aria-expanded={panel.open}
               onClick={() => panel.change(true)}
             >
@@ -179,17 +184,17 @@ function ChatFrame({ identity, children }: { identity?: RailIdentity; children: 
         </header>
         <div className="chat-shell">{children}</div>
       </div>
-      {bot && docked ? (
-        <aside className="chat-panel" aria-label={`Activity and library of ${bot.name}`}>
-          <BotPanel key={bot.id} bot={bot} onClose={() => panel.change(false)} />
+      {docked ? (
+        <aside className="chat-panel" aria-label={title}>
+          {body(() => panel.change(false))}
         </aside>
       ) : null}
-      {bot && !panel.wide ? (
+      {hasPanel && !panel.wide ? (
         <Sheet open={panel.open} onOpenChange={panel.change}>
           <SheetContent side="right" className="chat-panel-sheet">
-            <SheetTitle className="sr-only">{bot.name}</SheetTitle>
-            <SheetDescription className="sr-only">The routines, the computer and the files of this bot.</SheetDescription>
-            <BotPanel key={bot.id} bot={bot} />
+            <SheetTitle className="sr-only">{bot?.name ?? group?.name}</SheetTitle>
+            <SheetDescription className="sr-only">{bot ? "The routines, the computer and the files of this bot." : "The files of this group."}</SheetDescription>
+            {body()}
           </SheetContent>
         </Sheet>
       ) : null}

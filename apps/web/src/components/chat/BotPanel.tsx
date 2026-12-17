@@ -11,6 +11,7 @@ import { onPersonEvent } from "@/lib/person-events";
 import { BotAvatar } from "./BotAvatar";
 import { BotLibrary } from "./BotLibrary";
 import { useBotDetail } from "./useBotDetail";
+import type { GroupChat } from "@/lib/bots";
 
 type Computer = { available: boolean; state: "awake" | "asleep" | "none"; title: string; held: boolean };
 
@@ -149,7 +150,44 @@ export function BotPanel({
           <Tab selected={tab === "library"} onClick={() => setTab("library")}>Library</Tab>
         </Tabs>
       </div>
-      {tab === "activity" ? <Activity botId={bot.id} /> : <BotLibrary botId={bot.id} />}
+      {tab === "activity" ? (
+        <Activity botId={bot.id} />
+      ) : (
+        <BotLibrary
+          src={`/api/v1/bots/${bot.id}/files`}
+          empty="No files yet. The files that the bot writes, the pictures that it takes of its work and the files that you attach show here."
+        />
+      )}
+    </div>
+  );
+}
+
+export function GroupPanel({ group, onClose }: { group: GroupChat; onClose?: () => void }) {
+  return (
+    <div className="chat-panel-body">
+      <div className="chat-panel-head is-end">
+        {onClose ? (
+          <Button variant="ghost" size="icon" aria-label="Close the panel" title="Close the panel" onClick={onClose}>
+            <X aria-hidden="true" strokeWidth={2} />
+          </Button>
+        ) : null}
+      </div>
+      <div className="chat-panel-who">
+        <span className="chat-group-faces" aria-hidden="true">
+          {group.members.slice(0, 3).map((member) => (
+            <BotAvatar key={member.id} coat={member.coat} pattern={member.pattern} size={40} aria-hidden />
+          ))}
+        </span>
+        <h2 className="chat-panel-title">{group.name}</h2>
+        <p className="chat-panel-meta">{group.members.map((member) => member.name).join(", ")}</p>
+      </div>
+      <section className="chat-panel-section" aria-label="Library">
+        <h3 className="chat-panel-label">Library</h3>
+        <BotLibrary
+          src={`/api/v1/group-chats/${group.threadId}/files`}
+          empty="No files yet. The files that you attach in this group and the files that its bots make here show here."
+        />
+      </section>
     </div>
   );
 }

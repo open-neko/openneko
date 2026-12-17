@@ -895,6 +895,10 @@ a.chat-bot-chip:hover {
   min-height: 40px;
 }
 
+.chat-panel-head.is-end {
+  justify-content: flex-end;
+}
+
 .chat-panel-who {
   display: flex;
   flex-direction: column;

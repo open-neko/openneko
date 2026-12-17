@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -40,9 +41,67 @@ func newBotFile(path, from string, info os.FileInfo, at time.Time) botFile {
 		SizeBytes: info.Size(), At: jsTime(at)}
 }
 
-// botFiles is GET /api/v1/bots/{botId}/files: the files that the bot and
-// its tasks wrote, and the files that the person attached in its chat,
-// newest first.
+// runFiles gives the files of the runs that match the condition, newest
+// first. The condition reads t (the thread), r (the run), $1 (the
+// org), $2 (the person) and the arguments that follow.
+func (a *API) runFiles(ctx context.Context, orgRoot, cond string, args ...any) ([]botFile, error) {
+	rows, err := a.DB.Query(ctx, `select e.run_id::text, e.payload->'artifact'->>'path', e.created_at
+		from work_run_event e join work_thread t on t.id = e.thread_id join work_run r on r.id = e.run_id
+		where e.org_id = $1 and t.created_by_user_id = $2 and e.payload->>'type' = 'artifact' and (`+cond+`)
+		order by e.id desc limit `+strconv.Itoa(botFilesLimit+1), args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	files := []botFile{}
+	seen := map[string]bool{}
+	for rows.Next() {
+		var runID string
+		var raw *string
+		var at time.Time
+		if err := rows.Scan(&runID, &raw, &at); err != nil {
+			return nil, err
+		}
+		path, ok := canonicalRunArtifactPath(deref(raw), runID)
+		if !ok || seen[path] {
+			continue
+		}
+		seen[path] = true
+		info, err := os.Lstat(filepath.Join(orgRoot, filepath.FromSlash(path)))
+		if err != nil || !info.Mode().IsRegular() {
+			continue
+		}
+		files = append(files, newBotFile(path, "bot", info, at))
+	}
+	return files, rows.Err()
+}
+
+// attachedFiles gives the files that the person attached in one chat.
+func attachedFiles(uploadsRoot, threadID string) []botFile {
+	files := []botFile{}
+	entries, _ := os.ReadDir(filepath.Join(uploadsRoot, threadID))
+	for _, e := range entries {
+		info, err := e.Info()
+		if err != nil || !info.Mode().IsRegular() {
+			continue
+		}
+		files = append(files, newBotFile("uploads/"+threadID+"/"+e.Name(), "you", info, info.ModTime()))
+	}
+	return files
+}
+
+func sendFileList(w http.ResponseWriter, files []botFile) {
+	sort.SliceStable(files, func(i, j int) bool { return files[i].At > files[j].At })
+	more := len(files) > botFilesLimit
+	if more {
+		files = files[:botFilesLimit]
+	}
+	sendJSON(w, http.StatusOK, map[string]any{"files": files, "more": more})
+}
+
+// botFiles is GET /api/v1/bots/{botId}/files: the work of one bot. That
+// is the files of its own chat, of its tasks, of its turns in group chats,
+// and the files that it wrote or downloaded on the computer.
 func (a *API) botFiles(w http.ResponseWriter, r *http.Request) {
 	act, ok := a.botActor(w, r)
 	if !ok {
@@ -63,38 +122,9 @@ func (a *API) botFiles(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, r, err)
 		return
 	}
-	files := []botFile{}
-	rows, err := a.DB.Query(ctx, `select e.run_id::text, e.payload->'artifact'->>'path', e.created_at
-		from work_run_event e join work_thread t on t.id = e.thread_id
-		where e.org_id = $1 and (t.id = $2 or t.origin_bot_id = $3) and t.created_by_user_id = $4
-			and e.payload->>'type' = 'artifact'
-		order by e.id desc limit $5`, act.OrgID, b.threadID, b.id, act.UserID, botFilesLimit+1)
+	files, err := a.runFiles(ctx, roots.Org, `t.id = $3 or t.origin_bot_id = $4 or (t.channel = 'group' and r.bot_id = $4)`,
+		act.OrgID, act.UserID, b.threadID, b.id)
 	if err != nil {
-		a.fail(w, r, err)
-		return
-	}
-	defer rows.Close()
-	seen := map[string]bool{}
-	for rows.Next() {
-		var runID string
-		var raw *string
-		var at time.Time
-		if err := rows.Scan(&runID, &raw, &at); err != nil {
-			a.fail(w, r, err)
-			return
-		}
-		path, ok := canonicalRunArtifactPath(deref(raw), runID)
-		if !ok || seen[path] {
-			continue
-		}
-		seen[path] = true
-		info, err := os.Lstat(filepath.Join(roots.Org, filepath.FromSlash(path)))
-		if err != nil || !info.Mode().IsRegular() {
-			continue
-		}
-		files = append(files, newBotFile(path, "bot", info, at))
-	}
-	if err := rows.Err(); err != nil {
 		a.fail(w, r, err)
 		return
 	}
@@ -105,21 +135,46 @@ func (a *API) botFiles(w http.ResponseWriter, r *http.Request) {
 	}
 	files = append(files, made...)
 	if b.threadID != nil {
-		entries, _ := os.ReadDir(filepath.Join(roots.Uploads, *b.threadID))
-		for _, e := range entries {
-			info, err := e.Info()
-			if err != nil || !info.Mode().IsRegular() {
-				continue
-			}
-			files = append(files, newBotFile("uploads/"+*b.threadID+"/"+e.Name(), "you", info, info.ModTime()))
-		}
+		files = append(files, attachedFiles(roots.Uploads, *b.threadID)...)
 	}
-	sort.SliceStable(files, func(i, j int) bool { return files[i].At > files[j].At })
-	more := len(files) > botFilesLimit
-	if more {
-		files = files[:botFilesLimit]
+	sendFileList(w, files)
+}
+
+// groupChatFiles is GET /api/v1/group-chats/{threadId}/files: the common
+// files of a group chat. That is the files that the person attached in
+// it, and the files that its bots and their tasks made from it.
+func (a *API) groupChatFiles(w http.ResponseWriter, r *http.Request) {
+	act, ok := a.botActor(w, r)
+	if !ok {
+		return
 	}
-	sendJSON(w, http.StatusOK, map[string]any{"files": files, "more": more})
+	ctx := r.Context()
+	threadID := r.PathValue("threadId")
+	if !isUUID(threadID) {
+		sendError(w, http.StatusNotFound, "not found")
+		return
+	}
+	found, err := a.groupChatList(ctx, act, threadID)
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	if len(found) == 0 {
+		sendError(w, http.StatusNotFound, "not found")
+		return
+	}
+	roots, err := orgWorkspace(act.OrgID)
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	files, err := a.runFiles(ctx, roots.Org, `t.id = $3 or t.origin_run_id in (select id from work_run where thread_id = $3)`,
+		act.OrgID, act.UserID, threadID)
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	sendFileList(w, append(files, attachedFiles(roots.Uploads, threadID)...))
 }
 
 // readUpload reads a file that a person attached in a thread.

@@ -186,3 +186,62 @@ func TestBotComputerFiles(t *testing.T) {
 		t.Errorf("a computer that does not answer: %d %s", w.Code, w.Body)
 	}
 }
+
+func TestLibrariesOfBotsAndGroups(t *testing.T) {
+	f, db := filesFront(t)
+	const mochi, neko = "b0b00000-0000-4000-8000-000000000001", "b0b00000-0000-4000-8000-000000000002"
+	const nekoChat, group, task = "b0000000-0000-4000-8000-000000000021", "b0000000-0000-4000-8000-000000000022", "b0000000-0000-4000-8000-000000000023"
+	const groupRun, taskRun = "b1000000-0000-4000-8000-000000000022", "b1000000-0000-4000-8000-000000000023"
+	seed(t, db, `insert into work_thread (id, org_id, created_by_user_id, channel) values ($1, 'org', 'member', 'web'), ($2, 'org', 'member', 'group')`, nekoChat, group)
+	seed(t, db, `insert into bot (id, org_id, owner_user_id, name, coat, pattern, thread_id) values
+		($1, 'org', 'member', 'Mochi', 'ginger', 'solid', $3), ($2, 'org', 'member', 'Neko', 'snow', 'solid', $4)`, mochi, neko, threadMine, nekoChat)
+	seed(t, db, `insert into chat_member (thread_id, bot_id) values ($1, $2), ($1, $3)`, group, mochi, neko)
+	seed(t, db, `insert into work_run (id, org_id, thread_id, backend, actor_user_id, actor_role, kind, bot_id) values
+		($1, 'org', $2, 'test', 'member', 'member', 'bot', $3)`, groupRun, group, neko)
+	seed(t, db, `insert into work_thread (id, org_id, created_by_user_id, origin_bot_id, origin_run_id) values ($1, 'org', 'member', $2, $3)`, task, neko, groupRun)
+	seed(t, db, `insert into work_run (id, org_id, thread_id, backend, actor_user_id, actor_role) values ($1, 'org', $2, 'test', 'member', 'member')`, taskRun, task)
+	roots, err := orgWorkspace("org")
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeTree(t, roots.Runs, map[string]string{
+		runMine + "/artifacts/mochi-page.jpg": "a", groupRun + "/artifacts/neko-page.jpg": "b", taskRun + "/artifacts/orders.xlsx": "c"})
+	writeTree(t, roots.Uploads, map[string]string{threadMine + "/for-mochi.md": "d", group + "/for-the-group.png": "e"})
+	for _, e := range [][3]string{{threadMine, runMine, "mochi-page.jpg"}, {group, groupRun, "neko-page.jpg"}, {task, taskRun, "orders.xlsx"}} {
+		payload, _ := json.Marshal(map[string]any{"type": "artifact", "artifact": map[string]any{"path": "runs/" + e[1] + "/artifacts/" + e[2]}})
+		seed(t, db, `insert into work_run_event (org_id, thread_id, run_id, kind, payload) values ('org', $1, $2, 'artifact', $3)`, e[0], e[1], string(payload))
+	}
+
+	member := sessionCookie("member")
+	names := func(path string) string {
+		t.Helper()
+		w := call(f, "GET", path, "", member)
+		var out struct {
+			Files []botFile `json:"files"`
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil || w.Code != 200 {
+			t.Fatalf("%s: %d %s", path, w.Code, w.Body)
+		}
+		list := []string{}
+		for _, file := range out.Files {
+			list = append(list, file.Name)
+		}
+		slices.Sort(list)
+		return strings.Join(list, ",")
+	}
+	for path, want := range map[string]string{
+		"/api/v1/bots/" + mochi + "/files":       "for-mochi.md,mochi-page.jpg",
+		"/api/v1/bots/" + neko + "/files":        "neko-page.jpg,orders.xlsx",
+		"/api/v1/group-chats/" + group + "/files": "for-the-group.png,neko-page.jpg,orders.xlsx",
+	} {
+		if got := names(path); got != want {
+			t.Errorf("%s: %s, want %s", path, got, want)
+		}
+	}
+	if w := call(f, "GET", "/api/v1/group-chats/"+group+"/files", "", sessionCookie("admin")); w.Code != 404 {
+		t.Errorf("another person: %d", w.Code)
+	}
+	if w := call(f, "GET", "/api/v1/group-chats/"+group+"/files", "", nil); w.Code == 200 {
+		t.Errorf("no sign-in: %d", w.Code)
+	}
+}

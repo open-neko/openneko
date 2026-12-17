@@ -6803,7 +6803,7 @@ paths:
       tags:
       - bots
       summary: List the files of a bot
-      description: The files that the bot and its tasks wrote, and the files that the person attached in its chat, newest first.
+      description: The work of one bot, newest first. That is the files of its own chat, of its tasks and of its turns in group chats, and the files that it wrote or downloaded on the computer.
       x-access: signed-in
       security:
       - session: []
@@ -7051,6 +7051,69 @@ paths:
                 $ref: '#/components/schemas/Error'
         '409':
           description: A bot has a run in progress in the group chat
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /group-chats/{threadId}/files:
+    get:
+      operationId: getGroupChatsByThreadIdFiles
+      tags:
+      - bots
+      summary: List the common files of a group chat
+      description: The files that the person attached in the group chat, and the files that its bots and their tasks made from it, newest first.
+      x-access: signed-in
+      security:
+      - session: []
+      - deviceToken: []
+      parameters:
+      - name: threadId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The files
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [files, more]
+                properties:
+                  files:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [name, href, kind, from, sizeBytes, at]
+                      properties:
+                        name:
+                          type: string
+                        href:
+                          type: string
+                        kind:
+                          type: string
+                          enum: [file, media]
+                        from:
+                          type: string
+                          enum: [bot, you]
+                        sizeBytes:
+                          type: integer
+                        at:
+                          type: string
+                          format: date-time
+                  more:
+                    type: boolean
+        '401':
+          description: No signed-in user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found
           content:
             application/json:
               schema:

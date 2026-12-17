@@ -42,7 +42,7 @@ function FileRows({ title, files }: { title: string; files: BotFile[] }) {
   );
 }
 
-export function BotLibrary({ botId }: { botId: string }) {
+export function BotLibrary({ src, empty }: { src: string; empty: string }) {
   const [files, setFiles] = useState<BotFile[] | null>(null);
   const [more, setMore] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -53,7 +53,7 @@ export function BotLibrary({ botId }: { botId: string }) {
 
   useEffect(() => {
     let cancelled = false;
-    fetch(`/api/v1/bots/${botId}/files`, { cache: "no-store" })
+    fetch(src, { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : Promise.reject(res)))
       .then((data: { files: BotFile[]; more: boolean }) => {
         if (cancelled) return;
@@ -67,7 +67,7 @@ export function BotLibrary({ botId }: { botId: string }) {
     return () => {
       cancelled = true;
     };
-  }, [botId, version]);
+  }, [src, version]);
 
   useEffect(
     () =>
@@ -80,12 +80,7 @@ export function BotLibrary({ botId }: { botId: string }) {
   if (failed) return <p className="bot-info-copy" role="alert">The files did not load. Open the chat again.</p>;
   if (files === null) return <SkeletonList rows={3} variant="row" label="Loading the files" />;
   if (files.length === 0) {
-    return (
-      <p className="bot-info-copy">
-        No files yet. The files that the bot writes, the pictures that it takes of its work and the files that you
-        attach show here.
-      </p>
-    );
+    return <p className="bot-info-copy">{empty}</p>;
   }
   const { recent, older } = groupBotFiles(files, filter, search, now);
   return (
