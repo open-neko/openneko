@@ -1,5 +1,47 @@
 # Changelog
 
+## [7.3.0](https://github.com/open-neko/openneko/compare/v7.2.1...v7.3.0) (2026-12-17)
+
+
+### Features
+
+* **bots:** a bot answers like a colleague in a chat ([0031814](https://github.com/open-neko/openneko/commit/0031814d1e0094c110e486eb374abb9df64144af))
+* **bots:** a bot reacts with an emoji in place of a reply ([36645e1](https://github.com/open-neko/openneko/commit/36645e12774d3d3ddc6526e661815e300d1cdda6))
+* **bots:** a bot takes on a goal and works on it by itself ([6a81e0d](https://github.com/open-neko/openneko/commit/6a81e0dceedc8df7f8a64cf1d283101f140348cf))
+* **bots:** a goal is one paragraph, the bot asks for authority in the chat, and it picks its rhythm ([4d3b13c](https://github.com/open-neko/openneko/commit/4d3b13c972b2a90c82f78dcd26c36c23c47c7326))
+* **bots:** a message can reply to an earlier message, and a person can react to a bot message ([bd4726c](https://github.com/open-neko/openneko/commit/bd4726ca9ef1233b2529b9bf8bb9253be103bea9))
+* **bots:** Activity and Library beside the chat, screenshots as proof, the computer in full screen ([add0621](https://github.com/open-neko/openneko/commit/add0621d5120b18149f8a978290298df5f5fc7e4))
+* **bots:** after a thumbs down the bot asks what was wrong and keeps the correction ([a6c857f](https://github.com/open-neko/openneko/commit/a6c857f03423ff6fe72c7b514fbc1525b4918543))
+* **bots:** each bot's Library shows its own work, and a group chat has a Library ([5d44b59](https://github.com/open-neko/openneko/commit/5d44b59708e19e152af9d5d0c3331368d7373cbd))
+* **bots:** side panel, goals, reply and reactions, the Vault, and one UI system ([bba1ce2](https://github.com/open-neko/openneko/commit/bba1ce2a8b1d1c8002d98be14f80f0f68887d8d6))
+* **bots:** the Library holds what a bot wrote or downloaded on its computer, and pictures from the person ([30073b5](https://github.com/open-neko/openneko/commit/30073b5d71fd5f047206dfc00ac2681b5f8187ed))
+* **chat:** a reaction shows in the other open tabs at once ([a8e6293](https://github.com/open-neko/openneko/commit/a8e6293daa8731cad51ac8d245b253735a2c6406))
+* **web:** "Seen" under the newest message of the person in a bot chat ([0c8b0e8](https://github.com/open-neko/openneko/commit/0c8b0e88a3be0bd641a7a543f6bf3e1d79f60515))
+* **web:** a quiet status line under the name of a bot in its chat ([8021a75](https://github.com/open-neko/openneko/commit/8021a7505cff3bf2af171356356d2a914c665d4d))
+* **web:** a shared Tooltip replaces title= hints on the main surfaces ([69897e3](https://github.com/open-neko/openneko/commit/69897e33177b8e0384e076f81cf8fe6644e11b71))
+* **web:** reply to a message and react to a bot message in a chat ([401a577](https://github.com/open-neko/openneko/commit/401a577a64b0af0ed04b10fb0fd48d411458b620))
+* **web:** the design check reads CSS, has ten new rules and a baseline ([e2daaf2](https://github.com/open-neko/openneko/commit/e2daaf2e58c9c8304fd5fa4b852593883e167a98))
+* **web:** the You page has a Vault for logins, cards and other secrets ([b92905f](https://github.com/open-neko/openneko/commit/b92905fa56c154d549c18a9c3f5d789f2eff637f))
+
+
+### Bug Fixes
+
+* **bots:** a count or one figure needs only words ([832580e](https://github.com/open-neko/openneko/commit/832580ef9dbc105dbe6b4cebeffd1aa9aeb0ce41))
+* **bots:** an answer ends with the finding and says nothing about its cards ([d1bc6a4](https://github.com/open-neko/openneko/commit/d1bc6a434230d06e2ac90cfdf8b7b170c7f8e10e))
+* **bots:** an old chat thread is no longer a bot ([c6d0d83](https://github.com/open-neko/openneko/commit/c6d0d83cc153ba1235eeb763e86ea1caa09aecd7))
+* **bots:** the goal step runs in a bot's own chat, and a goal check wakes the bot ([0e606da](https://github.com/open-neko/openneko/commit/0e606da4de1a8a65908b29a8c738d7f7eebe14f1))
+* **chat:** a reply keeps its quote offline, on retry and on edit ([248c8e8](https://github.com/open-neko/openneko/commit/248c8e804cfbf6e18936f57c76944d116da4051f))
+* **web:** a bot shows typing dots with a plain line, and notes in a trail are flat ([e959a37](https://github.com/open-neko/openneko/commit/e959a3712152bd84f1b5429956b74ab24f285eb5))
+* **web:** a goal reads in a clear order ([2f9f7f4](https://github.com/open-neko/openneko/commit/2f9f7f4933c3c1ac715e3e18b2c4fbac2ab4d9ca))
+* **web:** library errors use Alert, and run, action and admin hints use Tooltip ([357ce82](https://github.com/open-neko/openneko/commit/357ce828dd83a7c3d42a9951e0e90c6f84b91adb))
+* **web:** shared controls replace hand-made notices, labels, menus and confirms ([a7fa14a](https://github.com/open-neko/openneko/commit/a7fa14ab000e27abb7ba34cf6e0ef10084bc8be3))
+* **web:** the bot page and the side panel speak as the bot ([857a952](https://github.com/open-neko/openneko/commit/857a952dee407872ecff15a7b890ce0f47608d76))
+* **web:** the card rule of the design check skips a rule that removes the border ([0aad4da](https://github.com/open-neko/openneko/commit/0aad4dafe8cda062e9e44dd260df8dd1aa1ce63b))
+* **web:** the chat page ends where the chat ends ([40cb408](https://github.com/open-neko/openneko/commit/40cb40874322cee373174668ffcd202d5226ab8e))
+* **web:** the goal block speaks as the bot, and each row menu names its action ([dad825a](https://github.com/open-neko/openneko/commit/dad825af0273a17c34209aac8ce11a25529157d2))
+* **web:** the panel beside a bot's chat starts closed ([b1f468e](https://github.com/open-neko/openneko/commit/b1f468e4c9dc3725aaa56ea34d78186bd30a61ac))
+* **web:** the reaction chips of bots sit at the right under the message ([00bc1cf](https://github.com/open-neko/openneko/commit/00bc1cfe77892732630546ab9c52acb8371c3ca5))
+
 ## [7.2.1](https://github.com/open-neko/openneko/compare/v7.2.0...v7.2.1) (2026-12-17)
 
 
