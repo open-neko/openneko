@@ -1,76 +1,115 @@
 "use client";
 
+import { Badge } from "@/components/ui/badge";
 import { LocalDateTime } from "@/components/ui/local-date-time";
 import { MenuItem, OverflowMenu } from "@/components/ui/overflow-menu";
 import { Switch } from "@/components/ui/switch";
 import { Segment, SegmentedControl } from "@/components/ui/tabs";
-import { goalPauseLabel, type BotGoal } from "@/lib/bots";
+import { goalChange, goalPauseLabel, splitGoal, type BotGoal } from "@/lib/bots";
 
-/** The goals of a bot: the switch that pauses a goal, and how much the bot may do for it with no question. */
+const number = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
+
+function Timing({ goal }: { goal: BotGoal }) {
+  const paused = goalPauseLabel(goal);
+  if (paused) return <>{paused}</>;
+  if (!goal.nextAt) return <>{goal.rhythm}</>;
+  return (
+    <>
+      {goal.rhythm ? `${goal.rhythm} · ` : ""}Next check <LocalDateTime value={goal.nextAt} relativeDay />
+    </>
+  );
+}
+
+/** The goals of a bot: its state, its newest check, and what the bot may do with no question. */
 export function BotGoals({
   goals,
   busy,
+  plain = false,
   onChange,
   onRemove,
 }: {
   goals: BotGoal[];
   busy: string | null;
+  /** Rows with a line between them, for a page that is a list. The default is one card. */
+  plain?: boolean;
   onChange: (id: string, change: { enabled?: boolean; level?: 2 | 3 }) => void;
   onRemove?: (goal: BotGoal) => void;
 }) {
   return (
-    <ul className="chat-panel-card chat-panel-rows">
+    <ul className={plain ? "goal-list is-plain" : "goal-list chat-panel-card"}>
       {goals.map((goal) => {
-        const paused = goalPauseLabel(goal);
+        const { title, rest } = splitGoal(goal.text);
+        const active = goal.state === "active";
         const note = goal.progress[0];
+        const change = goalChange(goal.progress);
         return (
-          <li key={goal.id} className="chat-goal">
-            <div className="chat-goal-top">
-              <span className="chat-panel-copy">
-                <span className="chat-goal-text">{goal.text}</span>
-                <span className="chat-panel-meta">
-                  {paused ??
-                    (goal.nextAt ? (
-                      <>
-                        {goal.rhythm ? `${goal.rhythm} · ` : ""}Next check <LocalDateTime value={goal.nextAt} relativeDay />
-                      </>
-                    ) : (
-                      goal.rhythm || "Active"
-                    ))}
-                </span>
+          <li key={goal.id} className="goal">
+            <div className="goal-head">
+              <Badge variant={active ? "success" : goal.pausedReason === "no_progress" ? "watch" : "muted"}>
+                {active ? "Active" : "Paused"}
+              </Badge>
+              <span className="goal-controls">
+                <Switch
+                  checked={active}
+                  disabled={busy === goal.id}
+                  aria-label={`Work on the goal: ${title}`}
+                  onCheckedChange={(on) => onChange(goal.id, { enabled: on })}
+                />
+                {onRemove ? (
+                  <OverflowMenu label={`More actions for the goal: ${title}`}>
+                    <MenuItem danger onSelect={() => onRemove(goal)}>
+                      Remove
+                    </MenuItem>
+                  </OverflowMenu>
+                ) : null}
               </span>
-              <Switch
-                checked={goal.state === "active"}
-                disabled={busy === goal.id}
-                aria-label={`Work on the goal: ${goal.text}`}
-                onCheckedChange={(on) => onChange(goal.id, { enabled: on })}
-              />
-              {onRemove ? (
-                <OverflowMenu label={`More actions for the goal: ${goal.text}`}>
-                  <MenuItem danger onSelect={() => onRemove(goal)}>
-                    Remove
-                  </MenuItem>
-                </OverflowMenu>
-              ) : null}
             </div>
-            <SegmentedControl aria-label={`What the bot may do for the goal: ${goal.text}`}>
-              <Segment selected={goal.level === 2} disabled={busy === goal.id} onClick={() => onChange(goal.id, { level: 2 })}>
-                Ask me first
-              </Segment>
-              <Segment selected={goal.level === 3} disabled={busy === goal.id} onClick={() => onChange(goal.id, { level: 3 })}>
-                Go ahead
-              </Segment>
-            </SegmentedControl>
-            <p className="chat-goal-note">
-              {goal.level === 3
-                ? "The bot does what you allowed before, and asks you about each other step."
-                : "The bot proposes each step and waits for your yes."}
-            </p>
-            {note ? (
-              <p className="chat-goal-note">
-                <LocalDateTime value={note.at} relativeDay /> · {note.text}
+            <div className="goal-what">
+              <p className="goal-title">{title}</p>
+              {rest ? <p className="goal-body">{rest}</p> : null}
+              <p className="goal-meta">
+                <Timing goal={goal} />
               </p>
-            ) : null}
+            </div>
+            <div className="goal-latest">
+              <p className="goal-label">
+                {note ? (
+                  <>
+                    Latest check · <LocalDateTime value={note.at} relativeDay />
+                  </>
+                ) : (
+                  "Latest check"
+                )}
+              </p>
+              {note?.value != null ? (
+                <p className="goal-measure">
+                  {number.format(note.value)}
+                  {change !== null ? (
+                    <span className="goal-change">
+                      {change > 0 ? "+" : ""}
+                      {change.toFixed(1)}% since the check before
+                    </span>
+                  ) : null}
+                </p>
+              ) : null}
+              <p className="goal-note">{note ? note.text : "The bot has not checked this goal yet."}</p>
+            </div>
+            <div className="goal-authority">
+              <p className="goal-label">Before the bot acts</p>
+              <SegmentedControl aria-label={`What the bot may do for the goal: ${title}`}>
+                <Segment selected={goal.level === 2} disabled={busy === goal.id} onClick={() => onChange(goal.id, { level: 2 })}>
+                  Ask me first
+                </Segment>
+                <Segment selected={goal.level === 3} disabled={busy === goal.id} onClick={() => onChange(goal.id, { level: 3 })}>
+                  Go ahead
+                </Segment>
+              </SegmentedControl>
+              <p className="goal-meta">
+                {goal.level === 3
+                  ? "The bot does what you allowed before, and asks you about each other step."
+                  : "The bot proposes each step and waits for your yes."}
+              </p>
+            </div>
           </li>
         );
       })}

@@ -76,7 +76,24 @@ export type BotGoal = {
 /** Why a goal waits, in the words that the person reads. Null for a goal that runs. */
 export function goalPauseLabel(goal: Pick<BotGoal, "state" | "pausedReason">): string | null {
   if (goal.state !== "paused") return null;
-  return goal.pausedReason === "no_progress" ? "Paused: 5 checks with no new step" : "Paused";
+  return goal.pausedReason === "no_progress"
+    ? "5 checks in a row had no new step. Tell the bot what to try, or switch the goal on again."
+    : "You paused this goal.";
+}
+
+/** The first sentence of a goal as its title, and the rest of the paragraph. */
+export function splitGoal(text: string): { title: string; rest: string } {
+  const clean = text.trim();
+  const end = clean.search(/[.!?](\s|$)/);
+  if (end < 0 || end + 1 >= clean.length) return { title: clean, rest: "" };
+  return { title: clean.slice(0, end + 1), rest: clean.slice(end + 1).trim() };
+}
+
+/** The change of the measure from the check before, in percent, or null when one of the two is missing. */
+export function goalChange(progress: BotGoal["progress"]): number | null {
+  const [now, before] = progress.filter((note) => note.value !== null).map((note) => note.value as number);
+  if (now === undefined || before === undefined || before === 0) return null;
+  return ((now - before) / Math.abs(before)) * 100;
 }
 
 export type BotMemory = { id: string; text: string; updatedAt: string };

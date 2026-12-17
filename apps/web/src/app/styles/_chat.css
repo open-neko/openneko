@@ -966,37 +966,117 @@ a.chat-panel-computer:hover {
   background: var(--neutral-soft);
 }
 
-.chat-goal {
+.goal-list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 10px 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-.chat-goal-top {
+.goal-list > li + li {
+  border-top: 1px solid var(--border);
+}
+
+.goal {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px;
+}
+
+.goal-list.is-plain .goal {
+  padding: 16px 0 20px;
+}
+
+.goal-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
 }
 
-.chat-goal-text {
-  font-weight: 500;
+.goal-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.goal-what {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: 68ch;
+}
+
+.goal-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--type-subsection);
+  font-weight: 700;
+  line-height: 1.3;
   overflow-wrap: anywhere;
 }
 
-.chat-goal .chat-panel-meta {
-  white-space: normal;
+.goal-body {
+  margin: 0;
+  color: var(--text);
+  overflow-wrap: anywhere;
 }
 
-.chat-goal-top {
-  align-items: flex-start;
-}
-
-.chat-goal-note {
+.goal-meta,
+.goal-note {
   margin: 0;
   color: var(--text2);
   font-size: var(--type-body-sm);
+}
+
+.goal-label {
+  margin: 0;
+  color: var(--text3);
+  font-family: var(--font-display);
+  font-size: var(--type-caption);
+  font-weight: 700;
+}
+
+.goal-latest {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: 68ch;
+  padding-left: 12px;
+  border-left: 2px solid var(--border);
+}
+
+.goal-note {
+  color: var(--text);
+}
+
+.goal-measure {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.goal-change {
+  color: var(--text2);
+  font-family: var(--font-body);
+  font-size: var(--type-body-sm);
+  font-weight: 500;
+}
+
+.goal-authority {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
 }
 
 .chat-panel-copy {
