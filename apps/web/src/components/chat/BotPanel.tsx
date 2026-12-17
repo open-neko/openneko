@@ -9,6 +9,7 @@ import { Switch } from "@/components/ui/switch";
 import { Tab, Tabs } from "@/components/ui/tabs";
 import { onPersonEvent } from "@/lib/person-events";
 import { BotAvatar } from "./BotAvatar";
+import { BotGoals } from "./BotGoals";
 import { BotLibrary } from "./BotLibrary";
 import { useBotDetail } from "./useBotDetail";
 import type { GroupChat } from "@/lib/bots";
@@ -58,14 +59,23 @@ function ComputerRow() {
 }
 
 function Activity({ botId }: { botId: string }) {
-  const { detail, failed, busy, setEnabled } = useBotDetail(botId);
+  const { detail, failed, busy, setEnabled, changeGoal } = useBotDetail(botId);
   if (failed) return <p className="bot-info-copy" role="alert">The routines did not load. Open the chat again.</p>;
   if (!detail) return <SkeletonList rows={2} variant="row" label="Loading the routines" />;
   const schedules = detail.schedules ?? [];
   const watches = (detail.watches ?? []).filter((watch) => !detail.routines.some((r) => r.id === watch.workflowId));
   const empty = schedules.length === 0 && detail.routines.length === 0 && watches.length === 0;
+  const goals = detail.goals ?? [];
   return (
     <>
+      <section className="chat-panel-section" aria-labelledby="chat-panel-goals">
+        <h3 id="chat-panel-goals" className="chat-panel-label">Goals</h3>
+        {goals.length === 0 ? (
+          <p className="bot-info-copy">No goals yet. Tell the bot an outcome that you want reached or kept, and it works on it by itself.</p>
+        ) : (
+          <BotGoals goals={goals} busy={busy} onChange={(id, change) => void changeGoal(id, change)} />
+        )}
+      </section>
       <section className="chat-panel-section" aria-labelledby="chat-panel-routines">
         <h3 id="chat-panel-routines" className="chat-panel-label">Routines</h3>
         {empty ? (

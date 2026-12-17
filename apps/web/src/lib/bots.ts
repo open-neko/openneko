@@ -60,6 +60,25 @@ export type BotSchedule = {
   nextAt: string | null;
 };
 
+export type BotGoal = {
+  id: string;
+  text: string;
+  doneWhen: string;
+  plan: string;
+  /** 2: the bot asks before each action. 3: the bot acts where a go-ahead rule covers the action. */
+  level: 2 | 3;
+  state: "active" | "paused";
+  pausedReason: "" | "person" | "no_progress";
+  nextAt: string | null;
+  progress: { text: string; moved: boolean; value: number | null; at: string }[];
+};
+
+/** Why a goal waits, in the words that the person reads. Null for a goal that runs. */
+export function goalPauseLabel(goal: Pick<BotGoal, "state" | "pausedReason">): string | null {
+  if (goal.state !== "paused") return null;
+  return goal.pausedReason === "no_progress" ? "Paused: 5 checks with no new step" : "Paused";
+}
+
 export type BotMemory = { id: string; text: string; updatedAt: string };
 
 export type BotRoutine = {

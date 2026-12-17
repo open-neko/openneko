@@ -6460,6 +6460,8 @@ paths:
                     type: array
                   schedules:
                     type: array
+                  goals:
+                    type: array
                   memories:
                     type: array
         '401':
@@ -6726,6 +6728,114 @@ paths:
         schema:
           type: string
       - name: routineId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  ok:
+                    type: boolean
+        '401':
+          description: No signed-in user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /bots/{botId}/goals/{goalId}:
+    patch:
+      operationId: patchBotsByBotIdGoalsByGoalId
+      tags:
+      - bots
+      summary: Pause or resume a goal of a bot, or set its level
+      x-access: signed-in
+      security:
+      - session: []
+      - deviceToken: []
+      parameters:
+      - name: botId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: goalId
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                enabled:
+                  type: boolean
+                level:
+                  type: integer
+                  enum:
+                  - 2
+                  - 3
+                  description: 2 means that the bot asks before each action. 3 means that the bot acts where a go-ahead rule covers the action.
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  ok:
+                    type: boolean
+        '400':
+          description: enabled is not a boolean, or level is not 2 or 3
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: No signed-in user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    delete:
+      operationId: deleteBotsByBotIdGoalsByGoalId
+      tags:
+      - bots
+      summary: Remove a goal of a bot
+      x-access: signed-in
+      security:
+      - session: []
+      - deviceToken: []
+      parameters:
+      - name: botId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: goalId
         in: path
         required: true
         schema:

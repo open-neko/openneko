@@ -21,13 +21,14 @@ const (
 var ErrBotBusy = errors.New("the bot has a turn in progress")
 
 // BotWakeArgs wakes one bot for one cause: an observation, a fire of one of
-// its routines, the end of a workflow run that wrote no output, or a
+// its routines, a check of one of its goals, the end of a workflow run that wrote no output, or a
 // message of a group chat that names it.
 type BotWakeArgs struct {
 	OrgID         string `json:"orgId"`
 	BotID         string `json:"botId"`
 	ObservationID string `json:"observationId,omitempty"`
 	RoutineID     string `json:"routineId,omitempty"`
+	GoalID        string `json:"goalId,omitempty"`
 	FireAt        string `json:"fireAt,omitempty"`
 	WorkflowRunID string `json:"workflowRunId,omitempty"`
 	// GroupThreadID and MessageID name the message of a group chat that

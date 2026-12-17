@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 
 import type { NekoPattern } from "@neko/avatars/react";
-import type { BotMemory, BotRoutine, BotRoutineRun, BotSchedule } from "@/lib/bots";
+import type { BotGoal, BotMemory, BotRoutine, BotRoutineRun, BotSchedule } from "@/lib/bots";
 import type { BotSummary } from "@/lib/bots";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Disclosure } from "@/components/ui/disclosure";
@@ -17,6 +17,7 @@ import { SkeletonList } from "@/components/ui/skeleton";
 import { confirmDialog } from "@/components/ConfirmModal";
 import { BotAvatar } from "./BotAvatar";
 import { BotLookFields, type BotLook } from "./BotLookFields";
+import { BotGoals } from "./BotGoals";
 import { useBotDetail } from "./useBotDetail";
 import { useBots } from "./useBots";
 
@@ -46,7 +47,7 @@ function lookOf(bot: BotSummary): BotLook {
 }
 
 export default function BotInfo({ botId }: { botId: string }) {
-  const { detail, setDetail, failed, busy: routineBusy, setEnabled } = useBotDetail(botId);
+  const { detail, setDetail, failed, busy: routineBusy, setEnabled, changeGoal, removeGoal } = useBotDetail(botId);
   const [look, setLook] = useState<BotLook | null>(null);
   const [saving, setSaving] = useState<Part | null>(null);
   const [notice, setNotice] = useState<{ part: Part; text: string; error?: boolean } | null>(null);
@@ -145,6 +146,16 @@ export default function BotInfo({ botId }: { botId: string }) {
     if (res.ok) {
       setDetail((prev) => (prev ? { ...prev, schedules: (prev.schedules ?? []).filter((s) => s.id !== schedule.id) } : prev));
     }
+  }
+
+  async function dropGoal(goal: BotGoal) {
+    const ok = await confirmDialog({
+      title: "Remove this goal?",
+      description: `${bot.name} stops this work: ${goal.text}`,
+      confirmLabel: "Remove goal",
+      destructive: true,
+    });
+    if (ok) await removeGoal(goal.id);
   }
 
   async function forgetMemory(memory: BotMemory) {
@@ -265,6 +276,20 @@ export default function BotInfo({ botId }: { botId: string }) {
         <p className={bot.instructions.trim() ? "bot-info-text" : "bot-info-copy"}>
           {bot.instructions.trim() || "Nothing yet. Tell the bot in the chat what you want from it."}
         </p>
+      </section>
+
+      <section className="bot-info-section" aria-labelledby="bot-goals-title">
+        <h2 id="bot-goals-title" className="bot-info-title">Goals</h2>
+        {(detail.goals ?? []).length === 0 ? (
+          <p className="bot-info-copy">No goals yet. Tell the bot an outcome that you want reached or kept, and it works on it by itself.</p>
+        ) : (
+          <BotGoals
+            goals={detail.goals ?? []}
+            busy={routineBusy}
+            onChange={(id, change) => void changeGoal(id, change)}
+            onRemove={(goal) => void dropGoal(goal)}
+          />
+        )}
       </section>
 
       <section className="bot-info-section" aria-labelledby="bot-routines-title">

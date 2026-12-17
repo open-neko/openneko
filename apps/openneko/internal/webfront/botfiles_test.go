@@ -230,8 +230,8 @@ func TestLibrariesOfBotsAndGroups(t *testing.T) {
 		return strings.Join(list, ",")
 	}
 	for path, want := range map[string]string{
-		"/api/v1/bots/" + mochi + "/files":       "for-mochi.md,mochi-page.jpg",
-		"/api/v1/bots/" + neko + "/files":        "neko-page.jpg,orders.xlsx",
+		"/api/v1/bots/" + mochi + "/files":        "for-mochi.md,mochi-page.jpg",
+		"/api/v1/bots/" + neko + "/files":         "neko-page.jpg,orders.xlsx",
 		"/api/v1/group-chats/" + group + "/files": "for-the-group.png,neko-page.jpg,orders.xlsx",
 	} {
 		if got := names(path); got != want {

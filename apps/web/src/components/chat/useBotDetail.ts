@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import type { BotMemory, BotRoutine, BotRule, BotSchedule, BotSummary, BotWatch } from "@/lib/bots";
+import type { BotGoal, BotMemory, BotRoutine, BotRule, BotSchedule, BotSummary, BotWatch } from "@/lib/bots";
 import { onPersonEvent } from "@/lib/person-events";
 
 export type BotDetail = {
@@ -10,6 +10,7 @@ export type BotDetail = {
   rules?: BotRule[];
   watches?: BotWatch[];
   schedules?: BotSchedule[];
+  goals?: BotGoal[];
   memories?: BotMemory[];
 };
 
@@ -66,5 +67,30 @@ export function useBotDetail(botId: string) {
     [botId],
   );
 
-  return { detail, setDetail, failed, busy, setEnabled };
+  const changeGoal = useCallback(
+    async (id: string, change: { enabled?: boolean; level?: 2 | 3 }) => {
+      setBusy(id);
+      try {
+        const res = await fetch(`/api/v1/bots/${botId}/goals/${id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(change),
+        });
+        if (res.ok) setVersion((n) => n + 1);
+      } finally {
+        setBusy(null);
+      }
+    },
+    [botId],
+  );
+
+  const removeGoal = useCallback(
+    async (id: string) => {
+      const res = await fetch(`/api/v1/bots/${botId}/goals/${id}`, { method: "DELETE" });
+      if (res.ok) setVersion((n) => n + 1);
+    },
+    [botId],
+  );
+
+  return { detail, setDetail, failed, busy, setEnabled, changeGoal, removeGoal };
 }

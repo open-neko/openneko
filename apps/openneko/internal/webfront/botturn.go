@@ -27,6 +27,9 @@ type botCoreInput struct {
 	Actor runActorRow
 	// Wake marks a turn that an event started, with no message of the person.
 	Wake bool
+	// AskFirst marks the check of a goal at level 2: the bot approves no
+	// action in it.
+	AskFirst bool
 	// browsed is set when the turn used the browser of the computer.
 	browsed atomic.Bool
 }
@@ -35,7 +38,7 @@ func (tc *turnContext) botCore() *botCoreInput {
 	if !tc.BotTurn || tc.Bot == nil {
 		return nil
 	}
-	return &botCoreInput{BotID: tc.Bot.ID, Actor: tc.Actor, Wake: tc.BotWake}
+	return &botCoreInput{BotID: tc.Bot.ID, Actor: tc.Actor, Wake: tc.BotWake, AskFirst: tc.GoalCheck != nil && tc.GoalCheck.Level < 3}
 }
 
 type botPromptInput struct {
@@ -51,6 +54,9 @@ type botPromptInput struct {
 	Watches  []botWatched
 	Notes    []botNote
 	Routines []botTimed
+	Goals    []botGoal
+	// Checked is the goal whose check woke the bot.
+	Checked  *botGoal
 	JobTitle string
 	Now      string
 	// Group holds the bots of the group chat. Named marks a turn that a
@@ -88,6 +94,9 @@ func buildBotPrompt(in botPromptInput) string {
 	if len(in.Routines) > 0 {
 		job += "\n\n" + section("bot_routines", "lines", botTimedLines(in.Routines))
 	}
+	if len(in.Goals) > 0 {
+		job += "\n\n" + section("bot_goals", "lines", botGoalLines(in.Goals))
+	}
 	if len(in.Notes) > 0 {
 		job += "\n\n" + section("bot_memory", "person", person, "lines", botNoteLines(in.Notes))
 	}
@@ -110,6 +119,10 @@ func buildBotPrompt(in botPromptInput) string {
 	if in.Named {
 		return head + section("bot_named", "summaryBlock", summary, "transcript_lines", formatTranscript(in.Messages), "person", person)
 	}
+	if in.Checked != nil {
+		return head + section("bot_goal_wake", "summaryBlock", summary, "transcript_lines", formatTranscript(in.Messages),
+			"goal", botGoalWakeText(*in.Checked, person), "person", person)
+	}
 	if in.Routine != "" {
 		return head + section("bot_routine_wake", "summaryBlock", summary, "transcript_lines", formatTranscript(in.Messages),
 			"routine", in.Routine, "person", person)
@@ -131,7 +144,7 @@ func (a *API) botPromptNames(ctx context.Context, orgID, userID string) (person,
 // runBotCore runs the model loop of a bot turn with the door as its only
 // tool server.
 func (a *API) runBotCore(ctx context.Context, in agentCoreInput) (axRunResult, error) {
-	tools := newToolServer(toolGroup{static: slices.Concat(a.botDoorTools(in), a.botOwnTools(in), a.botMemoryTools(in), a.botRoutineTools(in), a.botComputerTools(in))})
+	tools := newToolServer(toolGroup{static: slices.Concat(a.botDoorTools(in), a.botOwnTools(in), a.botMemoryTools(in), a.botRoutineTools(in), a.botGoalTools(in), a.botComputerTools(in))})
 	if in.afterTools != nil {
 		in.afterTools(tools)
 	}

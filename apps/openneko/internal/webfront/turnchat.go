@@ -25,6 +25,8 @@ type chatTurnOptions struct {
 	// Event is the output that woke a bot. The turn then has no message.
 	Event   string
 	Routine string
+	// Goal is the id of the goal whose check woke a bot.
+	Goal string
 	// Named marks a turn that a message of a group chat started by @name.
 	Named              bool
 	GraphjinToolPolicy string
@@ -35,6 +37,8 @@ type chatTurnOptions struct {
 	resolve func(ctx context.Context, orgID string) (*llm.AxBackendConfig, map[string]string, error)
 	runCore func(ctx context.Context, in agentCoreInput) (axRunResult, error)
 	keepBot func(ctx context.Context, in botKeepInput) error
+	// goalStep stands in for the goal step in tests.
+	goalStep func(ctx context.Context, in botGoalStepInput) (string, error)
 	// finished runs after the turn and its events are stored.
 	finished func(res chatTurnResult, err error)
 }
@@ -177,7 +181,7 @@ func (a *API) runChatTurn(ctx context.Context, o chatTurnOptions) (chatTurnResul
 		return t.fail(ctx, err)
 	}
 	tc, err := a.loadTurnContext(ctx, turnOptions{OrgID: o.OrgID, ThreadID: o.ThreadID, RunID: o.RunID, Message: o.Message,
-		Channel: o.Channel, Bot: o.Bot, Event: o.Event, Routine: o.Routine, Named: o.Named, IncludeUxMetadata: o.IncludeUxMetadata, NativeDelegationOff: o.NativeDelegationOff, Summarize: o.Summarize})
+		Channel: o.Channel, Bot: o.Bot, Event: o.Event, Routine: o.Routine, Goal: o.Goal, Named: o.Named, IncludeUxMetadata: o.IncludeUxMetadata, NativeDelegationOff: o.NativeDelegationOff, Summarize: o.Summarize})
 	if err != nil {
 		return t.fail(ctx, err)
 	}
@@ -215,7 +219,7 @@ func (a *API) runChatTurn(ctx context.Context, o chatTurnOptions) (chatTurnResul
 		runCore = a.runAgentCore
 	}
 	res, err := runCore(ctx, agentCoreInput{Backend: backend, Prompt: strings.ReplaceAll(tc.Prompt, tc.Workspace.OrgRoot, stage.Workspace.OrgRoot),
-		UserMessage: orDefault(o.Message, botWakeMessage(o.Event, o.Routine, o.Named)), OrgID: o.OrgID, ThreadID: o.ThreadID, RunID: o.RunID, Workspace: stage.Workspace,
+		UserMessage: orDefault(o.Message, botWakeMessage(o.Event, o.Routine, o.Goal, o.Named)), OrgID: o.OrgID, ThreadID: o.ThreadID, RunID: o.RunID, Workspace: stage.Workspace,
 		BackendState: tc.BackendState, PackActions: held, GraphjinToolPolicy: o.GraphjinToolPolicy,
 		NativeDelegationOff: o.NativeDelegationOff, CoreCards: !tc.RichCards, CardsOff: !tc.WantsCards, Shell: tc.Terminal,
 		Keys: keys, Socket: a.serveSocket(), Emit: st.wrapped, Bot: tc.botCore()})
@@ -426,6 +430,25 @@ func (t *chatTurn) finish(ctx context.Context, res axRunResult) (chatTurnResult,
 		}
 		text = structuredTurnSummary(vitals, surfaces, append(notes, stripDanglingToolCalls(answer.String())))
 	}
+	if tc.Bot != nil && tc.Group == nil && res.Status == "completed" && text != "" && jsTrim(o.Message) != "" && st.question() == nil {
+		step := o.goalStep
+		if step == nil {
+			step = a.botGoalStep
+		}
+		in, err := a.botGoalStepInputFor(ctx, o.OrgID, o.ThreadID, o.RunID, *tc.Bot, o.Message, text)
+		offer := ""
+		if err == nil {
+			offer, err = step(ctx, in)
+		}
+		if err != nil {
+			log.Printf("[bot-goal] the goal step of run %s was skipped: %v", o.RunID, err)
+		} else if offer != "" {
+			if err := st.wrapped(ctx, jsObjOf("type", "message", "role", "assistant", "content", "\n\n"+offer)); err != nil {
+				return t.fail(ctx, err)
+			}
+			text += "\n\n" + offer
+		}
+	}
 	if text != "" {
 		if err := a.saveAssistantMessage(ctx, o.OrgID, o.ThreadID, o.RunID, text); err != nil {
 			return t.fail(ctx, err)
@@ -443,7 +466,7 @@ func (t *chatTurn) finish(ctx context.Context, res axRunResult) (chatTurnResult,
 			log.Printf("[group-chat] the bots that run %s names did not wake: %v", o.RunID, err)
 		}
 	}
-	if tc.Bot != nil && tc.Group == nil && res.Status == "completed" && o.Event == "" && o.Routine == "" {
+	if tc.Bot != nil && tc.Group == nil && res.Status == "completed" && o.Event == "" && o.Routine == "" && o.Goal == "" {
 		var earlier []string
 		for _, m := range tc.Messages {
 			if m.Role == "user" && deref(m.RunID) != o.RunID {

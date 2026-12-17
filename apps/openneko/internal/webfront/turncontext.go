@@ -23,7 +23,7 @@ type turnOptions struct {
 	OrgID, ThreadID, RunID, Message string
 	Channel                         string
 	Bot                             bool
-	Event, Routine                  string
+	Event, Routine, Goal            string
 	Named                           bool
 	IncludeUxMetadata               bool
 	NativeDelegationOff             bool
@@ -61,6 +61,7 @@ type turnContext struct {
 	Group      []chatBot
 	BotTurn    bool
 	BotWake    bool
+	GoalCheck  *botGoal
 	Terminal   bool
 	WantsCards bool
 	RichCards  bool
@@ -213,6 +214,19 @@ func (a *API) loadTurnContext(ctx context.Context, o turnOptions) (*turnContext,
 		if err != nil {
 			return nil, err
 		}
+		goals, err := a.botGoals(ctx, bot.ID, 0)
+		if err != nil {
+			return nil, err
+		}
+		var checked *botGoal
+		if o.Goal != "" {
+			if checked, err = a.botGoalForWake(ctx, bot.ID, o.Goal); err != nil {
+				return nil, err
+			}
+			if checked == nil {
+				return nil, errThreadGone
+			}
+		}
 		var title string
 		if err := noRows(a.DB.QueryRow(ctx, `select role_template from operator_profile where org_id = $1 and user_id = $2 limit 1`,
 			o.OrgID, act.UserID).Scan(&title)); err != nil {
@@ -221,8 +235,8 @@ func (a *API) loadTurnContext(ctx context.Context, o turnOptions) (*turnContext,
 		return &turnContext{
 			Prompt: buildBotPrompt(botPromptInput{Bot: *bot, Person: person, Company: company, Messages: prompt,
 				CurrentUserMessage: o.Message, PriorSummary: summary, Event: o.Event, Routine: o.Routine, Rules: rules, Watches: watches,
-				Notes: notes, Routines: routines, JobTitle: title, Group: group, Named: o.Named, Computer: a.computerOn(), Now: time.Now().UTC().Format("Monday 2 January 2006, 15:04 UTC")}),
-			BotWake: o.Event != "" || o.Routine != "" || o.Named, Group: group,
+				Notes: notes, Routines: routines, Goals: goals, Checked: checked, JobTitle: title, Group: group, Named: o.Named, Computer: a.computerOn(), Now: time.Now().UTC().Format("Monday 2 January 2006, 15:04 UTC")}),
+			BotWake: o.Event != "" || o.Routine != "" || o.Goal != "" || o.Named, Group: group, GoalCheck: checked,
 			Backend: "ax", Workspace: ws, Actor: act, AllowedSkills: []string{}, HeldActions: heldSet{IDs: map[string]bool{}},
 			Compaction: compaction, BackendState: backendState, Messages: messages, Bot: bot, BotTurn: true,
 		}, nil

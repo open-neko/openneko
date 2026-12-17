@@ -1,0 +1,225 @@
+package webfront
+
+import (
+	"context"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/open-neko/neko/apps/openneko/internal/jobs"
+)
+
+func TestBotGoals(t *testing.T) {
+	f, db := signedInChatFront(t)
+	a := f.API
+	seedRiver(t, db, f)
+	a.turnResolve = fixedBackend("http://unused")
+	ctx := context.Background()
+	const botID, workRun = "b0a00000-0000-4000-8000-000000000001", "b0a30000-0000-4000-8000-000000000001"
+	seed(t, db, `insert into bot (id, org_id, owner_user_id, name, coat, pattern, thread_id) values ($1, 'org', 'member', 'Mochi', 'ginger', 'solid', $2)`, botID, threadMine)
+
+	bot := &botCoreInput{BotID: botID, Actor: runActorRow{UserID: "member"}}
+	in := agentCoreInput{OrgID: "org", ThreadID: threadMine, RunID: workRun, Bot: bot}
+	tool := func(name string, pairs ...any) toolResult {
+		t.Helper()
+		for _, d := range append(a.botGoalTools(in), a.botOwnTools(in)...) {
+			if d.name == name {
+				res, err := d.call(ctx, jsObjOf(pairs...))
+				if err != nil {
+					t.Fatalf("%s: %v", name, err)
+				}
+				return res
+			}
+		}
+		t.Fatalf("no tool %s", name)
+		return toolResult{}
+	}
+	row := func(goal string) string {
+		t.Helper()
+		return rowText(t, db, `select level || '|' || state || '|' || paused_reason || '|' || same_checks from bot_goal where id = $1`, goal)
+	}
+
+	res := tool("set_goal", "goal", "Keep overdue invoices under 10.", "done_when", "The count of overdue invoices is under 10 for a week.")
+	i := strings.Index(res.text, `"goal_id":"`)
+	if res.isError || i < 0 {
+		t.Fatal(res.text)
+	}
+	goal := res.text[i+11 : i+47]
+	if got := row(goal); got != "2|active||0" {
+		t.Fatalf("a new goal: %s", got)
+	}
+
+	t.Run("the bot records a check and sets the next one within the limits", func(t *testing.T) {
+		tool("record_progress", "goal_id", goal, "note", "14 invoices are overdue.", "moved", true, "value", float64(14))
+		tool("set_plan", "goal_id", goal, "plan", "1. Remind the 5 largest debtors.\n2. Offer a payment plan.")
+		tool("set_next_check", "goal_id", goal, "minutes", float64(1))
+		if got := rowText(t, db, `select (next_check_at between now() + interval '14 minutes' and now() + interval '16 minutes')::text from bot_goal where id = $1`, goal); got != "true" {
+			t.Fatalf("a check in one minute passed: %s", got)
+		}
+		if res := tool("record_progress", "goal_id", "b0a90000-0000-4000-8000-000000000009", "note", "x", "moved", true); !res.isError {
+			t.Fatalf("a goal of no bot: %s", res.text)
+		}
+	})
+
+	var mu sync.Mutex
+	var turns []agentCoreInput
+	a.turnCore = func(ctx context.Context, in agentCoreInput) (axRunResult, error) {
+		mu.Lock()
+		turns = append(turns, in)
+		mu.Unlock()
+		return axRunResult{Status: "completed", FinalText: "12 invoices are overdue."}, nil
+	}
+	check := func(at time.Time) {
+		t.Helper()
+		if err := a.BotWake(ctx, jobs.BotWakeArgs{OrgID: "org", BotID: botID, GoalID: goal, FireAt: jsTime(at)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	t.Run("a goal whose time came wakes the bot, and the check asks first", func(t *testing.T) {
+		now := time.Now().UTC()
+		if n, err := a.fireDueBotGoals(ctx, now); err != nil || n != 0 {
+			t.Fatalf("fired before the time: %d %v", n, err)
+		}
+		seed(t, db, `update bot_goal set next_check_at = $2 where id = $1`, goal, now.Add(-time.Minute))
+		if n, err := a.fireDueBotGoals(ctx, now); err != nil || n != 1 {
+			t.Fatalf("fired %d %v", n, err)
+		}
+		if n, err := a.fireDueBotGoals(ctx, now); err != nil || n != 0 {
+			t.Fatalf("fired again: %d %v", n, err)
+		}
+		if got := rowText(t, db, `select (next_check_at > now() + interval '23 hours')::text || '|' || same_checks from bot_goal where id = $1`, goal); got != "true|1" {
+			t.Fatalf("after the fire: %s", got)
+		}
+		check(now)
+		check(now)
+		mu.Lock()
+		defer mu.Unlock()
+		if len(turns) != 1 {
+			t.Fatalf("turns = %d", len(turns))
+		}
+		got := turns[0]
+		if got.Bot == nil || !got.Bot.Wake || !got.Bot.AskFirst {
+			t.Fatalf("not a check that asks first: %+v", got.Bot)
+		}
+		for _, want := range []string{"<goal>\nGoal: Keep overdue invoices under 10.", "Met when: The count of overdue invoices is under 10 for a week.",
+			"say what you propose and wait for the word of", "14 invoices are overdue. (measure 14)", "Your plan:\n1. Remind the 5 largest debtors.", "<goals>", "goal_id " + goal} {
+			if !strings.Contains(got.Prompt, want) {
+				t.Errorf("the prompt lacks %q", want)
+			}
+		}
+	})
+
+	t.Run("a check at level 2 approves no action", func(t *testing.T) {
+		bot.Wake, bot.AskFirst = true, true
+		defer func() { bot.Wake, bot.AskFirst = false, false }()
+		res := tool("decide_action", "action_id", "b0a90000-0000-4000-8000-000000000008", "decision", "approve")
+		if !res.isError || !strings.Contains(res.text, "this goal asks first") {
+			t.Fatalf("approved: %s", res.text)
+		}
+	})
+
+	member := sessionCookie("member")
+	path := "/api/v1/bots/" + botID + "/goals/" + goal
+
+	t.Run("only the person raises the level, and the next check tells the bot", func(t *testing.T) {
+		for _, d := range a.botGoalTools(in) {
+			for _, p := range d.props {
+				if p.name == "level" {
+					t.Fatalf("tool %s can set the level", d.name)
+				}
+			}
+		}
+		if w := call(f, "PATCH", path, `{"level":4}`, member); w.Code != 400 {
+			t.Fatalf("level 4: %d", w.Code)
+		}
+		if w := call(f, "PATCH", path, `{"level":3}`, sessionCookie("admin")); w.Code != 404 {
+			t.Fatalf("another person: %d", w.Code)
+		}
+		if w := call(f, "PATCH", path, `{"level":3}`, member); w.Code != 200 {
+			t.Fatalf("level 3: %d %s", w.Code, w.Body)
+		}
+		at := time.Now().UTC().Add(time.Second)
+		check(at)
+		mu.Lock()
+		defer mu.Unlock()
+		got := turns[len(turns)-1]
+		if got.Bot.AskFirst || !strings.Contains(got.Prompt, "when a go_ahead rule covers the action") {
+			t.Fatalf("the check at level 3 asks first: %+v", got.Bot)
+		}
+	})
+
+	t.Run("the person pauses and resumes a goal, and the bot page lists it", func(t *testing.T) {
+		if w := call(f, "PATCH", path, `{"enabled":false}`, member); w.Code != 200 {
+			t.Fatalf("pause: %d", w.Code)
+		}
+		seed(t, db, `update bot_goal set next_check_at = now() - interval '1 hour' where id = $1`, goal)
+		if n, err := a.fireDueBotGoals(ctx, time.Now().UTC()); err != nil || n != 0 {
+			t.Fatalf("a paused goal fired: %d %v", n, err)
+		}
+		before := len(turns)
+		check(time.Now().UTC().Add(2 * time.Second))
+		if len(turns) != before {
+			t.Fatal("a paused goal woke the bot")
+		}
+		w := call(f, "GET", "/api/v1/bots/"+botID, "", member)
+		for _, want := range []string{`"text":"Keep overdue invoices under 10."`, `"level":3`, `"state":"paused"`, `"pausedReason":"person"`, `"text":"14 invoices are overdue."`, `"value":14`, `"plan":"1. Remind the 5 largest debtors.`} {
+			if !strings.Contains(w.Body.String(), want) {
+				t.Errorf("the bot page lacks %s: %s", want, w.Body)
+			}
+		}
+		if w := call(f, "PATCH", path, `{"enabled":true}`, member); w.Code != 200 {
+			t.Fatalf("resume: %d", w.Code)
+		}
+		if got := row(goal); got != "3|active||0" {
+			t.Fatalf("after resume: %s", got)
+		}
+	})
+
+	t.Run("a goal with no change in five checks pauses after one last wake", func(t *testing.T) {
+		seed(t, db, `update bot_goal set same_checks = $2, next_check_at = now() - interval '1 minute' where id = $1`, goal, botGoalSameChecks-1)
+		now := time.Now().UTC()
+		if n, err := a.fireDueBotGoals(ctx, now); err != nil || n != 1 {
+			t.Fatalf("fired %d %v", n, err)
+		}
+		if got := row(goal); got != "3|paused|no_progress|0" {
+			t.Fatalf("after the last check: %s", got)
+		}
+		check(now.Add(3 * time.Second))
+		mu.Lock()
+		last := turns[len(turns)-1]
+		mu.Unlock()
+		if !strings.Contains(last.Prompt, "This goal is now paused: 5 checks in a row found nothing new and took no step.") {
+			t.Fatal("the last check does not say that the goal is paused")
+		}
+	})
+
+	t.Run("a goal has a limit of checks for each day", func(t *testing.T) {
+		seed(t, db, `update bot_goal set state = 'active', paused_reason = '', next_check_at = now() - interval '1 minute' where id = $1`, goal)
+		seed(t, db, `insert into work_run (org_id, thread_id, backend, status, client_request_id)
+			select 'org', $1, 'test', 'completed', 'goal-' || $2 || '-fill-' || n from generate_series(1, $3) n`, threadMine, goal, botGoalDailyChecks)
+		if n, err := a.fireDueBotGoals(ctx, time.Now().UTC()); err != nil || n != 0 {
+			t.Fatalf("fired past the limit: %d %v", n, err)
+		}
+		if got := rowText(t, db, `select (next_check_at > now() + interval '50 minutes')::text from bot_goal where id = $1`, goal); got != "true" {
+			t.Fatalf("the goal does not wait: %s", got)
+		}
+	})
+
+	t.Run("the bot ends a goal, and the person can remove one", func(t *testing.T) {
+		tool("end_goal", "goal_id", goal, "result", "met", "note", "8 invoices are overdue.")
+		if got := rowText(t, db, `select state || '|' || (select text from bot_goal_progress where goal_id = g.id order by id desc limit 1) from bot_goal g where id = $1`, goal); got != "done|Met: 8 invoices are overdue." {
+			t.Fatalf("ended goal: %s", got)
+		}
+		if w := call(f, "GET", "/api/v1/bots/"+botID, "", member); !strings.Contains(w.Body.String(), `"goals":[]`) {
+			t.Fatalf("an ended goal shows: %s", w.Body)
+		}
+		if w := call(f, "DELETE", path, "", member); w.Code != 200 {
+			t.Fatalf("delete: %d", w.Code)
+		}
+		if w := call(f, "DELETE", path, "", member); w.Code != 404 {
+			t.Fatalf("second delete: %d", w.Code)
+		}
+	})
+}

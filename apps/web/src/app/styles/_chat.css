@@ -961,6 +961,32 @@ a.chat-panel-computer:hover {
   background: var(--neutral-soft);
 }
 
+.chat-goal {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+}
+
+.chat-goal-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.chat-goal-plan {
+  margin: 0;
+  font-size: var(--type-body-sm);
+  white-space: pre-line;
+}
+
+.chat-goal-note {
+  margin: 0;
+  color: var(--text2);
+  font-size: var(--type-body-sm);
+}
+
 .chat-panel-copy {
   display: flex;
   flex-direction: column;

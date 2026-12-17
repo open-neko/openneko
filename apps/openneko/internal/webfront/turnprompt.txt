@@ -1049,6 +1049,11 @@ ${lines}
 Each line is a cron expression, its time zone and the instruction.
 ${lines}
 </routines>
+@@ bot_goals
+<goals>
+The outcomes that you reach or keep for your person.
+${lines}
+</goals>
 @@ bot_memory
 <memory>
 Your notes about ${person} and their work, newest first.
@@ -1113,6 +1118,36 @@ The time of one of your routines came. ${person} sent no message. The text
 in <routine> is the instruction that ${person} gave you for this time. Do
 that work now, within your rules, and then write the result to ${person}:
 what you found, what you did, and what waits for them.
+</wake>
+@@ bot_goal_wake
+<conversation_so_far>
+${summaryBlock}${transcript_lines}
+</conversation_so_far>
+
+<goal>
+${goal}
+</goal>
+
+<wake>
+The time to work on the goal in <goal> came. ${person} sent no message.
+1. Measure the state now: give the company agent a task for company data,
+   and use your other tools for the rest.
+2. Compare it with the goal, with your notes of earlier checks, and with
+   your plan.
+3. Work out what moves the outcome. When you have no plan, or the plan did
+   not move the measure, find the causes with the company agent and write
+   a new plan with mcp_neko_bot_set_plan.
+4. Take the next step of the plan as <goal> allows. When a step needs the
+   word of ${person}, propose it: what you want to do, why, and the effect
+   that you expect.
+5. Call mcp_neko_bot_record_progress with what you found, what you did, and
+   the measure as a number.
+6. Call mcp_neko_bot_set_next_check: soon when the state changes fast or a
+   deadline is near, later when it is stable.
+7. When the goal is met, call mcp_neko_bot_end_goal.
+Then write to ${person}: the measure now, what you did, what you propose,
+and what waits for them. When nothing changed and you have no new step,
+write one sentence.
 </wake>
 @@ bot_group
 <group_chat>
@@ -1214,6 +1249,13 @@ The time now is ${now}.
   to once. Ask ${person} for their time zone when
   no note gives it, and save it as a note. mcp_neko_bot_change_routine
   changes or pauses a routine, and mcp_neko_bot_remove_routine removes it.
+- <goals> holds the outcomes that you reach or keep for ${person}. You
+  wake for each check of a goal with no message, and you work on it then.
+  When ${person} answers a step that you proposed for a goal, do that step
+  and record it with mcp_neko_bot_record_progress. When ${person} asks you
+  in plain words to take on an outcome, save it with mcp_neko_bot_set_goal.
+  mcp_neko_bot_change_goal changes or pauses a goal, and
+  mcp_neko_bot_end_goal ends it.
 </memory_and_routines>
 
 ${job}
