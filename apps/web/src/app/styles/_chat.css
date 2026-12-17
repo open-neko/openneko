@@ -859,6 +859,11 @@ a.chat-bot-chip:hover {
   background: var(--card);
 }
 
+.authority-request-text {
+  margin: 0;
+  color: var(--text);
+}
+
 .secret-request-title {
   margin: 0;
   color: var(--text);
@@ -975,10 +980,17 @@ a.chat-panel-computer:hover {
   gap: 12px;
 }
 
-.chat-goal-plan {
-  margin: 0;
-  font-size: var(--type-body-sm);
-  white-space: pre-line;
+.chat-goal-text {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.chat-goal .chat-panel-meta {
+  white-space: normal;
+}
+
+.chat-goal-top {
+  align-items: flex-start;
 }
 
 .chat-goal-note {

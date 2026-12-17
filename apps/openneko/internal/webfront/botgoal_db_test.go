@@ -40,7 +40,7 @@ func TestBotGoals(t *testing.T) {
 		return rowText(t, db, `select level || '|' || state || '|' || paused_reason || '|' || same_checks from bot_goal where id = $1`, goal)
 	}
 
-	res := tool("set_goal", "goal", "Keep overdue invoices under 10.", "done_when", "The count of overdue invoices is under 10 for a week.")
+	res := tool("set_goal", "goal", "Keep overdue invoices under 10. I count them each day.")
 	i := strings.Index(res.text, `"goal_id":"`)
 	if res.isError || i < 0 {
 		t.Fatal(res.text)
@@ -52,7 +52,6 @@ func TestBotGoals(t *testing.T) {
 
 	t.Run("the bot records a check and sets the next one within the limits", func(t *testing.T) {
 		tool("record_progress", "goal_id", goal, "note", "14 invoices are overdue.", "moved", true, "value", float64(14))
-		tool("set_plan", "goal_id", goal, "plan", "1. Remind the 5 largest debtors.\n2. Offer a payment plan.")
 		tool("set_next_check", "goal_id", goal, "minutes", float64(1))
 		if got := rowText(t, db, `select (next_check_at between now() + interval '14 minutes' and now() + interval '16 minutes')::text from bot_goal where id = $1`, goal); got != "true" {
 			t.Fatalf("a check in one minute passed: %s", got)
@@ -103,8 +102,8 @@ func TestBotGoals(t *testing.T) {
 		if got.Bot == nil || !got.Bot.Wake || !got.Bot.AskFirst {
 			t.Fatalf("not a check that asks first: %+v", got.Bot)
 		}
-		for _, want := range []string{"<goal>\nGoal: Keep overdue invoices under 10.", "Met when: The count of overdue invoices is under 10 for a week.",
-			"say what you propose and wait for the word of", "14 invoices are overdue. (measure 14)", "Your plan:\n1. Remind the 5 largest debtors.", "<goals>", "goal_id " + goal} {
+		for _, want := range []string{"<goal>\nGoal: Keep overdue invoices under 10. I count them each day.", "Rhythm of your checks: none set",
+			"say what you propose and wait for the word of", "14 invoices are overdue. (measure 14)", "<goals>", "goal_id " + goal} {
 			if !strings.Contains(got.Prompt, want) {
 				t.Errorf("the prompt lacks %q", want)
 			}
@@ -120,13 +119,33 @@ func TestBotGoals(t *testing.T) {
 		}
 	})
 
+	t.Run("the bot rewrites the goal and sets a rhythm that the next fire follows", func(t *testing.T) {
+		tool("change_goal", "goal_id", goal, "goal", "Keep overdue invoices under 10. I remind the 5 largest debtors each week.")
+		if got := rowText(t, db, `select text from bot_goal_progress where goal_id = $1 order by id desc limit 1`, goal); got != "The goal was rewritten. Before: Keep overdue invoices under 10. I count them each day." {
+			t.Fatalf("the note of the rewrite: %s", got)
+		}
+		if res := tool("set_check_rhythm", "goal_id", goal, "cron", "* * * * *", "timezone", "UTC"); !res.isError {
+			t.Fatalf("a check each minute passed: %s", res.text)
+		}
+		tool("set_check_rhythm", "goal_id", goal, "cron", "0 9 * * *", "timezone", "Europe/Berlin")
+		now := time.Now().UTC()
+		seed(t, db, `update bot_goal set next_check_at = $2 where id = $1`, goal, now.Add(-time.Minute))
+		if n, err := a.fireDueBotGoals(ctx, now); err != nil || n != 1 {
+			t.Fatalf("fired %d %v", n, err)
+		}
+		if got := rowText(t, db, `select to_char(next_check_at at time zone 'Europe/Berlin', 'HH24:MI') from bot_goal where id = $1`, goal); got != "09:00" {
+			t.Fatalf("the next check is at %s", got)
+		}
+		seed(t, db, `update bot_goal set same_checks = 0 where id = $1`, goal)
+	})
+
 	member := sessionCookie("member")
 	path := "/api/v1/bots/" + botID + "/goals/" + goal
 
 	t.Run("only the person raises the level, and the next check tells the bot", func(t *testing.T) {
 		for _, d := range a.botGoalTools(in) {
 			for _, p := range d.props {
-				if p.name == "level" {
+				if p.name == "level" || d.name == "set_level" {
 					t.Fatalf("tool %s can set the level", d.name)
 				}
 			}
@@ -140,6 +159,9 @@ func TestBotGoals(t *testing.T) {
 		if w := call(f, "PATCH", path, `{"level":3}`, member); w.Code != 200 {
 			t.Fatalf("level 3: %d %s", w.Code, w.Body)
 		}
+		if got := row(goal); !strings.HasPrefix(got, "3|") {
+			t.Fatalf("level: %s", got)
+		}
 		at := time.Now().UTC().Add(time.Second)
 		check(at)
 		mu.Lock()
@@ -147,6 +169,46 @@ func TestBotGoals(t *testing.T) {
 		got := turns[len(turns)-1]
 		if got.Bot.AskFirst || !strings.Contains(got.Prompt, "when a go_ahead rule covers the action") {
 			t.Fatalf("the check at level 3 asks first: %+v", got.Bot)
+		}
+	})
+
+	t.Run("the bot asks for authority with a form, and the answer of the person grants it", func(t *testing.T) {
+		seed(t, db, `update bot_goal set level = 2 where id = $1`, goal)
+		var events []any
+		in.Emit = func(_ context.Context, event any) error { events = append(events, event); return nil }
+		defer func() { in.Emit = nil }()
+		tool("ask_authority", "goal_id", goal, "authority", "Send a reminder to each customer with an invoice over 30 days late.")
+		if len(events) != 1 || jsGet(events[0], "type") != "authority_request" || jsGet(events[0], "bot") != "Mochi" {
+			t.Fatalf("form events: %+v", events)
+		}
+		request, _ := jsGet(events[0], "id").(string)
+		ask := "/api/v1/bots/" + botID + "/authority/" + request
+		if w := call(f, "GET", ask, "", member); !strings.Contains(w.Body.String(), `"state":"pending"`) {
+			t.Fatalf("state: %s", w.Body)
+		}
+		if w := call(f, "POST", ask, `{"allow":true}`, sessionCookie("admin")); w.Code != 404 {
+			t.Fatalf("another person: %d", w.Code)
+		}
+		if got := row(goal); !strings.HasPrefix(got, "2|") {
+			t.Fatalf("the level changed before the answer: %s", got)
+		}
+		if w := call(f, "POST", ask, `{"allow":true}`, member); w.Code != 200 || !strings.Contains(w.Body.String(), `"state":"allowed"`) {
+			t.Fatalf("allow: %d %s", w.Code, w.Body)
+		}
+		if w := call(f, "POST", ask, `{"allow":false}`, member); !strings.Contains(w.Body.String(), `"state":"allowed"`) {
+			t.Fatalf("a second answer changed the first: %s", w.Body)
+		}
+		if got := rowText(t, db, `select g.level || '|' || (select count(*) from bot_rule r where r.bot_id = g.bot_id and r.kind = 'go_ahead'
+			and r.text = 'Send a reminder to each customer with an invoice over 30 days late.') from bot_goal g where id = $1`, goal); got != "3|1" {
+			t.Fatalf("level and rule: %s", got)
+		}
+		tool("ask_authority", "goal_id", goal, "authority", "Offer a payment plan.")
+		second, _ := jsGet(events[1], "id").(string)
+		if w := call(f, "POST", "/api/v1/bots/"+botID+"/authority/"+second, `{"allow":false}`, member); !strings.Contains(w.Body.String(), `"state":"declined"`) {
+			t.Fatalf("decline: %s", w.Body)
+		}
+		if got := rowText(t, db, `select count(*) from bot_rule where bot_id = $1`, botID); got != "1" {
+			t.Fatalf("rules after a decline: %s", got)
 		}
 	})
 
@@ -164,7 +226,7 @@ func TestBotGoals(t *testing.T) {
 			t.Fatal("a paused goal woke the bot")
 		}
 		w := call(f, "GET", "/api/v1/bots/"+botID, "", member)
-		for _, want := range []string{`"text":"Keep overdue invoices under 10."`, `"level":3`, `"state":"paused"`, `"pausedReason":"person"`, `"text":"14 invoices are overdue."`, `"value":14`, `"plan":"1. Remind the 5 largest debtors.`} {
+		for _, want := range []string{`"text":"Keep overdue invoices under 10. I remind the 5 largest debtors each week."`, `"rhythm":"`, `"level":3`, `"state":"paused"`, `"pausedReason":"person"`, `"text":"14 invoices are overdue."`, `"value":14`} {
 			if !strings.Contains(w.Body.String(), want) {
 				t.Errorf("the bot page lacks %s: %s", want, w.Body)
 			}

@@ -27,15 +27,15 @@ export function BotGoals({
           <li key={goal.id} className="chat-goal">
             <div className="chat-goal-top">
               <span className="chat-panel-copy">
-                <span className="chat-panel-name">{goal.text}</span>
+                <span className="chat-goal-text">{goal.text}</span>
                 <span className="chat-panel-meta">
                   {paused ??
                     (goal.nextAt ? (
                       <>
-                        Next check <LocalDateTime value={goal.nextAt} relativeDay />
+                        {goal.rhythm ? `${goal.rhythm} · ` : ""}Next check <LocalDateTime value={goal.nextAt} relativeDay />
                       </>
                     ) : (
-                      "Active"
+                      goal.rhythm || "Active"
                     ))}
                 </span>
               </span>
@@ -55,13 +55,17 @@ export function BotGoals({
             </div>
             <SegmentedControl aria-label={`What the bot may do for the goal: ${goal.text}`}>
               <Segment selected={goal.level === 2} disabled={busy === goal.id} onClick={() => onChange(goal.id, { level: 2 })}>
-                Asks first
+                Ask me first
               </Segment>
               <Segment selected={goal.level === 3} disabled={busy === goal.id} onClick={() => onChange(goal.id, { level: 3 })}>
-                Acts within your rules
+                Go ahead
               </Segment>
             </SegmentedControl>
-            {goal.plan ? <p className="chat-goal-plan">{goal.plan}</p> : null}
+            <p className="chat-goal-note">
+              {goal.level === 3
+                ? "The bot does what you allowed before, and asks you about each other step."
+                : "The bot proposes each step and waits for your yes."}
+            </p>
             {note ? (
               <p className="chat-goal-note">
                 <LocalDateTime value={note.at} relativeDay /> · {note.text}

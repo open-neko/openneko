@@ -28,6 +28,14 @@ export const connectionCases: Case[] = [
     request: (c) => ({ params: { botId: c.ids.botId, workflowId: c.ids.adminWorkflowId }, body: {} }),
   },
   {
+    op: "GET /bots/{botId}/authority/{requestId}", name: "refuses an unknown request", status: 404,
+    request: (c) => ({ params: { botId: c.ids.botId, requestId: c.ids.unknownId } }),
+  },
+  {
+    op: "POST /bots/{botId}/authority/{requestId}", name: "refuses an unknown request", status: 404,
+    request: (c) => ({ params: { botId: c.ids.botId, requestId: c.ids.unknownId }, body: { allow: false } }),
+  },
+  {
     op: "PATCH /bots/{botId}/goals/{goalId}", name: "refuses an unknown goal", status: 404,
     request: (c) => ({ params: { botId: c.ids.botId, goalId: c.ids.unknownId }, body: { enabled: false } }),
   },

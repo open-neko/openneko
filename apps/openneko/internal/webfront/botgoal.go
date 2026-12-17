@@ -14,9 +14,10 @@ import (
 	"github.com/open-neko/neko/apps/openneko/internal/jobs"
 )
 
-// A goal is an outcome that a bot reaches or keeps for its person. The bot
-// wakes for each check of a goal with no message, finds the state, takes
-// the next step of its plan, and sets the time of the next check. A goal starts at level 2: the bot asks before each
+// A goal is one paragraph: an outcome that a bot reaches or keeps for its
+// person, with the measure and the approach. The bot rewrites it as it
+// learns. The bot wakes for each check of a goal with no message, finds the
+// state, takes the next step, and sets the time of the next check. A goal starts at level 2: the bot asks before each
 // action. Only the person raises a goal to level 3, where the bot acts
 // when a go_ahead rule covers the action.
 
@@ -44,10 +45,10 @@ type botGoalNote struct {
 }
 
 type botGoal struct {
-	ID           string        `json:"id"`
-	Text         string        `json:"text"`
-	DoneWhen     string        `json:"doneWhen"`
-	Plan         string        `json:"plan"`
+	ID   string `json:"id"`
+	Text string `json:"text"`
+	// Rhythm says the set times of the checks in words, or "".
+	Rhythm       string        `json:"rhythm"`
 	Level        int           `json:"level"`
 	State        string        `json:"state"`
 	PausedReason string        `json:"pausedReason"`
@@ -58,7 +59,7 @@ type botGoal struct {
 // botGoals gives the goals of a bot that are not done, each with its newest
 // progress notes.
 func (a *API) botGoals(ctx context.Context, botID string, notes int) ([]botGoal, error) {
-	rows, err := a.DB.Query(ctx, `select id::text, text, done_when, plan, level, state, paused_reason, next_check_at from bot_goal
+	rows, err := a.DB.Query(ctx, `select id::text, text, cron, timezone, level, state, paused_reason, next_check_at from bot_goal
 		where bot_id = $1::uuid and state in ('active', 'paused') order by created_at, id`, botID)
 	if err != nil {
 		return nil, err
@@ -66,8 +67,12 @@ func (a *API) botGoals(ctx context.Context, botID string, notes int) ([]botGoal,
 	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (botGoal, error) {
 		g := botGoal{Progress: []botGoalNote{}}
 		var next *time.Time
-		if err := row.Scan(&g.ID, &g.Text, &g.DoneWhen, &g.Plan, &g.Level, &g.State, &g.PausedReason, &next); err != nil {
+		var cron, timezone string
+		if err := row.Scan(&g.ID, &g.Text, &cron, &timezone, &g.Level, &g.State, &g.PausedReason, &next); err != nil {
 			return g, err
+		}
+		if cron != "" {
+			g.Rhythm = describeSchedule(&cron, timezone, true)
 		}
 		if g.State == "active" {
 			g.NextAt = optJSTime(next)
@@ -113,7 +118,7 @@ func botGoalLines(list []botGoal) string {
 		if g.State == "paused" {
 			state = ", paused"
 		}
-		lines[i] = fmt.Sprintf("- %s%s (goal_id %s%s)", g.Text, pick(g.DoneWhen == "", "", " Met when: "+g.DoneWhen), g.ID, state)
+		lines[i] = fmt.Sprintf("- %s (goal_id %s%s%s)", g.Text, g.ID, pick(g.Rhythm == "", "", ", checks "+g.Rhythm), state)
 	}
 	return strings.Join(lines, "\n")
 }
@@ -122,18 +127,13 @@ func botGoalLines(list []botGoal) string {
 func botGoalWakeText(g botGoal, person string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Goal: %s\n", g.Text)
-	if g.DoneWhen != "" {
-		fmt.Fprintf(&b, "Met when: %s\n", g.DoneWhen)
-	}
 	fmt.Fprintf(&b, "goal_id: %s\n%s\n", g.ID, botGoalLevelLine(g.Level, person))
 	if g.State == "paused" && g.PausedReason == "no_progress" {
 		fmt.Fprintf(&b, "This goal is now paused: %d checks in a row found nothing new and took no step. Tell %s what blocks the goal and ask what they want.\n", botGoalSameChecks, person)
 	}
-	if g.Plan != "" {
-		fmt.Fprintf(&b, "\nYour plan:\n%s\n", g.Plan)
-	}
+	fmt.Fprintf(&b, "Rhythm of your checks: %s\n", orDefault(g.Rhythm, "none set; you look again one day after each check"))
 	if len(g.Progress) == 0 && g.State == "active" {
-		fmt.Fprintf(&b, "This is the first check of this goal. Tell %s in natural words what the state is now, that you took this goal on, and when you look again.\n", person)
+		fmt.Fprintf(&b, "This is the first check of this goal. Tell %s in natural words what the state is now and that you took this goal on. Then suggest a rhythm for your checks as a question, such as each morning at 9.\n", person)
 	}
 	if len(g.Progress) > 0 {
 		b.WriteString("\nYour newest notes of earlier checks, newest first:\n")
@@ -165,8 +165,8 @@ func (a *API) botGoalTools(in agentCoreInput) []toolDef {
 	}
 	return []toolDef{
 		{server: "neko_bot", name: "set_goal",
-			description: "Take on an outcome for your person as a goal. goal says the outcome to reach or to keep. done_when says how to tell that it is met." + result,
-			props:       []toolProp{strProp("goal", 1, botGoalMaxChars, true), strProp("done_when", 0, botGoalMaxChars, false)},
+			description: "Take on an outcome for your person as a goal. goal is one short paragraph: the outcome to reach or to keep, how you measure it, and your approach now." + result,
+			props:       []toolProp{strProp("goal", 1, botGoalMaxChars, true)},
 			call: func(ctx context.Context, args *jsObj) (toolResult, error) {
 				text := jsTrim(stringArg(args, "goal"))
 				if text == "" {
@@ -181,28 +181,36 @@ func (a *API) botGoalTools(in agentCoreInput) []toolDef {
 				}
 				next := time.Now().Add(botGoalDefaultGap)
 				var id string
-				err := a.DB.QueryRow(ctx, `insert into bot_goal (org_id, bot_id, text, done_when, next_check_at) values ($1, $2::uuid, $3, $4, $5)
-					returning id::text`, orgID, botID, text, jsTrim(stringArg(args, "done_when")), next).Scan(&id)
+				err := a.DB.QueryRow(ctx, `insert into bot_goal (org_id, bot_id, text, next_check_at) values ($1, $2::uuid, $3, $4)
+					returning id::text`, orgID, botID, text, next).Scan(&id)
 				return botJSON(map[string]any{"goal_id": id, "next_check": jsTime(next)}, err)
 			}},
 		{server: "neko_bot", name: "change_goal",
-			description: "Change one of your goals, by its goal_id. Send only the fields that change. state is active or paused." + result,
-			props: []toolProp{strProp("goal_id", 1, 64, true), strProp("goal", 0, botGoalMaxChars, false), strProp("done_when", 0, botGoalMaxChars, false),
+			description: "Rewrite or pause one of your goals, by its goal_id. goal is the whole new paragraph. state is active or paused." + result,
+			props: []toolProp{strProp("goal_id", 1, 64, true), strProp("goal", 0, botGoalMaxChars, false),
 				{name: "state", typ: "string", enum: []string{"active", "paused"}}},
 			call: func(ctx context.Context, args *jsObj) (toolResult, error) {
 				id, err := owned(ctx, args)
 				if err != nil {
 					return botJSON(nil, err)
 				}
-				state := stringArg(args, "state")
-				_, err = a.DB.Exec(ctx, `update bot_goal set text = coalesce(nullif($3, ''), text), done_when = coalesce(nullif($4, ''), done_when),
-						state = coalesce(nullif($5, ''), state),
-						paused_reason = case $5 when 'active' then '' when 'paused' then 'person' else paused_reason end,
-						same_checks = case when $5 = 'active' then 0 else same_checks end,
-						next_check_at = case when $5 = 'active' and state <> 'active' then now() + interval '15 minutes' else next_check_at end,
-						updated_at = now()
-					where bot_id = $1::uuid and id = $2::uuid`, botID, id, jsTrim(stringArg(args, "goal")), jsTrim(stringArg(args, "done_when")),
-					pick(state == "active" || state == "paused", state, ""))
+				state, text := stringArg(args, "state"), jsTrim(stringArg(args, "goal"))
+				err = pgx.BeginFunc(ctx, a.DB, func(tx pgx.Tx) error {
+					if text != "" {
+						if _, err := tx.Exec(ctx, `insert into bot_goal_progress (org_id, goal_id, text, moved)
+							select org_id, id, 'The goal was rewritten. Before: ' || text, true from bot_goal where id = $1::uuid and text <> $2`, id, text); err != nil {
+							return err
+						}
+					}
+					_, err := tx.Exec(ctx, `update bot_goal set text = coalesce(nullif($3, ''), text),
+							state = coalesce(nullif($4, ''), state),
+							paused_reason = case $4 when 'active' then '' when 'paused' then 'person' else paused_reason end,
+							same_checks = case when $4 = 'active' or $3 <> '' then 0 else same_checks end,
+							next_check_at = case when $4 = 'active' and state <> 'active' then now() + interval '15 minutes' else next_check_at end,
+							updated_at = now()
+						where bot_id = $1::uuid and id = $2::uuid`, botID, id, text, pick(state == "active" || state == "paused", state, ""))
+					return err
+				})
 				return botJSON(map[string]any{"goal_id": id}, err)
 			}},
 		{server: "neko_bot", name: "end_goal",
@@ -258,17 +266,50 @@ func (a *API) botGoalTools(in agentCoreInput) []toolDef {
 				})
 				return botJSON(map[string]any{"recorded": true}, err)
 			}},
-		{server: "neko_bot", name: "set_plan",
-			description: "Write your plan for a goal: the steps that you intend, in order, one for each line. It replaces the earlier plan." + result,
-			props:       []toolProp{strProp("goal_id", 1, 64, true), strProp("plan", 1, botGoalMaxChars, true)},
+		{server: "neko_bot", name: "set_check_rhythm",
+			description: "Set the times of the checks of a goal that you agreed with your person, as a cron expression with five fields (minute hour day month weekday) and an IANA time zone." + result,
+			props:       []toolProp{strProp("goal_id", 1, 64, true), strProp("cron", 1, 120, true), strProp("timezone", 1, 64, true)},
 			call: func(ctx context.Context, args *jsObj) (toolResult, error) {
 				id, err := owned(ctx, args)
 				if err != nil {
 					return botJSON(nil, err)
 				}
-				_, err = a.DB.Exec(ctx, `update bot_goal set plan = $2, same_checks = 0, updated_at = now() where id = $1::uuid`, id,
-					jsSlice(jsTrim(stringArg(args, "plan")), botGoalMaxChars))
-				return botJSON(map[string]any{"saved": true}, err)
+				cron, timezone := strings.Join(strings.FieldsFunc(stringArg(args, "cron"), isJSSpace), " "), jsTrim(stringArg(args, "timezone"))
+				next, err := routineTimes(cron, timezone, time.Now())
+				if err != nil {
+					return botJSON(nil, err)
+				}
+				_, err = a.DB.Exec(ctx, `update bot_goal set cron = $2, timezone = $3, next_check_at = case when state = 'active' then $4 else next_check_at end,
+					updated_at = now() where id = $1::uuid`, id, cron, timezone, next)
+				return botJSON(map[string]any{"next_check": jsTime(next)}, err)
+			}},
+		{server: "neko_bot", name: "ask_authority",
+			description: "Ask your person for standing authority for a goal with a form in this chat. authority says in plain words what you want to do with no question each time." + result,
+			props:       []toolProp{strProp("goal_id", 1, 64, true), strProp("authority", 1, botRuleMaxChars, true)},
+			call: func(ctx context.Context, args *jsObj) (toolResult, error) {
+				id, err := owned(ctx, args)
+				if err != nil {
+					return botJSON(nil, err)
+				}
+				text := jsTrim(stringArg(args, "authority"))
+				if text == "" {
+					return botJSON(nil, doorRefusal("authority must say what you want to do"))
+				}
+				if in.Emit == nil {
+					return botJSON(nil, doorRefusal("this turn has no chat that can show a form"))
+				}
+				var requestID, goal, name, owner string
+				err = a.DB.QueryRow(ctx, `with r as (insert into bot_authority_request (org_id, bot_id, goal_id, text) values ($1, $2::uuid, $3::uuid, $4) returning id)
+					select r.id::text, g.text, b.name, b.owner_user_id from r, bot_goal g join bot b on b.id = g.bot_id where g.id = $3::uuid`,
+					orgID, botID, id, text).Scan(&requestID, &goal, &name, &owner)
+				if err != nil {
+					return toolResult{}, err
+				}
+				if err := in.Emit(ctx, jsObjOf("type", "authority_request", "id", requestID, "bot_id", botID, "bot", name, "goal", goal,
+					"authority", text, "user_id", owner)); err != nil {
+					return toolResult{}, err
+				}
+				return botJSON(map[string]any{"shown": true}, nil)
 			}},
 		{server: "neko_bot", name: "set_next_check",
 			description: "Set the time of the next check of a goal, in minutes from now. The least is 15 minutes and the most is 30 days." + result,
@@ -306,7 +347,7 @@ func (a *API) fireDueBotGoals(ctx context.Context, now time.Time) (int, error) {
 	}
 	fired := 0
 	err := pgx.BeginFunc(ctx, a.DB, func(tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, `select g.id::text, g.org_id, g.bot_id::text, g.next_check_at, g.same_checks,
+		rows, err := tx.Query(ctx, `select g.id::text, g.org_id, g.bot_id::text, g.next_check_at, g.same_checks, g.cron, g.timezone,
 				(select count(*) from work_run r where r.org_id = g.org_id and r.client_request_id like 'goal-' || g.id::text || '-%'
 					and r.created_at > $1::timestamptz - interval '24 hours')
 			from bot_goal g where g.state = 'active' and g.next_check_at <= $1 order by g.next_check_at limit 100 for update of g skip locked`, now)
@@ -315,12 +356,13 @@ func (a *API) fireDueBotGoals(ctx context.Context, now time.Time) (int, error) {
 		}
 		type due struct {
 			id, orgID, botID string
+			cron, timezone   string
 			at               time.Time
 			same, today      int
 		}
 		list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (due, error) {
 			var d due
-			return d, row.Scan(&d.id, &d.orgID, &d.botID, &d.at, &d.same, &d.today)
+			return d, row.Scan(&d.id, &d.orgID, &d.botID, &d.at, &d.same, &d.cron, &d.timezone, &d.today)
 		})
 		if err != nil {
 			return err
@@ -341,7 +383,7 @@ func (a *API) fireDueBotGoals(ctx context.Context, now time.Time) (int, error) {
 					last_check_at = $2, updated_at = now() where id = $1::uuid`, d.id, now)
 			} else {
 				_, err = tx.Exec(ctx, `update bot_goal set same_checks = same_checks + 1, next_check_at = $3, last_check_at = $2 where id = $1::uuid`,
-					d.id, now, now.Add(botGoalDefaultGap))
+					d.id, now, botGoalNext(d.cron, d.timezone, now))
 			}
 			if err != nil {
 				return err
@@ -353,18 +395,33 @@ func (a *API) fireDueBotGoals(ctx context.Context, now time.Time) (int, error) {
 	return fired, err
 }
 
+// botGoalNext gives the next check of a goal: the next time of its rhythm,
+// or one day later.
+func botGoalNext(cron, timezone string, now time.Time) time.Time {
+	if cron != "" {
+		if next, err := NextWorkflowFireAt(cron, timezone, now); err == nil && !next.IsZero() {
+			return next
+		}
+	}
+	return now.Add(botGoalDefaultGap)
+}
+
 // botGoalForWake reads a goal for its check. A goal that the person paused
 // or that ended gives no wake.
 func (a *API) botGoalForWake(ctx context.Context, botID, goalID string) (*botGoal, error) {
 	g := botGoal{ID: goalID}
-	err := a.DB.QueryRow(ctx, `select text, done_when, plan, level, state, paused_reason from bot_goal
+	var cron, timezone string
+	err := a.DB.QueryRow(ctx, `select text, cron, timezone, level, state, paused_reason from bot_goal
 		where bot_id = $1::uuid and id = $2::uuid and (state = 'active' or (state = 'paused' and paused_reason = 'no_progress'))`,
-		botID, goalID).Scan(&g.Text, &g.DoneWhen, &g.Plan, &g.Level, &g.State, &g.PausedReason)
+		botID, goalID).Scan(&g.Text, &cron, &timezone, &g.Level, &g.State, &g.PausedReason)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
+	}
+	if cron != "" {
+		g.Rhythm = describeSchedule(&cron, timezone, true)
 	}
 	g.Progress, err = a.botGoalNotes(ctx, goalID, botGoalPromptNotes)
 	return &g, err
@@ -448,5 +505,79 @@ func (a *API) botGoalWrite(w http.ResponseWriter, r *http.Request, write func(ct
 		sendError(w, http.StatusNotFound, "not found")
 	default:
 		sendJSON(w, http.StatusOK, map[string]any{"ok": true})
+	}
+}
+
+// botAuthority is GET /api/v1/bots/{botId}/authority/{requestId}: the state
+// of a request for authority. Its POST is the answer of the person: allow
+// saves the authority as a go_ahead rule and sets the goal to level 3.
+func (a *API) botAuthority(w http.ResponseWriter, r *http.Request) {
+	act, ok := a.botActor(w, r)
+	if !ok {
+		return
+	}
+	ctx := r.Context()
+	b, err := a.ownBot(ctx, act, r.PathValue("botId"))
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	id := r.PathValue("requestId")
+	if b == nil || !isUUID(id) {
+		sendError(w, http.StatusNotFound, "not found")
+		return
+	}
+	if r.Method == http.MethodGet {
+		var state string
+		err := a.DB.QueryRow(ctx, `select state from bot_authority_request where bot_id = $1::uuid and id = $2::uuid`, b.id, id).Scan(&state)
+		if errors.Is(err, pgx.ErrNoRows) {
+			sendError(w, http.StatusNotFound, "not found")
+			return
+		}
+		if err != nil {
+			a.fail(w, r, err)
+			return
+		}
+		sendJSON(w, http.StatusOK, map[string]any{"state": state})
+		return
+	}
+	body, _ := readBody(r)
+	v, _ := field(body, "allow")
+	allow, isBool := v.(bool)
+	if !isBool {
+		sendError(w, http.StatusBadRequest, "Send allow as true or false.")
+		return
+	}
+	state := ""
+	err = pgx.BeginFunc(ctx, a.DB, func(tx pgx.Tx) error {
+		var goalID, text string
+		err := tx.QueryRow(ctx, `update bot_authority_request set state = $3, decided_at = now()
+			where bot_id = $1::uuid and id = $2::uuid and state = 'pending' returning goal_id::text, text`,
+			b.id, id, pick(allow, "allowed", "declined")).Scan(&goalID, &text)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return noRows(tx.QueryRow(ctx, `select state from bot_authority_request where bot_id = $1::uuid and id = $2::uuid`, b.id, id).Scan(&state))
+		}
+		if err != nil {
+			return err
+		}
+		state = pick(allow, "allowed", "declined")
+		if !allow {
+			return nil
+		}
+		if _, err := tx.Exec(ctx, `insert into bot_rule (org_id, bot_id, kind, text) select $1, $2::uuid, 'go_ahead', $3
+			where not exists (select 1 from bot_rule where bot_id = $2::uuid and kind = 'go_ahead' and lower(text) = lower($3))`,
+			act.OrgID, b.id, text); err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, `update bot_goal set level = 3, updated_at = now() where id = $1::uuid and state in ('active', 'paused')`, goalID)
+		return err
+	})
+	switch {
+	case err != nil:
+		a.fail(w, r, err)
+	case state == "":
+		sendError(w, http.StatusNotFound, "not found")
+	default:
+		sendJSON(w, http.StatusOK, map[string]any{"state": state})
 	}
 }

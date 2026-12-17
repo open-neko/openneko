@@ -17,6 +17,7 @@ import {
   stripNekoFences,
 } from "@/components/RuleChatBubble";
 import { SecretRequest } from "@/components/chat/SecretRequest";
+import { AuthorityRequest } from "@/components/chat/AuthorityRequest";
 import { presentWorkFailure } from "@/lib/work-failure";
 import { useWorkShell } from "../work-shell-context";
 import { ActionApprovalRow } from "./work-action-approval";
@@ -245,6 +246,15 @@ export function RunTimeline({
         />
       );
     }
+    if (item.kind === "authority_request") {
+      return (
+        <AuthorityRequest
+          key={`authority-${item.request.id}`}
+          request={item.request}
+          onAnswered={(text) => submitFollowUp(text)}
+        />
+      );
+    }
     if (item.kind === "notice") {
       return <p key={`notice-${index}`} className="work-run-stopped" role="status">{item.message}</p>;
     }
@@ -293,7 +303,7 @@ export function RunTimeline({
           );
         }
         if (liveFold.has(index)) return null;
-        if (!pending && (item.kind === "surface" || item.kind === "secret_request")) return null;
+        if (!pending && (item.kind === "surface" || item.kind === "secret_request" || item.kind === "authority_request")) return null;
         return (foldTrail || dropTrail) && TRAIL_KINDS.has(item.kind) ? null : renderItem(item, index);
       })}
 
@@ -311,7 +321,7 @@ export function RunTimeline({
       {/* A finished answer reads text first, then its cards and forms, whatever order the events came in. */}
       {!pending
         ? presentation.items.map((item, index) =>
-            item.kind === "surface" || item.kind === "secret_request" ? renderItem(item, index) : null,
+            item.kind === "surface" || item.kind === "secret_request" || item.kind === "authority_request" ? renderItem(item, index) : null,
           )
         : null}
 

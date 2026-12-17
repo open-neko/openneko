@@ -63,8 +63,8 @@ export type BotSchedule = {
 export type BotGoal = {
   id: string;
   text: string;
-  doneWhen: string;
-  plan: string;
+  /** The set times of the checks in words, or "". */
+  rhythm: string;
   /** 2: the bot asks before each action. 3: the bot acts where a go-ahead rule covers the action. */
   level: 2 | 3;
   state: "active" | "paused";

@@ -6755,6 +6755,119 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /bots/{botId}/authority/{requestId}:
+    get:
+      operationId: getBotsByBotIdAuthorityByRequestId
+      tags:
+      - bots
+      summary: Read the state of a request of a bot for standing authority
+      x-access: signed-in
+      security:
+      - session: []
+      - deviceToken: []
+      parameters:
+      - name: botId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: requestId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The state
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  state:
+                    type: string
+                    enum:
+                    - pending
+                    - allowed
+                    - declined
+        '401':
+          description: No signed-in user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    post:
+      operationId: postBotsByBotIdAuthorityByRequestId
+      tags:
+      - bots
+      summary: Answer a request of a bot for standing authority
+      description: With allow true, the authority becomes a go-ahead rule of the bot, and the bot acts on the goal within its rules. The first answer stays.
+      x-access: signed-in
+      security:
+      - session: []
+      - deviceToken: []
+      parameters:
+      - name: botId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: requestId
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                allow:
+                  type: boolean
+              required:
+              - allow
+      responses:
+        '200':
+          description: The state after the answer
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  state:
+                    type: string
+                    enum:
+                    - pending
+                    - allowed
+                    - declined
+        '400':
+          description: allow is not a boolean
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: No signed-in user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /bots/{botId}/goals/{goalId}:
     patch:
       operationId: patchBotsByBotIdGoalsByGoalId

@@ -1,5 +1,7 @@
--- A goal is an outcome that a bot reaches or keeps for its person. The bot
--- checks it at times that it picks, and keeps a plan for it. level 2: the bot asks before each action.
+-- A goal is one paragraph: an outcome that a bot reaches or keeps for its
+-- person, with the measure and the approach. The bot rewrites it as it
+-- learns. The bot checks the goal at times that it picks, or at the times
+-- of a cron expression that it agreed with its person. level 2: the bot asks before each action.
 -- level 3: the bot acts where a go_ahead rule covers the action.
 -- state offered: the bot offered to keep the outcome, and the person has
 -- not answered yet.
@@ -8,8 +10,8 @@ create table if not exists bot_goal (
   org_id text not null references organization(id) on delete cascade,
   bot_id uuid not null references bot(id) on delete cascade,
   text text not null,
-  done_when text not null default '',
-  plan text not null default '',
+  cron text not null default '',
+  timezone text not null default 'UTC',
   level int not null default 2 check (level in (2, 3)),
   state text not null default 'active' check (state in ('offered', 'active', 'paused', 'done')),
   origin text not null default 'person' check (origin in ('person', 'bot')),
@@ -36,6 +38,19 @@ create table if not exists bot_goal_progress (
 );
 
 create index if not exists bot_goal_progress_goal_idx on bot_goal_progress (goal_id, id desc);
+
+-- A bot asks its person for standing authority with a form in the chat.
+-- The answer of the person, and no model, grants it.
+create table if not exists bot_authority_request (
+  id uuid primary key default gen_random_uuid(),
+  org_id text not null references organization(id) on delete cascade,
+  bot_id uuid not null references bot(id) on delete cascade,
+  goal_id uuid not null references bot_goal(id) on delete cascade,
+  text text not null,
+  state text not null default 'pending' check (state in ('pending', 'allowed', 'declined')),
+  created_at timestamptz not null default now(),
+  decided_at timestamptz
+);
 
 create or replace function notify_person_bot_part() returns trigger as $$
 declare
