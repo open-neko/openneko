@@ -65,6 +65,9 @@ type botPromptInput struct {
 	Named bool
 	// Computer is true when the bot has a computer.
 	Computer bool
+	// Reply is the message that the person's message replies to.
+	Reply     *botReply
+	Reactions []botReaction
 }
 
 func buildBotPrompt(in botPromptInput) string {
@@ -116,23 +119,24 @@ func buildBotPrompt(in botPromptInput) string {
 	head := section("bot_turn", "name", in.Bot.Name, "person", person,
 		"company", orDefault(in.Company, "the company"), "job", jsTrim(job), "now", in.Now)
 	head = strings.ReplaceAll(head, "\n\n\n\n", "\n\n") + "\n\n"
-	if in.Named {
-		return head + section("bot_named", "summaryBlock", summary, "transcript_lines", formatTranscript(in.Messages), "person", person)
-	}
-	if in.Checked != nil {
-		return head + section("bot_goal_wake", "summaryBlock", summary, "transcript_lines", formatTranscript(in.Messages),
+	var body string
+	switch {
+	case in.Named:
+		body = section("bot_named", "summaryBlock", summary, "transcript_lines", formatTranscript(in.Messages), "person", person)
+	case in.Checked != nil:
+		body = section("bot_goal_wake", "summaryBlock", summary, "transcript_lines", formatTranscript(in.Messages),
 			"goal", botGoalWakeText(*in.Checked, person), "person", person)
-	}
-	if in.Routine != "" {
-		return head + section("bot_routine_wake", "summaryBlock", summary, "transcript_lines", formatTranscript(in.Messages),
+	case in.Routine != "":
+		body = section("bot_routine_wake", "summaryBlock", summary, "transcript_lines", formatTranscript(in.Messages),
 			"routine", in.Routine, "person", person)
-	}
-	if in.Event != "" {
-		return head + section("bot_wake", "summaryBlock", summary, "transcript_lines", formatTranscript(in.Messages),
+	case in.Event != "":
+		body = section("bot_wake", "summaryBlock", summary, "transcript_lines", formatTranscript(in.Messages),
 			"event", in.Event, "person", person)
+	default:
+		body = section("transcript", "summaryBlock", summary,
+			"transcript_lines", formatTranscript(in.Messages), "currentUserMessage", botMessageWithSelection(in.CurrentUserMessage))
 	}
-	return head + section("transcript", "summaryBlock", summary,
-		"transcript_lines", formatTranscript(in.Messages), "currentUserMessage", botMessageWithSelection(in.CurrentUserMessage))
+	return head + body + botFeedbackSections(in)
 }
 
 func (a *API) botPromptNames(ctx context.Context, orgID, userID string) (person, company string, err error) {

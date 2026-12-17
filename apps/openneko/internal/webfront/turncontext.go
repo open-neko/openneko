@@ -227,6 +227,16 @@ func (a *API) loadTurnContext(ctx context.Context, o turnOptions) (*turnContext,
 				return nil, errThreadGone
 			}
 		}
+		var reply *botReply
+		var reactions []botReaction
+		if o.Event == "" && o.Routine == "" && o.Goal == "" {
+			if reply, err = a.turnReply(ctx, o.OrgID, o.ThreadID, o.RunID, o.Named, *bot, orDefault(person, "the operator")); err != nil {
+				return nil, err
+			}
+			if reactions, err = a.takeReactions(ctx, o.ThreadID, bot.ID, len(group) > 0); err != nil {
+				return nil, err
+			}
+		}
 		var title string
 		if err := noRows(a.DB.QueryRow(ctx, `select role_template from operator_profile where org_id = $1 and user_id = $2 limit 1`,
 			o.OrgID, act.UserID).Scan(&title)); err != nil {
@@ -235,7 +245,7 @@ func (a *API) loadTurnContext(ctx context.Context, o turnOptions) (*turnContext,
 		return &turnContext{
 			Prompt: buildBotPrompt(botPromptInput{Bot: *bot, Person: person, Company: company, Messages: prompt,
 				CurrentUserMessage: o.Message, PriorSummary: summary, Event: o.Event, Routine: o.Routine, Rules: rules, Watches: watches,
-				Notes: notes, Routines: routines, Goals: goals, Checked: checked, JobTitle: title, Group: group, Named: o.Named, Computer: a.computerOn(), Now: time.Now().UTC().Format("Monday 2 January 2006, 15:04 UTC")}),
+				Notes: notes, Routines: routines, Goals: goals, Checked: checked, JobTitle: title, Group: group, Named: o.Named, Computer: a.computerOn(), Reply: reply, Reactions: reactions, Now: time.Now().UTC().Format("Monday 2 January 2006, 15:04 UTC")}),
 			BotWake: o.Event != "" || o.Routine != "" || o.Goal != "" || o.Named, Group: group, GoalCheck: checked,
 			Backend: "ax", Workspace: ws, Actor: act, AllowedSkills: []string{}, HeldActions: heldSet{IDs: map[string]bool{}},
 			Compaction: compaction, BackendState: backendState, Messages: messages, Bot: bot, BotTurn: true,

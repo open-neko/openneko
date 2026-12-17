@@ -7366,6 +7366,9 @@ paths:
               properties:
                 message:
                   type: string
+                replyTo:
+                  type: string
+                  description: The id of the message of this chat that the new message replies to
               required:
               - message
       responses:
@@ -7380,7 +7383,7 @@ paths:
                   ok:
                     type: boolean
         '400':
-          description: No message
+          description: No message, or replyTo names no message of this chat
           content:
             application/json:
               schema:
@@ -14212,6 +14215,9 @@ paths:
                 expectedUserId:
                   type: string
                   description: The user that the client sends for
+                replyTo:
+                  type: string
+                  description: The id of the message of this thread that the new message replies to
               required:
               - message
       responses:
@@ -14232,7 +14238,7 @@ paths:
                   actorRole:
                     type: string
         '400':
-          description: message is missing
+          description: message is missing, or replyTo names no message of this thread
           content:
             application/json:
               schema:
@@ -14503,6 +14509,128 @@ paths:
                 $ref: '#/components/schemas/Error'
         '404':
           description: Thread or run not found
+  /work/threads/{threadId}/messages/{messageId}/reaction:
+    put:
+      operationId: putWorkThreadsByThreadIdMessagesByMessageIdReaction
+      tags:
+      - work
+      summary: Set the reader's reaction on a bot message
+      description: Each person has one reaction on a message. A new emoji replaces the old one. A reaction starts no run.
+      x-access: signed-in
+      security:
+      - session: []
+      - deviceToken: []
+      parameters:
+      - name: threadId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: messageId
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                emoji:
+                  type: string
+                  enum:
+                  - 👍
+                  - 👎
+                  - ❤️
+                  - 😂
+                  - 🎉
+              required:
+              - emoji
+      responses:
+        '200':
+          description: The reaction now
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - reaction
+                additionalProperties: false
+                properties:
+                  reaction:
+                    type: string
+        '400':
+          description: The emoji is not one of the five, or the message is not a bot message
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: The session or device token is not valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Thread or message not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    delete:
+      operationId: deleteWorkThreadsByThreadIdMessagesByMessageIdReaction
+      tags:
+      - work
+      summary: Remove the reader's reaction from a bot message
+      x-access: signed-in
+      security:
+      - session: []
+      - deviceToken: []
+      parameters:
+      - name: threadId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: messageId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - reaction
+                additionalProperties: false
+                properties:
+                  reaction:
+                    type: 'null'
+        '400':
+          description: The message is not a bot message
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: The session or device token is not valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Thread or message not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /work/threads/{threadId}/truncate:
     post:
       operationId: postWorkThreadsByThreadIdTruncate

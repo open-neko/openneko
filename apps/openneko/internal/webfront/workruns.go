@@ -87,7 +87,8 @@ func (e *runInFlight) Error() string { return "a question is still running in th
 
 // createChatRunOnce is createWorkRunOnce for a question from the web: it
 // refuses a new run while another run of the thread is queued or running.
-func (a *API) createChatRunOnce(ctx context.Context, orgID, threadID, actorUserID, actorRole, clientRequestID, message string) (runID string, existing bool, err error) {
+// A non-empty replyTo names the message that the new message replies to.
+func (a *API) createChatRunOnce(ctx context.Context, orgID, threadID, actorUserID, actorRole, clientRequestID, message, replyTo string) (runID string, existing bool, err error) {
 	err = pgx.BeginFunc(ctx, a.DB, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `select 1 from work_thread where id = $1 for no key update`, threadID); err != nil {
 			return err
@@ -113,7 +114,10 @@ func (a *API) createChatRunOnce(ctx context.Context, orgID, threadID, actorUserI
 			return err
 		}
 		runID, existing, err = insertWorkRun(ctx, tx, orgID, threadID, actorUserID, actorRole, "chat", "", clientRequestID, message)
-		return err
+		if err != nil || existing || message == "" {
+			return err
+		}
+		return setReplyTo(ctx, tx, runID, replyTo)
 	})
 	return a.workRunCreated(ctx, orgID, runID, existing, actorUserID, actorRole, err)
 }
@@ -215,6 +219,15 @@ func (a *API) startRun(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
+	replyTo, ok, err := a.replyField(ctx, body, act.OrgID, threadID)
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	if !ok {
+		sendError(w, http.StatusBadRequest, "replyTo must name a message of this thread")
+		return
+	}
 	members, err := a.chatMembers(ctx, threadID)
 	if err != nil {
 		a.fail(w, r, err)
@@ -241,7 +254,7 @@ func (a *API) startRun(w http.ResponseWriter, r *http.Request) {
 	if clientRequestID != "" {
 		defer a.runStarts.lock(threadID + "\x00" + clientRequestID)()
 	}
-	runID, existing, err := a.createChatRunOnce(ctx, act.OrgID, threadID, act.UserID, role, clientRequestID, message)
+	runID, existing, err := a.createChatRunOnce(ctx, act.OrgID, threadID, act.UserID, role, clientRequestID, message, replyTo)
 	if err != nil {
 		var live *runInFlight
 		if errors.As(err, &live) {
@@ -280,6 +293,9 @@ func (a *API) startRun(w http.ResponseWriter, r *http.Request) {
 		if stored != "" {
 			message = stored
 		} else if err := saveUserMessage(ctx, a.DB, act.OrgID, threadID, runID, message, true); err != nil {
+			a.fail(w, r, err)
+			return
+		} else if err := setReplyTo(ctx, a.DB, runID, replyTo); err != nil {
 			a.fail(w, r, err)
 			return
 		}

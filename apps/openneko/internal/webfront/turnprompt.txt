@@ -1172,6 +1172,19 @@ The latest message of this group chat names you. Read the conversation,
 do what that message asks of you, within your rules, and write your answer
 to the chat.
 </wake>
+@@ bot_reply
+<reply>
+The latest message of ${person} replies to this earlier message of
+${author}:
+"${quote}"
+Words such as "this" and "that" in the latest message point to it.
+</reply>
+@@ bot_reactions
+<reactions>
+Since your last answer, ${person} reacted to these messages of yours. Take
+each reaction as feedback on that message and use it in your next answers.
+${lines}
+</reactions>
 @@ bot_wake
 <conversation_so_far>
 ${summaryBlock}${transcript_lines}

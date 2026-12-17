@@ -355,8 +355,17 @@ func (a *API) groupChatMessage(w http.ResponseWriter, r *http.Request) {
 		sendError(w, http.StatusConflict, "This message names a bot. Send it as a question.")
 		return
 	}
-	if _, err := a.DB.Exec(ctx, `insert into work_message (org_id, thread_id, run_id, role, content) values ($1, $2::uuid, null, 'user', $3)`,
-		act.OrgID, threadID, message); err != nil {
+	replyTo, ok, err := a.replyField(ctx, body, act.OrgID, threadID)
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	if !ok {
+		sendError(w, http.StatusBadRequest, "replyTo must name a message of this chat")
+		return
+	}
+	if _, err := a.DB.Exec(ctx, `insert into work_message (org_id, thread_id, run_id, role, content, reply_to_id)
+		values ($1, $2::uuid, null, 'user', $3, $4::uuid)`, act.OrgID, threadID, message, nullable(replyTo)); err != nil {
 		a.fail(w, r, err)
 		return
 	}

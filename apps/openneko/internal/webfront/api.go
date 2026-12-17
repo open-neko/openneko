@@ -317,6 +317,8 @@ var GoRoutes = map[string][]string{
 	"/api/v1/pack-accounts/{packId}/{connectionKey}":              {"GET", "POST", "DELETE"},
 	"/api/v1/pack-accounts/{packId}/{connectionKey}/start":        {"POST"},
 	"/api/v1/pack-accounts/{packId}/{connectionKey}/callback":     {"GET"},
+
+	"/api/v1/work/threads/{threadId}/messages/{messageId}/reaction": {"PUT", "DELETE"},
 }
 
 // In a catchAll route the last {name} takes the rest of the path, as a Next
@@ -519,6 +521,8 @@ func (a *API) table() map[string]map[string]http.HandlerFunc {
 				"DELETE": a.packOAuthDisconnect},
 			"/api/v1/pack-accounts/{packId}/{connectionKey}/start":    {"POST": a.packOAuthStart},
 			"/api/v1/pack-accounts/{packId}/{connectionKey}/callback": {"GET": a.packOAuthCallback},
+
+			"/api/v1/work/threads/{threadId}/messages/{messageId}/reaction": {"PUT": a.messageReaction, "DELETE": a.messageReaction},
 		}
 	})
 	return a.routes
