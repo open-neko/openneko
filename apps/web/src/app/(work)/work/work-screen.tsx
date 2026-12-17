@@ -91,6 +91,7 @@ import {
   withAssistantTimelinePlaceholders,
 } from "./work-thread";
 import { isSavedMessage, quoteOf, withReaction, withReactionsOf } from "./work-reply";
+import { seenMessageId } from "./work-seen";
 import type {
   ActiveRunStream,
   MessageQuote,
@@ -1493,6 +1494,7 @@ export default function WorkScreen() {
     if (activeThreadId) await loadPendingMemories(activeThreadId);
   }
 
+  const seenId = useMemo(() => (inBotChat && bundle ? seenMessageId(bundle) : null), [inBotChat, bundle]);
   const runLookup = useMemo(() => {
     const map = new Map<string, RunRecord>();
     for (const run of bundle?.runs ?? []) map.set(run.id, run);
@@ -1841,6 +1843,7 @@ export default function WorkScreen() {
                     }
                   />
                 )}
+                {message.id === seenId ? <p className="chat-seen">Seen</p> : null}
               </div>,
               ...(showRunBadge && orphanRun
                 ? [

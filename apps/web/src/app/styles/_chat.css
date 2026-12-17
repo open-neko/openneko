@@ -1171,3 +1171,10 @@ a.chat-bot-chip:hover {
     opacity: 0.7;
   }
 }
+
+.chat-seen {
+  align-self: flex-end;
+  margin-top: -6px;
+  font-size: var(--type-caption);
+  color: var(--text2);
+}
