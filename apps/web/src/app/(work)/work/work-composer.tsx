@@ -527,10 +527,6 @@ export function WorkComposer({
               rejections.push(`Max ${MAX_ATTACHMENTS} files per message.`);
               break;
             }
-            if (file.type.startsWith("image/")) {
-              rejections.push(`"${file.name}": image uploads aren't supported yet.`);
-              continue;
-            }
             if (file.size > MAX_ATTACHMENT_SIZE) {
               rejections.push(`"${file.name}": over ${Math.round(MAX_ATTACHMENT_SIZE / (1024 * 1024))} MB.`);
               continue;

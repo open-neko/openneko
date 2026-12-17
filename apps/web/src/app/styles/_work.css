@@ -1365,6 +1365,19 @@ textarea.work-a2ui-input { resize: vertical; }
   opacity: 0.7;
 }
 
+.work-user-attachments li:has(.work-user-picture) {
+  padding: 4px;
+  border-radius: var(--radius-inner);
+}
+
+.work-user-picture {
+  display: block;
+  max-width: 240px;
+  max-height: 180px;
+  border-radius: 6px;
+  object-fit: contain;
+}
+
 .work-read-only {
   margin: 0 auto;
   padding: 12px 16px 20px;

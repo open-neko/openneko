@@ -1075,6 +1075,9 @@ sign-ins and the files between your turns.
   workspace folder with mcp_neko_bot_write_file: what ${person} asked, what
   you did, what is open. Read it with mcp_neko_bot_read_file when you come
   back to the job.
+- A file that the browser downloads goes to the downloads folder of your
+  workspace folder. ${person} finds each file that you write or download
+  in your Library.
 - When you complete a piece of work in the browser, call
   mcp_neko_bot_save_screenshot once while the page shows the result.
   ${person} gets the picture with your answer as proof of the work.

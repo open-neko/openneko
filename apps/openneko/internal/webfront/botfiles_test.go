@@ -2,10 +2,13 @@ package webfront
 
 import (
 	"encoding/json"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestBotFiles(t *testing.T) {
@@ -89,5 +92,97 @@ func TestBotFiles(t *testing.T) {
 	}
 	if w := call(f, "GET", "/api/v1/bots/"+botID+"/files", "", member); strings.Contains(w.Body.String(), "link.md") {
 		t.Errorf("the list holds a link: %s", w.Body)
+	}
+}
+
+func TestBotComputerFiles(t *testing.T) {
+	f, db := filesFront(t)
+	a := f.API
+	const botID, botOther = "b0b00000-0000-4000-8000-000000000001", "b0b00000-0000-4000-8000-000000000002"
+	seed(t, db, `insert into bot (id, org_id, owner_user_id, name, coat, pattern, thread_id) values
+		($1, 'org', 'member', 'Mochi', 'ginger', 'solid', $3), ($2, 'org', 'member', 'Kumo', 'snow', 'solid', null)`, botID, botOther, threadMine)
+	fake := &fakeComputer{files: map[string]string{}}
+	srv := httptest.NewServer(fake)
+	t.Cleanup(srv.Close)
+	a.ComputerURL, a.ComputerKey = srv.URL, "computer-key"
+	bot := &botCoreInput{BotID: botID, Actor: runActorRow{UserID: "member"}}
+	in := agentCoreInput{OrgID: "org", ThreadID: threadMine, Bot: bot}
+	tool := func(name string, pairs ...any) toolResult {
+		t.Helper()
+		for _, d := range a.botComputerTools(in) {
+			if d.name == name {
+				res, err := d.call(t.Context(), jsObjOf(pairs...))
+				if err != nil {
+					t.Fatalf("%s: %v", name, err)
+				}
+				return res
+			}
+		}
+		t.Fatalf("no tool %s", name)
+		return toolResult{}
+	}
+
+	if res := tool("write_file", "path", "/trackers/orders.md", "content", "Asked: order 7."); res.isError {
+		t.Fatalf("write: %s", res.text)
+	}
+	if bot.browsed.Load() {
+		t.Fatal("a file write counted as use of the browser")
+	}
+	tool("open_page", "url", "https://portal.supplier.example/invoices")
+	if !bot.browsed.Load() {
+		t.Fatal("a page open did not count as use of the browser")
+	}
+	started := time.Now().Add(-time.Minute)
+	fake.mu.Lock()
+	fake.files["downloads/invoice-7.pdf"] = "pdf"
+	fake.files["downloads/old.pdf"] = "old"
+	fake.files["notes-of-kumo.md"] = "kumo"
+	fake.changed = map[string]time.Time{"downloads/old.pdf": started.Add(-time.Hour)}
+	fake.mu.Unlock()
+	a.recordBotDownloads(t.Context(), "org", bot, started)
+
+	member := sessionCookie("member")
+	w := call(f, "GET", "/api/v1/bots/"+botID+"/files", "", member)
+	var out struct {
+		Files []botFile `json:"files"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil || w.Code != 200 {
+		t.Fatalf("list: %d %s", w.Code, w.Body)
+	}
+	names := []string{}
+	for _, file := range out.Files {
+		names = append(names, file.Name)
+		res := call(f, "GET", file.Href, "", member)
+		if res.Code != 200 || res.Body.String() != map[string]string{"orders.md": "Asked: order 7.", "invoice-7.pdf": "pdf"}[file.Name] {
+			t.Errorf("%s: %d %q", file.Href, res.Code, res.Body)
+		}
+	}
+	slices.Sort(names)
+	if strings.Join(names, ",") != "invoice-7.pdf,orders.md" {
+		t.Fatalf("files of the bot: %v", names)
+	}
+	for _, path := range []string{
+		"/api/v1/bots/" + botOther + "/computer-files/trackers/orders.md",
+		"/api/v1/bots/" + botID + "/computer-files/notes-of-kumo.md",
+		"/api/v1/bots/" + botID + "/computer-files/downloads/old.pdf",
+		"/api/v1/bots/" + botID + "/computer-files/%2E%2E/x",
+	} {
+		if res := call(f, "GET", path, "", member); res.Code != 404 {
+			t.Errorf("%s: %d", path, res.Code)
+		}
+	}
+	if res := call(f, "GET", "/api/v1/bots/"+botID+"/computer-files/trackers/orders.md", "", sessionCookie("admin")); res.Code != 404 {
+		t.Errorf("another person: %d", res.Code)
+	}
+
+	fake.mu.Lock()
+	delete(fake.files, "trackers/orders.md")
+	fake.mu.Unlock()
+	if w := call(f, "GET", "/api/v1/bots/"+botID+"/files", "", member); strings.Contains(w.Body.String(), "orders.md") {
+		t.Errorf("a removed file is still listed: %s", w.Body)
+	}
+	srv.Close()
+	if w := call(f, "GET", "/api/v1/bots/"+botID+"/files", "", member); w.Code != 200 {
+		t.Errorf("a computer that does not answer: %d %s", w.Code, w.Body)
 	}
 }

@@ -6860,6 +6860,51 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /bots/{botId}/computer-files/{path}:
+    get:
+      operationId: getBotsByBotIdComputerFilesByPath
+      tags:
+      - bots
+      summary: Download a file that the bot wrote or downloaded on the computer
+      x-access: signed-in
+      security:
+      - session: []
+      - deviceToken: []
+      parameters:
+      - name: botId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: path
+        in: path
+        required: true
+        schema:
+          type: string
+        description: One or more path segments
+      responses:
+        '200':
+          description: The file as an attachment; content type follows the file
+          content:
+            application/octet-stream: {}
+        '401':
+          description: No signed-in user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found or not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '413':
+          description: The file is over 32 MB
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /group-chats:
     get:
       operationId: getGroupChats

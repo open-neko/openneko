@@ -48,6 +48,7 @@ export const connectionCases: Case[] = [
     request: (c) => ({ params: { threadId: c.ids.unknownId }, body: { message: "hello" } }),
   },
   { op: "GET /bots/{botId}/files", name: "lists the files of the bot", status: 200, request: (c) => ({ params: { botId: c.ids.botId } }) },
+  { op: "GET /bots/{botId}/computer-files/{path}", name: "refuses a file the bot did not make", status: 404, request: (c) => ({ params: { botId: c.ids.botId, path: "trackers/none.md" } }) },
   { op: "GET /bots/{botId}/files", name: "refuses an unknown bot", status: 404, request: (c) => ({ params: { botId: c.ids.unknownId } }) },
   { op: "GET /bots/thread/{threadId}", name: "reports a thread with no bot", status: 200, request: (c) => ({ params: { threadId: c.ids.adminThreadId } }) },
   { op: "POST /bots/thread/{threadId}/seen", name: "refuses an unknown thread", status: 404, request: (c) => ({ params: { threadId: c.ids.unknownId } }) },

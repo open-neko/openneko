@@ -13,6 +13,7 @@ import { Button, IconButton } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/field";
 import { LocalDateTime } from "@/components/ui/local-date-time";
 import { REMARK_PLUGINS } from "./work-markdown";
+import { isPicture } from "./work-attachments";
 import type { MessageRecord, PendingMemory } from "./work-types";
 
 const WATCH_PROMPT = { label: "Watch for a change", text: "Set up a workflow that " };
@@ -51,7 +52,9 @@ function UserCopy({ content }: { content: string }) {
       <ul className="work-user-attachments" aria-label="Attached files">
         {files.map(([, path, name, kb]) => (
           <li key={path}>
-            <a href={`/api/v1/work/files/${path}`} download={name}>{name}</a>
+            <a href={`/api/v1/work/files/${path}`} download={name}>
+              {isPicture(name) ? <img className="work-user-picture" src={`/api/v1/work/files/${path}`} alt={name} loading="lazy" /> : name}
+            </a>
             <span>{kb} KB</span>
           </li>
         ))}

@@ -227,6 +227,7 @@ func (a *API) botComputerTools(in agentCoreInput) []toolDef {
 			if err != nil {
 				return botJSON(nil, err)
 			}
+			in.Bot.browsed.Store(true)
 			return botJSON(a.computerAct(ctx, orgID, userID, id, body))
 		}
 	}
@@ -379,11 +380,15 @@ func (a *API) botComputerTools(in agentCoreInput) []toolDef {
 				if stringArg(args, "add") == "end" {
 					method = http.MethodPost
 				}
-				res, err := file(ctx, method, stringArg(args, "path"), strings.NewReader(stringArg(args, "content")))
+				path := strings.TrimLeft(strings.TrimSpace(stringArg(args, "path")), "/")
+				res, err := file(ctx, method, path, strings.NewReader(stringArg(args, "content")))
 				if err != nil {
 					return botJSON(nil, err)
 				}
 				res.Body.Close()
+				if err := a.recordBotFile(ctx, orgID, in.Bot.BotID, path, "wrote", time.Now()); err != nil {
+					return botJSON(nil, err)
+				}
 				return botJSON(map[string]any{"saved": true}, nil)
 			}},
 		{server: "neko_bot", name: "list_logins",

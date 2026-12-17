@@ -5,7 +5,7 @@ run=/run/user/1000
 # The manager sets the network limit, then makes this file.
 for _ in $(seq 1 600); do [ -e "$run/go" ] && break; sleep 0.1; done
 [ -e "$run/go" ] || { echo "no network limit; the desktop does not start" >&2; exit 1; }
-mkdir -p "$HOME/.browser" "$HOME/workspace"
+mkdir -p "$HOME/.browser" "$HOME/workspace/downloads"
 rm -f "$HOME/.browser/lock" "$HOME/.browser/.parentlock"
 (umask 077; xauth -q -f "$XAUTHORITY" add "$DISPLAY" . "$(mcookie)")
 pids=()

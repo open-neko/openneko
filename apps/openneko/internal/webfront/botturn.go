@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
+	"time"
 )
 
 // A bot turn is one answer of a bot in its own chat. The bot has one tool
@@ -25,6 +27,8 @@ type botCoreInput struct {
 	Actor runActorRow
 	// Wake marks a turn that an event started, with no message of the person.
 	Wake bool
+	// browsed is set when the turn used the browser of the computer.
+	browsed atomic.Bool
 }
 
 func (tc *turnContext) botCore() *botCoreInput {
@@ -142,7 +146,12 @@ func (a *API) runBotCore(ctx context.Context, in agentCoreInput) (axRunResult, e
 	if o.Door, err = a.keyDoor(in.Socket); err != nil {
 		return axRunResult{}, err
 	}
-	return runAx(ctx, in.Backend, o)
+	started := time.Now()
+	res, err := runAx(ctx, in.Backend, o)
+	if in.Bot != nil && in.Bot.browsed.Load() {
+		a.recordBotDownloads(context.WithoutCancel(ctx), in.OrgID, in.Bot, started)
+	}
+	return res, err
 }
 
 // botDoorTools are the task tools of the door for a bot turn. Each call acts

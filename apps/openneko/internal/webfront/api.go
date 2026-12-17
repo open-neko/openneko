@@ -301,6 +301,7 @@ var GoRoutes = map[string][]string{
 	"/api/v1/bots/{botId}/schedules/{routineId}":                  {"PATCH", "DELETE"},
 	"/api/v1/bots/{botId}/memories/{memoryId}":                    {"DELETE"},
 	"/api/v1/bots/{botId}/files":                                  {"GET"},
+	"/api/v1/bots/{botId}/computer-files/{path}":                  {"GET"},
 	"/api/v1/group-chats":                                         {"GET", "POST"},
 	"/api/v1/group-chats/{threadId}":                              {"GET", "DELETE"},
 	"/api/v1/group-chats/{threadId}/messages":                     {"POST"},
@@ -317,7 +318,7 @@ var GoRoutes = map[string][]string{
 
 // In a catchAll route the last {name} takes the rest of the path, as a Next
 // [...name] route does.
-var catchAll = map[string]bool{"/api/v1/work/files/{path}": true}
+var catchAll = map[string]bool{"/api/v1/work/files/{path}": true, "/api/v1/bots/{botId}/computer-files/{path}": true}
 
 func (a *API) table() map[string]map[string]http.HandlerFunc {
 	a.once.Do(func() {
@@ -498,6 +499,7 @@ func (a *API) table() map[string]map[string]http.HandlerFunc {
 			"/api/v1/bots/{botId}/schedules/{routineId}":           {"PATCH": a.botTimedPatch, "DELETE": a.botTimedDelete},
 			"/api/v1/bots/{botId}/memories/{memoryId}":             {"DELETE": a.botMemoryDelete},
 			"/api/v1/bots/{botId}/files":                           {"GET": a.botFiles},
+			"/api/v1/bots/{botId}/computer-files/{path}":           {"GET": a.botComputerFile},
 			"/api/v1/group-chats":                                  {"GET": a.groupChats, "POST": a.groupChatCreate},
 			"/api/v1/group-chats/{threadId}":                       {"GET": a.groupChatDetail, "DELETE": a.groupChatDelete},
 			"/api/v1/group-chats/{threadId}/messages":              {"POST": a.groupChatMessage},

@@ -590,7 +590,7 @@ func (s *Server) file(w http.ResponseWriter, r *http.Request, d *desktop) {
 	}
 	switch r.Method {
 	case http.MethodGet:
-		out, err := s.run(ctx, d, nil, "sh", "-c", `[ -f "$1" ] && head -c 4194304 -- "$1"`, "sh", path)
+		out, err := s.run(ctx, d, nil, "sh", "-c", `[ -f "$1" ] && head -c 33554433 -- "$1"`, "sh", path)
 		if err != nil {
 			http.NotFound(w, r)
 			return

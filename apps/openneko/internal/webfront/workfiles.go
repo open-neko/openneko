@@ -32,7 +32,8 @@ const maxUploadSize = 10 * 1024 * 1024
 
 var (
 	uploadExtensions = map[string]bool{".pdf": true, ".docx": true, ".pptx": true, ".xlsx": true, ".csv": true,
-		".md": true, ".markdown": true, ".txt": true}
+		".md": true, ".markdown": true, ".txt": true, ".html": true, ".json": true, ".tsv": true,
+		".png": true, ".jpg": true, ".jpeg": true, ".gif": true, ".webp": true}
 	mimeByExt = map[string]string{
 		".csv":      "text/csv; charset=utf-8",
 		".docx":     "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -40,6 +41,8 @@ var (
 		".markdown": "text/markdown; charset=utf-8",
 		".pdf":      "application/pdf",
 		".png":      "image/png",
+		".gif":      "image/gif",
+		".webp":     "image/webp",
 		".jpg":      "image/jpeg",
 		".jpeg":     "image/jpeg",
 		".pptx":     "application/vnd.openxmlformats-officedocument.presentationml.presentation",
@@ -190,18 +193,7 @@ func (a *API) workFile(w http.ResponseWriter, r *http.Request) {
 		notFound()
 		return
 	}
-	send := func(data []byte, name string) {
-		mimeType := mimeByExt[strings.ToLower(filepath.Ext(name))]
-		if mimeType == "" {
-			mimeType = "application/octet-stream"
-		}
-		h := w.Header()
-		h.Set("Content-Type", mimeType)
-		h.Set("Content-Disposition", `attachment; filename="`+strings.ReplaceAll(name, `"`, "")+`"`)
-		h.Set("X-Content-Type-Options", "nosniff")
-		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write(data)
-	}
+	send := func(data []byte, name string) { sendFile(w, data, name) }
 	if len(segments) == 3 && segments[0] == "uploads" {
 		if owned, err := a.workThreadOwned(ctx, act, segments[1]); err != nil || !owned {
 			notFound()
@@ -235,6 +227,19 @@ func (a *API) workFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	send(data, name)
+}
+
+func sendFile(w http.ResponseWriter, data []byte, name string) {
+	mimeType := mimeByExt[strings.ToLower(filepath.Ext(name))]
+	if mimeType == "" {
+		mimeType = "application/octet-stream"
+	}
+	h := w.Header()
+	h.Set("Content-Type", mimeType)
+	h.Set("Content-Disposition", `attachment; filename="`+strings.ReplaceAll(name, `"`, "")+`"`)
+	h.Set("X-Content-Type-Options", "nosniff")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(data)
 }
 
 func (a *API) emittedRunArtifact(ctx context.Context, orgID, runID, requested string) (bool, error) {
@@ -457,10 +462,6 @@ func (a *API) workUpload(w http.ResponseWriter, r *http.Request) {
 		sendError(w, http.StatusBadRequest, "threadId and file are required")
 		return
 	}
-	if strings.HasPrefix(file.contentType, "image/") {
-		sendError(w, http.StatusUnsupportedMediaType, "Image uploads are not supported yet.")
-		return
-	}
 	if len(file.data) > maxUploadSize {
 		sendError(w, http.StatusRequestEntityTooLarge, fmt.Sprintf(`"%s" is over %d MB.`, file.name, maxUploadSize/(1024*1024)))
 		return
@@ -510,7 +511,7 @@ func (a *API) workUpload(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, r, err)
 		return
 	}
-	if formString(form["catalog"], "true") != "false" && serveURL() != "" {
+	if formString(form["catalog"], "true") != "false" && serveURL() != "" && !mediaExt[ext] {
 		if err := a.catalogUpload(ctx, act, threadID, name, file.data); err != nil {
 			log.Printf("[work-upload] library auto-add failed (upload succeeded): %v", err)
 		}
