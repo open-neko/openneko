@@ -270,6 +270,7 @@
   align-items: center;
   gap: 8px;
   margin-right: auto;
+  min-width: 0;
   font-family: var(--font-display);
   font-weight: var(--weight-heavy);
   font-size: var(--type-subsection);
@@ -279,6 +280,23 @@
 
 a.chat-bot-chip:hover {
   color: var(--accent);
+}
+
+.chat-bot-chip-text {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  line-height: var(--leading-compact);
+}
+
+.chat-bot-status {
+  overflow: hidden;
+  font-family: var(--font-body);
+  font-weight: var(--weight-regular);
+  font-size: var(--type-caption);
+  color: var(--text2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .chat-create-swatches .chat-create-swatch span[role="img"] svg {

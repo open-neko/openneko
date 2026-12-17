@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ChevronLeft, Monitor, PanelRight, Trash2 } from "lucide-react";
 import type { RailIdentity } from "@/components/AppRail";
 import { Button, ButtonLink } from "@/components/ui/button";
@@ -17,6 +17,8 @@ import { ChatSidebar } from "./ChatSidebar";
 import { NekoStyleProvider } from "./neko-style";
 import { initials } from "@/lib/initials";
 import { BotsProvider, useBots } from "./useBots";
+import { useBotDetail } from "./useBotDetail";
+import { botStatusLine } from "@/lib/bot-status";
 import { Tooltip } from "@/components/ui/tooltip";
 
 function GroupChip({ threadId }: { threadId: string }) {
@@ -71,10 +73,25 @@ function BotChip({ threadId }: { threadId: string }) {
           state={state}
           aria-hidden
         />
-        {current.name}
+        <span className="chat-bot-chip-text">
+          {current.name}
+          <BotStatus botId={current.id} running={current.running || (state !== "idle" && state !== "error")} />
+        </span>
       </Link>
     </Tooltip>
   );
+}
+
+function BotStatus({ botId, running }: { botId: string; running: boolean }) {
+  const { detail } = useBotDetail(botId);
+  const line = useMemo(() => {
+    const nextAts = [
+      ...(detail?.schedules ?? []).filter((s) => s.enabled).map((s) => s.nextAt),
+      ...(detail?.goals ?? []).filter((g) => g.state === "active").map((g) => g.nextAt),
+    ];
+    return botStatusLine({ running, nextAts, now: new Date() });
+  }, [detail, running]);
+  return <span className="chat-bot-status">{line}</span>;
 }
 
 function ComputerLink() {
