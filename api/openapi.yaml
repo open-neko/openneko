@@ -6797,6 +6797,69 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /bots/{botId}/files:
+    get:
+      operationId: getBotsByBotIdFiles
+      tags:
+      - bots
+      summary: List the files of a bot
+      description: The files that the bot and its tasks wrote, and the files that the person attached in its chat, newest first.
+      x-access: signed-in
+      security:
+      - session: []
+      - deviceToken: []
+      parameters:
+      - name: botId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The files
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [files, more]
+                properties:
+                  files:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [name, href, kind, from, sizeBytes, at]
+                      properties:
+                        name:
+                          type: string
+                        href:
+                          type: string
+                        kind:
+                          type: string
+                          enum: [file, media]
+                        from:
+                          type: string
+                          enum: [bot, you]
+                        sizeBytes:
+                          type: integer
+                        at:
+                          type: string
+                          format: date-time
+                  more:
+                    type: boolean
+        '401':
+          description: No signed-in user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /group-chats:
     get:
       operationId: getGroupChats
@@ -12478,7 +12541,7 @@ paths:
       operationId: getWorkFilesByPath
       tags:
       - work
-      summary: Download an artifact of a run
+      summary: Download a file of a run, or a file attached in a thread
       x-access: signed-in
       security:
       - session: []

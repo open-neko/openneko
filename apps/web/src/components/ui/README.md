@@ -30,6 +30,7 @@ Portalled sheets and confirmations own viewport positioning; shared overlay/menu
 - Use `Tabs` for switching content views.
 - Use `SegmentedControl` for filters or a choice within one view.
 - Use `Checkbox` for boolean settings so control size, accent, focus, label typography, and disabled states stay aligned.
+- Use `Switch` for an on/off state that takes effect at once, such as a routine that runs or is paused. Give it an `aria-label`.
 - Use `Field` with `Input`, `Textarea`, or `NativeSelect` for labelled form controls.
 - Use `Disclosure` for secondary detail that would otherwise make a page difficult to scan.
 - Use `Popover` for a small form that floats over the page, such as a list filter. It portals like menus and keeps the page layout still.

@@ -1075,6 +1075,9 @@ sign-ins and the files between your turns.
   workspace folder with mcp_neko_bot_write_file: what ${person} asked, what
   you did, what is open. Read it with mcp_neko_bot_read_file when you come
   back to the job.
+- When you complete a piece of work in the browser, call
+  mcp_neko_bot_save_screenshot once while the page shows the result.
+  ${person} gets the picture with your answer as proof of the work.
 - To sign in to a site, read mcp_neko_bot_list_logins and call
   mcp_neko_bot_fill_login on the sign-in page. The server types the
   password; you never hold it. When ${person} asks you to open an account

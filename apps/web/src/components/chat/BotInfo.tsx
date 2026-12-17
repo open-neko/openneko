@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 
 import type { NekoPattern } from "@neko/avatars/react";
-import type { BotMemory, BotRoutine, BotRoutineRun, BotRule, BotSchedule, BotWatch } from "@/lib/bots";
+import type { BotMemory, BotRoutine, BotRoutineRun, BotSchedule } from "@/lib/bots";
 import type { BotSummary } from "@/lib/bots";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Disclosure } from "@/components/ui/disclosure";
@@ -12,20 +12,13 @@ import { EmptyState } from "@/components/ui/empty";
 import { LocalDateTime } from "@/components/ui/local-date-time";
 import { FieldInput } from "@/components/ui/field";
 import { MenuItem, OverflowMenu } from "@/components/ui/overflow-menu";
+import { Switch } from "@/components/ui/switch";
 import { SkeletonList } from "@/components/ui/skeleton";
 import { confirmDialog } from "@/components/ConfirmModal";
 import { BotAvatar } from "./BotAvatar";
 import { BotLookFields, type BotLook } from "./BotLookFields";
+import { useBotDetail } from "./useBotDetail";
 import { useBots } from "./useBots";
-
-type Detail = {
-  bot: BotSummary;
-  routines: BotRoutine[];
-  rules?: BotRule[];
-  watches?: BotWatch[];
-  schedules?: BotSchedule[];
-  memories?: BotMemory[];
-};
 
 const RUN_STATUS: Record<string, string> = {
   completed: "Finished",
@@ -53,36 +46,23 @@ function lookOf(bot: BotSummary): BotLook {
 }
 
 export default function BotInfo({ botId }: { botId: string }) {
-  const [detail, setDetail] = useState<Detail | null>(null);
-  const [failed, setFailed] = useState(false);
+  const { detail, setDetail, failed, busy: routineBusy, setEnabled } = useBotDetail(botId);
   const [look, setLook] = useState<BotLook | null>(null);
   const [saving, setSaving] = useState<Part | null>(null);
   const [notice, setNotice] = useState<{ part: Part; text: string; error?: boolean } | null>(null);
   const [renaming, setRenaming] = useState(false);
   const [name, setName] = useState("");
   const { reload: reloadBots } = useBots();
-  const [routineBusy, setRoutineBusy] = useState<string | null>(null);
   const [runsBusy, setRunsBusy] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const router = useRouter();
 
-  useEffect(() => {
-    let cancelled = false;
-    fetch(`/api/v1/bots/${botId}`)
-      .then((res) => (res.ok ? res.json() : Promise.reject(res)))
-      .then((data: Detail) => {
-        if (cancelled) return;
-        setDetail(data);
-        setLook(lookOf(data.bot));
-      })
-      .catch(() => {
-        if (!cancelled) setFailed(true);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [botId]);
+  const [loadedBot, setLoadedBot] = useState<string | null>(null);
+  if (detail && loadedBot !== detail.bot.id) {
+    setLoadedBot(detail.bot.id);
+    setLook(lookOf(detail.bot));
+  }
 
   if (failed) {
     return (
@@ -153,29 +133,6 @@ export default function BotInfo({ botId }: { botId: string }) {
     }
   }
 
-  async function toggleSchedule(schedule: BotSchedule) {
-    setRoutineBusy(schedule.id);
-    try {
-      const res = await fetch(`/api/v1/bots/${botId}/schedules/${schedule.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ enabled: !schedule.enabled }),
-      });
-      if (res.ok) {
-        setDetail((prev) =>
-          prev
-            ? {
-                ...prev,
-                schedules: (prev.schedules ?? []).map((s) => (s.id === schedule.id ? { ...s, enabled: !s.enabled } : s)),
-              }
-            : prev,
-        );
-      }
-    } finally {
-      setRoutineBusy(null);
-    }
-  }
-
   async function removeSchedule(schedule: BotSchedule) {
     const ok = await confirmDialog({
       title: "Remove this routine?",
@@ -225,26 +182,6 @@ export default function BotInfo({ botId }: { botId: string }) {
       );
     } finally {
       setRunsBusy(null);
-    }
-  }
-
-  async function toggleRoutine(routine: BotRoutine) {
-    setRoutineBusy(routine.id);
-    try {
-      const res = await fetch(`/api/v1/bots/${botId}/routines/${routine.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ enabled: !routine.enabled }),
-      });
-      if (res.ok) {
-        setDetail((prev) =>
-          prev
-            ? { ...prev, routines: prev.routines.map((r) => (r.id === routine.id ? { ...r, enabled: !r.enabled } : r)) }
-            : prev,
-        );
-      }
-    } finally {
-      setRoutineBusy(null);
     }
   }
 
@@ -343,10 +280,13 @@ export default function BotInfo({ botId }: { botId: string }) {
                 <span>{schedule.instruction}</span>
                 <span className="bot-row-side bot-row-menu">
                   {schedule.enabled ? schedule.schedule : "Paused"}
+                  <Switch
+                    checked={schedule.enabled}
+                    disabled={routineBusy === schedule.id}
+                    aria-label={`Run the routine: ${schedule.instruction}`}
+                    onCheckedChange={(on) => void setEnabled("schedules", schedule.id, on)}
+                  />
                   <OverflowMenu label={`More actions for the routine: ${schedule.instruction}`}>
-                    <MenuItem disabled={routineBusy === schedule.id} onSelect={() => void toggleSchedule(schedule)}>
-                      {schedule.enabled ? "Pause" : "Resume"}
-                    </MenuItem>
                     <MenuItem danger onSelect={() => void removeSchedule(schedule)}>
                       Remove
                     </MenuItem>
@@ -367,14 +307,12 @@ export default function BotInfo({ botId }: { botId: string }) {
                   <div className="bot-routine-body">
                     <div className="bot-routine-top">
                       {routine.description ? <p className="bot-info-copy">{routine.description}</p> : null}
-                      <Button
-                        variant="secondary"
-                        size="sm"
+                      <Switch
+                        checked={routine.enabled}
                         disabled={routineBusy === routine.id}
-                        onClick={() => void toggleRoutine(routine)}
-                      >
-                        {routine.enabled ? "Pause" : "Resume"}
-                      </Button>
+                        aria-label={`Run the routine: ${routine.name}`}
+                        onCheckedChange={(on) => void setEnabled("routines", routine.id, on)}
+                      />
                     </div>
                     <div>
                       <h3 className="bot-routine-label">Recent runs</h3>

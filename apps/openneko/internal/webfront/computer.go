@@ -10,9 +10,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"math/big"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -314,6 +318,29 @@ func (a *API) botComputerTools(in agentCoreInput) []toolDef {
 			call: act(func(args *jsObj) (map[string]any, error) {
 				return map[string]any{"kind": "key", "key": jsTrim(stringArg(args, "key"))}, nil
 			})},
+		{server: "neko_bot", name: "save_screenshot",
+			description: "Save one picture of the screen. The person gets it with your answer." + result,
+			props:       []toolProp{strProp("name", 1, 60, true)},
+			call: func(ctx context.Context, args *jsObj) (toolResult, error) {
+				_, id, err := person(ctx)
+				if err != nil {
+					return botJSON(nil, err)
+				}
+				res, err := a.computerCall(ctx, http.MethodGet, id, "/screen", nil)
+				if err != nil {
+					return botJSON(nil, err)
+				}
+				defer res.Body.Close()
+				picture, err := io.ReadAll(io.LimitReader(res.Body, 8<<20))
+				if err != nil {
+					return botJSON(nil, err)
+				}
+				file, err := saveRunPicture(in.Workspace.ArtifactRoot, stringArg(args, "name"), picture)
+				if err != nil {
+					return botJSON(nil, err)
+				}
+				return botJSON(map[string]any{"saved": file}, nil)
+			}},
 		{server: "neko_bot", name: "list_files",
 			description: "List the files of your workspace folder on your computer." + result,
 			call: func(ctx context.Context, _ *jsObj) (toolResult, error) {
@@ -727,4 +754,39 @@ func (a *API) computerInput(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sendJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+var pictureNameChar = regexp.MustCompile(`[^\p{L}\p{N}]+`)
+
+// saveRunPicture writes a JPEG into the artifacts folder of a run under a
+// name that no other file of the run has.
+func saveRunPicture(dir, name string, picture []byte) (string, error) {
+	if dir == "" {
+		return "", errors.New("this turn has no folder for files")
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return "", err
+	}
+	base := strings.Trim(pictureNameChar.ReplaceAllString(strings.ToLower(name), "-"), "-")
+	if base == "" {
+		base = "screenshot"
+	}
+	for n := 1; ; n++ {
+		file := base + ".jpg"
+		if n > 1 {
+			file = fmt.Sprintf("%s-%d.jpg", base, n)
+		}
+		f, err := os.OpenFile(filepath.Join(dir, file), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+		if errors.Is(err, fs.ErrExist) {
+			continue
+		}
+		if err != nil {
+			return "", err
+		}
+		_, err = f.Write(picture)
+		if closeErr := f.Close(); err == nil {
+			err = closeErr
+		}
+		return file, err
+	}
 }

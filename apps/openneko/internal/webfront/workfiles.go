@@ -177,23 +177,49 @@ func (a *API) verifyAuditChain(ctx context.Context, orgID string) (ok bool, leng
 	return true, len(links), 0, nil
 }
 
-// workFile is a download boundary, not a workspace browser: only a file
-// that an artifact event of a run the caller owns names is served. Every
-// refusal and every failure gives the same 404.
+// workFile is a download boundary, not a workspace browser: it serves a
+// file that an artifact event of a run the caller owns names, or a file
+// that was attached in a thread the caller owns. Every refusal and every
+// failure gives the same 404.
 func (a *API) workFile(w http.ResponseWriter, r *http.Request) {
 	notFound := func() { sendError(w, http.StatusNotFound, "not found") }
 	segments := strings.Split(r.PathValue("path"), "/")
-	if len(segments) < 4 || segments[0] != "runs" || segments[2] != "artifacts" {
-		notFound()
-		return
-	}
-	runID := segments[1]
 	ctx := r.Context()
 	act, err := a.currentActor(ctx, r)
 	if err != nil {
 		notFound()
 		return
 	}
+	send := func(data []byte, name string) {
+		mimeType := mimeByExt[strings.ToLower(filepath.Ext(name))]
+		if mimeType == "" {
+			mimeType = "application/octet-stream"
+		}
+		h := w.Header()
+		h.Set("Content-Type", mimeType)
+		h.Set("Content-Disposition", `attachment; filename="`+strings.ReplaceAll(name, `"`, "")+`"`)
+		h.Set("X-Content-Type-Options", "nosniff")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(data)
+	}
+	if len(segments) == 3 && segments[0] == "uploads" {
+		if owned, err := a.workThreadOwned(ctx, act, segments[1]); err != nil || !owned {
+			notFound()
+			return
+		}
+		data, err := readUpload(act.OrgID, segments[1], segments[2])
+		if err != nil {
+			notFound()
+			return
+		}
+		send(data, segments[2])
+		return
+	}
+	if len(segments) < 4 || segments[0] != "runs" || segments[2] != "artifacts" {
+		notFound()
+		return
+	}
+	runID := segments[1]
 	if owned, err := a.workRunOwned(ctx, act, runID); err != nil || !owned {
 		notFound()
 		return
@@ -208,16 +234,7 @@ func (a *API) workFile(w http.ResponseWriter, r *http.Request) {
 		notFound()
 		return
 	}
-	mimeType := mimeByExt[strings.ToLower(filepath.Ext(name))]
-	if mimeType == "" {
-		mimeType = "application/octet-stream"
-	}
-	h := w.Header()
-	h.Set("Content-Type", mimeType)
-	h.Set("Content-Disposition", `attachment; filename="`+strings.ReplaceAll(name, `"`, "")+`"`)
-	h.Set("X-Content-Type-Options", "nosniff")
-	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(data)
+	send(data, name)
 }
 
 func (a *API) emittedRunArtifact(ctx context.Context, orgID, runID, requested string) (bool, error) {

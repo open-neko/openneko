@@ -1,0 +1,93 @@
+package webfront
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestBotFiles(t *testing.T) {
+	f, db := filesFront(t)
+	const botID, botOther = "b0b00000-0000-4000-8000-000000000001", "b0b00000-0000-4000-8000-000000000002"
+	const taskThread, taskRun = "b0000000-0000-4000-8000-000000000011", "b1000000-0000-4000-8000-000000000011"
+	const otherRun = "b1000000-0000-4000-8000-000000000012"
+	seed(t, db, `insert into bot (id, org_id, owner_user_id, name, coat, pattern, thread_id) values
+		($1, 'org', 'member', 'Mochi', 'ginger', 'solid', $2), ($3, 'org', 'admin', 'Other', 'snow', 'solid', $4)`,
+		botID, threadMine, botOther, threadOther)
+	seed(t, db, `insert into work_thread (id, org_id, created_by_user_id, origin_bot_id) values ($1, 'org', 'member', $2)`, taskThread, botID)
+	seed(t, db, `insert into work_run (id, org_id, thread_id, backend, actor_user_id, actor_role) values
+		($1, 'org', $2, 'test', 'member', 'member'), ($3, 'org', $4, 'test', 'admin', 'admin')`, taskRun, taskThread, otherRun, threadOther)
+	roots, err := orgWorkspace("org")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	artifacts := filepath.Join(roots.Runs, runMine, "artifacts")
+	for _, want := range []string{"order-7-is-paid.jpg", "order-7-is-paid-2.jpg"} {
+		if got, err := saveRunPicture(artifacts, "Order 7 is paid!", []byte("jpeg")); err != nil || got != want {
+			t.Fatalf("picture: %q %v, want %q", got, err, want)
+		}
+	}
+	if got, _ := saveRunPicture(artifacts, "…", []byte("jpeg")); got != "screenshot.jpg" {
+		t.Fatalf("a name with no letter: %q", got)
+	}
+	writeTree(t, roots.Runs, map[string]string{taskRun + "/artifacts/report.xlsx": "workbook", otherRun + "/artifacts/theirs.csv": "x"})
+	writeTree(t, roots.Uploads, map[string]string{threadMine + "/notes.md": "notes", threadOther + "/private.md": "private"})
+	event := func(thread, run, path string) {
+		payload, _ := json.Marshal(map[string]any{"type": "artifact", "artifact": map[string]any{"path": path}})
+		seed(t, db, `insert into work_run_event (org_id, thread_id, run_id, kind, payload) values ('org', $1, $2, 'artifact', $3)`, thread, run, string(payload))
+	}
+	event(threadMine, runMine, "runs/"+runMine+"/artifacts/order-7-is-paid.jpg")
+	event(threadMine, runMine, "runs/"+runMine+"/artifacts/gone.csv")
+	event(taskThread, taskRun, "runs/"+taskRun+"/artifacts/report.xlsx")
+	event(threadOther, otherRun, "runs/"+otherRun+"/artifacts/theirs.csv")
+
+	member := sessionCookie("member")
+	w := call(f, "GET", "/api/v1/bots/"+botID+"/files", "", member)
+	var out struct {
+		Files []botFile `json:"files"`
+		More  bool      `json:"more"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil || w.Code != 200 {
+		t.Fatalf("list: %d %s", w.Code, w.Body)
+	}
+	got := map[string]string{}
+	for _, file := range out.Files {
+		got[file.Name] = file.Kind + " " + file.From
+		if res := call(f, "GET", file.Href, "", member); res.Code != 200 {
+			t.Errorf("%s: %d", file.Href, res.Code)
+		}
+	}
+	want := map[string]string{"order-7-is-paid.jpg": "media bot", "report.xlsx": "file bot", "notes.md": "file you"}
+	if len(got) != len(want) || out.More {
+		t.Fatalf("files: %v", got)
+	}
+	for name, kind := range want {
+		if got[name] != kind {
+			t.Errorf("%s: %q, want %q", name, got[name], kind)
+		}
+	}
+
+	for path, who := range map[string]map[string]string{
+		"/api/v1/bots/" + botOther + "/files":                       member,
+		"/api/v1/work/files/uploads/" + threadOther + "/private.md": member,
+		"/api/v1/work/files/uploads/" + threadMine + "/missing.md":  member,
+		"/api/v1/work/files/uploads/" + threadMine + "/%2E%2E":      member,
+		"/api/v1/work/files/uploads/" + threadMine + "/notes.md":    sessionCookie("admin"),
+	} {
+		if res := call(f, "GET", path, "", who); res.Code != 404 {
+			t.Errorf("%s: %d", path, res.Code)
+		}
+	}
+	if err := os.Symlink(filepath.Join(roots.Uploads, threadOther, "private.md"), filepath.Join(roots.Uploads, threadMine, "link.md")); err != nil {
+		t.Fatal(err)
+	}
+	if res := call(f, "GET", "/api/v1/work/files/uploads/"+threadMine+"/link.md", "", member); res.Code != 404 {
+		t.Errorf("a link in the uploads folder: %d", res.Code)
+	}
+	if w := call(f, "GET", "/api/v1/bots/"+botID+"/files", "", member); strings.Contains(w.Body.String(), "link.md") {
+		t.Errorf("the list holds a link: %s", w.Body)
+	}
+}

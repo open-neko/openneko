@@ -4,13 +4,15 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { ChevronLeft, Monitor } from "lucide-react";
+import { ChevronLeft, Monitor, PanelRight } from "lucide-react";
 import type { RailIdentity } from "@/components/AppRail";
-import { ButtonLink } from "@/components/ui/button";
+import { Button, ButtonLink } from "@/components/ui/button";
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { MenuItem, OverflowMenu } from "@/components/ui/overflow-menu";
 import { confirmDialog } from "@/components/ConfirmModal";
 import { BotAvatar } from "./BotAvatar";
 import { BotMoodProvider, useBotMood } from "./bot-mood";
+import { BotPanel } from "./BotPanel";
 import { ChatSidebar } from "./ChatSidebar";
 import { NekoStyleProvider } from "./neko-style";
 import { initials } from "@/lib/initials";
@@ -102,6 +104,99 @@ function YouLink({ identity }: { identity?: RailIdentity }) {
   );
 }
 
+const PANEL_WIDE_QUERY = "(min-width: 1281px)";
+const PANEL_KEY = "openneko.bot-panel";
+
+/** The panel is a column on a wide screen and a sheet on a narrow one. A person's choice on a wide screen stays. */
+function usePanel() {
+  const [wide, setWide] = useState(false);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const query = window.matchMedia(PANEL_WIDE_QUERY);
+    const read = () => {
+      setWide(query.matches);
+      setOpen(query.matches && window.localStorage.getItem(PANEL_KEY) !== "closed");
+    };
+    read();
+    query.addEventListener("change", read);
+    return () => query.removeEventListener("change", read);
+  }, []);
+  function change(next: boolean) {
+    setOpen(next);
+    if (wide) window.localStorage.setItem(PANEL_KEY, next ? "open" : "closed");
+  }
+  return { wide, open, change };
+}
+
+function ChatFrame({ identity, children }: { identity?: RailIdentity; children: React.ReactNode }) {
+  const pathname = usePathname() ?? "/chat";
+  const inThread = pathname.startsWith("/chat/t");
+  const onYou = pathname.startsWith("/profile");
+  const inSubpage = inThread || onYou || pathname.startsWith("/chat/bots") || pathname.startsWith("/chat/groups") || pathname.startsWith("/chat/computer");
+  const threadId = pathname.match(/^\/chat\/t\/([^/]+)/)?.[1] ?? null;
+  const { bots } = useBots();
+  const bot = threadId ? (bots?.find((b) => b.threadId === threadId) ?? null) : null;
+  const panel = usePanel();
+  const docked = Boolean(bot) && panel.wide && panel.open;
+
+  return (
+    <div className={`chat-frame${docked ? " has-panel" : ""}`}>
+      <ChatSidebar activeThreadId={threadId} identity={identity} onYou={onYou} />
+      <div className="chat-main">
+        <header className={`chat-topbar${threadId ? "" : " is-bare"}`}>
+          {inSubpage ? (
+            <ButtonLink
+              href="/chat"
+              variant="ghost"
+              size="icon"
+              className={inThread ? "chat-back-phone" : undefined}
+              aria-label="Back to chats"
+              title="Back to chats"
+            >
+              <ChevronLeft aria-hidden="true" strokeWidth={2} />
+            </ButtonLink>
+          ) : (
+            <Link href="/chat" className="chat-brand chat-brand-phone">
+              <Image src="/cat.png" alt="" width={24} height={25} />
+              <span>OpenNeko</span>
+            </Link>
+          )}
+          {threadId ? <BotChip threadId={threadId} /> : null}
+          {threadId && !bot ? <ComputerLink /> : null}
+          {bot && !docked ? (
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label={`Activity and library of ${bot.name}`}
+              title="Activity and library"
+              aria-expanded={panel.open}
+              onClick={() => panel.change(true)}
+            >
+              <PanelRight aria-hidden="true" strokeWidth={2} />
+            </Button>
+          ) : null}
+          {onYou ? null : <YouLink identity={identity} />}
+        </header>
+        <div className="chat-shell">{children}</div>
+      </div>
+      {bot && docked ? (
+        <aside className="chat-panel" aria-label={`Activity and library of ${bot.name}`}>
+          <BotPanel key={bot.id} bot={bot} onClose={() => panel.change(false)} />
+        </aside>
+      ) : null}
+      {bot && !panel.wide ? (
+        <Sheet open={panel.open} onOpenChange={panel.change}>
+          <SheetContent side="right" className="chat-panel-sheet">
+            <SheetTitle className="sr-only">{bot.name}</SheetTitle>
+            <SheetDescription className="sr-only">The routines, the computer and the files of this bot.</SheetDescription>
+            <BotPanel key={bot.id} bot={bot} />
+          </SheetContent>
+        </Sheet>
+      ) : null}
+    </div>
+  );
+}
+
 export default function ChatShell({
   identity,
   children,
@@ -109,44 +204,11 @@ export default function ChatShell({
   identity?: RailIdentity;
   children: React.ReactNode;
 }) {
-  const pathname = usePathname() ?? "/chat";
-  const inThread = pathname.startsWith("/chat/t");
-  const onYou = pathname.startsWith("/profile");
-  const inSubpage = inThread || onYou || pathname.startsWith("/chat/bots") || pathname.startsWith("/chat/groups") || pathname.startsWith("/chat/computer");
-  const threadId = pathname.match(/^\/chat\/t\/([^/]+)/)?.[1] ?? null;
-
   return (
     <NekoStyleProvider>
       <BotsProvider>
         <BotMoodProvider>
-        <div className="chat-frame">
-          <ChatSidebar activeThreadId={threadId} identity={identity} onYou={onYou} />
-          <div className="chat-main">
-            <header className={`chat-topbar${threadId ? "" : " is-bare"}`}>
-              {inSubpage ? (
-                <ButtonLink
-                  href="/chat"
-                  variant="ghost"
-                  size="icon"
-                  className={inThread ? "chat-back-phone" : undefined}
-                  aria-label="Back to chats"
-                  title="Back to chats"
-                >
-                  <ChevronLeft aria-hidden="true" strokeWidth={2} />
-                </ButtonLink>
-              ) : (
-                <Link href="/chat" className="chat-brand chat-brand-phone">
-                  <Image src="/cat.png" alt="" width={24} height={25} />
-                  <span>OpenNeko</span>
-                </Link>
-              )}
-              {threadId ? <BotChip threadId={threadId} /> : null}
-              {threadId ? <ComputerLink /> : null}
-              {onYou ? null : <YouLink identity={identity} />}
-            </header>
-            <div className="chat-shell">{children}</div>
-          </div>
-        </div>
+          <ChatFrame identity={identity}>{children}</ChatFrame>
         </BotMoodProvider>
       </BotsProvider>
     </NekoStyleProvider>
