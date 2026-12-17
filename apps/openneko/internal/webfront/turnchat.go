@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"unicode"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/open-neko/neko/apps/openneko/internal/llm"
@@ -218,11 +219,12 @@ func (a *API) runChatTurn(ctx context.Context, o chatTurnOptions) (chatTurnResul
 	if runCore == nil {
 		runCore = a.runAgentCore
 	}
+	bot := tc.botCore()
 	res, err := runCore(ctx, agentCoreInput{Backend: backend, Prompt: strings.ReplaceAll(tc.Prompt, tc.Workspace.OrgRoot, stage.Workspace.OrgRoot),
 		UserMessage: orDefault(o.Message, botWakeMessage(o.Event, o.Routine, o.Goal, o.Named)), OrgID: o.OrgID, ThreadID: o.ThreadID, RunID: o.RunID, Workspace: stage.Workspace,
 		BackendState: tc.BackendState, PackActions: held, GraphjinToolPolicy: o.GraphjinToolPolicy,
 		NativeDelegationOff: o.NativeDelegationOff, CoreCards: !tc.RichCards, CardsOff: !tc.WantsCards, Shell: tc.Terminal,
-		Keys: keys, Socket: a.serveSocket(), Emit: st.wrapped, Bot: tc.botCore()})
+		Keys: keys, Socket: a.serveSocket(), Emit: st.wrapped, Bot: bot})
 	bg := context.WithoutCancel(ctx)
 	var evidence *skillEvidence
 	if err == nil && res.Status == "completed" {
@@ -237,7 +239,8 @@ func (a *API) runChatTurn(ctx context.Context, o chatTurnOptions) (chatTurnResul
 		return t.fail(ctx, err)
 	}
 	st.mu.Lock()
-	noAnswer := res.Status == "completed" && jsTrim(res.FinalText) == "" && jsTrim(res.RawText) == "" && !st.sawAnswer
+	reacted := bot != nil && bot.reacted.Load()
+	noAnswer := res.Status == "completed" && jsTrim(res.FinalText) == "" && jsTrim(res.RawText) == "" && !st.sawAnswer && !reacted
 	partial := !st.usageReported && st.lastSnapshot != nil
 	snapshot := st.lastSnapshot
 	st.mu.Unlock()
@@ -256,6 +259,7 @@ func (a *API) runChatTurn(ctx context.Context, o chatTurnOptions) (chatTurnResul
 	if ctx.Err() != nil {
 		return t.fail(ctx, context.Cause(ctx))
 	}
+	t.reacted = reacted
 	return t.finish(bg, res)
 }
 
@@ -266,6 +270,8 @@ type chatTurn struct {
 	tc  *turnContext
 
 	asked bool
+	// reacted marks a bot turn that answered with a reaction alone.
+	reacted bool
 }
 
 func (t *chatTurn) finishNeedsInput(ctx context.Context) (chatTurnResult, error) {
@@ -406,7 +412,13 @@ func (t *chatTurn) finish(ctx context.Context, res axRunResult) (chatTurnResult,
 	}
 
 	text := displayText(res.FinalText)
-	if text == "" && res.Status == "completed" {
+	if t.reacted && text != "" && !strings.ContainsFunc(text, func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }) {
+		text = ""
+		if err := st.wrapped(ctx, jsObjOf("type", "answer_reset")); err != nil {
+			return t.fail(ctx, err)
+		}
+	}
+	if text == "" && res.Status == "completed" && !t.reacted {
 		stored, _ := a.storedRunEvents(ctx, o.OrgID, o.RunID)
 		var answer strings.Builder
 		var notes []string

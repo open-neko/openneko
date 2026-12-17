@@ -15,7 +15,7 @@ import { LocalDateTime } from "@/components/ui/local-date-time";
 import { REMARK_PLUGINS } from "./work-markdown";
 import { isPicture } from "./work-attachments";
 import type { MessageRecord, PendingMemory } from "./work-types";
-import { MessageQuoteBlock, ReplyButton } from "./work-message-actions";
+import { BotReactionChips, MessageQuoteBlock, ReplyButton } from "./work-message-actions";
 import { Tooltip } from "@/components/ui/tooltip";
 
 const WATCH_PROMPT = { label: "Watch for a change", text: "Set up a workflow that " };
@@ -287,6 +287,7 @@ export function MessageBubble({
           <UserCopy content={display} />
         )}
       </div>
+      {message.botReactions?.length ? <BotReactionChips reactions={message.botReactions} /> : null}
       {showActions ? (
         <div className="work-bubble-actions">
           {message.createdAt ? <LocalDateTime value={message.createdAt} className="work-bubble-time" /> : null}

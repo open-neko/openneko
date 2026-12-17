@@ -9,6 +9,8 @@ export type AnswerVital = {
   source?: string;
 };
 
+export type BotReaction = { botId: string; name: string; emoji: string };
+
 export type MessageQuote = {
   id: string;
   role: "user" | "assistant";
@@ -26,6 +28,8 @@ export type MessageRecord = {
   replyTo?: MessageQuote | null;
   /** The reader's emoji on a bot message. */
   reaction?: string | null;
+  /** The emoji of bots on a message of the person. */
+  botReactions?: BotReaction[] | null;
 };
 
 export type RunRecord = {

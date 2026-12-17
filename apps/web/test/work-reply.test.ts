@@ -66,4 +66,12 @@ describe("reply and reaction helpers", () => {
     expect(next.messages.map((m) => m.reaction ?? null)).toEqual(["🎉", null, null]);
     expect(withReactionsOf(next, page)).toBe(next);
   });
+  it("takes the reactions of bots from a fresh page", () => {
+    const bundle = { messages: [message("q", "user", "Thanks")] } as ThreadBundle;
+    const chip = { botId: "b1", name: "Neko", emoji: "👍" };
+    const page = { messages: [{ ...message("q", "user", "Thanks"), botReactions: [chip] }] };
+    const next = withReactionsOf(bundle, page);
+    expect(next.messages[0].botReactions).toEqual([chip]);
+    expect(withReactionsOf(next, page)).toBe(next);
+  });
 });

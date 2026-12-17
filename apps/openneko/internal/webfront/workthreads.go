@@ -657,6 +657,8 @@ type bundleMessage struct {
 	ReplyTo     *replyQuote `json:"replyTo,omitempty"`
 	// Reaction is the emoji of the reader on a bot message.
 	Reaction *string `json:"reaction,omitempty"`
+	// BotReactions are the emoji of bots on a message of the person.
+	BotReactions json.RawMessage `json:"botReactions,omitempty"`
 }
 
 type orderedEvents struct {
@@ -775,7 +777,9 @@ func (a *API) threadBundle(ctx context.Context, orgID, userID, threadID string, 
 
 	messageSQL := `select m.id::text, m.run_id::text, m.role, m.content, m.created_at, m.author_bot_id::text,
 			q.id::text, q.role, q.content, case when q.role = 'user' then coalesce(nullif(u.name, ''), u.email, '')
-				else coalesce(qb.name, tb.name, '') end, x.emoji
+				else coalesce(qb.name, tb.name, '') end, x.emoji,
+			(select json_agg(json_build_object('botId', r.bot_id, 'name', rb.name, 'emoji', r.emoji) order by r.created_at)
+				from work_message_bot_reaction r join bot rb on rb.id = r.bot_id where r.message_id = m.id)
 		from work_message m
 		join work_thread t on t.id = m.thread_id
 		left join work_message q on q.id = m.reply_to_id
@@ -846,7 +850,11 @@ func (a *API) threadBundle(ctx context.Context, orgID, userID, threadID string, 
 		var m bundleMessage
 		var at time.Time
 		var quoteID, quoteRole, quoteText, quoteAuthor *string
-		err := row.Scan(&m.ID, &m.RunID, &m.Role, &m.Content, &at, &m.AuthorBotID, &quoteID, &quoteRole, &quoteText, &quoteAuthor, &m.Reaction)
+		var botReactions []byte
+		err := row.Scan(&m.ID, &m.RunID, &m.Role, &m.Content, &at, &m.AuthorBotID, &quoteID, &quoteRole, &quoteText, &quoteAuthor, &m.Reaction, &botReactions)
+		if len(botReactions) > 0 {
+			m.BotReactions = botReactions
+		}
 		m.CreatedAt = jsTime(at)
 		if quoteID != nil {
 			m.ReplyTo = &replyQuote{ID: *quoteID, Role: deref(quoteRole), Author: deref(quoteAuthor),

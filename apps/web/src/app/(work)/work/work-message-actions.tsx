@@ -2,11 +2,12 @@
 
 import { Reply, SmilePlus, X } from "lucide-react";
 import { useState } from "react";
+import { Badge } from "@/components/ui/badge";
 import { Button, IconButton } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tooltip } from "@/components/ui/tooltip";
 import { REACTIONS, nextReaction } from "./work-reply";
-import type { MessageQuote } from "./work-types";
+import type { BotReaction, MessageQuote } from "./work-types";
 
 export type BotMessageActions = {
   reaction: string | null;
@@ -112,6 +113,21 @@ export function BotMessageFoot({ actions }: { actions: BotMessageActions }) {
         <ReplyButton onReply={actions.onReply} />
         <ReactButton reaction={actions.reaction} onReact={actions.onReact} />
       </div>
+    </div>
+  );
+}
+
+/** The emoji of bots on a message of the person. */
+export function BotReactionChips({ reactions }: { reactions: BotReaction[] }) {
+  return (
+    <div className="chat-bot-reactions">
+      {reactions.map((reaction) => (
+        <Tooltip key={reaction.botId} content={`${reaction.name} reacted`}>
+          <Badge variant="secondary" className="min-h-7 px-2.5 text-ui-body" role="img" tabIndex={0} aria-label={`${reaction.name} reacted ${reaction.emoji}`}>
+            <span aria-hidden="true">{reaction.emoji}</span>
+          </Badge>
+        </Tooltip>
+      ))}
     </div>
   );
 }

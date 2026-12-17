@@ -133,6 +133,38 @@ func (a *API) messageReaction(w http.ResponseWriter, r *http.Request) {
 	sendJSON(w, http.StatusOK, map[string]any{"reaction": emoji})
 }
 
+// botReactTools give a bot the reaction in place of a written answer.
+func (a *API) botReactTools(in agentCoreInput) []toolDef {
+	return []toolDef{{server: "neko_bot", name: "react_message",
+		description: "React to the latest message of your person with one emoji: " + strings.Join(reactionEmojis, " ") + ".",
+		props:       []toolProp{strProp("emoji", 1, 16, true)},
+		call: func(ctx context.Context, args *jsObj) (toolResult, error) {
+			emoji := jsTrim(stringArg(args, "emoji"))
+			if !slices.Contains(reactionEmojis, emoji) {
+				return botJSON(nil, doorRefusal("emoji must be one of "+strings.Join(reactionEmojis, " ")))
+			}
+			if in.Bot.Wake {
+				return botJSON(nil, doorRefusal("your person sent no message in this turn"))
+			}
+			var messageID string
+			err := a.DB.QueryRow(ctx, `select id::text from work_message where org_id = $1 and thread_id = $2::uuid and role = 'user'
+				order by run_id::text = $3 desc nulls last, created_at desc limit 1`, in.OrgID, in.ThreadID, in.RunID).Scan(&messageID)
+			if errors.Is(err, pgx.ErrNoRows) {
+				return botJSON(nil, doorRefusal("your person sent no message in this chat"))
+			}
+			if err != nil {
+				return toolResult{}, err
+			}
+			if _, err := a.DB.Exec(ctx, `insert into work_message_bot_reaction (message_id, org_id, bot_id, emoji) values ($1::uuid, $2, $3::uuid, $4)
+				on conflict (message_id, bot_id) do update set emoji = excluded.emoji, created_at = now()
+				where work_message_bot_reaction.emoji <> excluded.emoji`, messageID, in.OrgID, in.Bot.BotID, emoji); err != nil {
+				return toolResult{}, err
+			}
+			in.Bot.reacted.Store(true)
+			return botJSON(map[string]any{"reaction": emoji}, nil)
+		}}}
+}
+
 type botReply struct{ Author, Text string }
 
 type botReaction struct{ Emoji, Text string }

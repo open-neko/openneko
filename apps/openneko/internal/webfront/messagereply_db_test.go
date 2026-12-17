@@ -293,3 +293,56 @@ func TestMessageReactionEvent(t *testing.T) {
 		t.Fatalf("the bot read a reaction and sent %+v", e)
 	}
 }
+
+func TestMessageBotReaction(t *testing.T) {
+	f, db := signedInChatFront(t)
+	a := f.API
+	a.turnResolve = fixedBackend("http://unused")
+	const botID = "b0800000-0000-4000-8000-000000000021"
+	seed(t, db, `insert into bot (id, org_id, owner_user_id, name, coat, pattern, instructions, thread_id)
+		values ($1, 'org', 'member', 'Mochi', 'ginger', 'solid', '', $2)`, botID, threadMine)
+	var mu sync.Mutex
+	var refusals []string
+	emoji := "🎉"
+	a.turnCore = func(ctx context.Context, in agentCoreInput) (axRunResult, error) {
+		for _, tool := range a.botReactTools(in) {
+			for _, pick := range []string{"🤡", emoji} {
+				res, err := tool.call(ctx, jsObjOf("emoji", pick))
+				if err != nil {
+					return axRunResult{}, err
+				}
+				if res.isError {
+					mu.Lock()
+					refusals = append(refusals, res.text)
+					mu.Unlock()
+				}
+			}
+		}
+		return axRunResult{Status: "completed"}, nil
+	}
+	member := sessionCookie("member")
+	w := call(f, "POST", "/api/v1/work/threads/"+threadMine+"/runs", `{"message":"Thanks!"}`, member)
+	runID, _ := decode(t, w)["runId"].(string)
+	if w.Code != 200 || runID == "" {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	if status := waitRun(t, db, runID); status != "completed" {
+		t.Fatalf("status %s", status)
+	}
+	if got := rowText(t, db, `select count(*)::text from work_message where run_id = $1 and role = 'assistant'`, runID); got != "0" {
+		t.Fatalf("%s bot messages after a reaction", got)
+	}
+	question := rowText(t, db, `select id::text from work_message where run_id = $1 and role = 'user'`, runID)
+	if got := rowText(t, db, `select emoji from work_message_bot_reaction where message_id = $1 and bot_id = $2`, question, botID); got != "🎉" {
+		t.Fatalf("reaction %q", got)
+	}
+	mu.Lock()
+	if len(refusals) != 1 || !strings.Contains(refusals[0], "emoji must be one of") {
+		t.Fatalf("refusals %v", refusals)
+	}
+	mu.Unlock()
+	body := call(f, "GET", "/api/v1/work/threads/"+threadMine, "", member).Body.String()
+	if !strings.Contains(body, `"botReactions":[{"botId":"`+botID+`","name":"Mochi","emoji":"🎉"}]`) {
+		t.Fatalf("the thread lacks the bot reaction: %s", body)
+	}
+}

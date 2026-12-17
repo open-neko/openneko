@@ -32,6 +32,8 @@ type botCoreInput struct {
 	AskFirst bool
 	// browsed is set when the turn used the browser of the computer.
 	browsed atomic.Bool
+	// reacted is set when the bot reacted to the message of its person.
+	reacted atomic.Bool
 }
 
 func (tc *turnContext) botCore() *botCoreInput {
@@ -148,7 +150,7 @@ func (a *API) botPromptNames(ctx context.Context, orgID, userID string) (person,
 // runBotCore runs the model loop of a bot turn with the door as its only
 // tool server.
 func (a *API) runBotCore(ctx context.Context, in agentCoreInput) (axRunResult, error) {
-	tools := newToolServer(toolGroup{static: slices.Concat(a.botDoorTools(in), a.botOwnTools(in), a.botMemoryTools(in), a.botRoutineTools(in), a.botGoalTools(in), a.botComputerTools(in))})
+	tools := newToolServer(toolGroup{static: slices.Concat(a.botDoorTools(in), a.botOwnTools(in), a.botReactTools(in), a.botMemoryTools(in), a.botRoutineTools(in), a.botGoalTools(in), a.botComputerTools(in))})
 	if in.afterTools != nil {
 		in.afterTools(tools)
 	}
