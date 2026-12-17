@@ -11,6 +11,7 @@ import { Segment, SegmentedControl } from "@/components/ui/tabs";
 import { useDebouncedSave } from "@/hooks/useDebouncedSave";
 import type { StageKind } from "@/lib/db";
 import { onChange } from "@/lib/person-events";
+import { Card } from "@/components/ui/card";
 
 type Phase = "loading" | "processing" | "review";
 type Tab = "profile" | "insights";
@@ -338,7 +339,7 @@ export default function ProcessingPage() {
         </Segment>
       </SegmentedControl>
 
-      <div className="profile-card" style={{ animation: "fadeUp 0.6s ease 0.3s both" }}>
+      <Card className="profile-card" style={{ animation: "fadeUp 0.6s ease 0.3s both" }}>
         {tab === "profile" ? (
           <EditableMarkdown
             value={profile}
@@ -361,7 +362,7 @@ export default function ProcessingPage() {
         ) : (
           <InsightsLoading />
         )}
-      </div>
+      </Card>
       {saveError && (
         <div
           style={{

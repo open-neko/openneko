@@ -1,4 +1,5 @@
 import { readConfigSentences } from "@/lib/config-summary";
+import { Card } from "@/components/ui/card";
 
 const KIND_LABELS: Record<string, string> = {
   database: "Database",
@@ -20,7 +21,7 @@ export function ConfigDescription({ descriptions }: { descriptions: ConfigDescri
   }));
 
   return (
-    <section className="settings-card" aria-labelledby="config-description-title">
+    <Card as="section" className="settings-card" aria-labelledby="config-description-title">
       <div className="settings-card-head">
         <div>
           <h2 id="config-description-title" className="settings-card-title">
@@ -83,6 +84,6 @@ export function ConfigDescription({ descriptions }: { descriptions: ConfigDescri
           ))}
         </div>
       )}
-    </section>
+    </Card>
   );
 }

@@ -12,6 +12,7 @@ import SourcesPanel from "./graphjin/SourcesPanel";
 import FirstSourceForm from "./FirstSourceForm";
 import { Disclosure } from "@/components/ui/disclosure";
 import { Alert } from "@/components/ui/alert";
+import { Card } from "@/components/ui/card";
 
 type ProviderOption = { value: string; label: string; description: string };
 type ProviderField = {
@@ -776,7 +777,7 @@ function Step({
   children: React.ReactNode;
 }) {
   return (
-    <section className="settings-card">
+    <Card as="section" className="settings-card">
       <div className="settings-card-head">
         <div>
           <h2 className="settings-card-title">{title}</h2>
@@ -784,7 +785,7 @@ function Step({
         </div>
       </div>
       <div className="grid gap-4 mt-4">{children}</div>
-    </section>
+    </Card>
   );
 }
 

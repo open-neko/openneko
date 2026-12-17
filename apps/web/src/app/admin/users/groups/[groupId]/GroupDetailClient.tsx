@@ -13,6 +13,7 @@ import { Field, Input, NativeSelect } from "@/components/ui/field";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { DataAccessSection, type DataAccessRuleView } from "./DataAccessSection";
 import { ItemsSection } from "./ItemsSection";
+import { Card } from "@/components/ui/card";
 
 export type ItemTypeView = { type: string; label: string; plural: string };
 
@@ -59,7 +60,7 @@ export function GroupDetailClient({
       <AdminError message={error} />
 
       {group.kind === "custom" && (
-        <section className="settings-card">
+        <Card as="section" className="settings-card">
           <div className="settings-card-head">
             <div>
               <h2 className="settings-card-title">Details</h2>
@@ -99,10 +100,10 @@ export function GroupDetailClient({
               </Button>
             </ActionGroup>
           </form>
-        </section>
+        </Card>
       )}
 
-      <section className="settings-card">
+      <Card as="section" className="settings-card">
         <div className="settings-card-head">
           <div>
             <h2 className="settings-card-title">Members</h2>
@@ -182,17 +183,17 @@ export function GroupDetailClient({
           </Table>
         </div>
         )}
-      </section>
+      </Card>
 
       {administrators ? (
-        <section className="settings-card">
+        <Card as="section" className="settings-card">
           <div className="settings-card-head">
             <div>
               <h2 className="settings-card-title">Items and data access</h2>
               <p className="settings-card-copy">Administrators hold every item and read every table. Administration pages are open only to this group.</p>
             </div>
           </div>
-        </section>
+        </Card>
       ) : (
         <>
           <ItemsSection groupId={group.id} grants={grants} itemTypes={itemTypes} onError={setError} />

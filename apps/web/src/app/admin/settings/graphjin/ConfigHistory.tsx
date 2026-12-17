@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { writeConfig, type WriteState } from "./configWrite";
 import { WriteStatus } from "./WriteStatus";
 import { confirmDialog } from "@/components/ConfirmModal";
+import { Card } from "@/components/ui/card";
 
 type Version = { id: string; actor: string; actorName: string; reason: string; createdAt: string };
 type Detail = { before: string; after: string; secretsChanged: boolean };
@@ -116,7 +117,7 @@ export default function ConfigHistory({ refreshKey, onRestored }: { refreshKey: 
   const busy = state.kind === "saving";
 
   return (
-    <section className="settings-card" aria-labelledby="config-history-title">
+    <Card as="section" className="settings-card" aria-labelledby="config-history-title">
       <div className="settings-card-head">
         <div>
           <h2 id="config-history-title" className="settings-card-title">
@@ -154,7 +155,7 @@ export default function ConfigHistory({ refreshKey, onRestored }: { refreshKey: 
       <div className="mt-3">
         <WriteStatus state={state} />
       </div>
-    </section>
+    </Card>
   );
 }
 

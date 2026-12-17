@@ -14,6 +14,7 @@ import { Field, Input, NativeSelect, Textarea } from "@/components/ui/field";
 import { LocalDateTime } from "@/components/ui/local-date-time";
 import { Badge, type BadgeVariant } from "@/components/ui/badge";
 import { confirmDialog } from "@/components/ConfirmModal";
+import { Card } from "@/components/ui/card";
 
 type PackStatus = {
   packId: string;
@@ -386,7 +387,7 @@ export default function MagentoPackAdmin() {
       />
 
       {loading && !status ? (
-        <section className="settings-card"><p className="settings-card-copy">Checking Magento…</p></section>
+        <Card as="section" className="settings-card"><p className="settings-card-copy">Checking Magento…</p></Card>
       ) : installed ? (
         <>
         <PackGroup
@@ -394,7 +395,7 @@ export default function MagentoPackAdmin() {
           title="Installed packs"
           description="The packs running in this workspace right now."
         >
-          <section className="settings-card">
+          <Card as="section" className="settings-card">
             <div className="settings-card-head">
               <div>
                 <h2 className="settings-card-title">Magento pack</h2>
@@ -410,9 +411,9 @@ export default function MagentoPackAdmin() {
               <Button type="button" variant="secondary" disabled={busy !== null} onClick={() => void runAction("upgrade")}>{busy === "upgrade" ? "Updating…" : "Update pack"}</Button>
               <ButtonLink href="/admin/settings/packs?pack=magento">Configure pack</ButtonLink>
             </ActionGroup>
-          </section>
+          </Card>
 
-          <section className="settings-card">
+          <Card as="section" className="settings-card">
             <div className="settings-card-head">
               <div>
                 <h2 className="settings-card-title">Use your Magento pack</h2>
@@ -432,7 +433,7 @@ export default function MagentoPackAdmin() {
                 </Link>
               ))}
             </div>
-          </section>
+          </Card>
 
         </PackGroup>
 
@@ -442,7 +443,7 @@ export default function MagentoPackAdmin() {
           description="Change access, automations, health, and credentials for what's installed."
         >
           {management ? (
-            <section className="settings-card">
+            <Card as="section" className="settings-card">
               <div className="settings-card-head">
                 <div>
                   <h2 className="settings-card-title">Store change access</h2>
@@ -606,11 +607,11 @@ export default function MagentoPackAdmin() {
                   </Disclosure>
                 ) : null}
               </div>
-            </section>
+            </Card>
           ) : null}
 
           {doctor ? (
-            <section className="settings-card">
+            <Card as="section" className="settings-card">
               <div className="settings-card-head">
                 <div>
                   <h2 className="settings-card-title">Health</h2>
@@ -636,10 +637,10 @@ export default function MagentoPackAdmin() {
                   );
                 })}
               </ul>
-            </section>
+            </Card>
           ) : null}
 
-          <section className="settings-card">
+          <Card as="section" className="settings-card">
             <div className="settings-card-head">
               <div>
                 <h2 className="settings-card-title">Remove pack</h2>
@@ -647,7 +648,7 @@ export default function MagentoPackAdmin() {
               </div>
               <Button type="button" variant="danger" disabled={busy !== null} onClick={() => void runAction("uninstall")}>{busy === "uninstall" ? "Removing…" : "Remove"}</Button>
             </div>
-          </section>
+          </Card>
         </PackGroup>
         </>
       ) : null}

@@ -5,6 +5,7 @@ import { adminApi } from "@/components/admin/admin-api";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/field";
+import { Card } from "@/components/ui/card";
 
 type Holder = { groupId: string; name: string; slug: string; via: string };
 type Group = { id: string; name: string; slug: string };
@@ -57,7 +58,7 @@ export function ItemAccessPanel({ itemType, itemId, label }: { itemType: string;
 
   if (!holders) return null;
   return (
-    <section className="settings-card" data-item-access-panel="">
+    <Card as="section" className="settings-card" data-item-access-panel="">
       <div className="settings-card-head">
         <div>
           <h2 className="settings-card-title">Access</h2>
@@ -86,6 +87,6 @@ export function ItemAccessPanel({ itemType, itemId, label }: { itemType: string;
           <Button disabled={busy || !selected} onClick={() => void change(selected, true)}>Grant to group</Button>
         </div>
       )}
-    </section>
+    </Card>
   );
 }

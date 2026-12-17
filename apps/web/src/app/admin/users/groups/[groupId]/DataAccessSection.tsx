@@ -10,6 +10,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Field, Input, NativeSelect } from "@/components/ui/field";
 import { Segment, SegmentedControl } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Card } from "@/components/ui/card";
 
 export type DataAccessRuleView = {
   id: string;
@@ -136,7 +137,7 @@ export function DataAccessSection({
   }
 
   return (
-    <section className="settings-card">
+    <Card as="section" className="settings-card">
       <div className="settings-card-head">
         <div>
           <h2 className="settings-card-title">Data access</h2>
@@ -301,6 +302,6 @@ export function DataAccessSection({
           )}
         </div>
       )}
-    </section>
+    </Card>
   );
 }

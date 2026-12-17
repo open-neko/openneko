@@ -10,6 +10,7 @@ import ConfigHistory from "./ConfigHistory";
 import ConfigPanels from "./ConfigPanels";
 import SourceSecretsPanel, { type SourceSecretSummary } from "./SourceSecretsPanel";
 import SourcesPanel from "./SourcesPanel";
+import { Card } from "@/components/ui/card";
 
 type Source = {
   id: string;
@@ -69,7 +70,7 @@ function GraphjinSettings({ sources, initialSecrets }: { sources: Source[]; init
       <ConfigHistory refreshKey={changes} onRestored={changed} />
 
 
-      <section className="settings-card">
+      <Card as="section" className="settings-card">
         <div className="settings-card-head">
           <div>
             <h2 className="settings-card-title">DeepORG endpoints</h2>
@@ -141,9 +142,9 @@ function GraphjinSettings({ sources, initialSecrets }: { sources: Source[]; init
             </table>
           </div>
         )}
-      </section>
+      </Card>
 
-      <section className="settings-card">
+      <Card as="section" className="settings-card">
         <div className="settings-card-head">
           <div>
             <h2 className="settings-card-title">RBAC claims</h2>
@@ -159,7 +160,7 @@ function GraphjinSettings({ sources, initialSecrets }: { sources: Source[]; init
           <Claim name="org_id" value="OpenNeko organization id" />
           <Claim name="account_id" value="OpenNeko organization id" />
         </div>
-      </section>
+      </Card>
     </AdminShell>
   );
 }

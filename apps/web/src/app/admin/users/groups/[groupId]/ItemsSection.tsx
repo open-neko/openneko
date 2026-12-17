@@ -10,6 +10,7 @@ import { Disclosure } from "@/components/ui/disclosure";
 import { SearchInput } from "@/components/ui/search-input";
 import { Spinner } from "@/components/ui/spinner";
 import type { ItemTypeView } from "./GroupDetailClient";
+import { Card } from "@/components/ui/card";
 
 type ItemOption = { id: string; label: string; detail?: string };
 const MAX_SELECTION = 500;
@@ -167,7 +168,7 @@ export function ItemsSection({
   onError: (message: string | null) => void;
 }) {
   return (
-    <section className="settings-card">
+    <Card as="section" className="settings-card">
       <div className="settings-card-head">
         <div>
           <h2 className="settings-card-title">Items</h2>
@@ -187,6 +188,6 @@ export function ItemsSection({
           />
         ))}
       </div>
-    </section>
+    </Card>
   );
 }

@@ -15,6 +15,7 @@ import type {
   SsoSetupStatusResult,
 } from "@/lib/sso-setup";
 import { copyText } from "@/lib/copy-text";
+import { Card } from "@/components/ui/card";
 
 const copyClass = "text-ui-body-sm text-text3 leading-[1.45]";
 
@@ -346,7 +347,7 @@ export default function SsoSetupForm({
           ) : null}
 
           {/* Step 1 — workspace authorization */}
-          <div className="settings-card !mt-0 flex flex-col gap-3">
+          <Card className="settings-card !mt-0 flex flex-col gap-3">
             <StepHeader
               step={1}
               done={step1Done}
@@ -371,10 +372,10 @@ export default function SsoSetupForm({
                 </ButtonLink>
               </>
             )}
-          </div>
+          </Card>
 
           {/* Step 2 — environment selection */}
-          <div className="settings-card !mt-0 flex flex-col gap-3">
+          <Card className="settings-card !mt-0 flex flex-col gap-3">
             <StepHeader
               step={2}
               done={step2Done}
@@ -495,10 +496,10 @@ export default function SsoSetupForm({
                 </div>
               </>
             )}
-          </div>
+          </Card>
 
           {/* Step 3 — sign-in credentials */}
-          <div className="settings-card !mt-0 flex flex-col gap-3">
+          <Card className="settings-card !mt-0 flex flex-col gap-3">
             <StepHeader step={3} done={step3Done} title="Sign-in credentials" />
             {step3Done && editingStep !== 3 ? (
               <>
@@ -590,10 +591,10 @@ export default function SsoSetupForm({
                 </div>
               </>
             )}
-          </div>
+          </Card>
 
           {/* Step 4 — IdP connection */}
-          <div className="settings-card !mt-0 flex flex-col gap-3">
+          <Card className="settings-card !mt-0 flex flex-col gap-3">
             <StepHeader
               step={4}
               done={step4Done}
@@ -661,7 +662,7 @@ export default function SsoSetupForm({
                 </div>
               </>
             )}
-          </div>
+          </Card>
         </section>
       </div>
 

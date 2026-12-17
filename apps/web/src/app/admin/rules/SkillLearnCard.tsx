@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Disclosure } from "@/components/ui/disclosure";
 import { Badge } from "@/components/ui/badge";
+import { Card } from "@/components/ui/card";
 
 type Payload = {
   enabled: boolean;
@@ -73,7 +74,7 @@ export default function SkillLearnCard() {
   }
 
   return (
-    <section className="settings-card">
+    <Card as="section" className="settings-card">
       <div className="settings-card-head">
         <div className="min-w-0">
           <h2 className="settings-card-title">Skill learning</h2>
@@ -109,6 +110,6 @@ export default function SkillLearnCard() {
           authored skill files stay as written. Off by default.
         </p>
       </Disclosure>
-    </section>
+    </Card>
   );
 }

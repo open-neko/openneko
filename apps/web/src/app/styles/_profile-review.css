@@ -1,13 +1,7 @@
 .profile-card {
-  background: var(--card); border-radius: var(--radius); padding: var(--panel-padding);
-  margin-top: 28px; box-shadow: var(--shadow); border: 1px solid var(--border);
+  margin-top: 28px;
 }
 .settings-card {
-  background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: var(--panel-padding);
-  box-shadow: var(--shadow);
   margin-top: 18px;
 }
 .settings-card-head {
@@ -127,31 +121,9 @@
   gap: 16px;
 }
 
-.settings-index-grid .settings-card {
-  min-height: 100%;
-  margin-top: 0;
-}
-
 .settings-index-card {
-  min-height: 172px;
   display: flex;
   flex-direction: column;
-  padding: var(--panel-padding);
-  border-radius: var(--radius);
-  background: var(--card);
-  border: 1px solid var(--border);
-  box-shadow: var(--shadow);
-  transition:
-    border-color 0.18s ease;
-}
-
-.settings-index-card:hover {
-  border-color: color-mix(in srgb, var(--accent) 34%, var(--border));
-}
-
-.settings-index-card:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 3px;
 }
 
 .settings-index-card-top {
@@ -284,10 +256,5 @@
   .settings-index-grid {
     grid-template-columns: minmax(0, 1fr);
     gap: 12px;
-  }
-
-  .settings-index-card {
-    min-height: 0;
-    padding: 20px 18px;
   }
 }

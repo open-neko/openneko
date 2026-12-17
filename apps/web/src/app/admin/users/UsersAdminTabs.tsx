@@ -7,6 +7,7 @@ import { DevicesPanel } from "./DevicesPanel";
 import { GroupsPanel } from "./GroupsPanel";
 import { IdpRulesPanel, type IdpRuleView } from "./IdpRulesPanel";
 import { UsersClient, type AdminUserRow } from "./UsersClient";
+import { Card } from "@/components/ui/card";
 
 export type UsersAdminTab = "users" | "groups" | "idp-rules" | "devices";
 
@@ -37,7 +38,7 @@ export function UsersAdminTabs({
   const select = (next: UsersAdminTab) => router.replace(next === "users" ? "/admin/users" : `/admin/users?tab=${next}`, { scroll: false });
 
   return (
-    <section className="settings-card">
+    <Card as="section" className="settings-card">
       {!identitySetup && (
         <Tabs aria-label="User administration" className="mb-5">
           <Tab selected={tab === "users"} onClick={() => select("users")}>People</Tab>
@@ -76,6 +77,6 @@ export function UsersAdminTabs({
       {tab === "idp-rules" && (
         <IdpRulesPanel groups={groups} idpGroups={idpGroups} rules={rules} directoryProvider={directoryProvider} />
       )}
-    </section>
+    </Card>
   );
 }

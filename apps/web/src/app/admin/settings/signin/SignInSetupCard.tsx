@@ -4,6 +4,7 @@ import { useCallback, useEffect, useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Field, Input, NativeSelect } from "@/components/ui/field";
 import { Alert } from "@/components/ui/alert";
+import { Card } from "@/components/ui/card";
 
 const MAGIC_LINK = "magic-link";
 
@@ -64,27 +65,27 @@ export default function SignInSetupCard() {
 
   if (loadError) {
     return (
-      <section className="settings-card">
+      <Card as="section" className="settings-card">
         <p className="text-sm text-danger" role="alert">
           {loadError}
         </p>
-      </section>
+      </Card>
     );
   }
   if (!status) {
     return (
-      <section className="settings-card">
+      <Card as="section" className="settings-card">
         <p className="text-sm text-text2" role="status">
           Loading sign-in status…
         </p>
-      </section>
+      </Card>
     );
   }
 
   const gate = status.provider ?? status.pending;
   if (!gate) {
     return (
-      <section className="settings-card">
+      <Card as="section" className="settings-card">
         <div className="settings-card-head">
           <div>
             <h2 className="settings-card-title">Email-link sign-in is off</h2>
@@ -96,13 +97,13 @@ export default function SignInSetupCard() {
           </div>
         </div>
         <UseMagicLinkButton label="Turn on email-link sign-in" onDone={reload} />
-      </section>
+      </Card>
     );
   }
 
   if (gate.pluginName !== MAGIC_LINK) {
     return (
-      <section className="settings-card">
+      <Card as="section" className="settings-card">
         <div className="settings-card-head">
           <div>
             <h2 className="settings-card-title">
@@ -119,7 +120,7 @@ export default function SignInSetupCard() {
           </div>
         </div>
         <UseMagicLinkButton label="Use email-link sign-in instead" onDone={reload} />
-      </section>
+      </Card>
     );
   }
 
@@ -175,7 +176,7 @@ function UseMagicLinkButton({ label, onDone }: { label: string; onDone: () => Pr
 function StatusBanner({ status }: { status: Status }) {
   if (status.provider) {
     return (
-      <section className="settings-card">
+      <Card as="section" className="settings-card">
         <div className="settings-card-head">
           <div>
             <h2 className="settings-card-title">Sign-in is live</h2>
@@ -192,7 +193,7 @@ function StatusBanner({ status }: { status: Status }) {
             <strong className="is-ok">Live</strong>
           </div>
         </div>
-      </section>
+      </Card>
     );
   }
   const pending = status.pending!;
@@ -210,7 +211,7 @@ function StatusBanner({ status }: { status: Status }) {
     }
   }
   return (
-    <section className="settings-card">
+    <Card as="section" className="settings-card">
       <div className="settings-card-head">
         <div>
           <h2 className="settings-card-title">Sign-in is not live yet</h2>
@@ -225,7 +226,7 @@ function StatusBanner({ status }: { status: Status }) {
           <strong className="is-warn">Setup</strong>
         </div>
       </div>
-    </section>
+    </Card>
   );
 }
 
@@ -282,7 +283,7 @@ function DeliverySection({
   }
 
   return (
-    <section className="settings-card !mt-5">
+    <Card as="section" className="settings-card !mt-5">
       <div className="settings-card-head">
         <div>
           <h2 className="settings-card-title">Email delivery</h2>
@@ -359,7 +360,7 @@ function DeliverySection({
         The From address must be a sender verified with the provider you
         pick.
       </p>
-    </section>
+    </Card>
   );
 }
 
@@ -408,7 +409,7 @@ function UsersSection({
   }
 
   return (
-    <section className="settings-card !mt-5">
+    <Card as="section" className="settings-card !mt-5">
       <div className="settings-card-head">
         <div>
           <h2 className="settings-card-title">Who can sign in</h2>
@@ -482,7 +483,7 @@ function UsersSection({
           {busy ? "Saving…" : status.selfNeedsEmail ? "Save my email" : "Add user"}
         </Button>
       </form>
-    </section>
+    </Card>
   );
 }
 
@@ -523,7 +524,7 @@ function TestSection({ status }: { status: Status }) {
   }
 
   return (
-    <section className="settings-card !mt-5">
+    <Card as="section" className="settings-card !mt-5">
       <div className="settings-card-head">
         <div>
           <h2 className="settings-card-title">Delivery test</h2>
@@ -564,6 +565,6 @@ function TestSection({ status }: { status: Status }) {
           {busy ? "Sending…" : "Send test email"}
         </Button>
       </form>
-    </section>
+    </Card>
   );
 }

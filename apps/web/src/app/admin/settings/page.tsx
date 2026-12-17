@@ -8,6 +8,7 @@ import SectionNav from "@/components/SectionNav";
 import AdminLoad from "@/app/admin/AdminLoad";
 import type { AdminOverview, SigninStatus } from "@/app/admin/page";
 import SetupWizard from "./SetupWizard";
+import { Card } from "@/components/ui/card";
 
 type WizardInitial = Parameters<typeof SetupWizard>[0]["initial"];
 
@@ -226,10 +227,12 @@ function SettingsIndex({
           </h2>
           <div className="settings-index-grid">
             {group.cards.map((card) => (
-              <Link
+              <Card
+                as={Link}
                 key={card.href}
                 href={card.href}
-                className="settings-card settings-index-card no-underline"
+                variant="interactive"
+                className="settings-index-card"
               >
                 <div className="settings-index-card-top">
                   <h3 className="settings-card-title">{card.title}</h3>
@@ -246,7 +249,7 @@ function SettingsIndex({
                     </span>
                   </div>
                 ) : null}
-              </Link>
+              </Card>
             ))}
           </div>
         </section>

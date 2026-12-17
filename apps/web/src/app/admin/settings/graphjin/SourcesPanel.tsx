@@ -13,6 +13,7 @@ import { writeConfig, type WriteState } from "./configWrite";
 import { WriteStatus } from "./WriteStatus";
 import TableAccessPanel from "./TableAccessPanel";
 import { confirmDialog } from "@/components/ConfirmModal";
+import { Card } from "@/components/ui/card";
 
 export type ConfigSource = {
   name: string;
@@ -213,7 +214,7 @@ export default function SourcesPanel({ secrets, onChanged }: { secrets: SecretCh
   const secretPrompt = keyPair ? "Select a saved private key" : (type.secretLabel ?? "Select a saved password");
 
   return (
-    <section className="settings-card" aria-labelledby="sources-title">
+    <Card as="section" className="settings-card" aria-labelledby="sources-title">
       <div className="settings-card-head">
         <div>
           <h2 id="sources-title" className="settings-card-title">
@@ -417,6 +418,6 @@ export default function SourcesPanel({ secrets, onChanged }: { secrets: SecretCh
       <div className="mt-3">
         <WriteStatus state={state} />
       </div>
-    </section>
+    </Card>
   );
 }

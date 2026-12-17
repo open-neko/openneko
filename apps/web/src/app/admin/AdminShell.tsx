@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import AppHeader from "@/components/AppHeader";
 import PageHeading from "@/components/PageHeading";
 import SectionNav from "@/components/SectionNav";
+import { Card } from "@/components/ui/card";
 
 export function AdminShell({
   title,
@@ -36,7 +37,7 @@ export function AdminDenied() {
       title="Administration"
       subtitle="OpenNeko configuration, users, packs, and data access."
     >
-      <div className="settings-card">
+      <Card className="settings-card">
         <div className="settings-card-head">
           <div>
             <h2 className="settings-card-title">Admin only</h2>
@@ -48,7 +49,7 @@ export function AdminDenied() {
             <strong className="is-warn">403</strong>
           </div>
         </div>
-      </div>
+      </Card>
     </AdminShell>
   );
 }

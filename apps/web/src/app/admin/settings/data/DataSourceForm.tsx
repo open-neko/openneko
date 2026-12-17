@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, Input } from "@/components/ui/field";
+import { Card } from "@/components/ui/card";
 
 type DataSourcePayload = {
   source: "org" | "unset";
@@ -96,7 +97,7 @@ export default function DataSourceForm({ initial }: { initial: DataSourcePayload
         description="OpenNeko reads your company data through DeepORG, its data engine."
       />
 
-      <section className="settings-card">
+      <Card as="section" className="settings-card">
         <div className="grid gap-4">
           {hasBuiltin ? (
             <>
@@ -145,7 +146,7 @@ export default function DataSourceForm({ initial }: { initial: DataSourcePayload
             {saving ? "Saving…" : "Save settings"}
           </Button>
         </div>
-      </section>
+      </Card>
     </div>
   );
 }

@@ -13,6 +13,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/u
 import { Button } from "@/components/ui/button";
 import { Field, Input, NativeSelect } from "@/components/ui/field";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Card } from "@/components/ui/card";
 
 const usd = (value: number) =>
   value.toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2 });
@@ -81,7 +82,7 @@ export default function SpendForm({ initial }: { initial: SpendSettings }) {
 
         <SpendByModel settings={settings} />
 
-        <form onSubmit={saveLimits} className="settings-card mt-6 flex flex-col gap-5">
+        <Card as="form" onSubmit={saveLimits} className="settings-card mt-6 flex flex-col gap-5">
           <div>
             <h2 className="settings-card-title">Limits</h2>
             <p className="settings-card-copy">
@@ -148,7 +149,7 @@ export default function SpendForm({ initial }: { initial: SpendSettings }) {
               {saving ? "Saving…" : "Save limits"}
             </Button>
           </div>
-        </form>
+        </Card>
 
         <WorkflowBudgets settings={settings} onSaved={setSettings} />
       </div>
@@ -173,7 +174,7 @@ function SpendAlerts({ settings, onSaved }: { settings: SpendSettings; onSaved: 
   }
 
   return (
-    <section className="settings-card mb-6 flex flex-col gap-3" aria-label="Spend alerts">
+    <Card as="section" className="settings-card mb-6 flex flex-col gap-3" aria-label="Spend alerts">
       <h2 className="settings-card-title">Open alerts</h2>
       <AdminError message={error} />
       <ul className="flex flex-col gap-3">
@@ -202,7 +203,7 @@ function SpendAlerts({ settings, onSaved }: { settings: SpendSettings; onSaved: 
           </li>
         ))}
       </ul>
-    </section>
+    </Card>
   );
 }
 
@@ -219,7 +220,7 @@ function UsageCard({ title, usage, warnPercent }: { title: string; usage: SpendW
   const tone = percent >= 100 ? "danger" : percent >= warnPercent ? "watch" : "ok";
   const status = tone === "danger" ? "At limit" : tone === "watch" ? "Near limit" : "Within limit";
   return (
-    <div className="settings-card flex flex-col gap-3">
+    <Card className="settings-card flex flex-col gap-3">
       <div className="flex items-center justify-between gap-2">
         <h2 className="settings-card-title">{title}</h2>
         <span
@@ -246,13 +247,13 @@ function UsageCard({ title, usage, warnPercent }: { title: string; usage: SpendW
         <div className="absolute top-0 h-full w-px bg-text3" style={{ left: `${warnPercent}%` }} aria-hidden="true" />
       </div>
       <p className="text-ui-caption text-text3">Resets at {utcTime(usage.resetsAt)}.</p>
-    </div>
+    </Card>
   );
 }
 
 function SpendByModel({ settings }: { settings: SpendSettings }) {
   return (
-    <section className="settings-card mt-6 flex flex-col gap-4" aria-label="Spend by task and model">
+    <Card as="section" className="settings-card mt-6 flex flex-col gap-4" aria-label="Spend by task and model">
       <div>
         <h2 className="settings-card-title">Last 30 days by task and model</h2>
         <p className="settings-card-copy">
@@ -289,14 +290,14 @@ function SpendByModel({ settings }: { settings: SpendSettings }) {
           </TableBody>
         </Table>
       )}
-    </section>
+    </Card>
   );
 }
 
 function WorkflowBudgets({ settings, onSaved }: { settings: SpendSettings; onSaved: (s: SpendSettings) => void }) {
   const [error, setError] = useState<string | null>(null);
   return (
-    <section className="settings-card mt-6 flex flex-col gap-4">
+    <Card as="section" className="settings-card mt-6 flex flex-col gap-4">
       <div>
         <h2 className="settings-card-title">Workflow budgets</h2>
         <p className="settings-card-copy">
@@ -336,7 +337,7 @@ function WorkflowBudgets({ settings, onSaved }: { settings: SpendSettings; onSav
           </TableBody>
         </Table>
       )}
-    </section>
+    </Card>
   );
 }
 

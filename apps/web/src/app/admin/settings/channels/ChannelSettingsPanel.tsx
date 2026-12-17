@@ -6,6 +6,7 @@ import { ActionGroup } from "@/components/ui/action-group";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { FieldInput } from "@/components/ui/field";
+import { Card } from "@/components/ui/card";
 
 type ChannelSettingField = {
   key: string;
@@ -48,7 +49,7 @@ export default function ChannelSettingsPanel() {
   }, [load]);
 
   return (
-    <section className="settings-card">
+    <Card as="section" className="settings-card">
       <div className="settings-card-head">
         <div className="min-w-0">
           <h2 className="settings-card-title">Channel settings</h2>
@@ -72,7 +73,7 @@ export default function ChannelSettingsPanel() {
           ))}
         </div>
       )}
-    </section>
+    </Card>
   );
 }
 

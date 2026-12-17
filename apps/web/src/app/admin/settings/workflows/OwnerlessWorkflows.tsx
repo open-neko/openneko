@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { NativeSelect } from "@/components/ui/native-select";
+import { Card } from "@/components/ui/card";
 
 type Workflow = { id: string; name: string; apiAccess?: boolean; webhook?: boolean };
 type User = { id: string; email: string; name: string | null };
@@ -15,7 +16,7 @@ export default function OwnerlessWorkflows({ workflows, users }: { workflows: Wo
   const [waiting, setWaiting] = useState(() => [...workflows].sort((a, b) => Number(called(b)) - Number(called(a))));
   if (waiting.length === 0) return null;
   return (
-    <section className="settings-card mb-6 grid gap-4" aria-labelledby="ownerless-title">
+    <Card as="section" className="settings-card mb-6 grid gap-4" aria-labelledby="ownerless-title">
       <div>
         <h2 id="ownerless-title" className="settings-card-title">Workflows with no owner</h2>
         <p className="settings-card-copy">
@@ -37,7 +38,7 @@ export default function OwnerlessWorkflows({ workflows, users }: { workflows: Wo
           />
         ))}
       </ul>
-    </section>
+    </Card>
   );
 }
 

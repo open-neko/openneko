@@ -4,6 +4,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/field";
+import { Card } from "@/components/ui/card";
 
 type Setting = { saved: string | null; environment: string | null };
 
@@ -38,7 +39,7 @@ export default function PublicUrlForm({ initial }: { initial: Setting }) {
   const fallback = environment ?? "the address in the browser";
 
   return (
-    <form onSubmit={save} className="settings-card mb-6 grid gap-5">
+    <Card as="form" onSubmit={save} className="settings-card mb-6 grid gap-5">
       <div>
         <h2 className="settings-card-title">Public URL</h2>
         <p className="settings-card-copy">The address that API callers use to reach OpenNeko, such as a proxy address. Workflow API examples start with it.</p>
@@ -55,6 +56,6 @@ export default function PublicUrlForm({ initial }: { initial: Setting }) {
       </Field>
       {error ? <p role="alert" className="text-danger">{error}</p> : null}
       <Button type="submit" variant="primary" disabled={saving} className="justify-self-end">{saving ? "Saving…" : "Save public URL"}</Button>
-    </form>
+    </Card>
   );
 }

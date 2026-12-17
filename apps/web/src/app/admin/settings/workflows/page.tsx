@@ -12,6 +12,7 @@ import PublicUrlForm from "./PublicUrlForm";
 import WorkflowOrgLimitsForm from "./WorkflowOrgLimitsForm";
 import OwnerlessWorkflows from "./OwnerlessWorkflows";
 import HeldWorkflows from "./HeldWorkflows";
+import { Card } from "@/components/ui/card";
 
 type WorkflowItem = { id: string; name: string; needsOwner?: boolean; accessHeld?: boolean; versionHash?: string; apiAccess?: boolean; webhook?: boolean };
 type UserItem = { id: string; email: string; name: string | null; disabled: boolean };
@@ -69,7 +70,7 @@ function WorkflowSettings({
         rollingTokenBudget: limits.rollingTokenBudget ?? 1_000_000,
         rollingCostMicrosBudget: limits.rollingCostMicrosBudget ?? 50_000_000,
       }} />
-      <section className="settings-card mt-6 grid gap-4">
+      <Card as="section" className="settings-card mt-6 grid gap-4">
         <div>
           <h2 className="settings-card-title">Per-workflow limits</h2>
           <p className="settings-card-copy">Select a workflow to set its runtime, call, token, and artifact limits.</p>
@@ -100,7 +101,7 @@ function WorkflowSettings({
             <WorkflowApiAccessPanel key={workflow.id} workflowId={workflow.id} />
           </div>
         ) : null}
-      </section>
+      </Card>
     </div>
   );
 }
