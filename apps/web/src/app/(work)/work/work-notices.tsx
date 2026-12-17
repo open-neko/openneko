@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Alert } from "@/components/ui/alert";
+import { Card } from "@/components/ui/card";
 import { Disclosure } from "@/components/ui/disclosure";
 import { Skeleton } from "@/components/ui/skeleton";
 import { presentWorkFailure } from "@/lib/work-failure";
@@ -60,13 +61,13 @@ const HELD_BLOCK_LABEL: Record<HeldBlock, string> = {
 /** Stands in for a table, code block or card until the agent completes it. */
 export function StreamingBlockPlaceholder({ block }: { block: HeldBlock }) {
   return (
-    <div className="work-block-pending" role="status" aria-live="polite" data-block={block}>
+    <Card padding="compact" className="work-block-pending" role="status" aria-live="polite" data-block={block}>
       <div className="answer-draft-note">
         <span className="answer-draft-pulse" aria-hidden="true" />
         {HELD_BLOCK_LABEL[block]}
       </div>
       <Skeleton className="h-10" />
-    </div>
+    </Card>
   );
 }
 

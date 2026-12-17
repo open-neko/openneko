@@ -59,13 +59,7 @@
   "apps/web/src/app/styles/_agentic.css": {
     "css-hand-card": 4
   },
-  "apps/web/src/app/styles/_answer-blocks.css": {
-    "css-hand-card": 2
-  },
   "apps/web/src/app/styles/_answer-map.css": {
-    "css-hand-card": 1
-  },
-  "apps/web/src/app/styles/_answer-tool.css": {
     "css-hand-card": 1
   },
   "apps/web/src/app/styles/_chat.css": {
@@ -106,7 +100,7 @@
     "css-hand-card": 4
   },
   "apps/web/src/app/styles/_work.css": {
-    "css-hand-card": 10
+    "css-hand-card": 7
   },
   "apps/web/src/app/styles/_workflows.css": {
     "css-hand-card": 13

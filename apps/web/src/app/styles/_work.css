@@ -509,20 +509,6 @@
 .work-answer-followups button span {
   color: var(--accent);
 }
-/* Tool cluster: the closed header is a compact inline pill that recedes
-   into the transcript flow. When expanded the body becomes a bordered
-   card containing the individual tool rows. */
-.work-tool-group {
-  background: transparent;
-  border: 0;
-  border-radius: var(--radius-lg);
-  box-shadow: none;
-  overflow: hidden;
-}
-.work-tool-group:has(.work-tool-group-body) {
-  background: color-mix(in srgb, var(--text) 3%, transparent);
-  border: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
-}
 .work-tool-group-head {
   display: inline-flex;
   align-items: center;
@@ -597,19 +583,6 @@
 }
 .work-tool-row:last-child {
   border-bottom: 0;
-}
-.work-tool-group-single {
-  background: transparent;
-  border: 0;
-  box-shadow: none;
-  border-radius: 0;
-  overflow: visible;
-}
-.work-tool-group-single .work-tool-row {
-  background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow);
 }
 .work-tool-row-head {
   display: flex;
@@ -728,31 +701,8 @@
 .work-timeline .work-surface-frame:has(> .work-markdown),
 .work-timeline .work-surface-frame:has(> .work-surface) {
   position: relative;
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--accent) 4%, var(--card)) 0%,
-    var(--card) 60%
-  );
-  border: 1px solid color-mix(in srgb, var(--border) 80%, var(--accent) 4%);
-  border-radius: var(--radius-2xl);
-  padding: 14px 18px;
-  box-shadow: var(--shadow);
 }
 
-/* ─── Confirmation card ─── */
-/* Emitted when the agent saves a workflow, trigger, or rule. Chat-scaled
-   chrome — deliberately NOT the dashboard .greet display heading. */
-.work-confirm {
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--success-mid) 7%, var(--card)) 0%,
-    var(--card) 52%
-  );
-  border: 1px solid color-mix(in srgb, var(--border) 70%, var(--success-mid) 22%);
-  border-radius: var(--radius-xl);
-  padding: 13px 16px 14px;
-  box-shadow: var(--shadow);
-}
 .work-confirm-head {
   display: flex;
   align-items: center;

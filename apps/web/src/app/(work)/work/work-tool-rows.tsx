@@ -3,6 +3,8 @@
 import { Check, Loader2, X } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { cn } from "@/lib/cn";
 import { ActionApprovalRow } from "./work-action-approval";
 import { currentTool, stepLabel, toolFailed } from "./work-step-label";
 import { ToolDetail } from "./work-tool-detail";
@@ -26,14 +28,14 @@ export function ToolGroup({
 
   if (!showHeader) {
     return (
-      <div className="work-tool-group work-tool-group-single">
+      <Card padding="none" className="work-tool-group work-tool-group-single">
         <ToolRow tool={tools[0]} threadId={threadId} runId={runId} />
-      </div>
+      </Card>
     );
   }
 
   return (
-    <div className="work-tool-group">
+    <Card padding="none" className={cn("work-tool-group", !open && "border-transparent bg-transparent")}>
       <Button
         size="sm"
         variant="ghost"
@@ -62,7 +64,7 @@ export function ToolGroup({
           ))}
         </div>
       ) : null}
-    </div>
+    </Card>
   );
 }
 

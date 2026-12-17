@@ -309,19 +309,6 @@ html[data-density="compact"] .operations-root .operations-layout {
   line-height: 1.05;
 }
 
-.work-tool-group,
-.work-tool-group:has(.work-tool-group-body),
-.work-tool-group-single .work-tool-row {
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-}
-
-.work-tool-group:has(.work-tool-group-body),
-.work-tool-group-single .work-tool-row {
-  border: 1px solid var(--border);
-}
-
 .work-tool-group-head {
   border-radius: 0;
   background: transparent;
@@ -331,19 +318,23 @@ html[data-density="compact"] .operations-root .operations-layout {
   background: var(--neutral-soft);
 }
 
-.work-action-row {
+.work-action-row,
+.work-tool-group-single:has(> .work-action-row) {
   border-color: color-mix(in srgb, var(--accent) 42%, var(--border)) !important;
 }
 
-.work-action-row-done {
+.work-action-row-done,
+.work-tool-group-single:has(> .work-action-row-done) {
   border-color: color-mix(in srgb, var(--success-mid) 42%, var(--border)) !important;
 }
 
-.work-action-row-failed {
+.work-action-row-failed,
+.work-tool-group-single:has(> .work-action-row-failed) {
   border-color: color-mix(in srgb, var(--danger) 42%, var(--border)) !important;
 }
 
-.work-action-row-rejected {
+.work-action-row-rejected,
+.work-tool-group-single:has(> .work-action-row-rejected) {
   border-color: var(--text3) !important;
 }
 

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties } from "re
 import { RotateCcw } from "lucide-react";
 import { ANSWER_TOOL_MAX_HTML, answerToolReachesOut } from "@neko/llm/work/answer-tool-check";
 import { IconButton } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { registerComponent } from "./renderer";
 import type { AnswerToolProps } from "./catalog";
 import type { A2UIComponent } from "./types";
@@ -197,7 +198,7 @@ export function AnswerToolFrame({ title, html, tokens: initialTokens = null }: {
 
   const blocked = Boolean(problem) || state === "navigated";
   return (
-    <section className="work-tool" aria-label={title} data-state={blocked ? "blocked" : state}>
+    <Card as="section" padding="none" className="work-tool" aria-label={title} data-state={blocked ? "blocked" : state}>
       <header className="work-tool-head">
         <div className="work-tool-copy">
           <h3 className="work-tool-title">{title}</h3>
@@ -241,7 +242,7 @@ export function AnswerToolFrame({ title, html, tokens: initialTokens = null }: {
           ) : null}
         </div>
       )}
-    </section>
+    </Card>
   );
 }
 

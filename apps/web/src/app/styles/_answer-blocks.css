@@ -333,10 +333,6 @@
   align-items: center;
   gap: 8px 14px;
   margin-top: 10px;
-  padding: 10px 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--card);
 }
 
 .answer-ask-card-label {
@@ -513,8 +509,4 @@
 
 .work-block-pending {
   max-width: 100%;
-  padding: 10px 14px 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-inner);
-  background: var(--card);
 }
