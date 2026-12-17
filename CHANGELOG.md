@@ -1,5 +1,12 @@
 # Changelog
 
+## [7.3.1](https://github.com/open-neko/openneko/compare/v7.3.0...v7.3.1) (2026-12-17)
+
+
+### Miscellaneous Chores
+
+* release 7.3.1 ([4562e88](https://github.com/open-neko/openneko/commit/4562e880b57449c08f146c8bde3a5811bd8b2d6a))
+
 ## [7.3.0](https://github.com/open-neko/openneko/compare/v7.2.1...v7.3.0) (2026-12-17)
 
 
