@@ -93,13 +93,14 @@ describe("work run action timeline", () => {
     ]);
   });
 
-  it("keeps provider progress detail behind its heading", async () => {
+  it("shows provider progress as a plain note in the trail", async () => {
     const source = await readFile(
       fileURLToPath(new URL("../src/app/(work)/work/work-progress.tsx", import.meta.url)),
       "utf8",
     );
     expect(source).toContain('import { Disclosure } from "@/components/ui/disclosure";');
-    expect(source).toContain('className="work-progress-disclosure"');
+    expect(source).toContain('className="work-trail-note"');
+    expect(source).not.toContain("work-progress-disclosure");
     expect(source).toContain('function splitProgressSections');
     expect(source).not.toContain('meta={live && index === sections.length - 1 ? "Live" : undefined}');
     expect(source).not.toContain('replace(/^#{1,6}\\s+/, "")');
