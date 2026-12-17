@@ -57,7 +57,7 @@
     "raw-element": 1
   },
   "apps/web/src/app/styles/_agentic.css": {
-    "css-hand-card": 5
+    "css-hand-card": 4
   },
   "apps/web/src/app/styles/_answer-blocks.css": {
     "css-hand-card": 2
@@ -72,32 +72,32 @@
     "css-hand-card": 1
   },
   "apps/web/src/app/styles/_chrome.css": {
-    "css-hand-card": 4
+    "css-hand-card": 3
   },
   "apps/web/src/app/styles/_composer.css": {
-    "css-hand-card": 9
+    "css-hand-card": 7
   },
   "apps/web/src/app/styles/_dashboard.css": {
     "css-hand-card": 2,
     "css-raw-value": 1
   },
   "apps/web/src/app/styles/_dock.css": {
-    "css-hand-card": 6
+    "css-hand-card": 3
   },
   "apps/web/src/app/styles/_entry.css": {
-    "css-hand-card": 7
+    "css-hand-card": 6
   },
   "apps/web/src/app/styles/_library.css": {
-    "css-hand-card": 7
+    "css-hand-card": 5
   },
   "apps/web/src/app/styles/_operations.css": {
-    "css-hand-card": 18
+    "css-hand-card": 10
   },
   "apps/web/src/app/styles/_profile-review.css": {
     "css-hand-card": 5
   },
   "apps/web/src/app/styles/_rail.css": {
-    "css-hand-card": 6
+    "css-hand-card": 3
   },
   "apps/web/src/app/styles/_run-replay.css": {
     "css-hand-card": 5
@@ -106,10 +106,10 @@
     "css-hand-card": 4
   },
   "apps/web/src/app/styles/_work.css": {
-    "css-hand-card": 17
+    "css-hand-card": 10
   },
   "apps/web/src/app/styles/_workflows.css": {
-    "css-hand-card": 19
+    "css-hand-card": 13
   },
   "apps/web/src/components/ActCard.tsx": {
     "title-tooltip": 2

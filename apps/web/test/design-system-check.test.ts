@@ -64,6 +64,12 @@ describe("web design-system check", () => {
     expect(rules(inspectCss(css, source))).toEqual(["css-hand-card"]);
   });
 
+  it("does not count a rule that removes the border", () => {
+    const source = `.a { border: 0; border-radius: var(--radius); background: transparent; }
+      .b { border: none; border-radius: 0; background: var(--card) }`;
+    expect(rules(inspectCss(css, source))).toEqual([]);
+  });
+
   it("leaves the token file alone", () => {
     expect(inspectCss("apps/web/src/app/styles/_tokens.css", ".a { color: rgb(0 0 0); }")).toEqual([]);
   });

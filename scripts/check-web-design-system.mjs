@@ -199,7 +199,7 @@ export function inspectCss(file, source) {
   }
   for (const match of css.matchAll(/([^{}]*)\{([^{}]*)\}/g)) {
     const body = match[2];
-    const border = /(?:^|[;\s])border\s*:\s*(?!none|0)[^;]+/.test(body);
+    const border = /(?:^|[;\s])border\s*:(?!\s*(?:none|0)\s*(?:;|$))[^;]+/.test(body);
     if (border && /border-radius\s*:/.test(body) && /background(?:-color)?\s*:/.test(body)) {
       add("css-hand-card", match.index + match[1].length - match[1].trimStart().length, match[1]);
     }
