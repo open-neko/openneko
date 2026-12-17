@@ -4,15 +4,16 @@ import { useEffect, useState } from "react";
 import { adminApi } from "@/components/admin/admin-api";
 import { ConfigDescription, type ConfigDescriptionItem } from "./ConfigDescription";
 import { ConfigFileView, type GraphjinConfigFileView } from "./ConfigFileView";
+import { Card } from "@/components/ui/card";
 
 type ConfigView = { descriptions: ConfigDescriptionItem[]; file: GraphjinConfigFileView };
 type Loaded = { ok: true; body: ConfigView } | { ok: false; error: string };
 
 function Notice({ text, tone = "text-text2" }: { text: string; tone?: string }) {
   return (
-    <section className="settings-card">
+    <Card as="section" className="settings-card">
       <p className={`text-ui-body-sm ${tone}`}>{text}</p>
-    </section>
+    </Card>
   );
 }
 

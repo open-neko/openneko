@@ -5,6 +5,7 @@ import { adminApi } from "@/components/admin/admin-api";
 import { ActionGroup } from "@/components/ui/action-group";
 import { Button } from "@/components/ui/button";
 import { Field, NativeSelect, Textarea } from "@/components/ui/field";
+import { Card } from "@/components/ui/card";
 
 export type ReplyMode = "thread" | "direct" | "listed";
 export type ReplyChannel = "slack" | "telegram";
@@ -67,7 +68,7 @@ export default function ChannelRepliesPanel() {
   }, [load]);
 
   return (
-    <section className="settings-card">
+    <Card as="section" className="settings-card">
       <div className="settings-card-head">
         <div className="min-w-0">
           <h2 className="settings-card-title">Where answers go</h2>
@@ -91,7 +92,7 @@ export default function ChannelRepliesPanel() {
           ))}
         </div>
       )}
-    </section>
+    </Card>
   );
 }
 

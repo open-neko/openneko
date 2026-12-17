@@ -17,6 +17,7 @@ import {
   stripNekoFences,
 } from "@/components/RuleChatBubble";
 import { SecretRequest } from "@/components/chat/SecretRequest";
+import { AuthorityRequest } from "@/components/chat/AuthorityRequest";
 import { presentWorkFailure } from "@/lib/work-failure";
 import { useWorkShell } from "../work-shell-context";
 import { ActionApprovalRow } from "./work-action-approval";
@@ -32,17 +33,21 @@ import {
 } from "./work-notices";
 import { holdOpenBlock } from "./work-streaming-text";
 import { ProviderProgress, WorkTrail, liveStep, useElapsed } from "./work-progress";
+import { botLiveLine } from "./work-bot-status";
 import { SurfaceBlock } from "./work-surface";
 import { TRAIL_KINDS, buildRunTimeline, liveFoldIndexes } from "./work-timeline-model";
 import { ToolGroup } from "./work-tool-rows";
 import type { RunRecord, TimelineItem, WorkEvent } from "./work-types";
+import { BotMessageFoot, type BotMessageActions } from "./work-message-actions";
 
 function FenceAwareBubble({
   keyPrefix,
   raw,
+  actions,
 }: {
   keyPrefix: string;
   raw: string;
+  actions?: BotMessageActions;
 }) {
   const text = stripNekoFences(raw);
   const ruleEvent = extractRuleSaveEvent(raw);
@@ -51,12 +56,13 @@ function FenceAwareBubble({
   return (
     <>
       {text ? (
-        <div key={`${keyPrefix}-text`} className="work-bubble-row">
+        <div key={`${keyPrefix}-text`} className={`work-bubble-row${actions ? " is-bot-message" : ""}`}>
           <div className="work-bubble">
             <div className="work-markdown">
               <ReactMarkdown remarkPlugins={REMARK_PLUGINS} components={MARKDOWN_COMPONENTS}>{linkifyWorkspacePaths(text)}</ReactMarkdown>
             </div>
           </div>
+          {actions ? <BotMessageFoot actions={actions} /> : null}
         </div>
       ) : null}
       {ruleEvent ? (
@@ -87,6 +93,7 @@ export function RunTimeline({
   reasoningExpanded,
   showTools = true,
   avatar,
+  actions,
 }: {
   threadId: string;
   run: RunRecord | null;
@@ -99,6 +106,8 @@ export function RunTimeline({
   showTools?: boolean;
   /** The bot's neko at the head of the turn, in place of the route dot. */
   avatar?: React.ReactNode;
+  /** Reply and React on a finished bot answer. */
+  actions?: BotMessageActions;
 }) {
   const { insertComposerRef, submitFollowUp } = useWorkShell();
   const presentation = useMemo(
@@ -147,6 +156,8 @@ export function RunTimeline({
     persistedVitals.length > 0;
 
   const kinds = presentation.items.map((item) => item.kind);
+  const answerActions = pending ? undefined : actions;
+  const lastText = kinds.lastIndexOf("text");
   const lastProgress = kinds.lastIndexOf("progress");
   const lastTools = kinds.lastIndexOf("tools");
   const elapsed = useElapsed(run?.createdAt, pending);
@@ -175,6 +186,7 @@ export function RunTimeline({
           key={`text-${index}`}
           keyPrefix={`text-${index}`}
           raw={item.content}
+          actions={index === lastText ? answerActions : undefined}
         />
       );
     }
@@ -245,6 +257,15 @@ export function RunTimeline({
         />
       );
     }
+    if (item.kind === "authority_request") {
+      return (
+        <AuthorityRequest
+          key={`authority-${item.request.id}`}
+          request={item.request}
+          onAnswered={(text) => submitFollowUp(text)}
+        />
+      );
+    }
     if (item.kind === "notice") {
       return <p key={`notice-${index}`} className="work-run-stopped" role="status">{item.message}</p>;
     }
@@ -285,7 +306,7 @@ export function RunTimeline({
           const folded = [...liveFold]
             .map((i) => ({ item: presentation.items[i], index: i }))
             .filter(({ item }) => showTools || item.kind !== "tools");
-          if (folded.length === 0) return null;
+          if (folded.length === 0 || !showTools) return null;
           return (
             <WorkTrail key="live-trail" run={null} items={folded.map((f) => f.item)} title="Earlier steps" className="work-trail work-live-trail">
               {folded.map((f) => renderItem(f.item, f.index))}
@@ -293,8 +314,8 @@ export function RunTimeline({
           );
         }
         if (liveFold.has(index)) return null;
-        if (!pending && (item.kind === "surface" || item.kind === "secret_request")) return null;
-        return (foldTrail || dropTrail) && TRAIL_KINDS.has(item.kind) ? null : renderItem(item, index);
+        if (!pending && (item.kind === "surface" || item.kind === "secret_request" || item.kind === "authority_request")) return null;
+        return (foldTrail || dropTrail || (pending && !showTools)) && TRAIL_KINDS.has(item.kind) ? null : renderItem(item, index);
       })}
 
       {fallbackIsTechnicalFailure ? (
@@ -305,27 +326,44 @@ export function RunTimeline({
         <FenceAwareBubble
           keyPrefix="persisted-answer"
           raw={persistedText}
+          actions={answerActions}
         />
       ) : null}
 
       {/* A finished answer reads text first, then its cards and forms, whatever order the events came in. */}
       {!pending
         ? presentation.items.map((item, index) =>
-            item.kind === "surface" || item.kind === "secret_request" ? renderItem(item, index) : null,
+            item.kind === "surface" || item.kind === "secret_request" || item.kind === "authority_request" ? renderItem(item, index) : null,
           )
         : null}
+
+      {answerActions && lastText === -1 && !persistedText && hasContent ? (
+        <div className="work-bubble-row is-bot-message">
+          <BotMessageFoot actions={answerActions} />
+        </div>
+      ) : null}
 
       {persistedVitals.length > 0 ? (
         <SurfaceBlock messages={persistedVitals} />
       ) : null}
 
-      {pending && !hasSurface ? (
+      {pending && !hasSurface && showTools ? (
         <AnswerInProgress
           since={run?.createdAt}
           sources={presentation.sources}
         />
       ) : null}
-      {pending ? (
+      {pending && !showTools ? (
+        <div className="chat-typing" role="status" aria-live="polite">
+          <span className="chat-typing-dots" aria-hidden="true">
+            <i />
+            <i />
+            <i />
+          </span>
+          <span className="chat-typing-line">{botLiveLine(presentation.items, presentation.lastStatus, presentation.statusIsNewest)}</span>
+        </div>
+      ) : null}
+      {pending && showTools ? (
         <div className="work-status-row">
           <Loader2 className="work-status-spin" size={12} />
           <span>{liveStep(presentation.items, presentation.lastStatus, presentation.statusIsNewest) ?? "Working…"}</span>

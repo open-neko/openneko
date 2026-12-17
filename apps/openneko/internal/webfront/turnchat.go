@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"unicode"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/open-neko/neko/apps/openneko/internal/llm"
@@ -25,6 +26,8 @@ type chatTurnOptions struct {
 	// Event is the output that woke a bot. The turn then has no message.
 	Event   string
 	Routine string
+	// Goal is the id of the goal whose check woke a bot.
+	Goal string
 	// Named marks a turn that a message of a group chat started by @name.
 	Named              bool
 	GraphjinToolPolicy string
@@ -35,6 +38,8 @@ type chatTurnOptions struct {
 	resolve func(ctx context.Context, orgID string) (*llm.AxBackendConfig, map[string]string, error)
 	runCore func(ctx context.Context, in agentCoreInput) (axRunResult, error)
 	keepBot func(ctx context.Context, in botKeepInput) error
+	// goalStep stands in for the goal step in tests.
+	goalStep func(ctx context.Context, in botGoalStepInput) (string, error)
 	// finished runs after the turn and its events are stored.
 	finished func(res chatTurnResult, err error)
 }
@@ -87,7 +92,7 @@ func (s *chatTurnState) wrapped(ctx context.Context, event any) error {
 		s.sawAnswer = s.sawAnswer || (jsGet(event, "role") == "assistant" && jsTrim(content) != "")
 	case "surface":
 		s.sawAnswer = s.sawAnswer || len(jsArray(jsGet(event, "messages"))) > 0
-	case "action_request_emit", "needs_input", "output_emit", "secret_request":
+	case "action_request_emit", "needs_input", "output_emit", "secret_request", "authority_request":
 		s.sawAnswer = true
 	}
 	if s.needsInput != nil && afterQuestion[typ] {
@@ -177,7 +182,7 @@ func (a *API) runChatTurn(ctx context.Context, o chatTurnOptions) (chatTurnResul
 		return t.fail(ctx, err)
 	}
 	tc, err := a.loadTurnContext(ctx, turnOptions{OrgID: o.OrgID, ThreadID: o.ThreadID, RunID: o.RunID, Message: o.Message,
-		Channel: o.Channel, Bot: o.Bot, Event: o.Event, Routine: o.Routine, Named: o.Named, IncludeUxMetadata: o.IncludeUxMetadata, NativeDelegationOff: o.NativeDelegationOff, Summarize: o.Summarize})
+		Channel: o.Channel, Bot: o.Bot, Event: o.Event, Routine: o.Routine, Goal: o.Goal, Named: o.Named, IncludeUxMetadata: o.IncludeUxMetadata, NativeDelegationOff: o.NativeDelegationOff, Summarize: o.Summarize})
 	if err != nil {
 		return t.fail(ctx, err)
 	}
@@ -214,11 +219,12 @@ func (a *API) runChatTurn(ctx context.Context, o chatTurnOptions) (chatTurnResul
 	if runCore == nil {
 		runCore = a.runAgentCore
 	}
+	bot := tc.botCore()
 	res, err := runCore(ctx, agentCoreInput{Backend: backend, Prompt: strings.ReplaceAll(tc.Prompt, tc.Workspace.OrgRoot, stage.Workspace.OrgRoot),
-		UserMessage: orDefault(o.Message, botWakeMessage(o.Event, o.Routine, o.Named)), OrgID: o.OrgID, ThreadID: o.ThreadID, RunID: o.RunID, Workspace: stage.Workspace,
+		UserMessage: orDefault(o.Message, botWakeMessage(o.Event, o.Routine, o.Goal, o.Named)), OrgID: o.OrgID, ThreadID: o.ThreadID, RunID: o.RunID, Workspace: stage.Workspace,
 		BackendState: tc.BackendState, PackActions: held, GraphjinToolPolicy: o.GraphjinToolPolicy,
 		NativeDelegationOff: o.NativeDelegationOff, CoreCards: !tc.RichCards, CardsOff: !tc.WantsCards, Shell: tc.Terminal,
-		Keys: keys, Socket: a.serveSocket(), Emit: st.wrapped, Bot: tc.botCore()})
+		Keys: keys, Socket: a.serveSocket(), Emit: st.wrapped, Bot: bot})
 	bg := context.WithoutCancel(ctx)
 	var evidence *skillEvidence
 	if err == nil && res.Status == "completed" {
@@ -233,7 +239,8 @@ func (a *API) runChatTurn(ctx context.Context, o chatTurnOptions) (chatTurnResul
 		return t.fail(ctx, err)
 	}
 	st.mu.Lock()
-	noAnswer := res.Status == "completed" && jsTrim(res.FinalText) == "" && jsTrim(res.RawText) == "" && !st.sawAnswer
+	reacted := bot != nil && bot.reacted.Load()
+	noAnswer := res.Status == "completed" && jsTrim(res.FinalText) == "" && jsTrim(res.RawText) == "" && !st.sawAnswer && !reacted
 	partial := !st.usageReported && st.lastSnapshot != nil
 	snapshot := st.lastSnapshot
 	st.mu.Unlock()
@@ -252,6 +259,7 @@ func (a *API) runChatTurn(ctx context.Context, o chatTurnOptions) (chatTurnResul
 	if ctx.Err() != nil {
 		return t.fail(ctx, context.Cause(ctx))
 	}
+	t.reacted = reacted
 	return t.finish(bg, res)
 }
 
@@ -262,6 +270,8 @@ type chatTurn struct {
 	tc  *turnContext
 
 	asked bool
+	// reacted marks a bot turn that answered with a reaction alone.
+	reacted bool
 }
 
 func (t *chatTurn) finishNeedsInput(ctx context.Context) (chatTurnResult, error) {
@@ -402,7 +412,13 @@ func (t *chatTurn) finish(ctx context.Context, res axRunResult) (chatTurnResult,
 	}
 
 	text := displayText(res.FinalText)
-	if text == "" && res.Status == "completed" {
+	if t.reacted && text != "" && !strings.ContainsFunc(text, func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }) {
+		text = ""
+		if err := st.wrapped(ctx, jsObjOf("type", "answer_reset")); err != nil {
+			return t.fail(ctx, err)
+		}
+	}
+	if text == "" && res.Status == "completed" && !t.reacted {
 		stored, _ := a.storedRunEvents(ctx, o.OrgID, o.RunID)
 		var answer strings.Builder
 		var notes []string
@@ -426,6 +442,25 @@ func (t *chatTurn) finish(ctx context.Context, res axRunResult) (chatTurnResult,
 		}
 		text = structuredTurnSummary(vitals, surfaces, append(notes, stripDanglingToolCalls(answer.String())))
 	}
+	if tc.Bot != nil && len(tc.Group) == 0 && res.Status == "completed" && text != "" && jsTrim(o.Message) != "" && st.question() == nil {
+		step := o.goalStep
+		if step == nil {
+			step = a.botGoalStep
+		}
+		in, err := a.botGoalStepInputFor(ctx, o.OrgID, o.ThreadID, o.RunID, *tc.Bot, o.Message, text)
+		offer := ""
+		if err == nil {
+			offer, err = step(ctx, in)
+		}
+		if err != nil {
+			log.Printf("[bot-goal] the goal step of run %s was skipped: %v", o.RunID, err)
+		} else if offer != "" {
+			if err := st.wrapped(ctx, jsObjOf("type", "message", "role", "assistant", "content", "\n\n"+offer)); err != nil {
+				return t.fail(ctx, err)
+			}
+			text += "\n\n" + offer
+		}
+	}
 	if text != "" {
 		if err := a.saveAssistantMessage(ctx, o.OrgID, o.ThreadID, o.RunID, text); err != nil {
 			return t.fail(ctx, err)
@@ -438,12 +473,12 @@ func (t *chatTurn) finish(ctx context.Context, res axRunResult) (chatTurnResult,
 	if err := a.finishWorkRun(ctx, o.RunID, res.Status, runErr); err != nil {
 		return t.fail(ctx, err)
 	}
-	if tc.Group != nil && tc.Bot != nil && res.Status == "completed" {
+	if len(tc.Group) > 0 && tc.Bot != nil && res.Status == "completed" {
 		if err := a.afterGroupAnswer(ctx, o.OrgID, o.ThreadID, o.RunID, tc.Bot.ID, text, tc.Group); err != nil {
 			log.Printf("[group-chat] the bots that run %s names did not wake: %v", o.RunID, err)
 		}
 	}
-	if tc.Bot != nil && tc.Group == nil && res.Status == "completed" && o.Event == "" && o.Routine == "" {
+	if tc.Bot != nil && len(tc.Group) == 0 && res.Status == "completed" && o.Event == "" && o.Routine == "" && o.Goal == "" {
 		var earlier []string
 		for _, m := range tc.Messages {
 			if m.Role == "user" && deref(m.RunID) != o.RunID {

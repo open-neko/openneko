@@ -1,4 +1,5 @@
 import { Disclosure } from "@/components/ui/disclosure";
+import { Card } from "@/components/ui/card";
 
 export type GraphjinRunState = {
   state: string;
@@ -33,7 +34,7 @@ export function ConfigFileView({ view }: { view: GraphjinConfigFileView }) {
   const tone = view.state?.state === "running" ? "text-text2" : "text-danger";
 
   return (
-    <section className="settings-card" aria-labelledby="config-file-title">
+    <Card as="section" className="settings-card" aria-labelledby="config-file-title">
       <div className="settings-card-head">
         <div className="min-w-0">
           <h2 id="config-file-title" className="settings-card-title">
@@ -73,6 +74,6 @@ export function ConfigFileView({ view }: { view: GraphjinConfigFileView }) {
           </pre>
         </Disclosure>
       )}
-    </section>
+    </Card>
   );
 }

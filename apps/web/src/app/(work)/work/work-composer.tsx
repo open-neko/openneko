@@ -20,6 +20,8 @@ import {
   MAX_ATTACHMENT_SIZE,
   fileExtension,
 } from "./work-attachments";
+import { ComposerQuote } from "./work-message-actions";
+import type { MessageQuote } from "./work-types";
 
 export function useWorkMentions(
   draft: string,
@@ -222,7 +224,11 @@ export function WorkComposer({
   offline = false,
   mentions,
   placeholder,
+  busyLabel,
   assistantName,
+  quote = null,
+  quoteAuthorFallback = assistantName,
+  onDropQuote,
   onSend,
   onStop,
   onAttachError,
@@ -235,7 +241,12 @@ export function WorkComposer({
   offline?: boolean;
   mentions: ReturnType<typeof useWorkMentions>;
   placeholder: string;
+  busyLabel?: string;
   assistantName: string;
+  /** The message that the draft replies to. */
+  quote?: MessageQuote | null;
+  quoteAuthorFallback?: string;
+  onDropQuote?: () => void;
   onSend: () => void;
   onStop: () => void;
   onAttachError: (message: string | null) => void;
@@ -365,6 +376,9 @@ export function WorkComposer({
             ) : null}
           </div>
         ) : null}
+        {quote && onDropQuote ? (
+          <ComposerQuote quote={quote} assistantName={quoteAuthorFallback} onClose={onDropQuote} />
+        ) : null}
         {files.length > 0 ? (
           <div className="flex flex-wrap gap-1.5 px-2 pt-2 pb-1">
             {files.map((file, index) => (
@@ -443,6 +457,11 @@ export function WorkComposer({
                 return;
               }
             }
+            if (event.key === "Escape" && quote && onDropQuote) {
+              event.preventDefault();
+              onDropQuote();
+              return;
+            }
             if (event.key === "Enter" && !event.shiftKey && !busy) {
               event.preventDefault();
               onSend();
@@ -465,16 +484,14 @@ export function WorkComposer({
               label="Attach a file"
               size="icon-sm"
               variant="ghost"
-              className="work-icon-btn"
               onClick={() => fileInputRef.current?.click()}
-              title="Attach a file"
               disabled={sending || files.length >= MAX_ATTACHMENTS}
             >
               <Paperclip size={15} strokeWidth={2} />
             </IconButton>
             <span className="work-composer-hint" aria-live="polite">
               {busy ? (
-                <span className="work-composer-pulse">OpenNeko is working</span>
+                <span className="work-composer-pulse">{busyLabel ?? "OpenNeko is working"}</span>
               ) : files.length > 0 ? (
                 <>{files.length} of {MAX_ATTACHMENTS} attached</>
               ) : (
@@ -526,10 +543,6 @@ export function WorkComposer({
             if (startingCount + accepted.length >= MAX_ATTACHMENTS) {
               rejections.push(`Max ${MAX_ATTACHMENTS} files per message.`);
               break;
-            }
-            if (file.type.startsWith("image/")) {
-              rejections.push(`"${file.name}": image uploads aren't supported yet.`);
-              continue;
             }
             if (file.size > MAX_ATTACHMENT_SIZE) {
               rejections.push(`"${file.name}": over ${Math.round(MAX_ATTACHMENT_SIZE / (1024 * 1024))} MB.`);

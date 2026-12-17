@@ -3,6 +3,9 @@
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/field";
+import { Alert } from "@/components/ui/alert";
+import { Card } from "@/components/ui/card";
+import { Row, RowList } from "@/components/ui/row-list";
 
 type DoorToken = { id: string; name: string; createdAt: string; lastUsedAt: string };
 type NewToken = { id: string; name: string; token: string; endpoint: string };
@@ -99,9 +102,9 @@ export function McpClients({ signInEnabled }: { signInEnabled: boolean }) {
       ) : null}
 
       {error ? (
-        <div className="mt-3 rounded-control bg-danger-soft px-3 py-2 text-sm text-danger" role="alert">
+        <Alert variant="destructive" className="mt-3">
           {error}
-        </div>
+        </Alert>
       ) : null}
 
       {signInEnabled ? (
@@ -127,28 +130,28 @@ export function McpClients({ signInEnabled }: { signInEnabled: boolean }) {
       )}
 
       {created ? (
-        <div className="mt-3 rounded-control border border-border bg-bg px-3 py-2 text-ui-body-sm" data-testid="mcp-new-token">
+        <Card variant="inset" padding="compact" className="mt-3 text-ui-body-sm" data-testid="mcp-new-token">
           <div className="font-semibold text-text">Copy this token now. OpenNeko does not show it again.</div>
           <code className="mt-1 block break-all font-mono text-text">{created.token}</code>
           <div className="mt-2 text-text2">For Claude Code, run:</div>
           <code className="mt-1 block break-all font-mono text-text">{command}</code>
-        </div>
+        </Card>
       ) : null}
 
       {tokens.length > 0 ? (
-        <ul className="m-0 mt-3 grid list-none gap-2 p-0">
+        <RowList framed className="mt-3">
           {tokens.map((token) => (
-            <li
+            <Row
               key={token.id}
-              className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-border bg-bg px-3 py-2 text-ui-body-sm"
-            >
-              <div className="min-w-0 font-semibold text-text">{token.name}</div>
-              <Button size="sm" variant="ghost" disabled={busy} onClick={() => void removeToken(token.id)}>
-                Remove
-              </Button>
-            </li>
+              title={token.name}
+              trailing={
+                <Button size="sm" variant="ghost" disabled={busy} onClick={() => void removeToken(token.id)}>
+                  Remove
+                </Button>
+              }
+            />
           ))}
-        </ul>
+        </RowList>
       ) : null}
     </div>
   );

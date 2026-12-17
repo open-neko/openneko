@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/open-neko/neko/apps/openneko/internal/config"
 )
@@ -304,6 +305,64 @@ func (a *API) vaultItemCreate(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		a.fail(w, r, err)
 	default:
+		sendJSON(w, http.StatusOK, map[string]any{"item": it})
+	}
+}
+
+// vaultItemPatch is PATCH /api/v1/my/vault/{itemId}: the person changes the
+// login name or the password of a site login.
+func (a *API) vaultItemPatch(w http.ResponseWriter, r *http.Request) {
+	orgID, userID, ok := a.personUser(w, r)
+	if !ok {
+		return
+	}
+	id := r.PathValue("itemId")
+	if !isUUID(id) {
+		sendError(w, http.StatusNotFound, "not found")
+		return
+	}
+	body, _ := readBody(r)
+	text := func(name string) *string {
+		v, has := field(body, name)
+		s, ok := v.(string)
+		if !has || !ok {
+			return nil
+		}
+		return &s
+	}
+	login, password := text("login"), text("password")
+	var sealed *string
+	if login != nil {
+		*login = strings.TrimSpace(*login)
+	}
+	if (login == nil && password == nil) || (login != nil && (*login == "" || len(*login) > vaultMaxLoginChars)) ||
+		(password != nil && (*password == "" || len(*password) > vaultMaxSecret)) {
+		sendError(w, http.StatusBadRequest, "Give a login name or a password.")
+		return
+	}
+	if password != nil {
+		v, err := config.EncryptValue(a.SecretsDir, *password)
+		if err != nil {
+			a.fail(w, r, err)
+			return
+		}
+		sealed = &v
+	}
+	var it vaultItem
+	var created time.Time
+	err := a.DB.QueryRow(r.Context(), `update user_vault_item set login = coalesce($4, login), secret = coalesce($5, secret), updated_at = now()
+		where org_id = $1 and user_id = $2 and id = $3::uuid and fields = '[]'::jsonb
+		returning id::text, site, login, created_at`, orgID, userID, id, login, sealed).Scan(&it.ID, &it.Site, &it.Login, &created)
+	var pgErr *pgconn.PgError
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		sendError(w, http.StatusNotFound, "not found")
+	case errors.As(err, &pgErr) && pgErr.Code == "23505":
+		sendError(w, http.StatusConflict, "The vault already holds this login name for the site.")
+	case err != nil:
+		a.fail(w, r, err)
+	default:
+		it.CreatedAt = jsTime(created)
 		sendJSON(w, http.StatusOK, map[string]any{"item": it})
 	}
 }

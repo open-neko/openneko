@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { ActionGroup } from "@/components/ui/action-group";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 
 type DiffLine = { op: " " | "+" | "-"; text: string };
 
@@ -36,7 +37,7 @@ const kindLabel: Record<TeamProposal["kind"], string> = {
 export default function TeamProposals({ proposals, onDecided }: { proposals: TeamProposal[]; onDecided: () => void }) {
   if (proposals.length === 0) return null;
   return (
-    <section className="settings-card mt-6 grid gap-4" aria-labelledby="team-proposals-title">
+    <Card as="section" className="settings-card mt-6 grid gap-4" aria-labelledby="team-proposals-title">
       <div>
         <h2 id="team-proposals-title" className="settings-card-title">Proposed team changes</h2>
         <p className="settings-card-copy">
@@ -48,7 +49,7 @@ export default function TeamProposals({ proposals, onDecided }: { proposals: Tea
           <ProposalRow key={proposal.id} proposal={proposal} onDecided={onDecided} />
         ))}
       </ul>
-    </section>
+    </Card>
   );
 }
 

@@ -4,20 +4,21 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { ActionGroup } from "@/components/ui/action-group";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 
 export type PackChoice = { policyId: string; packId: string; question: string; line: string };
 
 export default function PackChoices({ choices, onDecided }: { choices: PackChoice[]; onDecided: () => void }) {
   if (choices.length === 0) return null;
   return (
-    <section className="settings-card mt-6 grid gap-4" aria-labelledby="pack-choices-title">
+    <Card as="section" className="settings-card mt-6 grid gap-4" aria-labelledby="pack-choices-title">
       <h2 id="pack-choices-title" className="settings-card-title">A pack rule needs your choice</h2>
       <ul className="m-0 grid list-none gap-4 p-0">
         {choices.map((choice) => (
           <ChoiceRow key={choice.policyId} choice={choice} onDecided={onDecided} />
         ))}
       </ul>
-    </section>
+    </Card>
   );
 }
 

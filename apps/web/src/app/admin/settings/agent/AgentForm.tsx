@@ -10,6 +10,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Field, Input } from "@/components/ui/field";
 import EgressHostsField, { egressHostLines } from "./EgressHostsField";
 import { terminalHint } from "./terminal-hint";
+import { Card } from "@/components/ui/card";
 
 type ProviderOption = { value: string; label: string; description: string };
 type ProviderField = {
@@ -159,7 +160,7 @@ export default function AgentForm({
         description="Choose the model provider for the whole organization and worker concurrency."
       />
 
-      <section className="settings-card">
+      <Card as="section" className="settings-card">
         <div className="grid gap-4">
           <div className="settings-grid">
             <Field label="Provider">
@@ -292,7 +293,7 @@ export default function AgentForm({
             {saving ? "Saving…" : "Save settings"}
           </Button>
         </div>
-      </section>
+      </Card>
     </div>
   );
 }

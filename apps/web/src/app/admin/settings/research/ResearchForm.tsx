@@ -8,6 +8,7 @@ import Select from "@/components/Select";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, Input } from "@/components/ui/field";
+import { Card } from "@/components/ui/card";
 
 type ProviderOption = { value: string; label: string; description: string };
 type ProviderField = {
@@ -133,7 +134,7 @@ export default function ResearchForm({
         description="Optionally enrich the business profile with current industry context during onboarding."
       />
 
-      <section className="settings-card">
+      <Card as="section" className="settings-card">
         <div>
           <Checkbox
             label="Enable industry research"
@@ -256,7 +257,7 @@ export default function ResearchForm({
             {saving ? "Saving…" : "Save settings"}
           </Button>
         </div>
-      </section>
+      </Card>
     </div>
   );
 }

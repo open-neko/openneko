@@ -10,6 +10,7 @@ import { confirmDialog } from "@/components/ConfirmModal";
 import PageHeading from "@/components/PageHeading";
 import { ActionGroup } from "@/components/ui/action-group";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { MenuItem, OverflowMenu } from "@/components/ui/overflow-menu";
 import { EmptyState } from "@/components/ui/empty";
 import { Badge, type BadgeVariant } from "@/components/ui/badge";
@@ -17,6 +18,7 @@ import { SearchInput } from "@/components/ui/search-input";
 import { Field, Input, NativeSelect } from "@/components/ui/field";
 import { LocalDateTime } from "@/components/ui/local-date-time";
 import { validateLibraryUploadBatch } from "@/lib/library-upload-contract";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 
 type LibraryData = LibraryPage;
 
@@ -205,9 +207,9 @@ function LibraryBrowser() {
             </Field>
           </div>
         </div>
-        {error && <div className="library-error" role="alert"><span>{error}</span><Button size="sm" onClick={() => void refresh()}>Retry</Button></div>}
+        {error && <Alert variant="destructive" className="library-error flex flex-wrap items-center justify-between gap-x-4 gap-y-2"><AlertDescription className="min-w-0">{error}</AlertDescription><Button size="sm" onClick={() => void refresh()}>Retry</Button></Alert>}
         <div className="library-browser-workspace" data-detail-open={Boolean(selectedId)}>
-          <section className="library-browser-results" aria-label="Documents" aria-busy={searching}>
+          <Card as="section" padding="none" className="library-browser-results" aria-label="Documents" aria-busy={searching}>
             <header className="library-browser-results-head">
               <span role="status">{searching ? "Searching library…" : `${data.total.toLocaleString()} ${data.total === 1 ? "document" : "documents"}${q ? " found" : ""}`}</span>
               <span>Private to you</span>
@@ -235,8 +237,8 @@ function LibraryBrowser() {
                 <span className="tabular-nums">{data.page} / {pageCount}</span>
                 <Button size="sm" disabled={searching || data.page >= pageCount} onClick={() => change({ page: String(data.page + 1), id: null })}>Next</Button></ActionGroup>
             </footer>
-          </section>
-          {selectedId && <section className="library-browser-detail" aria-label="Document details" ref={detailRef} tabIndex={-1}
+          </Card>
+          {selectedId && <Card as="section" className="library-browser-detail" aria-label="Document details" ref={detailRef} tabIndex={-1}
             onKeyDown={event => { if (event.key === "Escape") { event.stopPropagation(); closeDetail(); } }}>
             <Button variant="ghost" size="sm" onClick={closeDetail}><ArrowLeft aria-hidden="true" />Back to list</Button>
             {detailError ? <div role="alert"><p>{detailError}</p><Button size="sm" onClick={() => void refresh()}>Retry details</Button></div>
@@ -250,7 +252,7 @@ function LibraryBrowser() {
                   : "Private to you. OpenNeko searches and reads this file when you ask about it."}</p>
                 <ActionGroup align="start"><Button variant="danger" disabled={busyId === selectedDocument.id} onClick={() => void removeDocument(selectedDocument.id)}>Remove from library</Button></ActionGroup>
               </>}
-          </section>}
+          </Card>}
         </div>
       </div>
     </div>

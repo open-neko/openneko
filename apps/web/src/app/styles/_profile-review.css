@@ -1,13 +1,7 @@
 .profile-card {
-  background: var(--card); border-radius: var(--radius); padding: var(--panel-padding);
-  margin-top: 28px; box-shadow: var(--shadow); border: 1px solid var(--border);
+  margin-top: 28px;
 }
 .settings-card {
-  background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: var(--panel-padding);
-  box-shadow: var(--shadow);
   margin-top: 18px;
 }
 .settings-card-head {
@@ -20,7 +14,7 @@
 .settings-card-title {
   font-family: var(--font-display), 'Archivo', sans-serif;
   font-size: var(--type-section);
-  font-weight: 800;
+  font-weight: var(--weight-heavy);
   letter-spacing: -0.02em;
   line-height: var(--leading-heading);
 }
@@ -49,14 +43,14 @@
   margin-bottom: 7px;
   font-family: var(--font-display), 'Archivo', sans-serif;
   font-size: var(--type-caption);
-  font-weight: 800;
+  font-weight: var(--weight-heavy);
   color: var(--accent);
 }
 .settings-group-title {
   margin: 0;
   font-family: var(--font-display), 'Archivo', sans-serif;
-  font-size: 20px;
-  font-weight: 800;
+  font-size: var(--type-title-sm);
+  font-weight: var(--weight-heavy);
   letter-spacing: -0.02em;
   line-height: 1.2;
   color: var(--text);
@@ -72,34 +66,11 @@
   color: var(--text3);
   font-size: var(--type-caption);
   letter-spacing: 0.01em;
-  font-weight: 750;
+  font-weight: var(--weight-heavy);
   display: inline-flex;
   align-items: center;
   flex: none;
   max-width: 100%;
-}
-.settings-source strong {
-  min-height: 26px;
-  display: inline-flex;
-  align-items: center;
-  padding: 5px 9px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--neutral-soft);
-  color: var(--text2);
-  font-weight: 750;
-  line-height: 1.2;
-  white-space: nowrap;
-}
-.settings-source strong.is-ok {
-  border-color: color-mix(in srgb, var(--success-mid) 20%, var(--border));
-  background: var(--success-soft);
-  color: var(--success-ink);
-}
-.settings-source strong.is-warn {
-  border-color: color-mix(in srgb, var(--watch) 24%, var(--border));
-  background: var(--watch-soft);
-  color: var(--warn-ink);
 }
 .settings-grid {
   display: grid;
@@ -116,7 +87,7 @@
   color: var(--text2);
   font-family: var(--font-body), "Manrope", sans-serif;
   font-size: var(--type-body);
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
   letter-spacing: 0;
 }
 
@@ -127,31 +98,9 @@
   gap: 16px;
 }
 
-.settings-index-grid .settings-card {
-  min-height: 100%;
-  margin-top: 0;
-}
-
 .settings-index-card {
-  min-height: 172px;
   display: flex;
   flex-direction: column;
-  padding: var(--panel-padding);
-  border-radius: var(--radius);
-  background: var(--card);
-  border: 1px solid var(--border);
-  box-shadow: var(--shadow);
-  transition:
-    border-color 0.18s ease;
-}
-
-.settings-index-card:hover {
-  border-color: color-mix(in srgb, var(--accent) 34%, var(--border));
-}
-
-.settings-index-card:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 3px;
 }
 
 .settings-index-card-top {
@@ -195,41 +144,8 @@
   margin-top: auto;
   padding-top: 16px;
 }
-
-.settings-index-status {
-  min-width: 0;
-  min-height: 26px;
-  max-width: 100%;
-  display: inline-flex;
-  align-items: center;
-  padding: 5px 9px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--neutral-soft);
-  color: var(--text2);
-  font-size: var(--type-caption);
-  font-weight: 750;
-  letter-spacing: 0.01em;
-  line-height: 1.2;
-  white-space: nowrap;
-}
-
-.settings-index-status[data-tone="success"] {
-  border-color: color-mix(in srgb, var(--success-mid) 20%, var(--border));
-  background: var(--success-soft);
-  color: var(--success-ink);
-}
-
-.settings-index-status[data-tone="watch"] {
-  border-color: color-mix(in srgb, var(--watch) 24%, var(--border));
-  background: var(--watch-soft);
-  color: var(--warn-ink);
-}
 .select-panel {
-  box-shadow:
-    0 1px 2px rgba(20,18,12,0.04),
-    0 16px 44px -10px rgba(20,18,12,0.18),
-    0 28px 64px -16px rgba(20,18,12,0.12);
+  box-shadow: var(--shadow-popover);
   animation: select-pop 0.14s ease-out;
 }
 @keyframes select-pop {
@@ -261,7 +177,7 @@
 .iskel { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
 .dskel { display: flex; flex-direction: column; gap: 6px; }
 .skel {
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
   background: linear-gradient(90deg, var(--border) 0%, var(--neutral-soft) 50%, var(--border) 100%);
   background-size: 200% 100%;
   animation: skel-shimmer 1.4s ease-in-out infinite;
@@ -287,10 +203,5 @@
   .settings-index-grid {
     grid-template-columns: minmax(0, 1fr);
     gap: 12px;
-  }
-
-  .settings-index-card {
-    min-height: 0;
-    padding: 20px 18px;
   }
 }

@@ -32,7 +32,8 @@ const maxUploadSize = 10 * 1024 * 1024
 
 var (
 	uploadExtensions = map[string]bool{".pdf": true, ".docx": true, ".pptx": true, ".xlsx": true, ".csv": true,
-		".md": true, ".markdown": true, ".txt": true}
+		".md": true, ".markdown": true, ".txt": true, ".html": true, ".json": true, ".tsv": true,
+		".png": true, ".jpg": true, ".jpeg": true, ".gif": true, ".webp": true}
 	mimeByExt = map[string]string{
 		".csv":      "text/csv; charset=utf-8",
 		".docx":     "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -40,6 +41,8 @@ var (
 		".markdown": "text/markdown; charset=utf-8",
 		".pdf":      "application/pdf",
 		".png":      "image/png",
+		".gif":      "image/gif",
+		".webp":     "image/webp",
 		".jpg":      "image/jpeg",
 		".jpeg":     "image/jpeg",
 		".pptx":     "application/vnd.openxmlformats-officedocument.presentationml.presentation",
@@ -177,23 +180,38 @@ func (a *API) verifyAuditChain(ctx context.Context, orgID string) (ok bool, leng
 	return true, len(links), 0, nil
 }
 
-// workFile is a download boundary, not a workspace browser: only a file
-// that an artifact event of a run the caller owns names is served. Every
-// refusal and every failure gives the same 404.
+// workFile is a download boundary, not a workspace browser: it serves a
+// file that an artifact event of a run the caller owns names, or a file
+// that was attached in a thread the caller owns. Every refusal and every
+// failure gives the same 404.
 func (a *API) workFile(w http.ResponseWriter, r *http.Request) {
 	notFound := func() { sendError(w, http.StatusNotFound, "not found") }
 	segments := strings.Split(r.PathValue("path"), "/")
-	if len(segments) < 4 || segments[0] != "runs" || segments[2] != "artifacts" {
-		notFound()
-		return
-	}
-	runID := segments[1]
 	ctx := r.Context()
 	act, err := a.currentActor(ctx, r)
 	if err != nil {
 		notFound()
 		return
 	}
+	send := func(data []byte, name string) { sendFile(w, data, name) }
+	if len(segments) == 3 && segments[0] == "uploads" {
+		if owned, err := a.workThreadOwned(ctx, act, segments[1]); err != nil || !owned {
+			notFound()
+			return
+		}
+		data, err := readUpload(act.OrgID, segments[1], segments[2])
+		if err != nil {
+			notFound()
+			return
+		}
+		send(data, segments[2])
+		return
+	}
+	if len(segments) < 4 || segments[0] != "runs" || segments[2] != "artifacts" {
+		notFound()
+		return
+	}
+	runID := segments[1]
 	if owned, err := a.workRunOwned(ctx, act, runID); err != nil || !owned {
 		notFound()
 		return
@@ -208,6 +226,10 @@ func (a *API) workFile(w http.ResponseWriter, r *http.Request) {
 		notFound()
 		return
 	}
+	send(data, name)
+}
+
+func sendFile(w http.ResponseWriter, data []byte, name string) {
 	mimeType := mimeByExt[strings.ToLower(filepath.Ext(name))]
 	if mimeType == "" {
 		mimeType = "application/octet-stream"
@@ -440,10 +462,6 @@ func (a *API) workUpload(w http.ResponseWriter, r *http.Request) {
 		sendError(w, http.StatusBadRequest, "threadId and file are required")
 		return
 	}
-	if strings.HasPrefix(file.contentType, "image/") {
-		sendError(w, http.StatusUnsupportedMediaType, "Image uploads are not supported yet.")
-		return
-	}
 	if len(file.data) > maxUploadSize {
 		sendError(w, http.StatusRequestEntityTooLarge, fmt.Sprintf(`"%s" is over %d MB.`, file.name, maxUploadSize/(1024*1024)))
 		return
@@ -493,7 +511,7 @@ func (a *API) workUpload(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, r, err)
 		return
 	}
-	if formString(form["catalog"], "true") != "false" && serveURL() != "" {
+	if formString(form["catalog"], "true") != "false" && serveURL() != "" && !mediaExt[ext] {
 		if err := a.catalogUpload(ctx, act, threadID, name, file.data); err != nil {
 			log.Printf("[work-upload] library auto-add failed (upload succeeded): %v", err)
 		}

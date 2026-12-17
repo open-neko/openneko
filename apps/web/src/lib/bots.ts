@@ -60,6 +60,42 @@ export type BotSchedule = {
   nextAt: string | null;
 };
 
+export type BotGoal = {
+  id: string;
+  text: string;
+  /** The set times of the checks in words, or "". */
+  rhythm: string;
+  /** 2: the bot asks before each action. 3: the bot acts where a go-ahead rule covers the action. */
+  level: 2 | 3;
+  state: "active" | "paused";
+  pausedReason: "" | "person" | "no_progress";
+  nextAt: string | null;
+  progress: { text: string; moved: boolean; value: number | null; at: string }[];
+};
+
+/** Why a goal waits, in the words that the person reads. Null for a goal that runs. */
+export function goalPauseLabel(goal: Pick<BotGoal, "state" | "pausedReason">): string | null {
+  if (goal.state !== "paused") return null;
+  return goal.pausedReason === "no_progress"
+    ? "I found no new step in 5 checks. Tell me what to try, or switch this goal on again."
+    : "You paused this goal.";
+}
+
+/** The first sentence of a goal as its title, and the rest of the paragraph. */
+export function splitGoal(text: string): { title: string; rest: string } {
+  const clean = text.trim();
+  const end = clean.search(/[.!?](\s|$)/);
+  if (end < 0 || end + 1 >= clean.length) return { title: clean, rest: "" };
+  return { title: clean.slice(0, end + 1), rest: clean.slice(end + 1).trim() };
+}
+
+/** The change of the measure from the check before, in percent, or null when one of the two is missing. */
+export function goalChange(progress: BotGoal["progress"]): number | null {
+  const [now, before] = progress.filter((note) => note.value !== null).map((note) => note.value as number);
+  if (now === undefined || before === undefined || before === 0) return null;
+  return ((now - before) / Math.abs(before)) * 100;
+}
+
 export type BotMemory = { id: string; text: string; updatedAt: string };
 
 export type BotRoutine = {

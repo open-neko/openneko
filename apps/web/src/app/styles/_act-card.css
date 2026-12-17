@@ -23,10 +23,10 @@
   height: 18px;
   margin-left: 6px;
   padding: 0 6px;
-  border-radius: 100px;
+  border-radius: var(--radius-pill);
   background: var(--accent);
   color: var(--on-accent);
   font-size: var(--type-label);
-  font-weight: 700;
+  font-weight: var(--weight-bold);
   line-height: 1;
 }

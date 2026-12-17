@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { ActionGroup } from "@/components/ui/action-group";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 
 type RuleBrief = { id: string; name: string; mode: string; priority: number };
 
@@ -42,7 +43,7 @@ function brief(rule: RuleBrief): string {
 export default function ProposedRules({ proposals, onDecided }: { proposals: RuleProposal[]; onDecided: () => void }) {
   if (proposals.length === 0) return null;
   return (
-    <section className="settings-card mt-6 grid gap-4" aria-labelledby="proposed-rules-title">
+    <Card as="section" className="settings-card mt-6 grid gap-4" aria-labelledby="proposed-rules-title">
       <div>
         <h2 id="proposed-rules-title" className="settings-card-title">Proposed rules</h2>
         <p className="settings-card-copy">
@@ -54,7 +55,7 @@ export default function ProposedRules({ proposals, onDecided }: { proposals: Rul
           <ProposalRow key={proposal.id} proposal={proposal} onDecided={onDecided} />
         ))}
       </ul>
-    </section>
+    </Card>
   );
 }
 

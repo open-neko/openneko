@@ -20,23 +20,19 @@ export function ProviderProgress({
   live: boolean;
   collapsed?: boolean;
 }) {
-  if (collapsed && !content.trim().includes("\n")) {
-    return (
-      <div className="work-progress-disclosure flex min-h-10 items-center gap-3 rounded-inner border border-border bg-card px-3.5 py-2.5 font-body text-ui-body-sm text-text2">
-        <span className="min-w-0 flex-1">{progressPreview(content)}</span>
-        <span className="text-ui-caption font-semibold text-text3">Progress</span>
-      </div>
-    );
-  }
   if (collapsed) {
+    const body = content.trim().includes("\n") ? noteBody(content) : "";
     return (
-      <Disclosure title={<span className="font-normal text-text2">{progressPreview(content)}</span>} meta="Progress" className="work-progress-disclosure">
-        <div className="work-markdown px-3.5 pb-3">
-          <ReactMarkdown remarkPlugins={REMARK_PLUGINS} components={MARKDOWN_COMPONENTS}>
-            {linkifyWorkspacePaths(noteBody(content))}
-          </ReactMarkdown>
-        </div>
-      </Disclosure>
+      <div className="work-trail-note">
+        <p className="work-trail-note-title">{progressPreview(content)}</p>
+        {body ? (
+          <div className="work-markdown work-trail-note-body">
+            <ReactMarkdown remarkPlugins={REMARK_PLUGINS} components={MARKDOWN_COMPONENTS}>
+              {linkifyWorkspacePaths(body)}
+            </ReactMarkdown>
+          </div>
+        ) : null}
+      </div>
     );
   }
   // Every provider's reasoning renders as one note. Gemini thought summaries

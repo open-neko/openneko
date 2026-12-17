@@ -58,6 +58,27 @@ func TestVault(t *testing.T) {
 	if res.Code != http.StatusOK || rowText(t, db, `select count(*)::text from user_vault_item`) != "1" {
 		t.Fatalf("a second save for one login: %d %s", res.Code, res.Body)
 	}
+
+	before := rowText(t, db, `select secret from user_vault_item where id = $1`, id)
+	res = call(f, http.MethodPatch, "/api/v1/my/vault/"+id, `{"login":"amy.b@shop.example"}`, member)
+	if res.Code != http.StatusOK || strings.Contains(res.Body.String(), "enc:v1") ||
+		rowText(t, db, `select login || '|' || (secret = $2)::text from user_vault_item where id = $1`, id, before) != "amy.b@shop.example|true" {
+		t.Fatalf("a new login name: %d %s", res.Code, res.Body)
+	}
+	res = call(f, http.MethodPatch, "/api/v1/my/vault/"+id, `{"password":"third-Pass"}`, member)
+	if res.Code != http.StatusOK || strings.Contains(res.Body.String(), "third-Pass") ||
+		rowText(t, db, `select (secret <> $2 and secret like 'enc:v1:%')::text from user_vault_item where id = $1`, id, before) != "true" {
+		t.Fatalf("a new password: %d %s", res.Code, res.Body)
+	}
+	if res := call(f, http.MethodPatch, "/api/v1/my/vault/"+id, `{"login":"AMY@shop.example","password":"new-Pass"}`, member); res.Code != http.StatusOK {
+		t.Fatalf("a new login name and password: %d %s", res.Code, res.Body)
+	}
+	if res := call(f, http.MethodPatch, "/api/v1/my/vault/"+id, `{}`, member); res.Code != http.StatusBadRequest {
+		t.Fatalf("an empty change: %d", res.Code)
+	}
+	if res := call(f, http.MethodPatch, "/api/v1/my/vault/"+id, `{"login":"x"}`, admin); res.Code != http.StatusNotFound {
+		t.Fatalf("an admin changed the login of another person: %d", res.Code)
+	}
 	if _, _, secret, err := f.API.vaultSecret(t.Context(), "org", "member", id); err != nil || secret != "new-Pass" {
 		t.Fatalf("the server reads the password: %q %v", secret, err)
 	}

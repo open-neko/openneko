@@ -14,8 +14,10 @@ import (
 
 const botEventBodyChars = 4000
 
-func botWakeMessage(event, routine string, named bool) string {
+func botWakeMessage(event, routine, goal string, named bool) string {
 	switch {
+	case goal != "":
+		return "It is time to check one of your goals. Read it in <goal>."
 	case named:
 		return "The latest message of this group chat names you. Answer it."
 	case routine != "":
@@ -100,7 +102,7 @@ func (a *API) BotWake(ctx context.Context, job jobs.BotWakeArgs) error {
 	if err != nil {
 		return err
 	}
-	var event, routine, request string
+	var event, routine, goal, request string
 	named := false
 	switch {
 	case job.MessageID != "":
@@ -119,6 +121,12 @@ func (a *API) BotWake(ctx context.Context, job jobs.BotWakeArgs) error {
 		request = "routine-" + job.RoutineID + "-" + job.FireAt
 		err = a.DB.QueryRow(ctx, `select instruction from bot_routine where bot_id = $1::uuid and id = $2::uuid and enabled`,
 			job.BotID, job.RoutineID).Scan(&routine)
+	case job.GoalID != "":
+		request = "goal-" + job.GoalID + "-" + job.FireAt
+		var g *botGoal
+		if g, err = a.botGoalForWake(ctx, job.BotID, job.GoalID); err == nil && g != nil {
+			goal = g.ID
+		}
 	case job.WorkflowRunID != "":
 		request = "run-" + job.WorkflowRunID
 		event, err = a.botRunEvent(ctx, job.OrgID, job.WorkflowRunID)
@@ -126,7 +134,7 @@ func (a *API) BotWake(ctx context.Context, job jobs.BotWakeArgs) error {
 		request = "wake-" + job.ObservationID
 		event, err = a.botEvent(ctx, job.OrgID, job.ObservationID)
 	}
-	if errors.Is(err, pgx.ErrNoRows) || (err == nil && event == "" && routine == "" && !named) {
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && event == "" && routine == "" && goal == "" && !named) {
 		log.Printf("[bot-wake] the cause of %s has no content; skipping", request)
 		return nil
 	}
@@ -193,7 +201,7 @@ func (a *API) BotWake(ctx context.Context, job jobs.BotWakeArgs) error {
 	if existing && status != "queued" {
 		return nil
 	}
-	o := chatTurnOptions{OrgID: job.OrgID, ThreadID: *threadID, RunID: runID, Event: event, Routine: routine, Named: named, Channel: "web",
+	o := chatTurnOptions{OrgID: job.OrgID, ThreadID: *threadID, RunID: runID, Event: event, Routine: routine, Goal: goal, Named: named, Channel: "web",
 		IncludeUxMetadata: true, PackActions: packActions, resolve: a.turnResolve, runCore: a.turnCore}
 	done, err := a.startChatRun(ctx, o)
 	if errors.Is(err, errRunStarted) {

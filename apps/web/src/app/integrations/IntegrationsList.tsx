@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { toast } from "sonner";
-import { Plug } from "lucide-react";
+import { Plug, Unplug } from "lucide-react";
 import type { PackUserConnectionStatus } from "@neko/llm/graphjin/pack-user-connections";
 import { confirmDialog } from "@/components/ConfirmModal";
 import { ActionGroup } from "@/components/ui/action-group";
@@ -16,6 +16,7 @@ import AppHeader from "@/components/AppHeader";
 import PageHeading from "@/components/PageHeading";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty";
+import { SectionHeader } from "@/components/ui/section";
 import { SearchInput } from "@/components/ui/search-input";
 import { matchesListSearch } from "@/lib/list-search";
 import Image from "next/image";
@@ -194,12 +195,13 @@ export default function IntegrationsList({ initial, isAdmin = true, variant = "p
 
   const Wrapper = variant === "chat" ? "section" : "div";
   return (
-    <Wrapper className={variant === "chat" ? "you-section" : "root is-narrow"} aria-labelledby={variant === "chat" ? "you-connections" : undefined}>
+    <Wrapper className={variant === "chat" ? "flex min-w-0 flex-col gap-3" : "root is-narrow"} aria-labelledby={variant === "chat" ? "you-connections" : undefined}>
       {variant === "chat" ? (
-        <div>
-          <h2 id="you-connections" className="you-title">Connections</h2>
-          <p className="you-copy">Connect your own accounts. Your bots can use everything you connect.</p>
-        </div>
+        <SectionHeader
+          title="Connections"
+          titleId="you-connections"
+          description="Connect your own accounts. Your bots can use everything you connect."
+        />
       ) : (
         <>
           <AppHeader />
@@ -240,7 +242,7 @@ export default function IntegrationsList({ initial, isAdmin = true, variant = "p
           <CardFooter>
             <ActionGroup align="start">
               <Button size="md" variant={row.connected ? "secondary" : "primary"} disabled={busy !== null || !row.configured} onClick={() => void managePersonal(row)}>{busy === `${row.packId}:${row.key}` ? "Working…" : row.connected ? "Reconnect" : "Connect account"}</Button>
-              {row.connected && <OverflowMenu size="icon" label={`More actions for ${row.providerLabel}`} align="start"><MenuItem danger disabled={busy !== null} onSelect={() => void managePersonal(row, true)}>Disconnect</MenuItem></OverflowMenu>}
+              {row.connected && <OverflowMenu size="icon" label={`More actions for ${row.providerLabel}`} align="start"><MenuItem danger disabled={busy !== null} onSelect={() => void managePersonal(row, true)}><Unplug aria-hidden="true" strokeWidth={1.9} />Disconnect account</MenuItem></OverflowMenu>}
             </ActionGroup>
           </CardFooter>
           <Disclosure title="Permissions and help"><div className="grid min-w-0 gap-4"><ul className="min-w-0 text-ui-caption text-text2 break-all">{row.scopes.map(scope => <li key={scope}>{scope}</li>)}</ul>{row.experience?.helpUrl && <ButtonLink size="md" className="justify-self-start" href={row.experience.helpUrl} target="_blank" rel="noreferrer">Connection help</ButtonLink>}</div></Disclosure>

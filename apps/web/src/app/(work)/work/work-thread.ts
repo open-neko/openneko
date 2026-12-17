@@ -27,7 +27,10 @@ function needsAssistantTimelinePlaceholder(
   run: RunRecord,
   events: WorkEvent[] | undefined,
 ): boolean {
-  return isRunInFlight(run) || Boolean(run.error) || Boolean(events?.length);
+  if (isRunInFlight(run) || run.error) return true;
+  if (!events?.length) return false;
+  // A bot that reacted in place of a reply leaves a finished run with no words and no cards.
+  return run.status !== "completed" || streamedAnswerText(events) !== "" || events.some((event) => event.type === "surface");
 }
 
 export function withAssistantTimelinePlaceholders(bundle: ThreadBundle): ThreadBundle {

@@ -92,7 +92,7 @@ func (a *API) doorAsk(ctx context.Context, act actor, threadID, message string, 
 	if act.Admin {
 		role = "admin"
 	}
-	runID, _, err := a.createChatRunOnce(ctx, act.OrgID, threadID, act.UserID, role, "", message)
+	runID, _, err := a.createChatRunOnce(ctx, act.OrgID, threadID, act.UserID, role, "", message, "")
 	if err != nil {
 		var live *runInFlight
 		if errors.As(err, &live) {

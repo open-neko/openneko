@@ -262,7 +262,7 @@ func TestWorkUpload(t *testing.T) {
 		{[]part{thread}, 400, `threadId and file are required`},
 		{[]part{{name: "file", filename: "a.csv", body: "a"}}, 400, `threadId and file are required`},
 		{[]part{thread, {name: "file", filename: "-", body: "a"}}, 400, `threadId and file are required`},
-		{[]part{thread, {name: "file", filename: "a.csv", contentType: "IMAGE/PNG", body: "a"}}, 415, `Image uploads are not supported yet.`},
+		{[]part{thread, {name: "file", filename: "logo.svg", contentType: "image/svg+xml", body: "<svg/>"}}, 415, `Unsupported file type \".svg\".`},
 		{[]part{thread, {name: "file", filename: "big.csv", body: strings.Repeat("x", maxUploadSize+1)}}, 413, `\"big.csv\" is over 10 MB.`},
 		{[]part{thread, {name: "file", filename: "run.EXE", body: "a"}}, 415, `Unsupported file type \".exe\".`},
 		{[]part{thread, {name: "file", filename: "README", body: "a"}}, 415, `Unsupported file type \"(none)\".`},
@@ -320,6 +320,10 @@ func TestWorkUpload(t *testing.T) {
 		t.Errorf("token claims: %s", raw)
 	}
 
+	body, ct = multipartBody(t, thread, part{name: "file", filename: "receipt.PNG", contentType: "image/png", body: "png"})
+	if w := upload(f, member, body, ct); w.Code != 200 || len(serve.puts) != 2 {
+		t.Errorf("a picture stays out of the library: %d %s, serve calls %d", w.Code, w.Body, len(serve.puts))
+	}
 	body, ct = multipartBody(t, thread, part{name: "catalog", filename: "-", body: "false"}, part{name: "file", filename: "skip.txt", body: "s"})
 	if w := upload(f, member, body, ct); w.Code != 200 || len(serve.puts) != 2 {
 		t.Errorf("catalog=false: %d, serve calls %d", w.Code, len(serve.puts))

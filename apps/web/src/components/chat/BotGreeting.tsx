@@ -1,5 +1,6 @@
 "use client";
 
+import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { BotAvatar } from "./BotAvatar";
 import { useThreadBot } from "./useThreadBot";
@@ -18,9 +19,9 @@ export default function BotGreeting({
   return (
     <div className="bot-greeting">
       <BotAvatar coat={bot.coat} pattern={bot.pattern} size={96} />
-      <p className="bot-greeting-hello">Hi, I&apos;m {bot.name}.</p>
+      <Card as="p" padding="compact" className="bot-greeting-hello">Hi, I&apos;m {bot.name}.</Card>
       {starters.length ? (
-        <div className="bot-greeting-card">
+        <Card padding="compact" className="bot-greeting-card">
           <h2 className="bot-greeting-question">What should I help with first?</h2>
           <div className="bot-greeting-options">
             {starters.map((job, index) => (
@@ -33,7 +34,7 @@ export default function BotGreeting({
             ))}
           </div>
           <p className="bot-greeting-hint">Pick one to edit it below, or tell me in your own words.</p>
-        </div>
+        </Card>
       ) : (
         <p className="bot-greeting-hint">
           {bot.instructions ? bot.instructions : "Tell me what to help with in the chat below."}

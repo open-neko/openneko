@@ -6460,6 +6460,8 @@ paths:
                     type: array
                   schedules:
                     type: array
+                  goals:
+                    type: array
                   memories:
                     type: array
         '401':
@@ -6753,6 +6755,227 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /bots/{botId}/authority/{requestId}:
+    get:
+      operationId: getBotsByBotIdAuthorityByRequestId
+      tags:
+      - bots
+      summary: Read the state of a request of a bot for standing authority
+      x-access: signed-in
+      security:
+      - session: []
+      - deviceToken: []
+      parameters:
+      - name: botId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: requestId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The state
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  state:
+                    type: string
+                    enum:
+                    - pending
+                    - allowed
+                    - declined
+        '401':
+          description: No signed-in user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    post:
+      operationId: postBotsByBotIdAuthorityByRequestId
+      tags:
+      - bots
+      summary: Answer a request of a bot for standing authority
+      description: With allow true, the authority becomes a go-ahead rule of the bot, and the bot acts on the goal within its rules. The first answer stays.
+      x-access: signed-in
+      security:
+      - session: []
+      - deviceToken: []
+      parameters:
+      - name: botId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: requestId
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                allow:
+                  type: boolean
+              required:
+              - allow
+      responses:
+        '200':
+          description: The state after the answer
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  state:
+                    type: string
+                    enum:
+                    - pending
+                    - allowed
+                    - declined
+        '400':
+          description: allow is not a boolean
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: No signed-in user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /bots/{botId}/goals/{goalId}:
+    patch:
+      operationId: patchBotsByBotIdGoalsByGoalId
+      tags:
+      - bots
+      summary: Pause or resume a goal of a bot, or set its level
+      x-access: signed-in
+      security:
+      - session: []
+      - deviceToken: []
+      parameters:
+      - name: botId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: goalId
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                enabled:
+                  type: boolean
+                level:
+                  type: integer
+                  enum:
+                  - 2
+                  - 3
+                  description: 2 means that the bot asks before each action. 3 means that the bot acts where a go-ahead rule covers the action.
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  ok:
+                    type: boolean
+        '400':
+          description: enabled is not a boolean, or level is not 2 or 3
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: No signed-in user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    delete:
+      operationId: deleteBotsByBotIdGoalsByGoalId
+      tags:
+      - bots
+      summary: Remove a goal of a bot
+      x-access: signed-in
+      security:
+      - session: []
+      - deviceToken: []
+      parameters:
+      - name: botId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: goalId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  ok:
+                    type: boolean
+        '401':
+          description: No signed-in user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /bots/{botId}/memories/{memoryId}:
     delete:
       operationId: deleteBotsByBotIdMemoriesByMemoryId
@@ -6793,6 +7016,114 @@ paths:
                 $ref: '#/components/schemas/Error'
         '404':
           description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /bots/{botId}/files:
+    get:
+      operationId: getBotsByBotIdFiles
+      tags:
+      - bots
+      summary: List the files of a bot
+      description: The work of one bot, newest first. That is the files of its own chat, of its tasks and of its turns in group chats, and the files that it wrote or downloaded on the computer.
+      x-access: signed-in
+      security:
+      - session: []
+      - deviceToken: []
+      parameters:
+      - name: botId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The files
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [files, more]
+                properties:
+                  files:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [name, href, kind, from, sizeBytes, at]
+                      properties:
+                        name:
+                          type: string
+                        href:
+                          type: string
+                        kind:
+                          type: string
+                          enum: [file, media]
+                        from:
+                          type: string
+                          enum: [bot, you]
+                        sizeBytes:
+                          type: integer
+                        at:
+                          type: string
+                          format: date-time
+                  more:
+                    type: boolean
+        '401':
+          description: No signed-in user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /bots/{botId}/computer-files/{path}:
+    get:
+      operationId: getBotsByBotIdComputerFilesByPath
+      tags:
+      - bots
+      summary: Download a file that the bot wrote or downloaded on the computer
+      x-access: signed-in
+      security:
+      - session: []
+      - deviceToken: []
+      parameters:
+      - name: botId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: path
+        in: path
+        required: true
+        schema:
+          type: string
+        description: One or more path segments
+      responses:
+        '200':
+          description: The file as an attachment; content type follows the file
+          content:
+            application/octet-stream: {}
+        '401':
+          description: No signed-in user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found or not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '413':
+          description: The file is over 32 MB
           content:
             application/json:
               schema:
@@ -6947,6 +7278,69 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /group-chats/{threadId}/files:
+    get:
+      operationId: getGroupChatsByThreadIdFiles
+      tags:
+      - bots
+      summary: List the common files of a group chat
+      description: The files that the person attached in the group chat, and the files that its bots and their tasks made from it, newest first.
+      x-access: signed-in
+      security:
+      - session: []
+      - deviceToken: []
+      parameters:
+      - name: threadId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The files
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [files, more]
+                properties:
+                  files:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [name, href, kind, from, sizeBytes, at]
+                      properties:
+                        name:
+                          type: string
+                        href:
+                          type: string
+                        kind:
+                          type: string
+                          enum: [file, media]
+                        from:
+                          type: string
+                          enum: [bot, you]
+                        sizeBytes:
+                          type: integer
+                        at:
+                          type: string
+                          format: date-time
+                  more:
+                    type: boolean
+        '401':
+          description: No signed-in user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /group-chats/{threadId}/messages:
     post:
       operationId: postGroupChatsByThreadIdMessages
@@ -6972,6 +7366,9 @@ paths:
               properties:
                 message:
                   type: string
+                replyTo:
+                  type: string
+                  description: The id of the message of this chat that the new message replies to. An id of a removed message gives no quote.
               required:
               - message
       responses:
@@ -6986,7 +7383,7 @@ paths:
                   ok:
                     type: boolean
         '400':
-          description: No message
+          description: No message, or replyTo names a message of another chat
           content:
             application/json:
               schema:
@@ -8676,6 +9073,92 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
   /my/vault/{itemId}:
+    patch:
+      operationId: patchMyVaultByItemId
+      tags:
+      - my
+      summary: Change the login name or the password of one of the signed-in user's saved site logins
+      x-access: signed-in
+      security:
+      - session: []
+      - deviceToken: []
+      description: The route needs a browser session or a token of the person's own app. A request with a door token gets 403.
+      parameters:
+      - name: itemId
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                login:
+                  type: string
+                password:
+                  type: string
+      responses:
+        '200':
+          description: The changed login, with no password
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - item
+                additionalProperties: false
+                properties:
+                  item:
+                    type: object
+                    required:
+                    - id
+                    - site
+                    - login
+                    - createdAt
+                    additionalProperties: false
+                    properties:
+                      id:
+                        type: string
+                      site:
+                        type: string
+                      login:
+                        type: string
+                      createdAt:
+                        type: string
+        '400':
+          description: The body has no login name and no password, or a value is not valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: The vault already holds this login name for the site
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: The session or device token is not valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The request came with a door token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such login
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
     delete:
       operationId: deleteMyVaultByItemId
       tags:
@@ -12478,7 +12961,7 @@ paths:
       operationId: getWorkFilesByPath
       tags:
       - work
-      summary: Download an artifact of a run
+      summary: Download a file of a run, or a file attached in a thread
       x-access: signed-in
       security:
       - session: []
@@ -13732,6 +14215,9 @@ paths:
                 expectedUserId:
                   type: string
                   description: The user that the client sends for
+                replyTo:
+                  type: string
+                  description: The id of the message of this thread that the new message replies to. An id of a removed message gives no quote.
               required:
               - message
       responses:
@@ -13752,7 +14238,7 @@ paths:
                   actorRole:
                     type: string
         '400':
-          description: message is missing
+          description: message is missing, or replyTo names a message of another thread
           content:
             application/json:
               schema:
@@ -14023,6 +14509,128 @@ paths:
                 $ref: '#/components/schemas/Error'
         '404':
           description: Thread or run not found
+  /work/threads/{threadId}/messages/{messageId}/reaction:
+    put:
+      operationId: putWorkThreadsByThreadIdMessagesByMessageIdReaction
+      tags:
+      - work
+      summary: Set the reader's reaction on a bot message
+      description: Each person has one reaction on a message. A new emoji replaces the old one. A reaction starts no run.
+      x-access: signed-in
+      security:
+      - session: []
+      - deviceToken: []
+      parameters:
+      - name: threadId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: messageId
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                emoji:
+                  type: string
+                  enum:
+                  - 👍
+                  - 👎
+                  - ❤️
+                  - 😂
+                  - 🎉
+              required:
+              - emoji
+      responses:
+        '200':
+          description: The reaction now
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - reaction
+                additionalProperties: false
+                properties:
+                  reaction:
+                    type: string
+        '400':
+          description: The emoji is not one of the five, or the message is not a bot message
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: The session or device token is not valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Thread or message not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    delete:
+      operationId: deleteWorkThreadsByThreadIdMessagesByMessageIdReaction
+      tags:
+      - work
+      summary: Remove the reader's reaction from a bot message
+      x-access: signed-in
+      security:
+      - session: []
+      - deviceToken: []
+      parameters:
+      - name: threadId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: messageId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - reaction
+                additionalProperties: false
+                properties:
+                  reaction:
+                    type: 'null'
+        '400':
+          description: The message is not a bot message
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: The session or device token is not valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Thread or message not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /work/threads/{threadId}/truncate:
     post:
       operationId: postWorkThreadsByThreadIdTruncate

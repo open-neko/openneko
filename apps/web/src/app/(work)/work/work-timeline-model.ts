@@ -286,6 +286,13 @@ export function buildRunTimeline(events: WorkEvent[], runId: string): {
         if (!again) items.push({ kind: "secret_request", request: event });
         break;
       }
+      case "authority_request": {
+        flushTextSegment();
+        if (!items.some((item) => item.kind === "authority_request" && item.request.id === event.id)) {
+          items.push({ kind: "authority_request", request: event });
+        }
+        break;
+      }
       case "needs_input": {
         // The AskUserQuestion tool normally emits a deterministic A2UI form
         // immediately before this event. Thin/historical channels have no

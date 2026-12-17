@@ -8,6 +8,7 @@ import PageHeading from "@/components/PageHeading";
 import SectionNav from "@/components/SectionNav";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Card } from "@/components/ui/card";
 
 type InstallPolicy = {
   allowGitUrlInstalls: boolean;
@@ -60,7 +61,7 @@ export default function SecurityForm({
           description="Set the trust floor for skill installs. Every exception widens the agent’s install surface."
         />
 
-        <section className="settings-card flex flex-col gap-6">
+        <Card as="section" className="settings-card flex flex-col gap-6">
           <Toggle
             label="Allow community-skill installs from git URLs"
             help={
@@ -79,7 +80,7 @@ export default function SecurityForm({
               {saving ? "Saving…" : "Save settings"}
             </Button>
           </div>
-        </section>
+        </Card>
       </div>
 
       <CreatorCredit />

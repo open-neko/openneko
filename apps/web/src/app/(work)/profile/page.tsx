@@ -7,6 +7,7 @@ import { useIntegrationsData } from "@/app/integrations/load";
 import { useNekoStyle } from "@/components/chat/neko-style";
 import DensityToggle from "@/components/DensityToggle";
 import { Button, ButtonLink } from "@/components/ui/button";
+import { Section } from "@/components/ui/section";
 import { Segment, SegmentedControl } from "@/components/ui/tabs";
 import { useSession } from "@/lib/session-client";
 import { signOut } from "@/lib/sign-out";
@@ -31,8 +32,7 @@ function Connections({ canSetUp }: { canSetUp: boolean }) {
 function Display() {
   const { nekoStyle, setNekoStyle } = useNekoStyle();
   return (
-    <section className="you-section" aria-labelledby="you-display">
-      <h2 id="you-display" className="you-title">Display</h2>
+    <Section title="Display">
       <div className="you-row">
         <span>The look of your bots</span>
         <SegmentedControl role="group" aria-label="The look of your bots">
@@ -48,7 +48,7 @@ function Display() {
         <span>Rows on a screen</span>
         <DensityToggle />
       </div>
-    </section>
+    </Section>
   );
 }
 

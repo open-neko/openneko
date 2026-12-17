@@ -240,6 +240,11 @@ func (a *API) RunWorkflowSchedulerTick(ctx context.Context, now time.Time) Sched
 	} else if fired > 0 {
 		log.Printf("[bot-routine] fired=%d", fired)
 	}
+	if fired, err := a.fireDueBotGoals(ctx, now); err != nil {
+		log.Printf("[bot-goal] tick failed: %v", err)
+	} else if fired > 0 {
+		log.Printf("[bot-goal] fired=%d", fired)
+	}
 
 	a.schedMu.Lock()
 	a.schedState.lastSuccessAt = &now

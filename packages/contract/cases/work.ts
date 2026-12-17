@@ -65,6 +65,19 @@ export const workCases: Case[] = [
   { op: "POST /work/threads/{threadId}/runs", name: "refuses a bad client request id", status: 400, request: (c) => ({ params: { threadId: c.ids.threadId }, body: { message: "Hello", clientRequestId: "has space" } }) },
   { op: "POST /work/threads/{threadId}/runs", name: "refuses an unknown thread", status: 404, request: (c) => ({ params: { threadId: c.ids.unknownId }, body: { message: "Hello" } }) },
   { op: "POST /work/threads/{threadId}/runs", name: "refuses a post for another user", status: 409, request: (c) => ({ params: { threadId: c.ids.threadId }, body: { message: "Hello", expectedUserId: "another-user" } }) },
+  { op: "POST /work/threads/{threadId}/runs", name: "refuses a reply to no message id", status: 400, request: (c) => ({ params: { threadId: c.ids.threadId }, body: { message: "Hello", replyTo: "not-a-message" } }) },
+  {
+    op: "PUT /work/threads/{threadId}/messages/{messageId}/reaction", name: "refuses an unknown message", status: 404,
+    request: (c) => ({ params: { threadId: c.ids.threadId, messageId: c.ids.unknownId }, body: { emoji: "👍" } }),
+  },
+  {
+    op: "PUT /work/threads/{threadId}/messages/{messageId}/reaction", name: "hides another user's thread", as: "member", status: 404,
+    request: (c) => ({ params: { threadId: c.ids.threadId, messageId: c.ids.unknownId }, body: { emoji: "👍" } }),
+  },
+  {
+    op: "DELETE /work/threads/{threadId}/messages/{messageId}/reaction", name: "refuses an unknown message", status: 404,
+    request: (c) => ({ params: { threadId: c.ids.threadId, messageId: c.ids.unknownId } }),
+  },
   { op: "POST /work/threads/{threadId}/truncate", name: "refuses an unknown message", status: 404, request: (c) => ({ params: { threadId: c.ids.threadId }, body: { messageId: c.ids.unknownId } }) },
   { op: "POST /work/upload", name: "needs a multipart body", status: 400, request: { body: {} } },
   { op: "POST /work/upload", name: "refuses an unknown thread", status: 404, request: (c) => ({ form: upload(c.ids.unknownId!) }) },

@@ -136,6 +136,32 @@ describe("offline question queue storage (FIX6b)", () => {
     expect(JSON.parse(storage.getItem("openneko.work.offlineQueue.user.user-a")!)[0].status).toBe("waiting");
   });
 
+  it("keeps the quote of a reply through a reload, and drops a broken quote", async () => {
+    const quote = { id: "m1", role: "assistant" as const, author: "Mochi", excerpt: "Order 4411 is late." };
+    const tab = await openTab();
+    tab.setOfflineQueueUser("user-a");
+    const queued = tab.enqueueOfflineQuestion({ ...question("Why is it late?"), replyTo: quote });
+    tab.enqueueOfflineQuestion(question("No quote"));
+    const key = "openneko.work.offlineQueue.user.user-a";
+    const stored = JSON.parse(storage.getItem(key)!);
+    stored.push({ ...stored[1], id: "broken", replyTo: { id: "m2", role: "system" } });
+    storage.setItem(key, JSON.stringify(stored));
+
+    const reloaded = await openTab();
+    reloaded.setOfflineQueueUser("user-a");
+    const items = reloaded.getOfflineQueueSnapshot();
+    expect(items.map((item) => item.replyTo ?? null)).toEqual([quote, null, null]);
+    expect(reloaded.queuedMessage(items[0])).toEqual({
+      id: queued.id,
+      runId: null,
+      role: "user",
+      content: "Why is it late?",
+      createdAt: queued.createdAt,
+      replyTo: quote,
+    });
+    expect(reloaded.queuedMessage(items[1], "temp-1")).toMatchObject({ id: "temp-1", replyTo: null });
+  });
+
   it("sends a question from one tab only", async () => {
     const tabA = await openTab();
     tabA.setOfflineQueueUser("user-a");

@@ -1,8 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Input, NativeSelect } from "@/components/ui/field";
+import { Field, Input, NativeSelect } from "@/components/ui/field";
+import { Alert } from "@/components/ui/alert";
+import { Card } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
 
 const MAGIC_LINK = "magic-link";
 
@@ -63,27 +66,27 @@ export default function SignInSetupCard() {
 
   if (loadError) {
     return (
-      <section className="settings-card">
+      <Card as="section" className="settings-card">
         <p className="text-sm text-danger" role="alert">
           {loadError}
         </p>
-      </section>
+      </Card>
     );
   }
   if (!status) {
     return (
-      <section className="settings-card">
+      <Card as="section" className="settings-card">
         <p className="text-sm text-text2" role="status">
           Loading sign-in status…
         </p>
-      </section>
+      </Card>
     );
   }
 
   const gate = status.provider ?? status.pending;
   if (!gate) {
     return (
-      <section className="settings-card">
+      <Card as="section" className="settings-card">
         <div className="settings-card-head">
           <div>
             <h2 className="settings-card-title">Email-link sign-in is off</h2>
@@ -95,13 +98,13 @@ export default function SignInSetupCard() {
           </div>
         </div>
         <UseMagicLinkButton label="Turn on email-link sign-in" onDone={reload} />
-      </section>
+      </Card>
     );
   }
 
   if (gate.pluginName !== MAGIC_LINK) {
     return (
-      <section className="settings-card">
+      <Card as="section" className="settings-card">
         <div className="settings-card-head">
           <div>
             <h2 className="settings-card-title">
@@ -118,7 +121,7 @@ export default function SignInSetupCard() {
           </div>
         </div>
         <UseMagicLinkButton label="Use email-link sign-in instead" onDone={reload} />
-      </section>
+      </Card>
     );
   }
 
@@ -174,7 +177,7 @@ function UseMagicLinkButton({ label, onDone }: { label: string; onDone: () => Pr
 function StatusBanner({ status }: { status: Status }) {
   if (status.provider) {
     return (
-      <section className="settings-card">
+      <Card as="section" className="settings-card">
         <div className="settings-card-head">
           <div>
             <h2 className="settings-card-title">Sign-in is live</h2>
@@ -188,10 +191,10 @@ function StatusBanner({ status }: { status: Status }) {
             </p>
           </div>
           <div className="settings-source">
-            <strong className="is-ok">Live</strong>
+            <Badge variant="success">Live</Badge>
           </div>
         </div>
-      </section>
+      </Card>
     );
   }
   const pending = status.pending!;
@@ -209,7 +212,7 @@ function StatusBanner({ status }: { status: Status }) {
     }
   }
   return (
-    <section className="settings-card">
+    <Card as="section" className="settings-card">
       <div className="settings-card-head">
         <div>
           <h2 className="settings-card-title">Sign-in is not live yet</h2>
@@ -221,10 +224,10 @@ function StatusBanner({ status }: { status: Status }) {
           </p>
         </div>
         <div className="settings-source">
-          <strong className="is-warn">Setup</strong>
+          <Badge variant="watch">Setup</Badge>
         </div>
       </div>
-    </section>
+    </Card>
   );
 }
 
@@ -235,6 +238,7 @@ function DeliverySection({
   status: Status;
   onSaved: () => Promise<void>;
 }) {
+  const ids = useId();
   const configured = status.pending?.configuredEnv ?? [];
   const active = PROVIDERS.find((p) => configured.includes(p.key));
   const [provider, setProvider] = useState<ProviderId>(active?.id ?? "resend");
@@ -280,7 +284,7 @@ function DeliverySection({
   }
 
   return (
-    <section className="settings-card !mt-5">
+    <Card as="section" className="settings-card !mt-5">
       <div className="settings-card-head">
         <div>
           <h2 className="settings-card-title">Email delivery</h2>
@@ -292,26 +296,26 @@ function DeliverySection({
         </div>
         {active ? (
           <div className="settings-source">
-            <strong className="is-ok">{active.label} configured</strong>
+            <Badge variant="success">{active.label} configured</Badge>
           </div>
         ) : null}
       </div>
 
       {error ? (
-        <div className="mb-3 rounded-md bg-danger-soft px-3 py-2 text-sm text-danger" role="alert">
+        <Alert variant="destructive" className="mb-3">
           {error}
-        </div>
+        </Alert>
       ) : null}
       {saved ? (
-        <div className="mb-3 rounded-md bg-success-soft px-3 py-2 text-sm text-success-ink" role="status">
+        <Alert variant="success" role="status" className="mb-3">
           Delivery settings saved.
-        </div>
+        </Alert>
       ) : null}
 
       <form onSubmit={save} className="flex flex-wrap items-end gap-3">
-        <label className="flex flex-col gap-1 text-xs font-semibold text-text2">
-          Provider
+        <Field label="Provider" htmlFor={ids + "-provider"}>
           <NativeSelect
+            id={ids + "-provider"}
             value={provider}
             onChange={(event) => setProvider(event.target.value as ProviderId)}
           >
@@ -321,10 +325,10 @@ function DeliverySection({
               </option>
             ))}
           </NativeSelect>
-        </label>
-        <label className="flex flex-col gap-1 text-xs font-semibold text-text2">
-          API key
+        </Field>
+        <Field label="API key" htmlFor={ids + "-key"}>
           <Input
+            id={ids + "-key"}
             type="password"
             value={apiKey}
             onChange={(event) => setApiKey(event.target.value)}
@@ -332,10 +336,10 @@ function DeliverySection({
             autoComplete="off"
             spellCheck={false}
           />
-        </label>
-        <label className="flex flex-col gap-1 text-xs font-semibold text-text2">
-          From address
+        </Field>
+        <Field label="From address" htmlFor={ids + "-from"}>
           <Input
+            id={ids + "-from"}
             type="text"
             required
             value={from}
@@ -344,7 +348,7 @@ function DeliverySection({
             className="w-72"
             spellCheck={false}
           />
-        </label>
+        </Field>
         <Button
           type="submit"
           variant="primary"
@@ -357,7 +361,7 @@ function DeliverySection({
         The From address must be a sender verified with the provider you
         pick.
       </p>
-    </section>
+    </Card>
   );
 }
 
@@ -368,6 +372,7 @@ function UsersSection({
   status: Status;
   onSaved: () => Promise<void>;
 }) {
+  const ids = useId();
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<"admin" | "member">(
     status.users.activeAdmins === 0 ? "admin" : "member",
@@ -405,7 +410,7 @@ function UsersSection({
   }
 
   return (
-    <section className="settings-card !mt-5">
+    <Card as="section" className="settings-card !mt-5">
       <div className="settings-card-head">
         <div>
           <h2 className="settings-card-title">Who can sign in</h2>
@@ -439,15 +444,15 @@ function UsersSection({
         </p>
       ) : null}
       {error ? (
-        <div className="mb-3 rounded-md bg-danger-soft px-3 py-2 text-sm text-danger" role="alert">
+        <Alert variant="destructive" className="mb-3">
           {error}
-        </div>
+        </Alert>
       ) : null}
 
       <form onSubmit={addUser} className="flex flex-wrap items-end gap-3">
-        <label className="flex flex-col gap-1 text-xs font-semibold text-text2">
-          Email
+        <Field label="Email" htmlFor={ids + "-email"}>
           <Input
+            id={ids + "-email"}
             type="email"
             required
             value={email}
@@ -456,11 +461,11 @@ function UsersSection({
             className="w-72"
             autoComplete="email"
           />
-        </label>
+        </Field>
         {!status.selfNeedsEmail && (
-          <label className="flex flex-col gap-1 text-xs font-semibold text-text2">
-            Role
+          <Field label="Role" htmlFor={ids + "-role"}>
             <NativeSelect
+              id={ids + "-role"}
               value={role}
               onChange={(event) =>
                 setRole(event.target.value === "admin" ? "admin" : "member")
@@ -469,7 +474,7 @@ function UsersSection({
               <option value="admin">admin</option>
               <option value="member">member</option>
             </NativeSelect>
-          </label>
+          </Field>
         )}
         <Button
           type="submit"
@@ -479,11 +484,12 @@ function UsersSection({
           {busy ? "Saving…" : status.selfNeedsEmail ? "Save my email" : "Add user"}
         </Button>
       </form>
-    </section>
+    </Card>
   );
 }
 
 function TestSection({ status }: { status: Status }) {
+  const ids = useId();
   const [email, setEmail] = useState(status.selfEmail ?? "");
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(
@@ -519,7 +525,7 @@ function TestSection({ status }: { status: Status }) {
   }
 
   return (
-    <section className="settings-card !mt-5">
+    <Card as="section" className="settings-card !mt-5">
       <div className="settings-card-head">
         <div>
           <h2 className="settings-card-title">Delivery test</h2>
@@ -531,22 +537,19 @@ function TestSection({ status }: { status: Status }) {
       </div>
 
       {result ? (
-        <div
-          className={`mb-3 rounded-md px-3 py-2 text-sm ${
-            result.ok
-              ? "bg-success-soft text-success-ink"
-              : "bg-danger-soft text-danger"
-          }`}
+        <Alert
+          variant={result.ok ? "success" : "destructive"}
           role={result.ok ? "status" : "alert"}
+          className="mb-3"
         >
           {result.text}
-        </div>
+        </Alert>
       ) : null}
 
       <form onSubmit={sendTest} className="flex flex-wrap items-end gap-3">
-        <label className="flex flex-col gap-1 text-xs font-semibold text-text2">
-          Send to
+        <Field label="Send to" htmlFor={ids + "-send"}>
           <Input
+            id={ids + "-send"}
             type="email"
             required
             value={email}
@@ -555,7 +558,7 @@ function TestSection({ status }: { status: Status }) {
             className="w-72"
             autoComplete="email"
           />
-        </label>
+        </Field>
         <Button
           type="submit"
           disabled={busy}
@@ -563,6 +566,6 @@ function TestSection({ status }: { status: Status }) {
           {busy ? "Sending…" : "Send test email"}
         </Button>
       </form>
-    </section>
+    </Card>
   );
 }

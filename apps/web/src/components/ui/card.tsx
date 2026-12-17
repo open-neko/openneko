@@ -1,13 +1,34 @@
-import type { ComponentPropsWithoutRef, ElementType } from "react";
+import type { ComponentProps, ComponentPropsWithoutRef, ElementType } from "react";
+import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/cn";
+
+export const cardVariants = cva("min-w-0 rounded-card border border-border shadow-soft", {
+  variants: {
+    variant: {
+      default: "bg-card",
+      inset: "bg-neutral-soft",
+      interactive:
+        "block bg-card text-text no-underline transition-colors hover:border-accent/40 hover:bg-neutral-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+    },
+    padding: {
+      default: "p-[var(--panel-padding)]",
+      compact: "p-4",
+      none: "overflow-hidden p-0",
+    },
+  },
+  defaultVariants: { variant: "default", padding: "default" },
+});
 
 type CardProps<T extends ElementType> = {
   as?: T;
   className?: string;
-} & Omit<ComponentPropsWithoutRef<T>, "as" | "className">;
+} & VariantProps<typeof cardVariants> &
+  Omit<ComponentProps<T>, "as" | "className">;
 
 export function Card<T extends ElementType = "div">({
   as,
+  variant,
+  padding,
   className,
   ...props
 }: CardProps<T>) {
@@ -15,10 +36,8 @@ export function Card<T extends ElementType = "div">({
   return (
     <Component
       data-slot="card"
-      className={cn(
-        "rounded-card border border-border bg-card p-[var(--panel-padding)] shadow-soft",
-        className,
-      )}
+      data-variant={variant ?? "default"}
+      className={cn(cardVariants({ variant, padding }), className)}
       {...props}
     />
   );

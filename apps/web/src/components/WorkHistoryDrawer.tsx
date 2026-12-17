@@ -38,7 +38,6 @@ export default function WorkHistoryDrawer({
               label="Close thread history"
               size="icon-sm"
               variant="ghost"
-              className="work-history-close"
             >
               <X aria-hidden="true" strokeWidth={2} />
             </IconButton>

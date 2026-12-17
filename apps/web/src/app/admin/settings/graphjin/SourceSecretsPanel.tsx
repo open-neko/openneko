@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, Input, Textarea } from "@/components/ui/field";
+import { Card } from "@/components/ui/card";
 
 export type SourceSecretSummary = {
   name: string;
@@ -106,7 +107,7 @@ export default function SourceSecretsPanel({
   }
 
   return (
-    <section className="settings-card">
+    <Card as="section" className="settings-card">
       <div className="settings-card-head">
         <div>
           <h2 className="settings-card-title">Connection secrets</h2>
@@ -263,7 +264,7 @@ export default function SourceSecretsPanel({
           ))
         )}
       </div>
-    </section>
+    </Card>
   );
 }
 

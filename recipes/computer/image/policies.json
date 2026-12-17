@@ -10,6 +10,8 @@
     "OverrideFirstRunPage": "",
     "OverridePostUpdatePage": "",
     "NoDefaultBookmarks": true,
+    "DownloadDirectory": "${home}/workspace/downloads",
+    "PromptForDownloadLocation": false,
     "Homepage": { "URL": "about:blank", "StartPage": "previous-session" },
     "UserMessaging": {
       "WhatsNew": false,
@@ -32,7 +34,10 @@
       "browser.urlbar.trimHttps": { "Value": false, "Status": "locked" },
       "browser.link.open_newwindow": { "Value": 1, "Status": "locked" },
       "browser.link.open_newwindow.restriction": { "Value": 0, "Status": "locked" },
-      "signon.rememberSignons": { "Value": false, "Status": "locked" }
+      "signon.rememberSignons": { "Value": false, "Status": "locked" },
+      "browser.download.useDownloadDir": { "Value": true, "Status": "locked" },
+      "browser.download.always_ask_before_handling_new_types": { "Value": false, "Status": "locked" },
+      "browser.download.alwaysOpenPanel": { "Value": false, "Status": "locked" }
     }
   }
 }

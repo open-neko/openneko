@@ -111,7 +111,7 @@ export function BotList({
                   ) : null}
                 </span>
                 {bot.running || bot.preview ? (
-                  <span className="chat-row-preview">{bot.running ? "Working…" : bot.preview}</span>
+                  <span className="chat-row-preview">{bot.running ? "Writing…" : bot.preview}</span>
                 ) : null}
               </span>
             </Link>

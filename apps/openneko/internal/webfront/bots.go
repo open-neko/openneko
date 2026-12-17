@@ -287,13 +287,18 @@ func (a *API) botDetail(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, r, err)
 		return
 	}
+	goals, err := a.botGoals(ctx, b.id, botGoalShownNotes)
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
 	memories, err := a.botNotes(ctx, b.id)
 	if err != nil {
 		a.fail(w, r, err)
 		return
 	}
 	sendJSON(w, http.StatusOK, map[string]any{"bot": b.summary(nil, nil, nil), "routines": routines, "rules": rules, "watches": watches,
-		"schedules": schedules, "memories": memories})
+		"schedules": schedules, "goals": goals, "memories": memories})
 }
 
 // botMadeWorkflow is true for a workflow w that the chat of bot b made, or

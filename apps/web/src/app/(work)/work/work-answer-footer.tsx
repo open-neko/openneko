@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Disclosure } from "@/components/ui/disclosure";
 import { formatSavedShort } from "@/lib/hours-saved";
 import type { RunArtifact, RunRecord } from "./work-types";
+import { Tooltip } from "@/components/ui/tooltip";
 
 function artifactHref(path: string): string {
   return `/api/v1/work/files/${path.replace(
@@ -73,10 +74,12 @@ export function AnswerRunFooter({
             </div>
           ) : null}
           {saved ? (
-            <div title={run?.analysisMinutesBasis ?? undefined}>
-              <span>Analysis avoided</span>
-              <strong>{saved}</strong>
-            </div>
+            <Tooltip content={run?.analysisMinutesBasis ?? undefined}>
+              <div>
+                <span>Analysis avoided</span>
+                <strong>{saved}</strong>
+              </div>
+            </Tooltip>
           ) : null}
         </div>
       ) : null}

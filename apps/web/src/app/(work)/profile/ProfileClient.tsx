@@ -18,7 +18,10 @@ import {
   unsubscribeDeviceFromWebPush,
 } from "@/lib/web-push";
 import { McpClients } from "./McpClients";
-import { SavedLogins } from "./SavedLogins";
+import { Vault } from "./Vault";
+import { Alert } from "@/components/ui/alert";
+import { Row, RowList } from "@/components/ui/row-list";
+import { Section } from "@/components/ui/section";
 
 type Profile = {
   displayName: string | null;
@@ -201,13 +204,12 @@ export function ProfileClient({
 
   return (
     <>
-    <section className="you-section" aria-labelledby="you-about">
-      <h2 id="you-about" className="you-title">About you</h2>
+    <Section title="About you">
 
       {error ? (
-        <div className="mb-3 rounded-control bg-danger-soft px-3 py-2 text-sm text-danger" role="alert">
+        <Alert variant="destructive" className="mb-3">
           {error}
-        </div>
+        </Alert>
       ) : null}
 
       <div className="flex flex-col gap-4">
@@ -247,12 +249,11 @@ export function ProfileClient({
           </Button>
         </div>
       </div>
-    </section>
+    </Section>
 
     {connections}
 
-    <section className="you-section" aria-labelledby="you-signin">
-      <h2 id="you-signin" className="you-title">Sign-in and alerts</h2>
+    <Section title="Sign-in and alerts">
       <div>
         <h3 className="text-ui-body font-semibold text-text">Passkeys</h3>
         <p className="mt-1 text-ui-body-sm text-text2">
@@ -263,9 +264,9 @@ export function ProfileClient({
         </p>
 
         {passkeyError ? (
-          <div className="mt-3 rounded-control bg-danger-soft px-3 py-2 text-sm text-danger" role="alert">
+          <Alert variant="destructive" className="mt-3">
             {passkeyError}
-          </div>
+          </Alert>
         ) : null}
 
         <div className="mt-3 flex flex-wrap items-end gap-2.5">
@@ -291,29 +292,25 @@ export function ProfileClient({
         </div>
 
         {passkeys.length > 0 ? (
-          <ul className="mt-3 grid list-none gap-2 p-0 m-0">
+          <RowList framed className="mt-3">
             {passkeys.map((pk) => (
-              <li
+              <Row
                 key={pk.id}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-border bg-bg px-3 py-2 text-ui-body-sm"
-              >
-                <div className="min-w-0">
-                  <div className="font-semibold text-text">{pk.name}</div>
-                  <div className="text-ui-caption text-text3">
-                    {pk.lastUsedAt ? "Used for approval" : "Registered"}
-                  </div>
-                </div>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  disabled={passkeyBusy}
-                  onClick={() => void removePasskey(pk.id)}
-                >
-                  Remove
-                </Button>
-              </li>
+                title={pk.name}
+                meta={pk.lastUsedAt ? "Used for approval" : "Registered"}
+                trailing={
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={passkeyBusy}
+                    onClick={() => void removePasskey(pk.id)}
+                  >
+                    Remove
+                  </Button>
+                }
+              />
             ))}
-          </ul>
+          </RowList>
         ) : null}
       </div>
 
@@ -324,9 +321,9 @@ export function ProfileClient({
         </p>
 
         {pushError ? (
-          <div className="mt-3 rounded-control bg-danger-soft px-3 py-2 text-sm text-danger" role="alert">
+          <Alert variant="destructive" className="mt-3">
             {pushError}
-          </div>
+          </Alert>
         ) : null}
 
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2.5">
@@ -355,28 +352,24 @@ export function ProfileClient({
         </div>
 
         {otherDevicePushes.length > 0 ? (
-          <ul className="mt-3 grid list-none gap-2 p-0 m-0">
+          <RowList framed className="mt-3">
             {otherDevicePushes.map((sub, idx) => (
-              <li
+              <Row
                 key={sub.id}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-border bg-bg px-3 py-2 text-ui-body-sm"
-              >
-                <div className="min-w-0">
-                  <div className="font-semibold text-text">
-                    Subscribed device {idx + 1}
-                  </div>
-                </div>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  disabled={pushBusy}
-                  onClick={() => void turnOffPush(sub)}
-                >
-                  Turn off
-                </Button>
-              </li>
+                title={`Subscribed device ${idx + 1}`}
+                trailing={
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={pushBusy}
+                    onClick={() => void turnOffPush(sub)}
+                  >
+                    Turn off
+                  </Button>
+                }
+              />
             ))}
-          </ul>
+          </RowList>
         ) : null}
       </div>
 
@@ -390,9 +383,9 @@ export function ProfileClient({
         </ButtonLink>
       </div>
 
-      <SavedLogins />
       <McpClients signInEnabled={signInEnabled} />
-    </section>
+    </Section>
+    <Vault />
     </>
   );
 }

@@ -13,6 +13,7 @@ import { ChevronRight, MessageSquare } from "lucide-react";
 import ReactMarkdown from "@/lib/safe-markdown";
 import remarkGfm from "remark-gfm";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { CheckboxControl } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -158,8 +159,9 @@ registerComponent("Briefing", (comp: A2UIComponent, ctx: RenderContext) => {
 registerComponent("Confirmation", (comp: A2UIComponent, ctx: RenderContext) => {
   const props = comp as unknown as ConfirmationProps & { id: string };
   return (
-    <div
+    <Card
       key={props.id}
+      padding="compact"
       className="work-confirm"
       style={{ animation: "fadeUp 0.4s ease both" }}
     >
@@ -186,7 +188,7 @@ registerComponent("Confirmation", (comp: A2UIComponent, ctx: RenderContext) => {
           {renderChildren(props.children, ctx)}
         </div>
       ) : null}
-    </div>
+    </Card>
   );
 });
 

@@ -11,11 +11,13 @@ import { Badge } from "@/components/ui/badge";
 import { shareSkill, type SkillScope } from "@/lib/skill-actions";
 import PageHeading from "@/components/PageHeading";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { MenuItem, OverflowMenu } from "@/components/ui/overflow-menu";
 import { EmptyState } from "@/components/ui/empty";
 import { SearchInput } from "@/components/ui/search-input";
 import { Input } from "@/components/ui/input";
 import { matchesListSearch } from "@/lib/list-search";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 
 type SkillSummary = {
   name: string;
@@ -217,10 +219,10 @@ export default function SkillsPage() {
         />
 
         {error ? (
-          <div className="library-error" role="alert">
-            <div>
-              <strong>Skills unavailable</strong>
-              <span>{error}</span>
+          <Alert variant="destructive" className="library-error flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+            <div className="grid min-w-0 gap-0.5">
+              <AlertTitle>Skills unavailable</AlertTitle>
+              <AlertDescription>{error}</AlertDescription>
             </div>
             <Button
               variant="danger"
@@ -230,10 +232,10 @@ export default function SkillsPage() {
             >
               Retry
             </Button>
-          </div>
+          </Alert>
         ) : null}
 
-        <section className="library-section">
+        <Card as="section" padding="none" className="library-section">
           <header className="library-section-head">
             <div>
               <span>Installed skills</span>
@@ -325,7 +327,7 @@ export default function SkillsPage() {
               </ol>
             </>
           )}
-        </section>
+        </Card>
         {copySource ? (
           <SkillCopyDialog
             source={copySource}

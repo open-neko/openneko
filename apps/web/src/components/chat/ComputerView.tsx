@@ -26,11 +26,36 @@ const KEYS: Record<string, string> = {
   End: "End",
 };
 
+/** The place of a pointer on the picture as two fractions, or null when the pointer is on the border around it. */
+function pointOnPicture(event: { clientX: number; clientY: number; currentTarget: Element }) {
+  const img = event.currentTarget.querySelector("img");
+  if (!img || !img.naturalWidth || !img.naturalHeight) return null;
+  const box = img.getBoundingClientRect();
+  const scale = Math.min(box.width / img.naturalWidth, box.height / img.naturalHeight);
+  const width = img.naturalWidth * scale;
+  const height = img.naturalHeight * scale;
+  const x = (event.clientX - box.left - (box.width - width) / 2) / width;
+  const y = (event.clientY - box.top - (box.height - height) / 2) / height;
+  return x < 0 || x > 1 || y < 0 || y > 1 ? null : { x, y };
+}
+
 export default function ComputerView() {
   const [computer, setComputer] = useState<Computer | null>(null);
   const [stream, setStream] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const stage = useRef<HTMLDivElement | null>(null);
+  const [full, setFull] = useState(false);
+  const [canFill, setCanFill] = useState(false);
+  useEffect(() => {
+    const read = () => {
+      setCanFill(document.fullscreenEnabled === true);
+      setFull(document.fullscreenElement !== null && document.fullscreenElement === stage.current);
+    };
+    read();
+    document.addEventListener("fullscreenchange", read);
+    return () => document.removeEventListener("fullscreenchange", read);
+  }, []);
 
   // A read that started before a change must not undo what the change showed.
   const turn = useRef(0);
@@ -121,25 +146,37 @@ export default function ComputerView() {
       </p>
       {error ? <p role="alert" className="bot-info-copy">{error}</p> : null}
       {awake ? (
-        <>
-          <ActionGroup align="start">
-            {held ? (
-              <Button variant="primary" disabled={busy} onClick={() => void change({ held: false })}>
-                Give back
-              </Button>
-            ) : (
-              <Button variant="secondary" disabled={busy} onClick={() => void change({ held: true })}>
-                Take over
-              </Button>
-            )}
-            <Button variant="ghost" disabled={busy} onClick={() => void change({ awake: false, held: false })}>
-              Sleep
-            </Button>
-          </ActionGroup>
-          <p className="chat-computer-status" aria-live="polite">
-            {held ? "You hold the computer. Click the screen and type." : "Your bots hold the computer."}
-            {computer.title ? ` Page: ${computer.title}` : ""}
-          </p>
+        <div ref={stage} className="chat-computer-stage">
+          <div className="chat-computer-bar">
+            <ActionGroup align="start">
+              {held ? (
+                <Button variant="primary" disabled={busy} onClick={() => void change({ held: false })}>
+                  Give back
+                </Button>
+              ) : (
+                <Button variant="secondary" disabled={busy} onClick={() => void change({ held: true })}>
+                  Take over
+                </Button>
+              )}
+              {full ? null : (
+                <Button variant="ghost" disabled={busy} onClick={() => void change({ awake: false, held: false })}>
+                  Sleep
+                </Button>
+              )}
+              {canFill ? (
+                <Button
+                  variant="ghost"
+                  onClick={() => void (full ? document.exitFullscreen() : stage.current?.requestFullscreen())?.catch(() => {})}
+                >
+                  {full ? "Leave full screen" : "Full screen"}
+                </Button>
+              ) : null}
+            </ActionGroup>
+            <p className="chat-computer-status" aria-live="polite">
+              {held ? "You hold the computer. Click the screen and type." : "Your bots hold the computer."}
+              {computer.title ? ` Page: ${computer.title}` : ""}
+            </p>
+          </div>
           <button
             type="button"
             data-ui-bespoke-reason="The picture of the screen takes a click at a point and the keys of the keyboard"
@@ -147,19 +184,12 @@ export default function ComputerView() {
             aria-label={held ? "Screen of your computer. Click and type to use it." : "Screen of your computer"}
             aria-disabled={!held}
             onClick={(event) => {
-              if (!held) return;
-              const box = event.currentTarget.getBoundingClientRect();
-              send({ kind: "click", x: (event.clientX - box.left) / box.width, y: (event.clientY - box.top) / box.height });
+              const point = held ? pointOnPicture(event) : null;
+              if (point) send({ kind: "click", ...point });
             }}
             onWheel={(event) => {
-              if (!held) return;
-              const box = event.currentTarget.getBoundingClientRect();
-              send({
-                kind: "scroll",
-                x: (event.clientX - box.left) / box.width,
-                y: (event.clientY - box.top) / box.height,
-                dy: Math.sign(event.deltaY),
-              });
+              const point = held ? pointOnPicture(event) : null;
+              if (point) send({ kind: "scroll", ...point, dy: Math.sign(event.deltaY) });
             }}
             onKeyDown={(event) => {
               if (!held || event.metaKey || event.ctrlKey || event.altKey) return;
@@ -178,7 +208,7 @@ export default function ComputerView() {
               onError={() => void load()}
             />
           </button>
-        </>
+        </div>
       ) : (
         <>
           <p className="chat-computer-status">The computer sleeps. It keeps its sign-ins and its files.</p>

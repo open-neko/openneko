@@ -15,6 +15,10 @@
   z-index: 210;
 }
 
+[data-slot="tooltip-content"] {
+  z-index: 220;
+}
+
 [data-ui-field-control] {
   min-height: var(--control-md);
 }
@@ -41,7 +45,7 @@
 
 [data-slot="input-group"]:has(:focus-visible) {
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--focus-ring);
+  box-shadow: var(--ring-focus);
 }
 
 [data-ui-action-group] {
@@ -64,7 +68,7 @@
   color: var(--bg);
   font-family: var(--font-body), Manrope, sans-serif;
   font-size: var(--type-body-sm);
-  font-weight: 700;
+  font-weight: var(--weight-bold);
 }
 
 .skip-to-main:focus {

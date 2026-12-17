@@ -13,7 +13,18 @@ export const ACCEPTED_ATTACHMENT_EXTENSIONS = [
   ".tsv",
   ".txt",
   ".xlsx",
+  ".png",
+  ".jpg",
+  ".jpeg",
+  ".gif",
+  ".webp",
 ];
+
+const PICTURE = /\.(png|jpe?g|gif|webp)$/i;
+
+export function isPicture(name: string): boolean {
+  return PICTURE.test(name);
+}
 export const ACCEPTED_ATTACHMENT_SUFFIXES = new Set(ACCEPTED_ATTACHMENT_EXTENSIONS);
 
 export function fileExtension(name: string): string {

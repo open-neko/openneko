@@ -2,11 +2,6 @@
   display: flex;
   flex-direction: column;
   min-width: 0;
-  overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-inner);
-  background: var(--card);
-  box-shadow: var(--shadow);
 }
 
 .work-tool-head {
@@ -32,7 +27,7 @@
   color: var(--text);
   font-family: var(--font-display), "Archivo", sans-serif;
   font-size: var(--type-subsection);
-  font-weight: 800;
+  font-weight: var(--weight-heavy);
   letter-spacing: -0.01em;
   line-height: var(--leading-heading);
   text-overflow: ellipsis;

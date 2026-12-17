@@ -12,6 +12,8 @@ import { SOURCE_TYPES, sourceType } from "./sourceTypes";
 import { writeConfig, type WriteState } from "./configWrite";
 import { WriteStatus } from "./WriteStatus";
 import TableAccessPanel from "./TableAccessPanel";
+import { confirmDialog } from "@/components/ConfirmModal";
+import { Card } from "@/components/ui/card";
 
 export type ConfigSource = {
   name: string;
@@ -190,7 +192,13 @@ export default function SourcesPanel({ secrets, onChanged }: { secrets: SecretCh
 
   async function remove(source: ConfigSource) {
     const files = source.kind === "file" ? " OpenNeko also deletes the files uploaded for it." : "";
-    if (!window.confirm(`Remove the source ${source.name}? People and workflows can no longer read it.${files}`)) return;
+    const ok = await confirmDialog({
+      title: `Remove the source ${source.name}?`,
+      description: `People and workflows can no longer read it.${files}`,
+      confirmLabel: "Remove source",
+      destructive: true,
+    });
+    if (!ok) return;
     if (await writeConfig(SOURCES, { action: "remove_source", name: source.name }, setState)) await refresh();
   }
 
@@ -206,7 +214,7 @@ export default function SourcesPanel({ secrets, onChanged }: { secrets: SecretCh
   const secretPrompt = keyPair ? "Select a saved private key" : (type.secretLabel ?? "Select a saved password");
 
   return (
-    <section className="settings-card" aria-labelledby="sources-title">
+    <Card as="section" className="settings-card" aria-labelledby="sources-title">
       <div className="settings-card-head">
         <div>
           <h2 id="sources-title" className="settings-card-title">
@@ -410,6 +418,6 @@ export default function SourcesPanel({ secrets, onChanged }: { secrets: SecretCh
       <div className="mt-3">
         <WriteStatus state={state} />
       </div>
-    </section>
+    </Card>
   );
 }

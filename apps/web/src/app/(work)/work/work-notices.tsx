@@ -3,12 +3,15 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Alert } from "@/components/ui/alert";
+import { Card } from "@/components/ui/card";
 import { Disclosure } from "@/components/ui/disclosure";
 import { Skeleton } from "@/components/ui/skeleton";
 import { presentWorkFailure } from "@/lib/work-failure";
 import type { OfflineQueueLosses, QueuedQuestion } from "./work-offline-queue";
 import type { HeldBlock } from "./work-streaming-text";
 import type { WorkEvent } from "./work-types";
+import { Tooltip } from "@/components/ui/tooltip";
 
 const ANSWER_CARD_PLACEHOLDER_MS = 60_000;
 
@@ -58,22 +61,22 @@ const HELD_BLOCK_LABEL: Record<HeldBlock, string> = {
 /** Stands in for a table, code block or card until the agent completes it. */
 export function StreamingBlockPlaceholder({ block }: { block: HeldBlock }) {
   return (
-    <div className="work-block-pending" role="status" aria-live="polite" data-block={block}>
+    <Card padding="compact" className="work-block-pending" role="status" aria-live="polite" data-block={block}>
       <div className="answer-draft-note">
         <span className="answer-draft-pulse" aria-hidden="true" />
         {HELD_BLOCK_LABEL[block]}
       </div>
       <Skeleton className="h-10" />
-    </div>
+    </Card>
   );
 }
 
 export function WorkFailureNotice({ message }: { message: string }) {
   const failure = presentWorkFailure(message);
   return (
-    <div
-      className="rounded-2xl border border-warn/40 bg-warn-soft px-3 py-2.5 text-ui-body-sm text-warn-ink"
-      role="alert"
+    <Alert
+      variant="warning"
+      className="gap-0 rounded-2xl border border-warn/40 py-2.5 text-ui-body-sm"
     >
       <p className="font-semibold">{failure.summary}</p>
       <Disclosure
@@ -84,7 +87,7 @@ export function WorkFailureNotice({ message }: { message: string }) {
           {failure.detail}
         </p>
       </Disclosure>
-    </div>
+    </Alert>
   );
 }
 
@@ -142,9 +145,11 @@ export function OfflineFailedElsewhere({ items }: { items: readonly QueuedQuesti
       </span>
       {[...chats].map(([href, content]) => (
         <Button key={href} asChild size="sm" variant="secondary">
-          <Link href={href} title={content}>
-            Open “{content.length > 32 ? `${content.slice(0, 31)}…` : content}”
-          </Link>
+          <Tooltip content={content}>
+            <Link href={href}>
+              Open “{content.length > 32 ? `${content.slice(0, 31)}…` : content}”
+            </Link>
+          </Tooltip>
         </Button>
       ))}
     </div>

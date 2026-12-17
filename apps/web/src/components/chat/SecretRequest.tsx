@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useId, useState } from "react";
+import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Alert } from "@/components/ui/alert";
 import { Field, Input } from "@/components/ui/field";
 import { useSession } from "@/lib/session-client";
 
@@ -88,7 +90,9 @@ export function SecretRequest({ request, onSaved }: { request: Request; onSaved:
   }
   const ready = request.fields.every((field) => (values[field.name] ?? "").trim() !== "");
   return (
-    <form
+    <Card
+      as="form"
+      padding="compact"
       className="secret-request"
       autoComplete="off"
       onSubmit={(event) => {
@@ -101,9 +105,9 @@ export function SecretRequest({ request, onSaved }: { request: Request; onSaved:
         These values go to your vault. Your bot types them on {request.site} and never reads them.
       </p>
       {error ? (
-        <div className="rounded-control bg-danger-soft px-3 py-2 text-ui-body-sm text-danger" role="alert">
+        <Alert variant="destructive" className="text-ui-body-sm">
           {error}
-        </div>
+        </Alert>
       ) : null}
       {request.fields.map((field) => (
         <Field key={field.name} label={field.label} htmlFor={`${id}-${field.name}`}>
@@ -123,6 +127,6 @@ export function SecretRequest({ request, onSaved }: { request: Request; onSaved:
           {busy ? "Saving…" : "Save to vault"}
         </Button>
       </div>
-    </form>
+    </Card>
   );
 }

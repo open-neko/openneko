@@ -1,6 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import type { MessageQuote, MessageRecord } from "./work-types";
 
 export const OFFLINE_QUEUE_STORAGE_PREFIX = "openneko.work.offlineQueue";
 const USER_KEY_PREFIX = `${OFFLINE_QUEUE_STORAGE_PREFIX}.user.`;
@@ -22,6 +23,8 @@ export type QueuedQuestion = {
   attempts?: number;
   retryAt?: number;
   error?: string;
+  /** The message that the question replies to. */
+  replyTo?: MessageQuote;
 };
 
 export type OfflineQueueLosses = { expired: number; otherUser: number };
@@ -56,6 +59,20 @@ function currentStore(): { store: Storage | null; key: string; memoryOnly?: bool
   return { store: webStorage("sessionStorage"), key: PENDING_KEY };
 }
 
+function quoteOf(value: unknown): MessageQuote | null {
+  if (!value || typeof value !== "object") return null;
+  const quote = value as Partial<MessageQuote>;
+  if (
+    typeof quote.id !== "string" ||
+    (quote.role !== "user" && quote.role !== "assistant") ||
+    typeof quote.author !== "string" ||
+    typeof quote.excerpt !== "string"
+  ) {
+    return null;
+  }
+  return { id: quote.id, role: quote.role, author: quote.author, excerpt: quote.excerpt };
+}
+
 function parseQueue(raw: string | null): { items: QueuedQuestion[]; expired: number } {
   const items: QueuedQuestion[] = [];
   let expired = 0;
@@ -87,6 +104,7 @@ function parseQueue(raw: string | null): { items: QueuedQuestion[]; expired: num
       expired += 1;
       continue;
     }
+    const replyTo = quoteOf(candidate.replyTo);
     items.push({
       id: candidate.id,
       threadId: candidate.threadId,
@@ -101,6 +119,7 @@ function parseQueue(raw: string | null): { items: QueuedQuestion[]; expired: num
         ? { retryAt: Math.min(candidate.retryAt, now + OFFLINE_RETRY_MAX_MS) }
         : {}),
       ...(typeof candidate.error === "string" ? { error: candidate.error } : {}),
+      ...(replyTo ? { replyTo } : {}),
     });
   }
   return { items, expired };
@@ -403,6 +422,7 @@ export function enqueueOfflineQuestion(input: {
   threadBase: "/work" | "/chat/t";
   content: string;
   createdAt?: string;
+  replyTo?: MessageQuote | null;
 }): QueuedQuestion {
   ensureInitialized();
   const items = readItems();
@@ -421,6 +441,7 @@ export function enqueueOfflineQuestion(input: {
     content: input.content,
     createdAt: input.createdAt ?? new Date().toISOString(),
     status: "waiting",
+    ...(input.replyTo ? { replyTo: input.replyTo } : {}),
   };
   writeItems([...items, item]);
   return item;
@@ -443,6 +464,18 @@ export async function cancelOfflineQuestion(id: string): Promise<boolean> {
     writeItems(items.filter((item) => item.id !== id));
     return true;
   });
+}
+
+/** The queued question as a message of the person, with its quote. */
+export function queuedMessage(item: QueuedQuestion, id = item.id): MessageRecord {
+  return {
+    id,
+    runId: null,
+    role: "user",
+    content: item.content,
+    createdAt: item.createdAt,
+    replyTo: item.replyTo ?? null,
+  };
 }
 
 function threadKey(item: QueuedQuestion): string {

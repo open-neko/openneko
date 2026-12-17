@@ -2,13 +2,15 @@
 
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { SkeletonList } from "@/components/ui/skeleton";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import AppHeader from "@/components/AppHeader";
 import CreatorCredit from "@/components/CreatorCredit";
 import PageHeading from "@/components/PageHeading";
 import SectionNav from "@/components/SectionNav";
 import { Button } from "@/components/ui/button";
 import { Badge, type BadgeVariant } from "@/components/ui/badge";
+import { Row, RowList } from "@/components/ui/row-list";
+import { Alert } from "@/components/ui/alert";
 import { SearchInput } from "@/components/ui/search-input";
 import { Segment, SegmentedControl } from "@/components/ui/tabs";
 import { matchesListSearch } from "@/lib/list-search";
@@ -140,7 +142,6 @@ export default function RunsPage() {
 }
 
 function RunsPageInner() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const initial = searchParams?.get("status");
   const [filter, setFilter] = useState<StatusFilter>(
@@ -236,9 +237,7 @@ function RunsPageInner() {
         </SegmentedControl>
 
         {error ? (
-          <div className="py-[50px] text-center text-sm text-danger">
-            {error}
-          </div>
+          <Alert variant="destructive">{error}</Alert>
         ) : !data ? (
           <SkeletonList rows={5} variant="row" label="Loading runs" />
         ) : visibleRuns.length === 0 ? (
@@ -246,83 +245,58 @@ function RunsPageInner() {
             {query ? "No runs match this search." : "No workflow runs yet."}
           </div>
         ) : (
-          <ul className="list-none p-0 m-0 flex flex-col gap-2.5">
+          <RowList framed>
             {visibleRuns.slice(0, shown).map((run) => (
-              <li key={run.id}>
-                <Button
-                  variant="secondary"
-                  size="md"
-                  className="!min-h-0 w-full !items-stretch !justify-start !whitespace-normal !rounded-2xl px-4 py-3.5 text-left hover:shadow-soft"
-                  onClick={() => router.push(`/runs/${run.id}`)}
-                >
-                  <div className="flex w-full min-w-0 flex-1 flex-col gap-3">
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="font-semibold text-text">
-                            {run.workflow.name}
-                          </span>
-                          <span className="font-mono text-ui-caption text-text3">
-                            {run.triggerKind}
-                            {run.chainDepth > 0
-                              ? ` · chain ${run.chainDepth}`
-                              : ""}
-                          </span>
-                          {run.triggerKind === "api" && run.executionMode ? (
-                            <Badge
-                              variant={
-                                run.executionMode === "batch"
-                                  ? "success"
-                                  : "muted"
-                              }
-                            >
-                              {run.executionMode}
-                            </Badge>
-                          ) : null}
-                        </div>
-                        <p className="mt-1.5 mb-0 text-ui-body-sm leading-[1.45] text-text2 line-clamp-2">
-                          {describeRun(run)}
-                        </p>
-                      </div>
-                      <Badge variant={statusVariant(run.status)}>
-                        {statusLabel(run.status)}
+              <Row
+                key={run.id}
+                href={`/runs/${run.id}`}
+                className="[&>a]:items-start"
+                title={
+                  <span className="flex flex-wrap items-center gap-2">
+                    <span className="font-semibold text-text">{run.workflow.name}</span>
+                    <span className="font-mono text-ui-caption font-normal text-text3">
+                      {run.triggerKind}
+                      {run.chainDepth > 0 ? ` · chain ${run.chainDepth}` : ""}
+                    </span>
+                    {run.triggerKind === "api" && run.executionMode ? (
+                      <Badge variant={run.executionMode === "batch" ? "success" : "muted"}>
+                        {run.executionMode}
                       </Badge>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-1.5 text-ui-caption text-text3">
-                      <span className="tabular-nums">
-                        {formatRelative(run.createdAt)}
-                      </span>
+                    ) : null}
+                  </span>
+                }
+                meta={
+                  <>
+                    <span className="mt-1 leading-[1.45] line-clamp-2">{describeRun(run)}</span>
+                    <span className="mt-2 flex flex-wrap items-center gap-1.5 text-ui-caption text-text3">
+                      <span className="tabular-nums">{formatRelative(run.createdAt)}</span>
                       <span className="text-text3/70">·</span>
-                      <span className="tabular-nums">
-                        {formatDuration(run.durationMs)}
+                      <span className="tabular-nums">{formatDuration(run.durationMs)}</span>
+                      <span className="text-text3/70">·</span>
+                      <span>
+                        {run.outputCount} {run.outputCount === 1 ? "finding" : "findings"}
                       </span>
                       <span className="text-text3/70">·</span>
                       <span>
-                        {run.outputCount}{" "}
-                        {run.outputCount === 1 ? "finding" : "findings"}
-                      </span>
-                      <span className="text-text3/70">·</span>
-                      <span>
-                        {run.actionCount}{" "}
-                        {run.actionCount === 1 ? "action" : "actions"}
+                        {run.actionCount} {run.actionCount === 1 ? "action" : "actions"}
                       </span>
                       {run.pendingActionCount > 0 && (
                         <>
                           <span className="text-text3/70">·</span>
-                          <span className="text-warn-ink font-semibold">
+                          <span className="font-semibold text-warn-ink">
                             {run.pendingActionCount} awaiting you
                           </span>
                         </>
                       )}
-                      <span className="ml-auto text-ui-caption text-text3">
-                        →
-                      </span>
-                    </div>
-                  </div>
-                </Button>
-              </li>
+                    </span>
+                  </>
+                }
+                trailing={
+                  <Badge variant={statusVariant(run.status)}>{statusLabel(run.status)}</Badge>
+                }
+              />
             ))}
-          </ul>
+          </RowList>
         )}
         {data && visibleRuns.length > shown ? (
           <div className="mt-4 flex justify-center">

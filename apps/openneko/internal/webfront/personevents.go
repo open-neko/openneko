@@ -11,7 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// personEvent is one notice on the person_event channel: a chat, a run, a
+// personEvent is one notice on the person_event channel: a chat, a run, a reaction, a
 // bot, a computer, a workflow run, an approval or the profile changed. It names ids only; the client reads the change
 // through the API.
 type personEvent struct {

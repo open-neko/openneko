@@ -8,6 +8,7 @@ import { adminApi } from "@/components/admin/admin-api";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { confirmDialog } from "@/components/ConfirmModal";
 
 const STATUS_LABEL: Record<DeviceRow["status"], string> = {
   active: "Signed in",
@@ -22,7 +23,13 @@ export function DevicesPanel({ devices }: { devices: DeviceRow[] }) {
   const active = devices.filter((d) => d.status === "active").length;
 
   async function revoke(device: DeviceRow) {
-    if (!window.confirm(`Revoke ${device.name}? ${device.userEmail} must sign in on it again.`)) return;
+    const ok = await confirmDialog({
+      title: `Revoke ${device.name}?`,
+      description: `${device.userEmail} must sign in on it again.`,
+      confirmLabel: "Revoke device",
+      destructive: true,
+    });
+    if (!ok) return;
     setBusy(device.id);
     setError(null);
     const result = await adminApi(`/api/v1/admin/devices/${device.id}`, "DELETE");
@@ -41,7 +48,7 @@ export function DevicesPanel({ devices }: { devices: DeviceRow[] }) {
           </p>
         </div>
         <div className="settings-source">
-          <strong className="is-ok">{active} signed in</strong>
+          <Badge variant="success">{active} signed in</Badge>
         </div>
       </div>
       <AdminError message={error} />

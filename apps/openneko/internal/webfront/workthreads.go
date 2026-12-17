@@ -653,7 +653,12 @@ type bundleMessage struct {
 	Content   string  `json:"content"`
 	CreatedAt string  `json:"createdAt"`
 	// AuthorBotID names the bot that wrote a message of a group chat.
-	AuthorBotID *string `json:"authorBotId,omitempty"`
+	AuthorBotID *string     `json:"authorBotId,omitempty"`
+	ReplyTo     *replyQuote `json:"replyTo,omitempty"`
+	// Reaction is the emoji of the reader on a bot message.
+	Reaction *string `json:"reaction,omitempty"`
+	// BotReactions are the emoji of bots on a message of the person.
+	BotReactions json.RawMessage `json:"botReactions,omitempty"`
 }
 
 type orderedEvents struct {
@@ -703,7 +708,7 @@ func (a *API) workThread(w http.ResponseWriter, r *http.Request) {
 	if n, ok := jsNumber(r.URL.Query().Get("limit")); ok && n >= 1 && n == math.Trunc(n) && !math.IsInf(n, 0) {
 		limit, page = int(math.Min(n, threadPageMax)), true
 	}
-	bundle, found, err := a.threadBundle(ctx, act.OrgID, id, page, limit, r.URL.Query().Get("before"))
+	bundle, found, err := a.threadBundle(ctx, act.OrgID, act.UserID, id, page, limit, r.URL.Query().Get("before"))
 	if err != nil {
 		a.fail(w, r, err)
 		return
@@ -753,7 +758,7 @@ func (a *API) runStartedAt(ctx context.Context, orgID, runID string) (*time.Time
 }
 
 // threadBundle is getWorkThreadBundle() in packages/llm/src/work/store.ts.
-func (a *API) threadBundle(ctx context.Context, orgID, threadID string, page bool, limit int, before string) (*threadBundle, bool, error) {
+func (a *API) threadBundle(ctx context.Context, orgID, userID, threadID string, page bool, limit int, before string) (*threadBundle, bool, error) {
 	var b threadBundle
 	var created, updated, last time.Time
 	err := a.DB.QueryRow(ctx, `select id::text, title, backend_state, created_at, updated_at, last_message_at from work_thread where org_id = $1 and id = $2`,
@@ -770,8 +775,20 @@ func (a *API) threadBundle(ctx context.Context, orgID, threadID string, page boo
 		b.Thread.BackendState = storedJSON("{}")
 	}
 
-	messageSQL := `select id::text, run_id::text, role, content, created_at, author_bot_id::text from work_message where org_id = $1 and thread_id = $2`
-	messageArgs := []any{orgID, threadID}
+	messageSQL := `select m.id::text, m.run_id::text, m.role, m.content, m.created_at, m.author_bot_id::text,
+			q.id::text, q.role, q.content, case when q.role = 'user' then coalesce(nullif(u.name, ''), u.email, '')
+				else coalesce(qb.name, tb.name, '') end, x.emoji,
+			(select json_agg(json_build_object('botId', r.bot_id, 'name', rb.name, 'emoji', r.emoji) order by r.created_at)
+				from work_message_bot_reaction r join bot rb on rb.id = r.bot_id where r.message_id = m.id)
+		from work_message m
+		join work_thread t on t.id = m.thread_id
+		left join work_message q on q.id = m.reply_to_id
+		left join bot qb on qb.id = q.author_bot_id
+		left join lateral (select name from bot where thread_id = t.id order by created_at limit 1) tb on true
+		left join app_user u on u.id = t.created_by_user_id
+		left join work_message_reaction x on x.message_id = m.id and x.user_id = $3
+		where m.org_id = $1 and m.thread_id = $2`
+	messageArgs := []any{orgID, threadID, userID}
 	eventFilter := ""
 	var runIDs []string
 	if !page {
@@ -816,8 +833,8 @@ func (a *API) threadBundle(ctx context.Context, orgID, threadID string, page boo
 		for _, run := range b.Runs {
 			runIDs = append(runIDs, run.ID)
 		}
-		messageSQL += ` and (run_id = any($3::uuid[]) or (run_id is null and ($4::timestamptz is null or created_at >= $4)
-			and ($5::timestamptz is null or created_at < $5)))`
+		messageSQL += ` and (m.run_id = any($4::uuid[]) or (m.run_id is null and ($5::timestamptz is null or m.created_at >= $5)
+			and ($6::timestamptz is null or m.created_at < $6)))`
 		messageArgs = append(messageArgs, runIDs, lower, upper)
 		eventFilter = ` and run_id = any($3::uuid[])`
 	}
@@ -825,15 +842,24 @@ func (a *API) threadBundle(ctx context.Context, orgID, threadID string, page boo
 		b.Runs = []bundleRun{}
 	}
 
-	rows, err := a.DB.Query(ctx, messageSQL+` order by created_at`, messageArgs...)
+	rows, err := a.DB.Query(ctx, messageSQL+` order by m.created_at`, messageArgs...)
 	if err != nil {
 		return nil, false, err
 	}
 	b.Messages, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (bundleMessage, error) {
 		var m bundleMessage
 		var at time.Time
-		err := row.Scan(&m.ID, &m.RunID, &m.Role, &m.Content, &at, &m.AuthorBotID)
+		var quoteID, quoteRole, quoteText, quoteAuthor *string
+		var botReactions []byte
+		err := row.Scan(&m.ID, &m.RunID, &m.Role, &m.Content, &at, &m.AuthorBotID, &quoteID, &quoteRole, &quoteText, &quoteAuthor, &m.Reaction, &botReactions)
+		if len(botReactions) > 0 {
+			m.BotReactions = botReactions
+		}
 		m.CreatedAt = jsTime(at)
+		if quoteID != nil {
+			m.ReplyTo = &replyQuote{ID: *quoteID, Role: deref(quoteRole), Author: deref(quoteAuthor),
+				Excerpt: messageExcerpt(deref(quoteText), replyExcerptMax)}
+		}
 		return m, err
 	})
 	if err != nil {

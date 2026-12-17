@@ -3,18 +3,23 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
-import { ChevronLeft, Monitor } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { ChevronLeft, Monitor, PanelRight, Trash2 } from "lucide-react";
 import type { RailIdentity } from "@/components/AppRail";
-import { ButtonLink } from "@/components/ui/button";
+import { Button, ButtonLink } from "@/components/ui/button";
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { MenuItem, OverflowMenu } from "@/components/ui/overflow-menu";
 import { confirmDialog } from "@/components/ConfirmModal";
 import { BotAvatar } from "./BotAvatar";
 import { BotMoodProvider, useBotMood } from "./bot-mood";
+import { BotPanel, GroupPanel } from "./BotPanel";
 import { ChatSidebar } from "./ChatSidebar";
 import { NekoStyleProvider } from "./neko-style";
 import { initials } from "@/lib/initials";
 import { BotsProvider, useBots } from "./useBots";
+import { useBotDetail } from "./useBotDetail";
+import { botStatusLine } from "@/lib/bot-status";
+import { Tooltip } from "@/components/ui/tooltip";
 
 function GroupChip({ threadId }: { threadId: string }) {
   const { groups, reload } = useBots();
@@ -44,6 +49,7 @@ function GroupChip({ threadId }: { threadId: string }) {
       {group.name}
       <OverflowMenu label={`More actions for ${group.name}`}>
         <MenuItem danger onSelect={() => void remove()}>
+          <Trash2 aria-hidden="true" strokeWidth={1.9} />
           Delete group
         </MenuItem>
       </OverflowMenu>
@@ -58,17 +64,34 @@ function BotChip({ threadId }: { threadId: string }) {
   if (!current && groups.some((g) => g.threadId === threadId)) return <GroupChip threadId={threadId} />;
   if (!current) return <span className="chat-bot-chip" />;
   return (
-    <Link href={`/chat/bots/${current.id}`} className="chat-bot-chip" title={`About ${current.name}`}>
-      <BotAvatar
-        coat={current.coat}
-        pattern={current.pattern}
-        size={32}
-        state={state}
-        aria-hidden
-      />
-      {current.name}
-    </Link>
+    <Tooltip content={`About ${current.name}`}>
+      <Link href={`/chat/bots/${current.id}`} className="chat-bot-chip">
+        <BotAvatar
+          coat={current.coat}
+          pattern={current.pattern}
+          size={32}
+          state={state}
+          aria-hidden
+        />
+        <span className="chat-bot-chip-text">
+          {current.name}
+          <BotStatus botId={current.id} running={current.running || (state !== "idle" && state !== "error")} />
+        </span>
+      </Link>
+    </Tooltip>
   );
+}
+
+function BotStatus({ botId, running }: { botId: string; running: boolean }) {
+  const { detail } = useBotDetail(botId);
+  const line = useMemo(() => {
+    const nextAts = [
+      ...(detail?.schedules ?? []).filter((s) => s.enabled).map((s) => s.nextAt),
+      ...(detail?.goals ?? []).filter((g) => g.state === "active").map((g) => g.nextAt),
+    ];
+    return botStatusLine({ running, nextAts, now: new Date() });
+  }, [detail, running]);
+  return <span className="chat-bot-status">{line}</span>;
 }
 
 function ComputerLink() {
@@ -87,18 +110,122 @@ function ComputerLink() {
   }, []);
   if (!available) return null;
   return (
-    <ButtonLink href="/chat/computer" variant="ghost" size="icon" aria-label="Your computer" title="Your computer">
-      <Monitor aria-hidden="true" strokeWidth={2} />
-    </ButtonLink>
+    <Tooltip content="Your computer">
+      <ButtonLink href="/chat/computer" variant="ghost" size="icon" aria-label="Your computer">
+        <Monitor aria-hidden="true" strokeWidth={2} />
+      </ButtonLink>
+    </Tooltip>
   );
 }
 
 function YouLink({ identity }: { identity?: RailIdentity }) {
   const label = identity?.user?.name || identity?.user?.email || "You";
   return (
-    <Link href="/profile" className="chat-you-chip chat-you-phone" aria-label="You" title="You">
-      <span className="chat-you-avatar" aria-hidden="true">{initials(label)}</span>
-    </Link>
+    <Tooltip content="You">
+      <Link href="/profile" className="chat-you-chip chat-you-phone" aria-label="You">
+        <span className="chat-you-avatar" aria-hidden="true">{initials(label)}</span>
+      </Link>
+    </Tooltip>
+  );
+}
+
+const PANEL_WIDE_QUERY = "(min-width: 1281px)";
+const PANEL_KEY = "openneko.bot-panel";
+
+/** The panel is a column on a wide screen and a sheet on a narrow one. It starts closed. A person's choice on a wide screen stays. */
+function usePanel() {
+  const [wide, setWide] = useState(false);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const query = window.matchMedia(PANEL_WIDE_QUERY);
+    const read = () => {
+      setWide(query.matches);
+      setOpen(query.matches && window.localStorage.getItem(PANEL_KEY) === "open");
+    };
+    read();
+    query.addEventListener("change", read);
+    return () => query.removeEventListener("change", read);
+  }, []);
+  function change(next: boolean) {
+    setOpen(next);
+    if (wide) window.localStorage.setItem(PANEL_KEY, next ? "open" : "closed");
+  }
+  return { wide, open, change };
+}
+
+function ChatFrame({ identity, children }: { identity?: RailIdentity; children: React.ReactNode }) {
+  const pathname = usePathname() ?? "/chat";
+  const inThread = pathname.startsWith("/chat/t");
+  const onYou = pathname.startsWith("/profile");
+  const inSubpage = inThread || onYou || pathname.startsWith("/chat/bots") || pathname.startsWith("/chat/groups") || pathname.startsWith("/chat/computer");
+  const threadId = pathname.match(/^\/chat\/t\/([^/]+)/)?.[1] ?? null;
+  const { bots, groups } = useBots();
+  const bot = threadId ? (bots?.find((b) => b.threadId === threadId) ?? null) : null;
+  const group = threadId && !bot ? (groups.find((g) => g.threadId === threadId) ?? null) : null;
+  const panel = usePanel();
+  const hasPanel = Boolean(bot || group);
+  const docked = hasPanel && panel.wide && panel.open;
+  const title = bot ? `Activity and library of ${bot.name}` : group ? `Library of ${group.name}` : "";
+  const body = (onClose?: () => void) =>
+    bot ? <BotPanel key={bot.id} bot={bot} onClose={onClose} /> : group ? <GroupPanel key={group.threadId} group={group} onClose={onClose} /> : null;
+
+  return (
+    <div className={`chat-frame${docked ? " has-panel" : ""}`}>
+      <ChatSidebar activeThreadId={threadId} identity={identity} onYou={onYou} />
+      <div className="chat-main">
+        <header className={`chat-topbar${threadId ? "" : " is-bare"}`}>
+          {inSubpage ? (
+            <Tooltip content="Back to chats">
+              <ButtonLink
+                href="/chat"
+                variant="ghost"
+                size="icon"
+                className={inThread ? "chat-back-phone" : undefined}
+                aria-label="Back to chats"
+              >
+                <ChevronLeft aria-hidden="true" strokeWidth={2} />
+              </ButtonLink>
+            </Tooltip>
+          ) : (
+            <Link href="/chat" className="chat-brand chat-brand-phone">
+              <Image src="/cat.png" alt="" width={24} height={25} />
+              <span>OpenNeko</span>
+            </Link>
+          )}
+          {threadId ? <BotChip threadId={threadId} /> : null}
+          {threadId && !hasPanel ? <ComputerLink /> : null}
+          {hasPanel && !docked ? (
+            <Tooltip content={bot ? "Activity and library" : "Library"}>
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={title}
+                aria-expanded={panel.open}
+                onClick={() => panel.change(true)}
+              >
+                <PanelRight aria-hidden="true" strokeWidth={2} />
+              </Button>
+            </Tooltip>
+          ) : null}
+          {onYou ? null : <YouLink identity={identity} />}
+        </header>
+        <div className="chat-shell">{children}</div>
+      </div>
+      {docked ? (
+        <aside className="chat-panel" aria-label={title}>
+          {body(() => panel.change(false))}
+        </aside>
+      ) : null}
+      {hasPanel && !panel.wide ? (
+        <Sheet open={panel.open} onOpenChange={panel.change}>
+          <SheetContent side="right" className="chat-panel-sheet">
+            <SheetTitle className="sr-only">{bot?.name ?? group?.name}</SheetTitle>
+            <SheetDescription className="sr-only">{bot ? "The routines, the computer and the files of this bot." : "The files of this group."}</SheetDescription>
+            {body()}
+          </SheetContent>
+        </Sheet>
+      ) : null}
+    </div>
   );
 }
 
@@ -109,44 +236,11 @@ export default function ChatShell({
   identity?: RailIdentity;
   children: React.ReactNode;
 }) {
-  const pathname = usePathname() ?? "/chat";
-  const inThread = pathname.startsWith("/chat/t");
-  const onYou = pathname.startsWith("/profile");
-  const inSubpage = inThread || onYou || pathname.startsWith("/chat/bots") || pathname.startsWith("/chat/groups") || pathname.startsWith("/chat/computer");
-  const threadId = pathname.match(/^\/chat\/t\/([^/]+)/)?.[1] ?? null;
-
   return (
     <NekoStyleProvider>
       <BotsProvider>
         <BotMoodProvider>
-        <div className="chat-frame">
-          <ChatSidebar activeThreadId={threadId} identity={identity} onYou={onYou} />
-          <div className="chat-main">
-            <header className={`chat-topbar${threadId ? "" : " is-bare"}`}>
-              {inSubpage ? (
-                <ButtonLink
-                  href="/chat"
-                  variant="ghost"
-                  size="icon"
-                  className={inThread ? "chat-back-phone" : undefined}
-                  aria-label="Back to chats"
-                  title="Back to chats"
-                >
-                  <ChevronLeft aria-hidden="true" strokeWidth={2} />
-                </ButtonLink>
-              ) : (
-                <Link href="/chat" className="chat-brand chat-brand-phone">
-                  <Image src="/cat.png" alt="" width={24} height={25} />
-                  <span>OpenNeko</span>
-                </Link>
-              )}
-              {threadId ? <BotChip threadId={threadId} /> : null}
-              {threadId ? <ComputerLink /> : null}
-              {onYou ? null : <YouLink identity={identity} />}
-            </header>
-            <div className="chat-shell">{children}</div>
-          </div>
-        </div>
+          <ChatFrame identity={identity}>{children}</ChatFrame>
         </BotMoodProvider>
       </BotsProvider>
     </NekoStyleProvider>

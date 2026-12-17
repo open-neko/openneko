@@ -57,7 +57,7 @@ body:has(.app-rail-wrap) .app-header.has-context {
   right: 16px;
   font-family: var(--font-body), 'Manrope', sans-serif;
   font-size: var(--type-label);
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
   color: var(--success-ink);
   background: var(--success);
   border: 1px solid color-mix(in srgb, var(--success) 80%, var(--success-mid));
@@ -65,14 +65,14 @@ body:has(.app-rail-wrap) .app-header.has-context {
   letter-spacing: 0.1px;
   line-height: 1;
   padding: 6px 10px;
-  border-radius: 999px;
-  box-shadow: 0 2px 8px rgba(17, 55, 25, 0.08);
+  border-radius: var(--radius-pill);
+  box-shadow: var(--shadow-accent);
   z-index: 110;
   transition: background 0.18s, box-shadow 0.18s, transform 0.18s;
 }
 .creator-credit:hover {
   background: color-mix(in srgb, var(--success) 88%, var(--success-mid));
-  box-shadow: 0 4px 14px rgba(17, 55, 25, 0.16);
+  box-shadow: var(--shadow-accent-hover);
   transform: translateY(-1px);
 }
 @media (min-width: 1200px) {
@@ -99,9 +99,9 @@ body:has(.app-rail-wrap) .app-header.has-context {
   text-decoration: none;
   color: var(--text2);
   font-size: var(--type-body);
-  font-weight: 500;
+  font-weight: var(--weight-medium);
   border: 1px solid transparent;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   padding: 7px 12px;
   transition: color 0.18s, background 0.18s, border-color 0.18s;
   background: transparent;
@@ -111,14 +111,14 @@ body:has(.app-rail-wrap) .app-header.has-context {
 .settings-link:hover,
 .settings-backlink:hover {
   color: var(--text);
-  background: rgba(20,18,12,0.04);
+  background: color-mix(in srgb, var(--text) 4%, transparent);
 }
 .settings-link.is-active,
 .nav-link.is-active {
   background: transparent;
   border-color: var(--border);
   color: var(--text);
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
   box-shadow: none;
 }
 .settings-link.is-active::before,
@@ -161,9 +161,6 @@ body:has(.app-rail-wrap) .app-header.has-context {
 .settings-backlink:hover .settings-backlink-arrow {
   transform: translateX(-3px);
 }
-
-/* ─── PILLS (segmented tab/selector — e.g. business-profile, role views) ─── */
-.pills { display: flex; flex-wrap: wrap; gap: 8px; }
 .pill {
   display: inline-flex;
   align-items: center;
@@ -175,11 +172,11 @@ body:has(.app-rail-wrap) .app-header.has-context {
   text-overflow: ellipsis;
   font-family: var(--font-body), 'Manrope', sans-serif;
   font-size: var(--type-body);
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
   color: var(--text2);
   background: var(--card);
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   padding: 8px 16px;
   cursor: pointer;
   white-space: nowrap;

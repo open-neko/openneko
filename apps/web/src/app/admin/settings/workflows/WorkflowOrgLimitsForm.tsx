@@ -4,6 +4,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/field";
+import { Card } from "@/components/ui/card";
 
 type Limits = { rollingTokenBudget: number; rollingCostMicrosBudget: number };
 
@@ -39,7 +40,7 @@ export default function WorkflowOrgLimitsForm({ initial }: { initial: Limits }) 
   }
 
   return (
-    <form onSubmit={save} className="settings-card grid gap-5">
+    <Card as="form" onSubmit={save} className="settings-card grid gap-5">
       <div>
         <h2 className="settings-card-title">Organization rolling budget</h2>
         <p className="settings-card-copy">Reservations for API runs in the current budget window. Per-workflow limits are set below.</p>
@@ -54,6 +55,6 @@ export default function WorkflowOrgLimitsForm({ initial }: { initial: Limits }) 
       </div>
       {error ? <p role="alert" className="text-danger">{error}</p> : null}
       <Button type="submit" variant="primary" disabled={saving} className="justify-self-end">{saving ? "Saving…" : "Save organization budget"}</Button>
-    </form>
+    </Card>
   );
 }

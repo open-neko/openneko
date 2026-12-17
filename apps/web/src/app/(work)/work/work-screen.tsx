@@ -76,8 +76,10 @@ import {
   useOfflineQueueLosses,
   useOfflineStorageBroken,
   withOfflineQueueLock,
+  queuedMessage,
   type QueuedQuestion,
 } from "./work-offline-queue";
+import { Tooltip } from "@/components/ui/tooltip";
 import { followRunEvents } from "./work-run-events";
 import { RunTimeline } from "./work-run-timeline";
 import {
@@ -88,8 +90,11 @@ import {
   runWasCancelled,
   withAssistantTimelinePlaceholders,
 } from "./work-thread";
+import { isSavedMessage, quoteOf, withReaction, withReactionsOf } from "./work-reply";
+import { seenMessageId } from "./work-seen";
 import type {
   ActiveRunStream,
+  MessageQuote,
   MessageRecord,
   PendingMemory,
   RunRecord,
@@ -192,6 +197,9 @@ export default function WorkScreen() {
       return !expanded;
     });
   };
+  const [reply, setReply] = useState<{ threadId: string | null; quote: MessageQuote } | null>(null);
+  const replyQuote = reply && reply.threadId === routeThreadId ? reply.quote : null;
+  const setReplyQuote = (quote: MessageQuote | null) => setReply(quote ? { threadId: routeThreadId, quote } : null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const mentions = useWorkMentions(draft, setDraft, textareaRef, groupBots);
   const { setMention, draftMentions, setDraftMentions } = mentions;
@@ -369,7 +377,10 @@ export default function WorkScreen() {
         if (!data || routeThreadIdRef.current !== threadId || activeRunStreamRef.current || sendingRef.current) return;
         const latest = data.runs[data.runs.length - 1];
         const known = latestRunRef.current;
-        if (!latest || (known?.id === latest.id && known.status === latest.status)) return;
+        if (!latest || (known?.id === latest.id && known.status === latest.status)) {
+          setBundle((prev) => (prev ? withReactionsOf(prev, data) : prev));
+          return;
+        }
         const nextBundle = withAssistantTimelinePlaceholders(data);
         setBundle(nextBundle);
         resumeLatestInFlightRun(threadId, nextBundle);
@@ -377,11 +388,19 @@ export default function WorkScreen() {
         busy = false;
       }
     };
+    const refreshReactions = async () => {
+      const data = await fetchThreadPage<ThreadBundle>(threadId);
+      if (data && routeThreadIdRef.current === threadId) {
+        setBundle((prev) => (prev ? withReactionsOf(prev, data) : prev));
+      }
+    };
     const onVisible = () => void refresh();
     document.addEventListener("visibilitychange", onVisible);
     const stop = onPersonEvent((event) => {
       if (event.type === "resync" || ((event.type === "run" || event.type === "message") && event.threadId === threadId)) {
         void refresh();
+      } else if (event.type === "reactions" && event.threadId === threadId) {
+        void refreshReactions();
       }
     });
     return () => {
@@ -687,6 +706,7 @@ export default function WorkScreen() {
     content: string,
     targetThreadId: string | null,
     clientRequestId?: string,
+    replyTo: MessageQuote | null = null,
   ) {
     reportNetworkOffline();
     enqueueOfflineQuestion({
@@ -694,7 +714,9 @@ export default function WorkScreen() {
       threadId: targetThreadId,
       threadBase,
       content,
+      replyTo,
     });
+    setReplyQuote(null);
     setDraft("");
     setFiles([]);
     setDraftMentions([]);
@@ -725,12 +747,13 @@ export default function WorkScreen() {
       const res = await fetch(`/api/v1/group-chats/${group.threadId}/messages`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: trimmed }),
+        body: JSON.stringify({ message: trimmed, ...(replyQuote ? { replyTo: replyQuote.id } : {}) }),
       }).catch(() => null);
       if (!res?.ok) {
         setStreamError("The message was not sent. Try again.");
         return;
       }
+      setReplyQuote(null);
       setDraft("");
       setDraftMentions([]);
       setMention(null);
@@ -741,7 +764,7 @@ export default function WorkScreen() {
 
     if (!isBrowserOnline() && files.length === 0) {
       const offlineMessage = appendWorkMentionBlock(trimmed, selectedMentions);
-      queueQuestionOffline(offlineMessage, initialThreadId);
+      queueQuestionOffline(offlineMessage, initialThreadId, undefined, replyQuote);
       return;
     }
 
@@ -783,18 +806,21 @@ export default function WorkScreen() {
       selectedMentions,
     );
     const tempMessageId = `temp-${Date.now()}`;
+    const replyTo = replyQuote;
     const tempMessage: MessageRecord = {
       id: tempMessageId,
       runId: null,
       role: "user",
       content: message,
       createdAt: new Date().toISOString(),
+      replyTo,
     };
     setBundle((prev) =>
       prev
         ? { ...prev, messages: [...prev.messages, tempMessage] }
         : prev,
     );
+    setReplyQuote(null);
     setDraft("");
     setFiles([]);
     setDraftMentions([]);
@@ -806,10 +832,10 @@ export default function WorkScreen() {
       message,
       submittedAt,
       tempMessageId,
-      { clientRequestId },
+      { clientRequestId, replyTo },
     );
     if (!dispatched) {
-      queueQuestionOffline(message, threadId, clientRequestId);
+      queueQuestionOffline(message, threadId, clientRequestId, replyTo);
     }
   }
 
@@ -900,13 +926,7 @@ export default function WorkScreen() {
       }
       tempMessageId = `temp-${Date.now()}`;
       const now = new Date().toISOString();
-      const tempMessage: MessageRecord = {
-        id: tempMessageId,
-        runId: null,
-        role: "user",
-        content: claimed.content,
-        createdAt: claimed.createdAt || now,
-      };
+      const tempMessage = queuedMessage(claimed, tempMessageId);
       const bundleThreadId = threadId;
       setBundle((prev) =>
         prev
@@ -929,7 +949,7 @@ export default function WorkScreen() {
         claimed.content,
         performance.now(),
         tempMessageId,
-        { clientRequestId: claimed.id, claimed: true, onPosted: releaseLock, expectedUserId: queueUser },
+        { clientRequestId: claimed.id, claimed: true, onPosted: releaseLock, expectedUserId: queueUser, replyTo: claimed.replyTo },
       );
       if (!dispatched) {
         deferAfterNetworkFailure(claimed.id, threadId);
@@ -989,6 +1009,7 @@ export default function WorkScreen() {
           message: claimed.content,
           clientRequestId: claimed.id,
           expectedUserId: queueUser,
+          ...(claimed.replyTo ? { replyTo: claimed.replyTo.id } : {}),
         }),
       });
       reportNetworkOnline();
@@ -1115,6 +1136,40 @@ export default function WorkScreen() {
     threadBase,
   ]);
 
+  function startReply(message: MessageRecord, author: string) {
+    setReplyQuote(quoteOf(message, author));
+    requestAnimationFrame(() => textareaRef.current?.focus());
+  }
+
+  async function openQuote(id: string) {
+    const find = () => {
+      const wrapper = transcriptRef.current?.querySelector<HTMLElement>(`[data-message-id="${id}"]`);
+      const rows = wrapper?.querySelectorAll<HTMLElement>(".work-bubble.is-user, .work-bubble-row.is-bot-message");
+      return rows?.length ? rows[rows.length - 1] : wrapper;
+    };
+    if (!find() && bundle?.hasOlder) await loadAllOlder();
+    const target = find();
+    if (!target) return;
+    const rect = target.getBoundingClientRect();
+    const offset = rect.height > window.innerHeight * 0.6 ? 96 : (window.innerHeight - rect.height) / 2;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    window.scrollTo({ top: window.scrollY + rect.top - offset, behavior: reduce ? "auto" : "smooth" });
+    target.classList.add("chat-message-marked");
+    window.setTimeout(() => target.classList.remove("chat-message-marked"), 1600);
+  }
+
+  async function react(threadId: string, messageId: string, before: string | null, reaction: string | null) {
+    setBundle((prev) => (prev ? withReaction(prev, messageId, reaction) : prev));
+    const res = await fetch(`/api/v1/work/threads/${threadId}/messages/${messageId}/reaction`, {
+      method: reaction ? "PUT" : "DELETE",
+      headers: { "Content-Type": "application/json" },
+      ...(reaction ? { body: JSON.stringify({ emoji: reaction }) } : {}),
+    }).catch(() => null);
+    if (res?.ok) return;
+    setBundle((prev) => (prev ? withReaction(prev, messageId, before) : prev));
+    setStreamError("The reaction was not saved. Try again.");
+  }
+
   async function copyUserMessage(text: string) {
     try {
       await copyText(text);
@@ -1126,6 +1181,7 @@ export default function WorkScreen() {
   async function retryOrEditUserMessage(
     messageId: string,
     text: string,
+    replyTo: MessageQuote | null = null,
   ): Promise<void> {
     if (sending) return;
     if (!activeThreadId || !text.trim()) return;
@@ -1162,12 +1218,13 @@ export default function WorkScreen() {
                 role: "user",
                 content: text,
                 createdAt: new Date().toISOString(),
+                replyTo,
               },
             ],
           }
         : prev,
     );
-    await postAndStreamRun(threadId, text, performance.now(), tempMessageId);
+    await postAndStreamRun(threadId, text, performance.now(), tempMessageId, replyTo ? { replyTo } : undefined);
   }
 
   async function postAndStreamRun(
@@ -1176,10 +1233,11 @@ export default function WorkScreen() {
     submittedAt = performance.now(),
     tempMessageId?: string,
     request?: {
-      clientRequestId: string;
+      clientRequestId?: string;
       claimed?: boolean;
       onPosted?: () => void;
       expectedUserId?: string;
+      replyTo?: MessageQuote | null;
     },
   ): Promise<boolean> {
     // Every entry point must expose the live-run controls. Retry/edit reloads
@@ -1189,7 +1247,8 @@ export default function WorkScreen() {
     const expectedUserId = request?.expectedUserId ?? sessionUserId;
     const body = JSON.stringify({
       message,
-      ...(request ? { clientRequestId: request.clientRequestId } : {}),
+      ...(request?.clientRequestId ? { clientRequestId: request.clientRequestId } : {}),
+      ...(request?.replyTo ? { replyTo: request.replyTo.id } : {}),
       ...(expectedUserId ? { expectedUserId } : {}),
     });
     let res: Response;
@@ -1239,12 +1298,13 @@ export default function WorkScreen() {
     if (!res.ok) {
       const error = refusal?.error ?? `HTTP ${res.status}`;
       const code = refusal?.code;
-      if (request && !request.claimed && offlineSendOutcome(res.status, code) === "retry") {
+      if (request?.clientRequestId && !request.claimed && offlineSendOutcome(res.status, code) === "retry") {
         enqueueOfflineQuestion({
           id: request.clientRequestId,
           threadId,
           threadBase,
           content: message,
+          replyTo: request.replyTo,
         });
         settleOfflineRefusal(
           request.clientRequestId,
@@ -1256,7 +1316,7 @@ export default function WorkScreen() {
         await loadThread(threadId);
         return true;
       }
-      const outcome = request?.claimed
+      const outcome = request?.claimed && request.clientRequestId
         ? settleOfflineRefusal(
             request.clientRequestId,
             { status: res.status, headers: res.headers, code },
@@ -1273,7 +1333,7 @@ export default function WorkScreen() {
       await loadThread(threadId);
       return true;
     }
-    if (request?.claimed) {
+    if (request?.claimed && request.clientRequestId) {
       completeOfflineQuestion(request.clientRequestId);
     }
     request?.onPosted?.();
@@ -1434,6 +1494,7 @@ export default function WorkScreen() {
     if (activeThreadId) await loadPendingMemories(activeThreadId);
   }
 
+  const seenId = useMemo(() => (inBotChat && bundle ? seenMessageId(bundle) : null), [inBotChat, bundle]);
   const runLookup = useMemo(() => {
     const map = new Map<string, RunRecord>();
     for (const run of bundle?.runs ?? []) map.set(run.id, run);
@@ -1523,7 +1584,11 @@ export default function WorkScreen() {
               <span data-phase={workPhase}>{workStateLabel}</span>
             </div>
           ) : null}
-          {inBotChat ? null : <h1 title={threadTitle}>{threadTitle}</h1>}
+          {inBotChat ? null : (
+            <Tooltip content={threadTitle}>
+              <h1>{threadTitle}</h1>
+            </Tooltip>
+          )}
         </div>
         <div className="work-command-actions">
           {bundle?.messages.length ? (
@@ -1538,15 +1603,16 @@ export default function WorkScreen() {
             </Button>
           ) : null}
           {bundle?.messages.length ? (
-            <Button
-              variant="secondary"
-              className="work-command-action"
-              onClick={() => void loadAllOlder().then(() => printThread())}
-              title="Save this thread as a PDF"
-            >
-              <Printer aria-hidden="true" strokeWidth={1.9} />
-              <span>Save as PDF</span>
-            </Button>
+            <Tooltip content="Save this thread as a PDF">
+              <Button
+                variant="secondary"
+                className="work-command-action"
+                onClick={() => void loadAllOlder().then(() => printThread())}
+              >
+                <Printer aria-hidden="true" strokeWidth={1.9} />
+                <span>Save as PDF</span>
+              </Button>
+            </Tooltip>
           ) : null}
           {threadBase === "/work" ? (
           <Button
@@ -1647,8 +1713,13 @@ export default function WorkScreen() {
                   : undefined);
               const author = group?.members.find((m) => m.id === authorId) ?? null;
               const face = author ?? threadBot;
+              const canAct = inBotChat && !bundle.readOnly && !isPending && isSavedMessage(message) && !!activeThreadId;
               return (
-                <div key={`${message.id}-${index}`} className="flex flex-col gap-2.5">
+                <div
+                  key={`${message.id}-${index}`}
+                  data-message-id={message.id}
+                  className="flex flex-col gap-2.5"
+                >
                   {author ? <p className="chat-author-label">{author.name}</p> : null}
                   {run?.routineName ? (
                     <p className="chat-routine-label">Routine · {run.routineName}</p>
@@ -1661,6 +1732,15 @@ export default function WorkScreen() {
                     fallbackContent={message.content}
                     reasoningExpanded={reasoningExpanded}
                     showTools={!inBotChat}
+                    actions={
+                      canAct
+                        ? {
+                            reaction: message.reaction ?? null,
+                            onReply: () => startReply(message, author?.name ?? threadBot?.name ?? assistantName),
+                            onReact: (reaction) => void react(activeThreadId!, message.id, message.reaction ?? null, reaction),
+                          }
+                        : undefined
+                    }
                     avatar={
                       face ? (
                         <BotAvatar
@@ -1712,7 +1792,11 @@ export default function WorkScreen() {
               (orphanRun.status === "cancelled" ||
                 orphanRun.status === "failed");
             return [
-              <div key={`${message.id}-${index}`} className="flex flex-col gap-2.5">
+              <div
+                key={`${message.id}-${index}`}
+                data-message-id={message.id}
+                className="flex flex-col gap-2.5"
+              >
                 {briefingCardCtx ? (
                   <div className="flex flex-col gap-2 mb-1">
                     <div className="inline-flex items-center gap-2.5 font-display text-ui-caption font-semibold text-text3">
@@ -1724,6 +1808,13 @@ export default function WorkScreen() {
                 ) : (
                   <MessageBubble
                     message={message}
+                    assistantName={threadBot?.name ?? assistantName}
+                    onOpenQuote={(id) => void openQuote(id)}
+                    onReply={
+                      inBotChat && !bundle.readOnly && isSavedMessage(message)
+                        ? () => startReply(message, "You")
+                        : undefined
+                    }
                     onCopy={
                       isPersistedUser
                         ? () =>
@@ -1740,17 +1831,19 @@ export default function WorkScreen() {
                             void retryOrEditUserMessage(
                               message.id,
                               message.content,
+                              message.replyTo ?? null,
                             )
                         : undefined
                     }
                     onEdit={
                       isPersistedUser && !sending && !clarificationReply && !bundle?.readOnly
                         ? (text) =>
-                            void retryOrEditUserMessage(message.id, text)
+                            void retryOrEditUserMessage(message.id, text, message.replyTo ?? null)
                         : undefined
                     }
                   />
                 )}
+                {message.id === seenId ? <p className="chat-seen">Seen</p> : null}
               </div>,
               ...(showRunBadge && orphanRun
                 ? [
@@ -1793,13 +1886,8 @@ export default function WorkScreen() {
             className="flex flex-col gap-2"
           >
             <MessageBubble
-              message={{
-                id: item.id,
-                runId: null,
-                role: "user",
-                content: item.content,
-                createdAt: item.createdAt,
-              }}
+              message={queuedMessage(item)}
+              assistantName={threadBot?.name ?? assistantName}
             />
             {item.status === "failed" ? (
               <div
@@ -1880,8 +1968,9 @@ export default function WorkScreen() {
           sending={sending}
           offline={!isOnline}
           mentions={mentions}
+          busyLabel={group ? "Writing an answer" : threadBot ? `${threadBot.name} is writing` : undefined}
           placeholder={
-            sending
+            sending && !threadBot && !group
               ? `${assistantName} is working…`
               : group
                 ? "Write to the group. Name a bot with @…"
@@ -1890,6 +1979,9 @@ export default function WorkScreen() {
                 : "Ask a question or describe a task…"
           }
           assistantName={assistantName}
+          quote={replyQuote}
+          quoteAuthorFallback={threadBot?.name ?? assistantName}
+          onDropQuote={() => setReplyQuote(null)}
           onSend={() => void sendMessage()}
           onStop={() => void cancelRun()}
           onAttachError={setStreamError}

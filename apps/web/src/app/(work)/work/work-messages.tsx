@@ -13,7 +13,10 @@ import { Button, IconButton } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/field";
 import { LocalDateTime } from "@/components/ui/local-date-time";
 import { REMARK_PLUGINS } from "./work-markdown";
+import { isPicture } from "./work-attachments";
 import type { MessageRecord, PendingMemory } from "./work-types";
+import { BotReactionChips, MessageQuoteBlock, ReplyButton } from "./work-message-actions";
+import { Tooltip } from "@/components/ui/tooltip";
 
 const WATCH_PROMPT = { label: "Watch for a change", text: "Set up a workflow that " };
 const EMPTY_PROMPTS: Array<{ label: string; text: string }> = [
@@ -51,7 +54,9 @@ function UserCopy({ content }: { content: string }) {
       <ul className="work-user-attachments" aria-label="Attached files">
         {files.map(([, path, name, kb]) => (
           <li key={path}>
-            <a href={`/api/v1/work/files/${path}`} download={name}>{name}</a>
+            <a href={`/api/v1/work/files/${path}`} download={name}>
+              {isPicture(name) ? <img className="work-user-picture" src={`/api/v1/work/files/${path}`} alt={name} loading="lazy" /> : name}
+            </a>
             <span>{kb} KB</span>
           </li>
         ))}
@@ -131,29 +136,30 @@ export function PendingMemoryPanel({
           size="icon-sm"
           variant="ghost"
           onClick={() => onDecide(item.id, "decline")}
-          title="Dismiss"
         >
           <X size={14} />
         </IconButton>
-        <Button
-          size="sm"
-          onClick={() => onDecide(item.id, "accept", { scope: "global" })}
-          title="Save globally"
-        >
-          <Check size={14} />
-          <span>Global</span>
-        </Button>
-        {threadId ? (
+        <Tooltip content="Save globally">
           <Button
             size="sm"
-            onClick={() =>
-              onDecide(item.id, "accept", { scope: "thread", scopeId: threadId })
-            }
-            title="Save for this thread only"
+            onClick={() => onDecide(item.id, "accept", { scope: "global" })}
           >
             <Check size={14} />
-            <span>Thread</span>
+            <span>Global</span>
           </Button>
+        </Tooltip>
+        {threadId ? (
+          <Tooltip content="Save for this thread only">
+            <Button
+              size="sm"
+              onClick={() =>
+                onDecide(item.id, "accept", { scope: "thread", scopeId: threadId })
+              }
+            >
+              <Check size={14} />
+              <span>Thread</span>
+            </Button>
+          </Tooltip>
         ) : null}
       </div>
     </div>
@@ -165,11 +171,17 @@ export function MessageBubble({
   onCopy,
   onRetry,
   onEdit,
+  onReply,
+  onOpenQuote,
+  assistantName = "OpenNeko",
 }: {
   message: MessageRecord;
   onCopy?: () => void;
   onRetry?: () => void;
   onEdit?: (text: string) => void;
+  onReply?: () => void;
+  onOpenQuote?: (id: string) => void;
+  assistantName?: string;
 }) {
   // What the operator sees: the raw content minus the machine-readable
   // workflow-mention block (the agent still reads the full content).
@@ -252,10 +264,13 @@ export function MessageBubble({
     );
   }
 
-  const showActions = onCopy || onRetry || onEdit || message.createdAt;
+  const showActions = onCopy || onRetry || onEdit || onReply || message.createdAt;
   return (
     <div className="work-bubble-row is-user has-actions">
       <div className="work-bubble is-user">
+        {message.replyTo ? (
+          <MessageQuoteBlock quote={message.replyTo} assistantName={assistantName} onOpen={onOpenQuote} />
+        ) : null}
         {clarificationReply ? (
           <div className="work-markdown user-copy">
             <div className="text-ui-caption font-semibold opacity-60 mb-2">Your answers</div>
@@ -272,15 +287,16 @@ export function MessageBubble({
           <UserCopy content={display} />
         )}
       </div>
+      {message.botReactions?.length ? <BotReactionChips reactions={message.botReactions} /> : null}
       {showActions ? (
         <div className="work-bubble-actions">
           {message.createdAt ? <LocalDateTime value={message.createdAt} className="work-bubble-time" /> : null}
+          {onReply ? <ReplyButton onReply={onReply} /> : null}
           {onCopy ? (
             <IconButton
               label={copied ? "Copied" : "Copy"}
               size="icon-sm"
               variant="ghost"
-              title={copied ? "Copied" : "Copy"}
               onClick={() => {
                 onCopy();
                 setCopied(true);
@@ -295,7 +311,6 @@ export function MessageBubble({
               label="Retry"
               size="icon-sm"
               variant="ghost"
-              title="Retry"
               onClick={onRetry}
             >
               <RefreshCw size={12} />
@@ -306,7 +321,6 @@ export function MessageBubble({
               label="Edit"
               size="icon-sm"
               variant="ghost"
-              title="Edit"
               onClick={() => {
                 setEditText(display);
                 setEditing(true);

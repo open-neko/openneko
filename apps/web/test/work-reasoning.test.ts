@@ -44,11 +44,12 @@ describe("work reasoning", () => {
     expect(gemini).toContain("Checking rows");
   });
 
-  it("collapses an earlier note to its preview", () => {
+  it("shows an earlier note as a plain row with its title and text", () => {
     const html = renderToStaticMarkup(createElement(ProviderProgress, { content: "**Locating the view**\n\nDetail.", live: false, collapsed: true }));
-    expect(html).toContain("<details");
-    expect(html).not.toMatch(/<details[^>]*\sopen[\s>=]/);
+    expect(html).not.toContain("<details");
+    expect(html).toContain("work-trail-note-title");
     expect(html).toContain("Locating the view");
+    expect(html).toContain("Detail.");
   });
 
   it("folds a finished trail into one row with its duration and counts", () => {

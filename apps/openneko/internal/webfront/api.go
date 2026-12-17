@@ -158,7 +158,7 @@ var GoRoutes = map[string][]string{
 	"/api/v1/my/events":                                           {"GET"},
 	"/api/v1/my/computer/input":                                   {"POST"},
 	"/api/v1/my/vault":                                            {"GET", "POST"},
-	"/api/v1/my/vault/{itemId}":                                   {"DELETE"},
+	"/api/v1/my/vault/{itemId}":                                   {"PATCH", "DELETE"},
 	"/api/v1/my/pack-accounts":                                    {"GET"},
 	"/api/v1/my/pack-accounts/{packId}/{connectionKey}":           {"POST", "DELETE"},
 	"/api/v1/my/passkeys":                                         {"GET", "POST"},
@@ -299,10 +299,15 @@ var GoRoutes = map[string][]string{
 	"/api/v1/bots/{botId}":                                        {"GET", "PATCH", "DELETE"},
 	"/api/v1/bots/{botId}/routines/{workflowId}":                  {"GET", "PATCH"},
 	"/api/v1/bots/{botId}/schedules/{routineId}":                  {"PATCH", "DELETE"},
+	"/api/v1/bots/{botId}/goals/{goalId}":                         {"PATCH", "DELETE"},
+	"/api/v1/bots/{botId}/authority/{requestId}":                  {"GET", "POST"},
 	"/api/v1/bots/{botId}/memories/{memoryId}":                    {"DELETE"},
+	"/api/v1/bots/{botId}/files":                                  {"GET"},
+	"/api/v1/bots/{botId}/computer-files/{path}":                  {"GET"},
 	"/api/v1/group-chats":                                         {"GET", "POST"},
 	"/api/v1/group-chats/{threadId}":                              {"GET", "DELETE"},
 	"/api/v1/group-chats/{threadId}/messages":                     {"POST"},
+	"/api/v1/group-chats/{threadId}/files":                        {"GET"},
 	"/api/v1/bots/thread/{threadId}":                              {"GET"},
 	"/api/v1/bots/thread/{threadId}/seen":                         {"POST"},
 	"/api/v1/integrations/list":                                   {"GET"},
@@ -312,11 +317,13 @@ var GoRoutes = map[string][]string{
 	"/api/v1/pack-accounts/{packId}/{connectionKey}":              {"GET", "POST", "DELETE"},
 	"/api/v1/pack-accounts/{packId}/{connectionKey}/start":        {"POST"},
 	"/api/v1/pack-accounts/{packId}/{connectionKey}/callback":     {"GET"},
+
+	"/api/v1/work/threads/{threadId}/messages/{messageId}/reaction": {"PUT", "DELETE"},
 }
 
 // In a catchAll route the last {name} takes the rest of the path, as a Next
 // [...name] route does.
-var catchAll = map[string]bool{"/api/v1/work/files/{path}": true}
+var catchAll = map[string]bool{"/api/v1/work/files/{path}": true, "/api/v1/bots/{botId}/computer-files/{path}": true}
 
 func (a *API) table() map[string]map[string]http.HandlerFunc {
 	a.once.Do(func() {
@@ -353,7 +360,7 @@ func (a *API) table() map[string]map[string]http.HandlerFunc {
 			"/api/v1/my/events":                                           {"GET": a.personEventStream},
 			"/api/v1/my/computer/input":                                   {"POST": a.computerInput},
 			"/api/v1/my/vault":                                            {"GET": a.vaultItems, "POST": a.vaultItemCreate},
-			"/api/v1/my/vault/{itemId}":                                   {"DELETE": a.vaultItemDelete},
+			"/api/v1/my/vault/{itemId}":                                   {"PATCH": a.vaultItemPatch, "DELETE": a.vaultItemDelete},
 			"/api/v1/my/pack-accounts":                                    {"GET": a.personalPackAccounts},
 			"/api/v1/my/pack-accounts/{packId}/{connectionKey}":           {"POST": a.personalPackAccount, "DELETE": a.personalPackAccount},
 			"/api/v1/my/passkeys":                                         {"GET": a.passkeysList, "POST": a.passkeyCreate},
@@ -495,10 +502,15 @@ func (a *API) table() map[string]map[string]http.HandlerFunc {
 			"/api/v1/bots/{botId}":                                 {"GET": a.botDetail, "PATCH": a.botPatch, "DELETE": a.botDelete},
 			"/api/v1/bots/{botId}/routines/{workflowId}":           {"GET": a.botRoutineRunsPage, "PATCH": a.botRoutineEnable},
 			"/api/v1/bots/{botId}/schedules/{routineId}":           {"PATCH": a.botTimedPatch, "DELETE": a.botTimedDelete},
+			"/api/v1/bots/{botId}/goals/{goalId}":                  {"PATCH": a.botGoalPatch, "DELETE": a.botGoalDelete},
+			"/api/v1/bots/{botId}/authority/{requestId}":           {"GET": a.botAuthority, "POST": a.botAuthority},
 			"/api/v1/bots/{botId}/memories/{memoryId}":             {"DELETE": a.botMemoryDelete},
+			"/api/v1/bots/{botId}/files":                           {"GET": a.botFiles},
+			"/api/v1/bots/{botId}/computer-files/{path}":           {"GET": a.botComputerFile},
 			"/api/v1/group-chats":                                  {"GET": a.groupChats, "POST": a.groupChatCreate},
 			"/api/v1/group-chats/{threadId}":                       {"GET": a.groupChatDetail, "DELETE": a.groupChatDelete},
 			"/api/v1/group-chats/{threadId}/messages":              {"POST": a.groupChatMessage},
+			"/api/v1/group-chats/{threadId}/files":                 {"GET": a.groupChatFiles},
 			"/api/v1/bots/thread/{threadId}":                       {"GET": a.botByThread},
 			"/api/v1/bots/thread/{threadId}/seen":                  {"POST": a.botSeen},
 			"/api/v1/integrations/list":                            {"GET": a.integrationsList},
@@ -509,6 +521,8 @@ func (a *API) table() map[string]map[string]http.HandlerFunc {
 				"DELETE": a.packOAuthDisconnect},
 			"/api/v1/pack-accounts/{packId}/{connectionKey}/start":    {"POST": a.packOAuthStart},
 			"/api/v1/pack-accounts/{packId}/{connectionKey}/callback": {"GET": a.packOAuthCallback},
+
+			"/api/v1/work/threads/{threadId}/messages/{messageId}/reaction": {"PUT": a.messageReaction, "DELETE": a.messageReaction},
 		}
 	})
 	return a.routes

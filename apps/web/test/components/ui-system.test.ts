@@ -1,12 +1,15 @@
-import { createElement } from "react";
+import { createElement, type ComponentProps } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { Button, IconButton } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Disclosure } from "@/components/ui/disclosure";
 import { EmptyState } from "@/components/ui/empty";
 import { FieldInput } from "@/components/ui/field";
 import { LocalDateTime } from "@/components/ui/local-date-time";
+import { Row, RowList } from "@/components/ui/row-list";
+import { Section } from "@/components/ui/section";
 import { Segment, SegmentedControl, Tab, Tabs } from "@/components/ui/tabs";
 
 describe("shared UI contracts", () => {
@@ -22,12 +25,13 @@ describe("shared UI contracts", () => {
     const icon = renderToStaticMarkup(
       createElement(
         IconButton,
-        { label: "More actions" } as Parameters<typeof IconButton>[0],
+        { label: "More actions" } as ComponentProps<typeof IconButton>,
         "…",
       ),
     );
     expect(icon).toContain('aria-label="More actions"');
-    expect(icon).toContain('title="More actions"');
+    expect(icon).toContain('data-slot="button"');
+    expect(icon).not.toContain("title=");
   });
 
   it("exposes selection state consistently for tabs and segments", () => {
@@ -111,5 +115,30 @@ describe("shared UI contracts", () => {
     );
     expect(timestamp).toContain('dateTime="2026-08-29T08:00:00.000Z"');
     expect(timestamp).toContain(">recently</time>");
+  });
+
+  it("keeps cards, rows and sections on one composition", () => {
+    const card = renderToStaticMarkup(createElement(Card, { variant: "inset", padding: "compact" }, "Token"));
+    expect(card).toContain('data-slot="card"');
+    expect(card).toContain('data-variant="inset"');
+    expect(card).toContain("rounded-card");
+
+    const rows = renderToStaticMarkup(
+      createElement(
+        RowList,
+        { framed: true },
+        createElement(Row, { title: "Report.pdf", meta: "From you", href: "/files/1", download: "Report.pdf" }),
+        createElement(Row, { title: "Daily check", trailing: "On" }),
+      ),
+    );
+    expect(rows).toContain('data-framed=""');
+    expect(rows).toContain('<a class="');
+    expect(rows).toContain('download="Report.pdf"');
+    expect(rows).toContain('data-slot="row-meta"');
+
+    const section = renderToStaticMarkup(createElement(Section, { title: "Routines" }, "Body"));
+    const id = /aria-labelledby="([^"]+)"/.exec(section)?.[1];
+    expect(id).toBeTruthy();
+    expect(section).toContain(`<h2 id="${id}"`);
   });
 });

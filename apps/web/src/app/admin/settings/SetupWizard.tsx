@@ -11,6 +11,8 @@ import SourceSecretsPanel, { type SourceSecretSummary } from "./graphjin/SourceS
 import SourcesPanel from "./graphjin/SourcesPanel";
 import FirstSourceForm from "./FirstSourceForm";
 import { Disclosure } from "@/components/ui/disclosure";
+import { Alert } from "@/components/ui/alert";
+import { Card } from "@/components/ui/card";
 
 type ProviderOption = { value: string; label: string; description: string };
 type ProviderField = {
@@ -775,7 +777,7 @@ function Step({
   children: React.ReactNode;
 }) {
   return (
-    <section className="settings-card">
+    <Card as="section" className="settings-card">
       <div className="settings-card-head">
         <div>
           <h2 className="settings-card-title">{title}</h2>
@@ -783,19 +785,19 @@ function Step({
         </div>
       </div>
       <div className="grid gap-4 mt-4">{children}</div>
-    </section>
+    </Card>
   );
 }
 
 function InlineError({ message }: { message: string | null }) {
   if (!message) return null;
   return (
-    <div
-      role="alert"
-      className="rounded-2xl px-4 py-3.5 mt-3.5 text-ui-body leading-[1.5] bg-danger-soft border border-danger/30 text-danger"
+    <Alert
+      variant="destructive"
+      className="mt-3.5 rounded-2xl border border-danger/30 px-4 py-3.5 text-ui-body leading-[1.5]"
     >
       {message}
-    </div>
+    </Alert>
   );
 }
 

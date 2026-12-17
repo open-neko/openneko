@@ -28,6 +28,22 @@ export const connectionCases: Case[] = [
     request: (c) => ({ params: { botId: c.ids.botId, workflowId: c.ids.adminWorkflowId }, body: {} }),
   },
   {
+    op: "GET /bots/{botId}/authority/{requestId}", name: "refuses an unknown request", status: 404,
+    request: (c) => ({ params: { botId: c.ids.botId, requestId: c.ids.unknownId } }),
+  },
+  {
+    op: "POST /bots/{botId}/authority/{requestId}", name: "refuses an unknown request", status: 404,
+    request: (c) => ({ params: { botId: c.ids.botId, requestId: c.ids.unknownId }, body: { allow: false } }),
+  },
+  {
+    op: "PATCH /bots/{botId}/goals/{goalId}", name: "refuses an unknown goal", status: 404,
+    request: (c) => ({ params: { botId: c.ids.botId, goalId: c.ids.unknownId }, body: { enabled: false } }),
+  },
+  {
+    op: "DELETE /bots/{botId}/goals/{goalId}", name: "refuses an unknown goal", status: 404,
+    request: (c) => ({ params: { botId: c.ids.botId, goalId: c.ids.unknownId } }),
+  },
+  {
     op: "PATCH /bots/{botId}/schedules/{routineId}", name: "refuses an unknown routine", status: 404,
     request: (c) => ({ params: { botId: c.ids.botId, routineId: c.ids.unknownId }, body: { enabled: false } }),
   },
@@ -42,11 +58,15 @@ export const connectionCases: Case[] = [
   { op: "GET /group-chats", name: "lists the group chats", status: 200 },
   { op: "POST /group-chats", name: "needs two bots", status: 400, request: (c) => ({ body: { name: "Desk", botIds: [c.ids.botId] } }) },
   { op: "GET /group-chats/{threadId}", name: "reports a thread that is no group chat", status: 200, request: (c) => ({ params: { threadId: c.ids.adminThreadId } }) },
+  { op: "GET /group-chats/{threadId}/files", name: "refuses a thread that is no group chat", status: 404, request: (c) => ({ params: { threadId: c.ids.adminThreadId } }) },
   { op: "DELETE /group-chats/{threadId}", name: "refuses an unknown group chat", status: 404, request: (c) => ({ params: { threadId: c.ids.unknownId } }) },
   {
     op: "POST /group-chats/{threadId}/messages", name: "refuses an unknown group chat", status: 404,
     request: (c) => ({ params: { threadId: c.ids.unknownId }, body: { message: "hello" } }),
   },
+  { op: "GET /bots/{botId}/files", name: "lists the files of the bot", status: 200, request: (c) => ({ params: { botId: c.ids.botId } }) },
+  { op: "GET /bots/{botId}/computer-files/{path}", name: "refuses a file the bot did not make", status: 404, request: (c) => ({ params: { botId: c.ids.botId, path: "trackers/none.md" } }) },
+  { op: "GET /bots/{botId}/files", name: "refuses an unknown bot", status: 404, request: (c) => ({ params: { botId: c.ids.unknownId } }) },
   { op: "GET /bots/thread/{threadId}", name: "reports a thread with no bot", status: 200, request: (c) => ({ params: { threadId: c.ids.adminThreadId } }) },
   { op: "POST /bots/thread/{threadId}/seen", name: "refuses an unknown thread", status: 404, request: (c) => ({ params: { threadId: c.ids.unknownId } }) },
   { op: "DELETE /bots/{botId}", name: "removes the bot", status: 200, request: (c) => ({ params: { botId: c.ids.botId } }) },

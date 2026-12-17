@@ -18,8 +18,10 @@ import { cn } from "@/lib/cn";
 import { createApprovalPasskeyAssertion, sendApproval, type PasskeyAssertionPayload } from "@/lib/passkey";
 import { Button } from "@/components/ui/button";
 import { SkeletonList } from "@/components/ui/skeleton";
+import { Field as FormField } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { onChange } from "@/lib/person-events";
+import { Tooltip } from "@/components/ui/tooltip";
 
 function actionStatusClasses(status: string): string {
   switch (status) {
@@ -312,14 +314,15 @@ export default function ActionPage() {
             .filter(Boolean)
             .join(" · ")}
           actions={
-            <Button
-              size="sm"
-              className="shrink-0"
-              onClick={askFollowUp}
-              title="Open an Ask thread pre-loaded with this action's context"
-            >
-              Ask a follow-up
-            </Button>
+            <Tooltip content="Open an Ask thread pre-loaded with this action's context">
+              <Button
+                size="sm"
+                className="shrink-0"
+                onClick={askFollowUp}
+              >
+                Ask a follow-up
+              </Button>
+            </Tooltip>
           }
         />
 
@@ -358,7 +361,9 @@ export default function ActionPage() {
                   <span className="tabular-nums">{formatTime(ar.approvedAt)}</span>
                   <span className="text-text3/70"> · </span>
                   {approverKind === "operator" && (
-                    <span title={ar.approvedByUserId ?? undefined}>by an operator</span>
+                    <Tooltip content={ar.approvedByUserId}>
+                      <span>by an operator</span>
+                    </Tooltip>
                   )}
                   {approverKind === "policy" && policy && (
                     <span>
@@ -493,17 +498,17 @@ export default function ActionPage() {
           <Section title="Decide">
             {rejecting ? (
               <div className="pt-3 border-t border-border mt-2.5 flex flex-col gap-2">
-                <label className="text-ui-caption font-semibold text-text3">
-                  Why are you rejecting this? (optional)
-                </label>
-                <Textarea
-                  className="border border-border rounded-[10px] px-3 py-2 font-body text-ui-body-sm text-text bg-card resize-y min-h-[50px] outline-none focus:border-accent"
-                  value={rejectReason}
-                  placeholder="e.g. wrong channel, retry tomorrow…"
-                  onChange={(e) => setRejectReason(e.target.value)}
-                  autoFocus
-                  rows={2}
-                />
+                <FormField label="Why are you rejecting this? (optional)" htmlFor="reject-reason">
+                  <Textarea
+                    id="reject-reason"
+                    className="border border-border rounded-[10px] px-3 py-2 font-body text-ui-body-sm text-text bg-card resize-y min-h-[50px] outline-none focus:border-accent"
+                    value={rejectReason}
+                    placeholder="e.g. wrong channel, retry tomorrow…"
+                    onChange={(e) => setRejectReason(e.target.value)}
+                    autoFocus
+                    rows={2}
+                  />
+                </FormField>
                 <div className="flex gap-2 mt-2.5">
                   <Button
                     variant="danger"

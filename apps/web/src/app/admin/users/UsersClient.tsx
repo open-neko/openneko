@@ -19,6 +19,8 @@ import {
 } from "@/components/ui/table";
 import { matchesListSearch } from "@/lib/list-search";
 import { EffectiveAccessSheet } from "./EffectiveAccessSheet";
+import { Alert } from "@/components/ui/alert";
+import { Tooltip } from "@/components/ui/tooltip";
 
 export interface AdminUserRow {
   id: string;
@@ -130,12 +132,9 @@ export function UsersClient({
   return (
     <>
       {error ? (
-        <div
-          className="mb-4 rounded-control bg-danger-soft px-3 py-2 text-sm text-danger"
-          role="alert"
-        >
+        <Alert variant="destructive" className="mb-4">
           {error}
-        </div>
+        </Alert>
       ) : null}
 
       {!identitySetup && <div className="mb-4 max-w-[520px]">
@@ -266,9 +265,11 @@ export function UsersClient({
                   <TableCell className="px-3 py-3">
                     <div className="flex max-w-[260px] flex-wrap gap-1">
                       {user.groups.filter((g) => g.name !== "Administrators").map((g) => (
-                        <Badge key={g.name} variant={g.fromRule ? "secondary" : "muted"} title={g.fromRule ? "From an IdP rule" : "Added in OpenNeko"}>
-                          {g.name}{g.fromRule ? " · IdP" : ""}
-                        </Badge>
+                        <Tooltip key={g.name} content={g.fromRule ? "From an IdP rule" : "Added in OpenNeko"}>
+                          <Badge variant={g.fromRule ? "secondary" : "muted"}>
+                            {g.name}{g.fromRule ? " · IdP" : ""}
+                          </Badge>
+                        </Tooltip>
                       ))}
                       <Badge variant="outline">Everyone</Badge>
                     </div>

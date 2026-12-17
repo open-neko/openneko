@@ -8,9 +8,12 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 // fakeComputer answers as the computer service does and records each act.
@@ -19,8 +22,10 @@ type fakeComputer struct {
 	acts  []map[string]any
 	url   string
 	files map[string]string
-	awake bool
-	text  string
+	// changed holds the time of change of a file; a file with none changed now.
+	changed map[string]time.Time
+	awake   bool
+	text    string
 }
 
 func (c *fakeComputer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -77,8 +82,12 @@ func (c *fakeComputer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte("jpeg"))
 	case rest == "files":
 		list := []map[string]any{}
-		for name := range c.files {
-			list = append(list, map[string]any{"path": name})
+		for name, body := range c.files {
+			at, ok := c.changed[name]
+			if !ok {
+				at = time.Now()
+			}
+			list = append(list, map[string]any{"path": name, "bytes": len(body), "changed": at.UTC().Format(time.RFC3339)})
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"files": list})
 	case strings.HasPrefix(rest, "files/"):
@@ -170,6 +179,15 @@ func TestBotComputer(t *testing.T) {
 		}
 		if res := tool("list_files"); !strings.Contains(res.text, "trackers/orders.md") {
 			t.Fatalf("list: %s", res.text)
+		}
+	})
+
+	t.Run("the bot saves a picture of the screen into its run", func(t *testing.T) {
+		in.Workspace.ArtifactRoot = filepath.Join(t.TempDir(), "artifacts")
+		res := tool("save_screenshot", "name", "Order 7 page")
+		raw, err := os.ReadFile(filepath.Join(in.Workspace.ArtifactRoot, "order-7-page.jpg"))
+		if res.isError || !strings.Contains(res.text, "order-7-page.jpg") || err != nil || string(raw) != "jpeg" {
+			t.Fatalf("screenshot: %+v %v %q", res, err, raw)
 		}
 	})
 

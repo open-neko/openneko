@@ -11,12 +11,14 @@ import { Check, Copy, KeyRound, RotateCw, Save, ShieldOff } from "lucide-react";
 import { confirmDialog } from "@/components/ConfirmModal";
 import { ActionGroup } from "@/components/ui/action-group";
 import { Button } from "@/components/ui/button";
+import { Alert } from "@/components/ui/alert";
 import { Card } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Disclosure } from "@/components/ui/disclosure";
 import { Field, Input } from "@/components/ui/field";
 import { Badge } from "@/components/ui/badge";
 import { copyText as writeClipboard } from "@/lib/copy-text";
+import { Tooltip } from "@/components/ui/tooltip";
 
 type WorkflowApiLimits = {
   requestLimitPerMinute: number;
@@ -422,7 +424,7 @@ export function WorkflowApiAccessPanel({ workflowId }: { workflowId: string }) {
           Admit asynchronous runs with a workflow-scoped bearer token. API access is off by default and does not change the workflow&apos;s internal schedule.
         </p>
 
-        <div className="workflow-api-facts">
+        <Card variant="inset" padding="none" className="workflow-api-facts">
           <div>
             <span>Endpoint</span>
             <code>{apiPath}</code>
@@ -439,7 +441,7 @@ export function WorkflowApiAccessPanel({ workflowId }: { workflowId: string }) {
             <span>Batch mode</span>
             <strong>{access.batch.available ? "Workflow contract ready" : "Unavailable"}</strong>
           </div>
-        </div>
+        </Card>
 
         <ActionGroup align="start">
           {!access.enabled ? (
@@ -486,7 +488,7 @@ export function WorkflowApiAccessPanel({ workflowId }: { workflowId: string }) {
                 {copied === "token" ? "Copied" : "Copy token"}
               </Button>
             </div>
-            <code className="workflow-api-token-value">{revealedToken}</code>
+            <Card as="code" padding="none" className="workflow-api-token-value">{revealedToken}</Card>
             <p>OpenNeko stores only a verifier. Closing this notice permanently hides the plaintext token.</p>
             <Button size="sm" variant="ghost" onClick={() => setRevealedToken(null)}>
               I saved it
@@ -494,8 +496,8 @@ export function WorkflowApiAccessPanel({ workflowId }: { workflowId: string }) {
           </Card>
         ) : null}
 
-        {error ? <p className="workflow-api-message is-error" role="alert">{error}</p> : null}
-        {notice ? <p className="workflow-api-message" role="status">{notice}</p> : null}
+        {error ? <Alert variant="destructive">{error}</Alert> : null}
+        {notice ? <Alert variant="success" role="status">{notice}</Alert> : null}
 
         <Checkbox
           label="Include run telemetry (timings, tokens, cost) in poll results"
@@ -620,17 +622,18 @@ function ApiExample({
         {meta ? <span>{meta}</span> : null}
       </div>
       <div className="workflow-api-code">
-        <pre><code>{value}</code></pre>
-        <Button
-          size="icon-sm"
-          variant="secondary"
-          className="workflow-api-copy"
-          aria-label={copied ? "Copied" : `Copy ${title.toLowerCase()}`}
-          title={copied ? "Copied" : "Copy"}
-          onClick={onCopy}
-        >
-          {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
-        </Button>
+        <Card as="pre" variant="inset" padding="none"><code>{value}</code></Card>
+        <Tooltip content={copied ? "Copied" : "Copy"}>
+          <Button
+            size="icon-sm"
+            variant="secondary"
+            className="workflow-api-copy"
+            aria-label={copied ? "Copied" : `Copy ${title.toLowerCase()}`}
+            onClick={onCopy}
+          >
+            {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
+          </Button>
+        </Tooltip>
       </div>
     </div>
   );

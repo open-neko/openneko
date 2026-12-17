@@ -9,6 +9,15 @@ export type AnswerVital = {
   source?: string;
 };
 
+export type BotReaction = { botId: string; name: string; emoji: string };
+
+export type MessageQuote = {
+  id: string;
+  role: "user" | "assistant";
+  author: string;
+  excerpt: string;
+};
+
 export type MessageRecord = {
   id: string;
   runId: string | null;
@@ -16,6 +25,11 @@ export type MessageRecord = {
   content: string;
   createdAt: string;
   authorBotId?: string | null;
+  replyTo?: MessageQuote | null;
+  /** The reader's emoji on a bot message. */
+  reaction?: string | null;
+  /** The emoji of bots on a message of the person. */
+  botReactions?: BotReaction[] | null;
 };
 
 export type RunRecord = {
@@ -95,6 +109,15 @@ export type WorkEvent =
       site: string;
       name: string;
       fields: Array<{ name: string; label: string; secret: boolean; value?: string }>;
+      user_id?: string;
+    }
+  | {
+      type: "authority_request";
+      id: string;
+      bot_id: string;
+      bot: string;
+      goal: string;
+      authority: string;
       user_id?: string;
     }
   | {
@@ -196,6 +219,7 @@ export type TimelineItem =
       request: Extract<WorkEvent, { type: "needs_input" }>;
     }
   | { kind: "secret_request"; request: Extract<WorkEvent, { type: "secret_request" }> }
+  | { kind: "authority_request"; request: Extract<WorkEvent, { type: "authority_request" }> }
   | { kind: "error"; message: string }
   | { kind: "notice"; message: string }
   | { kind: "stopped" };

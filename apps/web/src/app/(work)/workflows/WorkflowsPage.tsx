@@ -20,6 +20,9 @@ import { SearchInput } from "@/components/ui/search-input";
 import { matchesListSearch } from "@/lib/list-search";
 import { WorkflowApiAccessPanel } from "./WorkflowApiAccessPanel";
 import { WorkflowGatherPanel } from "./WorkflowGatherPanel";
+import { Tooltip } from "@/components/ui/tooltip";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Row, RowList } from "@/components/ui/row-list";
 
 type WorkflowListItem = {
   id: string;
@@ -352,13 +355,13 @@ export default function WorkflowsPage() {
       </div>
 
       {error ? (
-        <div className="workflow-page-state is-error" role="alert">
-          <strong>Workflows could not be loaded</strong>
-          <span>{error}</span>
-          <Button size="sm" onClick={() => void fetchList()}>
+        <Alert variant="destructive" className="gap-2">
+          <AlertTitle>Workflows could not be loaded</AlertTitle>
+          <AlertDescription>{error}</AlertDescription>
+          <Button size="sm" className="justify-self-start" onClick={() => void fetchList()}>
             Retry
           </Button>
-        </div>
+        </Alert>
       ) : workflows === null ? (
         <div className="workflow-page-state" role="status">
           <span className="workflow-loading-line is-wide" />
@@ -642,7 +645,6 @@ function WorkflowRow({
           size="icon-sm"
           variant="danger"
           className="workflows-row-delete"
-          title="Delete workflow"
           onClick={(event) => {
             event.stopPropagation();
             onDelete();
@@ -783,13 +785,13 @@ function WorkflowDetail({
   if (error) {
     return (
       <div className="workflow-detail">
-        <div className="workflow-detail-state is-error" role="alert">
-          <strong>Details could not be loaded</strong>
-          <span>{error}</span>
-          <Button size="sm" onClick={() => void load()}>
+        <Alert variant="destructive" className="gap-2">
+          <AlertTitle>Details could not be loaded</AlertTitle>
+          <AlertDescription>{error}</AlertDescription>
+          <Button size="sm" className="justify-self-start" onClick={() => void load()}>
             Retry
           </Button>
-        </div>
+        </Alert>
       </div>
     );
   }
@@ -810,33 +812,34 @@ function WorkflowDetail({
   const budgetUsed = workflow.runsToday;
   const budgetCap = workflow.dailyRunBudget;
   const budgetPct = budgetCap ? Math.round((budgetUsed / budgetCap) * 100) : 0;
+  const runButton = (
+    <Button variant="primary" onClick={runNow} disabled={busy || !workflow.enabled}>
+      Run now
+    </Button>
+  );
 
   return (
     <div className="workflow-detail">
       <ActionGroup className="px-[var(--panel-padding)] pb-5">
-        <Button
-          variant="primary"
-          onClick={runNow}
-          disabled={busy || !workflow.enabled}
-          title={
-            !workflow.enabled
-              ? "Resume the workflow first"
-              : "Manually run this workflow now"
-          }
-        >
-          Run now
-        </Button>
+        {workflow.enabled ? (
+          <Tooltip content="Manually run this workflow now">{runButton}</Tooltip>
+        ) : (
+          <Tooltip content="Resume the workflow first">
+            <span className="inline-flex">{runButton}</span>
+          </Tooltip>
+        )}
         <Button onClick={togglePause} disabled={busy}>
           {workflow.enabled ? "Pause" : "Resume"}
         </Button>
         {workflow.enabled && (
-          <Button
-            onClick={pauseForToday}
-            disabled={busy}
-            title="Pause until midnight UTC; resumes automatically"
-          >
-            Pause for today
-          </Button>
+          <Tooltip content="Pause until midnight UTC; resumes automatically">
+            <Button
+              onClick={pauseForToday}
+              disabled={busy}
+            >
+              Pause for today
+            </Button>
+          </Tooltip>
         )}
       </ActionGroup>
 
@@ -987,70 +990,42 @@ function WorkflowDetail({
         {recentRuns.length === 0 ? (
           <p className="text-text3">No runs yet.</p>
         ) : (
-          <ul className="list-none p-0 m-0 flex flex-col gap-1.5">
-            {recentRuns.map((r) => (
-              <li
-                key={r.id}
-                className="flex items-baseline gap-2 text-ui-body-sm"
-              >
-                {r.scheduleFiring ? (
-                  <span className="flex items-baseline gap-2">
-                    <span
-                      className={cn(
-                        "inline-block w-3.5 text-center",
-                        runStatusColor(r.status),
-                      )}
-                    >
-                      {statusGlyph(r.status)}
-                    </span>
-                    <span className="text-xs tabular-nums text-text2">
-                      {formatRelative(r.createdAt)} · {r.triggerKind} · did not
-                      start{r.error ? `: ${r.error}` : ""}
-                    </span>
-                  </span>
-                ) : (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="workflow-drawer-run-link"
-                    onClick={() => router.push(`/runs/${r.id}`)}
-                  >
-                    <span
-                      className={cn(
-                        "inline-block w-3.5 text-center",
-                        runStatusColor(r.status),
-                      )}
-                    >
-                      {statusGlyph(r.status)}
-                    </span>
-                    <span className="workflow-drawer-run-meta text-xs tabular-nums text-text2">
-                      {formatRelative(r.createdAt)} · {r.triggerKind}
-                      {r.executionMode ? ` ${r.executionMode}` : ""} ·{" "}
-                      {formatDuration(r.durationMs)}
-                      {recentRunTelemetry(r)
-                        ? ` · ${recentRunTelemetry(r)}`
-                        : ""}
-                    </span>
-                    {r.executionMode ? (
-                      <Badge
-                        variant={
-                          r.executionMode === "batch" ? "success" : "muted"
-                        }
-                      >
+          <RowList>
+            {recentRuns.map((r) => {
+              const glyph = (
+                <span
+                  className={cn("inline-block w-3.5 text-center", runStatusColor(r.status))}
+                  aria-hidden="true"
+                >
+                  {statusGlyph(r.status)}
+                </span>
+              );
+              const telemetry = recentRunTelemetry(r);
+              return r.scheduleFiring ? (
+                <Row
+                  key={r.id}
+                  leading={glyph}
+                  title={`${formatRelative(r.createdAt)} · ${r.triggerKind} · did not start`}
+                  meta={r.error ?? undefined}
+                />
+              ) : (
+                <Row
+                  key={r.id}
+                  href={`/runs/${r.id}`}
+                  leading={glyph}
+                  title={`${formatRelative(r.createdAt)} · ${r.triggerKind}${r.executionMode ? ` ${r.executionMode}` : ""}`}
+                  meta={`${formatDuration(r.durationMs)}${telemetry ? ` · ${telemetry}` : ""}`}
+                  trailing={
+                    r.executionMode ? (
+                      <Badge variant={r.executionMode === "batch" ? "success" : "muted"}>
                         {r.executionMode}
                       </Badge>
-                    ) : null}
-                    <span
-                      className="workflow-drawer-run-arrow ml-auto text-text3 text-ui-caption transition-[color,transform] duration-[0.18s]"
-                      aria-hidden="true"
-                    >
-                      →
-                    </span>
-                  </Button>
-                )}
-              </li>
-            ))}
-          </ul>
+                    ) : undefined
+                  }
+                />
+              );
+            })}
+          </RowList>
         )}
       </Section>
 
@@ -1058,28 +1033,27 @@ function WorkflowDetail({
         {recentActions.length === 0 ? (
           <p className="text-text3">No actions proposed yet.</p>
         ) : (
-          <ul className="list-none p-0 m-0 flex flex-col gap-1.5">
+          <RowList>
             {recentActions.map((a) => (
-              <li key={a.id} className="workflow-action-row">
-                <div className="workflow-action-head">
-                  <span className="workflow-action-kind">{a.kind}</span>
-                  {a.target && (
-                    <span className="workflow-action-target">{a.target}</span>
-                  )}
-                  <Badge
-                    variant={actionPillVariant(a.status)}
-                    className="ml-auto"
-                  >
+              <Row
+                key={a.id}
+                title={
+                  <span className="flex flex-wrap items-baseline gap-x-2">
+                    <span>{a.kind}</span>
+                    {a.target ? (
+                      <span className="font-mono text-ui-caption font-normal text-text2">{a.target}</span>
+                    ) : null}
+                  </span>
+                }
+                meta={`${formatRelative(a.createdAt)}${a.summary ? ` · ${a.summary}` : ""}`}
+                trailing={
+                  <Badge variant={actionPillVariant(a.status)}>
                     {actionStatusLabel(a.status)}
                   </Badge>
-                </div>
-                <div className="workflow-action-meta">
-                  {formatRelative(a.createdAt)}
-                  {a.summary ? ` · ${a.summary}` : ""}
-                </div>
-              </li>
+                }
+              />
             ))}
-          </ul>
+          </RowList>
         )}
       </Section>
 

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 
 type Workflow = { id: string; name: string; versionHash: string };
 
@@ -11,7 +12,7 @@ export default function HeldWorkflows({ workflows }: { workflows: Workflow[] }) 
   const [waiting, setWaiting] = useState(workflows);
   if (waiting.length === 0) return null;
   return (
-    <section className="settings-card mb-6 grid gap-4" aria-labelledby="held-title">
+    <Card as="section" className="settings-card mb-6 grid gap-4" aria-labelledby="held-title">
       <div>
         <h2 id="held-title" className="settings-card-title">Changed workflows with API access</h2>
         <p className="settings-card-copy">
@@ -27,7 +28,7 @@ export default function HeldWorkflows({ workflows }: { workflows: Workflow[] }) 
           />
         ))}
       </ul>
-    </section>
+    </Card>
   );
 }
 

@@ -349,6 +349,9 @@ func (a *API) botOwnTools(in agentCoreInput) []toolDef {
 				if err != nil {
 					return botJSON(nil, err)
 				}
+				if in.Bot.AskFirst && stringArg(args, "decision") == "approve" {
+					return botJSON(nil, doorRefusal("this goal asks first: say what you propose and ask your person to approve the action"))
+				}
 				status, err := a.botDecide(ctx, act, botID, in.Bot.Wake, jsTrim(stringArg(args, "action_id")),
 					stringArg(args, "decision"), stringArg(args, "reason"))
 				return botJSON(map[string]any{"status": status}, err)

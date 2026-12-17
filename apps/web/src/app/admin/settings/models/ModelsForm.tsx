@@ -10,6 +10,7 @@ import PageHeading from "@/components/PageHeading";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, Input, NativeSelect } from "@/components/ui/field";
+import { Card } from "@/components/ui/card";
 
 type Draft = {
   id?: string;
@@ -126,7 +127,7 @@ export default function ModelsForm({ initial }: { initial: ModelSettings }) {
       />
       <AdminError message={error} />
 
-      <section className="settings-card flex flex-col gap-4" aria-label="Models">
+      <Card as="section" className="settings-card flex flex-col gap-4" aria-label="Models">
         <div className="flex items-start justify-between gap-3 max-[720px]:flex-col">
           <div>
             <h2 className="settings-card-title">Models</h2>
@@ -172,9 +173,9 @@ export default function ModelsForm({ initial }: { initial: ModelSettings }) {
         {draft ? (
           <ModelEditor draft={draft} settings={settings} busy={busy} onChange={setDraft} onCancel={() => setDraft(null)} onSubmit={saveDraft} />
         ) : null}
-      </section>
+      </Card>
 
-      <section className="settings-card mt-6 flex flex-col gap-4" aria-label="Task routes">
+      <Card as="section" className="settings-card mt-6 flex flex-col gap-4" aria-label="Task routes">
         <div>
           <h2 className="settings-card-title">Task routes</h2>
           <p className="settings-card-copy">
@@ -225,7 +226,7 @@ export default function ModelsForm({ initial }: { initial: ModelSettings }) {
             </li>
           ))}
         </ul>
-      </section>
+      </Card>
     </div>
   );
 }
