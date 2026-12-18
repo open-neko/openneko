@@ -20,6 +20,9 @@ export type ActRowData = {
   target?: string | null;
   rejectionReason?: string | null;
   approverPhrase?: string | null;
+  approvedAt?: string | null;
+  /** A second line, such as why the action did not go through. */
+  note?: string | null;
   status: string;
   kind?: string;
   payload?: unknown;
@@ -48,10 +51,10 @@ const ROW_TARGET =
   "act-row-target text-left text-inherit no-underline outline-none after:absolute after:inset-0 after:rounded-xl after:content-['']";
 
 const STATE_LABEL: Record<ActCardData["state"], string> = {
-  live: "Auto-response live",
+  live: "Done",
   awaiting: "Waiting for you",
   rejected: "Rejected",
-  failed: "Failed",
+  failed: "Did not go through",
   needs_check: "Needs checking",
 };
 
@@ -110,9 +113,9 @@ export default function ActCard({
       style={{ animation: `fadeUp 0.4s ease ${index * 0.04}s both` }}
     >
       <header className="flex items-center justify-between gap-3">
-        <Badge variant={STATE_PILL_VARIANT[data.state]}>
-          {STATE_LABEL[data.state]}
-        </Badge>
+        <span className="text-ui-caption font-semibold text-text2">
+          {data.workflowName ? `From ${data.workflowName}` : null}
+        </span>
         <span className="text-ui-caption tabular-nums text-text3">
           {formatTime(data.runAt)}
         </span>
@@ -150,6 +153,9 @@ export default function ActCard({
                 )}
               />
               <div className="flex-1 min-w-0 grid gap-1">
+                <Badge variant={STATE_PILL_VARIANT[data.state]} className="justify-self-start">
+                  {STATE_LABEL[data.state]}
+                </Badge>
                 <p className="m-0 text-ui-body font-semibold text-text leading-snug tracking-[-0.005em]">
                   {isPending ? (
                     <button
@@ -180,6 +186,11 @@ export default function ActCard({
                 {isPending ? (
                   <ActionChanges payload={row.payload} limit={3} className="mt-1.5" />
                 ) : null}
+                {row.note && (
+                  <p className="m-0 text-ui-body-sm leading-[1.55] text-text2">
+                    {row.note}
+                  </p>
+                )}
                 {row.rejectionReason && (
                   <p className="m-0 text-ui-body-sm leading-[1.55] text-text2 italic">
                     {row.rejectionReason}
@@ -191,6 +202,7 @@ export default function ActCard({
                       <span>
                         <span className="text-text2 font-medium">
                           {actionApprovalAttribution(row.approverPhrase)}
+                          {row.approvedAt ? ` · ${formatTime(row.approvedAt)}` : ""}
                         </span>
                       </span>
                     )}

@@ -185,6 +185,13 @@ func TestRunGraphjinAPIMutationBecomesAnApprovalRequest(t *testing.T) {
 		t.Fatalf("approval card: %+v", facts)
 	}
 
+	if out, refusal := call("execute_graphql", map[string]any{"query": apiMutationQuery, "variables": variables,
+		"intent": "Ship 3 crates of order SO-43659.", "facts": []any{map[string]any{"label": "Crates", "value": "3"}}}); refusal != "" {
+		t.Fatalf("second request: %s %q", out, refusal)
+	}
+	if got := rowText(t, db, `select summary || '|' || (payload ? 'display')::text from action_request where kind = 'graphjin.api_mutation' and id <> $1`, requestID); got != "Select fulfillment route|false" {
+		t.Fatalf("a number that the order does not hold kept the agent's text: %s", got)
+	}
 	seed(t, db, `update action_request set status = 'approved' where id = $1`, requestID)
 	if err := a.ActionExecute(t.Context(), "org", requestID); err != nil {
 		t.Fatal(err)

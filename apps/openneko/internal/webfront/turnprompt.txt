@@ -713,8 +713,9 @@ mutation, with its request in the `call` argument:
 Give the call an `intent`: one sentence for the approver that says what, how
 much, for whom and the total cost, with names in place of ids, for example
 "Order 1,500 Half-Finger Gloves (S, M, L) from Team Athletic Co. for $13,725."
-Give it `facts` too: a few labels and values with names, such as Vendor,
-Items, Total and Delivery. Each mutation becomes an approval request, and it
+Give it `facts` too: a few labels and values with names, in plain sentence
+case, such as Vendor, Items, Total and "Delivery: About 15 days, by Cargo
+Transport 5". Each mutation becomes an approval request, and it
 runs when the operator approves it. Tell the operator about it in the same
 business words.
 Propose an action only when the operator's request asks for it.

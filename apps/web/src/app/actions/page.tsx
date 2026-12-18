@@ -51,6 +51,7 @@ type ActionRow = {
   approvedAt: string | null;
   approverKind: "operator" | "policy" | "auto" | null;
   approverLabel: string | null;
+  botName?: string | null;
   rejectionReason: string | null;
   failureReason: string | null;
   outcome: ActionOutcome;
@@ -77,9 +78,9 @@ function approverPhrase(
   kind: ActionRow["approverKind"],
   label: string | null,
 ): string | null {
-  if (kind === "operator") return label ? `you · ${label}` : "you";
+  if (kind === "operator") return label ?? "a person";
   if (kind === "policy") return label ? `rule "${label}"` : "a rule";
-  if (kind === "auto") return "auto";
+  if (kind === "auto") return "OpenNeko";
   return null;
 }
 
@@ -144,7 +145,7 @@ function groupActions(actions: ActionRow[]): Group[] {
         runId: row.workflowRunId,
         runAt: row.runAt,
         trigger: row.triggeredByObservation?.title ?? null,
-        workflowName: workflowDisplayName(row.workflow),
+        workflowName: row.botName ?? workflowDisplayName(row.workflow),
         state,
         rows: [row],
       });
@@ -322,9 +323,13 @@ function ActionsPageInner() {
                   id: r.id,
                   tone: rowToneFor(r),
                   headline: r.facts?.headline || r.kind,
-                  detail: r.kind === API_ACTION_KIND && r.summary && outcomeOf(r) === "waiting"
+                  detail: r.kind === API_ACTION_KIND && r.summary
                     ? r.summary
                     : describeOutcome(outcomeOf(r), r.executionError ?? r.failureReason, systemForActionKind(r.kind)),
+                  note: r.kind === API_ACTION_KIND && outcomeOf(r) === "failed"
+                    ? describeOutcome(outcomeOf(r), r.executionError ?? r.failureReason, systemForActionKind(r.kind))
+                    : null,
+                  approvedAt: r.approvedAt,
                   target: r.kind === API_ACTION_KIND ? null : r.target,
                   kind: r.kind,
                   payload: r.payload,

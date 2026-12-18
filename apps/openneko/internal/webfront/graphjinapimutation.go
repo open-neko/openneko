@@ -368,11 +368,21 @@ func (r *runTools) planGraphjinMutation(ctx context.Context, in graphjinToolCall
 
 // requestGraphjinMutation turns a run's API mutation into an action request.
 func (b turnBinding) requestGraphjinMutation(ctx context.Context, be toolBackend, plan *graphjinMutationPlan, intent string, display any) (any, error) {
-	if intent = strings.TrimSpace(intent); intent == "" {
+	payload := plan.payload()
+	facts := displayFacts(display)
+	intent = calmCaps(strings.TrimSpace(intent))
+	texts := []string{intent}
+	for _, f := range facts {
+		texts = append(texts, jsStringOrEmpty(jsGet(f, "value")))
+	}
+	if number, bad := unmatchedAgentNumber(jsGet(payload, "body"), texts); bad {
+		log.Printf("[action] %s.%s: the agent's text holds %s, which the order does not hold; the card shows the order", plan.source, plan.operation, number)
+		intent, facts = "", nil
+	}
+	if intent == "" {
 		intent = apiActionTitle(plan.title, plan.operation)
 	}
-	payload := plan.payload()
-	if facts := displayFacts(display); len(facts) > 0 {
+	if len(facts) > 0 {
 		payload.set("display", facts)
 	}
 	result, err := b.runPackAction(ctx, be, graphjinAPIMutationKind, "external", jsObjOf("payload", payload, "intent", intent))
@@ -393,7 +403,7 @@ func displayFacts(v any) []any {
 		if label == "" || value == nil || len(out) == factLinesMax {
 			continue
 		}
-		out = append(out, jsObjOf("label", factValue(label), "value", factValue(value)))
+		out = append(out, jsObjOf("label", calmCaps(factValue(label)), "value", calmCaps(factValue(value))))
 	}
 	return out
 }

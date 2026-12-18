@@ -207,6 +207,7 @@ type approvalOut struct {
 	ApprovedAt             *string           `json:"approvedAt"`
 	ApproverKind           *string           `json:"approverKind"`
 	ApproverLabel          *string           `json:"approverLabel"`
+	BotName                *string           `json:"botName"`
 	RejectionReason        *string           `json:"rejectionReason"`
 	FailureReason          *string           `json:"failureReason"`
 	Outcome                string            `json:"outcome"`
@@ -289,8 +290,13 @@ func (a *API) approvals(w http.ResponseWriter, r *http.Request) {
 		  (select coalesce(e.result->>'status', e.status) from action_execution e
 		    where e.action_request_id = a.id order by e.created_at desc limit 1),
 		  (select e.error from action_execution e
-		    where e.action_request_id = a.id order by e.created_at desc limit 1)
+		    where e.action_request_id = a.id order by e.created_at desc limit 1),
+		  coalesce(nullif(u.name, ''), u.email), b.name
 		from action_request a
+		left join app_user u on u.id = a.approved_by_user_id
+		left join work_run wr on wr.id = a.work_run_id
+		left join work_thread wt on wt.id = wr.thread_id
+		left join bot b on b.id = coalesce(wr.bot_id, wt.origin_bot_id)
 		left join workflow_run r on a.workflow_run_id = r.id
 		left join workflow_definition w on r.workflow_id = w.id
 		left join observation o on a.triggered_by_observation_id = o.id
@@ -306,11 +312,11 @@ func (a *API) approvals(w http.ResponseWriter, r *http.Request) {
 	for rows.Next() {
 		var o approvalOut
 		var approvedAt, runStarted, runCreated *time.Time
-		var approvedBy, policyID, workflowID, workflowName, obsTitle, policyName, resultStatus *string
+		var approvedBy, policyID, workflowID, workflowName, obsTitle, policyName, resultStatus, approverName *string
 		if err := rows.Scan(&o.ID, &o.WorkflowRunID, &o.Kind, &o.Target, (*[]byte)(&o.Payload), &o.RiskLevel, &o.Summary, &o.Scope,
 			&o.Status, &o.MinutesSaved, &approvedAt, &approvedBy, &policyID, &o.RejectionReason,
 			&o.FailureReason, &o.created, &runStarted, &runCreated, &workflowID, &workflowName, &obsTitle, &policyName,
-			&resultStatus, &o.ExecutionError); err != nil {
+			&resultStatus, &o.ExecutionError, &approverName, &o.BotName); err != nil {
 			rows.Close()
 			a.fail(w, r, err)
 			return
@@ -323,7 +329,11 @@ func (a *API) approvals(w http.ResponseWriter, r *http.Request) {
 		}
 		o.ApprovedAt = jsTimePtr(approvedAt)
 		o.ApproverKind = approverKind(approvedBy, policyID, approvedAt)
-		o.ApproverLabel = approvedBy
+		o.ApproverLabel = approverName
+		if deref(approvedBy) != "" && deref(approvedBy) == act.UserID {
+			you := "you"
+			o.ApproverLabel = &you
+		}
 		if o.ApproverLabel == nil {
 			o.ApproverLabel = policyName
 		}
@@ -501,6 +511,8 @@ type actionRequestDetail struct {
 	Policy         *actionPolicyRef     `json:"policy"`
 	UpstreamOutput *upstreamOutputRef   `json:"upstreamOutput"`
 	ApproverKind   *string              `json:"approverKind"`
+	ApproverName   *string              `json:"approverName"`
+	BotName        *string              `json:"botName"`
 	CanRetry       bool                 `json:"canRetry"`
 }
 
@@ -610,6 +622,16 @@ func (a *API) actionRequest(w http.ResponseWriter, r *http.Request) {
 			policy, err = nil, nil
 		}
 	}
+	var approverName, botName *string
+	if err == nil {
+		err = a.DB.QueryRow(ctx, `select case when a.approved_by_user_id = $3 then 'you' else coalesce(nullif(u.name, ''), u.email) end, b.name
+			from action_request a
+			left join app_user u on u.id = a.approved_by_user_id
+			left join work_run wr on wr.id = a.work_run_id
+			left join work_thread wt on wt.id = wr.thread_id
+			left join bot b on b.id = coalesce(wr.bot_id, wt.origin_bot_id)
+			where a.org_id = $1 and a.id = $2`, act.OrgID, id, act.UserID).Scan(&approverName, &botName)
+	}
 	if err == nil && req.TriggeredByObservationID != nil {
 		upstream = &upstreamOutputRef{}
 		err = a.DB.QueryRow(ctx, `select id::text, title, workflow_run_id::text from workflow_output where org_id = $1 and id = $2`,
@@ -629,6 +651,8 @@ func (a *API) actionRequest(w http.ResponseWriter, r *http.Request) {
 		Policy:         policy,
 		UpstreamOutput: upstream,
 		ApproverKind:   approverKind(req.ApprovedByUserID, req.PolicyID, req.approvedAt),
+		ApproverName:   approverName,
+		BotName:        botName,
 		CanRetry:       canRetry,
 	})
 }

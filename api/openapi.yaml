@@ -587,6 +587,8 @@ paths:
                 - policy
                 - upstreamOutput
                 - approverKind
+                - approverName
+                - botName
                 - canRetry
                 additionalProperties: false
                 properties:
@@ -605,6 +607,14 @@ paths:
                     - object
                     - 'null'
                   approverKind:
+                    type:
+                    - string
+                    - 'null'
+                  approverName:
+                    type:
+                    - string
+                    - 'null'
+                  botName:
                     type:
                     - string
                     - 'null'

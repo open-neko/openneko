@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { useBots } from "@/components/chat/useBots";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Disclosure } from "@/components/ui/disclosure";
 import { Input } from "@/components/ui/field";
 import { createApprovalPasskeyAssertion, sendApproval, type PasskeyAssertionPayload } from "@/lib/passkey";
 import { ToolDetail } from "./work-tool-detail";
@@ -401,22 +402,29 @@ export function ActionApprovalRow({
         <div className="work-action-row-error">{localError}</div>
       ) : null}
 
-      {open ? (
-        <ToolDetail
-          tool={
-            plain
-              ? {
-                  id: tool.id,
-                  name: tool.name,
-                  deltas: [],
-                  input: payload,
-                  end: effectiveResult?.outcome?.result
-                    ? { type: "tool_end", id: tool.id, result: effectiveResult.outcome.result }
-                    : undefined,
-                }
-              : tool
-          }
-        />
+      {open && plain ? (
+        <div className="grid gap-2 px-3 pb-3 text-ui-caption text-text2">
+          {facts?.lines.length && !pending ? (
+            <ul className="m-0 grid list-none gap-0.5 p-0">
+              {facts.lines.map((line, index) => <li key={index} className="break-words">{line}</li>)}
+            </ul>
+          ) : null}
+          <Disclosure title="Technical details">
+            <ToolDetail
+              tool={{
+                id: tool.id,
+                name: tool.name,
+                deltas: [],
+                input: payload,
+                end: effectiveResult?.outcome?.result
+                  ? { type: "tool_end", id: tool.id, result: effectiveResult.outcome.result }
+                  : undefined,
+              }}
+            />
+          </Disclosure>
+        </div>
+      ) : open ? (
+        <ToolDetail tool={tool} />
       ) : null}
     </div>
   );
