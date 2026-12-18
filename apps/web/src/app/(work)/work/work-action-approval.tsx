@@ -392,6 +392,7 @@ function approvalActionLabel(kind: string): string {
     web_fetch: "Fetch from web",
     web_search: "Search the web",
     send_slack_message: "Send Slack message",
+    "graphjin.api_mutation": "Change data through an API",
   };
   if (known[kind]) return known[kind];
   const words = kind

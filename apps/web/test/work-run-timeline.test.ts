@@ -349,6 +349,24 @@ describe("work run action timeline", () => {
     });
   });
 
+  it("shows one card for each action that one open tool proposes", () => {
+    const emit = (id: string): WorkEvent => ({
+      type: "action_request_emit",
+      action_request_id: id,
+      kind: "graphjin.api_mutation",
+      scope: "external",
+      decision: "pending_approval",
+    });
+    const rows = toolItems([
+      { type: "tool_start", id: "task-1", name: "mcp_neko_door_delegate_task" },
+      emit("po-gloves"),
+      emit("po-rack"),
+      { type: "tool_end", id: "task-1", result: { ok: true } },
+    ]).flatMap((item) => (item.kind === "tools" ? item.tools : []));
+
+    expect(rows.map((tool) => tool.approval?.actionRequestId)).toEqual(["po-gloves", "po-rack"]);
+  });
+
   it("uses the same tool row shape for historical approvals without tool events", () => {
     const items = toolItems([
       {

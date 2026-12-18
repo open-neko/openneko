@@ -318,7 +318,7 @@ func (r *runTools) planGraphjinMutation(ctx context.Context, in graphjinToolCall
 
 // requestGraphjinMutation turns a run's API mutation into an action request.
 func (b turnBinding) requestGraphjinMutation(ctx context.Context, be toolBackend, plan *graphjinMutationPlan) (any, error) {
-	intent := "Call " + plan.operation + " on the " + plan.source + " API"
+	intent := actionLabel(plan.operation) + " through the " + plan.source + " API"
 	result, err := b.runPackAction(ctx, be, graphjinAPIMutationKind, "external", jsObjOf("payload", plan.payload(), "intent", intent))
 	if err != nil {
 		return nil, err

@@ -341,10 +341,12 @@ export function buildRunTimeline(events: WorkEvent[], runId: string): {
         // The broker emits the request while the corresponding MCP tool is
         // still open. Attach the decision state to that row. Fence-based and
         // historical events may have no tool_start, so synthesize the same row
-        // shape instead of falling back to a different card component.
+        // shape instead of falling back to a different card component. A tool
+        // that proposes several actions, such as a bot's task, gets one row
+        // for each action.
         const activeTool = [...toolsById.values()]
           .reverse()
-          .find((tool) => !tool.end);
+          .find((tool) => !tool.end && !tool.approval);
         const targetTool: ToolItem =
           activeTool ?? {
             id: `approval-${event.action_request_id}`,
