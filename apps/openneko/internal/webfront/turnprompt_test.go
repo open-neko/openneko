@@ -120,3 +120,20 @@ func TestWorkflowStepsNameSkillFoldersBySkillsDir(t *testing.T) {
 		t.Errorf("steps:\n%s", flow[:min(len(flow), 600)])
 	}
 }
+
+func TestPromptsClaimAnApprovalOnlyWhenOneExists(t *testing.T) {
+	chat := buildWorkPrompt(workPromptInput{})
+	for _, want := range []string{"`mutation { <operation>(call: { body: { ... } }) { ok } }`",
+		"No purchasing system is connected, so I can't\nplace this order. Here is the draft to place by hand.",
+		"Say that an action waits for approval only when a tool result gave its\napproval request."} {
+		if !strings.Contains(chat, want) {
+			t.Errorf("the chat prompt lacks %q", want)
+		}
+	}
+	if flow := buildWorkflowPrompt(workflowPromptInput{}); strings.Contains(flow, "No purchasing system is connected") {
+		t.Error("a read-only workflow run got the write rules")
+	}
+	if bot := section("bot_turn"); !strings.Contains(bot, "Say that an action waits for approval only when that list or\n  mcp_neko_bot_list_waiting_actions shows it.") {
+		t.Error("the bot prompt lacks the approval rule")
+	}
+}
