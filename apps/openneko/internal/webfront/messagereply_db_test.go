@@ -271,6 +271,14 @@ func TestMessageReactionEvent(t *testing.T) {
 			}
 		}
 	}
+	select {
+	case e := <-sub.events:
+		if e.Type != "resync" {
+			t.Fatalf("first event %+v", e)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the listener did not start")
+	}
 	path := "/api/v1/work/threads/" + threadMine + "/messages/" + answer + "/reaction"
 	member := sessionCookie("member")
 	for _, step := range []struct{ method, body string }{{"PUT", `{"emoji":"👍"}`}, {"PUT", `{"emoji":"🎉"}`}, {"DELETE", ""}} {

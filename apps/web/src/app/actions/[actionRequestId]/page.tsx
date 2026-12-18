@@ -467,7 +467,7 @@ export default function ActionPage() {
                 className="bg-transparent border-0 p-0 font-inherit text-accent underline underline-offset-2 cursor-pointer"
                 onClick={() => setShowPayload((s) => !s)}
               >
-                {showPayload ? "Hide" : "Show"} the raw payload
+                {showPayload ? "Hide" : "Show"} the full record
               </Button>
               {showPayload && (
                 <pre className="mt-2 px-3.5 py-3 bg-card border border-border rounded-[10px] font-mono text-ui-body-sm text-text2 whitespace-pre-wrap break-words overflow-x-auto">
