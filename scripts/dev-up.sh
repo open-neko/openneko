@@ -35,9 +35,12 @@ compose up -d --wait neko-db
 # The start step writes the DeepORG config to the store before serve starts.
 compose build openneko-serve
 compose run --rm --no-deps openneko-serve-init
+# Registers the demo operations API once; serve loads it at its start.
+compose build neko-demo-api-seed
+compose run --rm --no-deps neko-demo-api-seed
 
 compose up -d \
-  openneko-serve \
+  openneko-serve demo-api \
   adventureworks-simulator adventureworks-scenario-injector
 
 echo "Backing services are up. Start web and serve with: pnpm dev"

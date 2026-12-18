@@ -176,7 +176,8 @@ func TestRunGraphjinAPIMutationBecomesAnApprovalRequest(t *testing.T) {
 		t.Fatalf("request: %s", got)
 	}
 	facts := a.approvalFactsFor(t.Context(), "org", graphjinAPIMutationKind, decodeJS(t, rowText(t, db, `select payload::text from action_request where id = $1`, requestID)))
-	if facts.Headline != "Change data through an API: select_fulfillment_route on selection_api" || !strings.Contains(strings.Join(facts.Lines, "\n"), "path: /selections") {
+	if facts.Headline != "Select fulfillment route through the selection_api API" || facts.Lines[0] != "Request: POST /selections" ||
+		!strings.Contains(strings.Join(facts.Lines, "\n"), "order_id: SO-43659") || strings.Contains(strings.Join(facts.Lines, "\n"), "query:") {
 		t.Fatalf("approval card: %+v", facts)
 	}
 

@@ -118,7 +118,7 @@ func scrubSourcePasswords(message string, passwords []string) string {
 // sourceConfigChangeShape. No error text holds a password.
 func (a *API) applySourceConfigChange(ctx context.Context, orgID, userID string, payload *jsObj) (*jsObj, error) {
 	var passwords []string
-	res, err := a.runSourceConfigChange(ctx, orgID, userID, payload, &passwords)
+	res, err := a.runSourceConfigChange(ctx, orgID, userID, payload, &passwords, true)
 	if err != nil {
 		return nil, errors.New(scrubSourcePasswords(err.Error(), passwords))
 	}
@@ -137,7 +137,10 @@ func documentSection(doc []byte, key string) any {
 	return root.vals[key]
 }
 
-func (a *API) runSourceConfigChange(ctx context.Context, orgID, userID string, payload *jsObj, passwords *[]string) (*jsObj, error) {
+// runSourceConfigChange checks a new API or file source in the running
+// DeepORG when live is true. With live false, DeepORG does not run yet and
+// loads the new version at its start.
+func (a *API) runSourceConfigChange(ctx context.Context, orgID, userID string, payload *jsObj, passwords *[]string, live bool) (*jsObj, error) {
 	if payload == nil {
 		payload = &jsObj{vals: map[string]any{}}
 	}
@@ -303,7 +306,7 @@ func (a *API) runSourceConfigChange(ctx context.Context, orgID, userID string, p
 
 	res := jsObjOf("action", action, "changeSummary", summary, "version", applied.Version, "changed", applied.Changed)
 	verify := func() error {
-		if specAsset == nil && localFileManifest == nil {
+		if !live || (specAsset == nil && localFileManifest == nil) {
 			return nil
 		}
 		endpoint, err := a.defaultGraphjinEndpoint(ctx, orgID)
@@ -331,21 +334,7 @@ func (a *API) runSourceConfigChange(ctx context.Context, orgID, userID string, p
 			if found == 0 {
 				return errors.New("DeepORG loaded the source but shows no operation from its OpenAPI document")
 			}
-			if err := pgx.BeginFunc(ctx, a.DB, func(tx pgx.Tx) error {
-				if _, err := tx.Exec(ctx, `
-					update openapi_spec_asset
-					   set status = 'superseded', updated_at = now()
-					 where org_id = $1 and source_name = $2 and status = 'active' and id <> $3::uuid`,
-					orgID, sourceName, specAsset.id); err != nil {
-					return err
-				}
-				_, err := tx.Exec(ctx, `
-					update openapi_spec_asset
-					   set status = 'active', source_name = $2, activated_at = now(), updated_at = now()
-					 where org_id = $1 and id = $3::uuid`,
-					orgID, sourceName, specAsset.id)
-				return err
-			}); err != nil {
+			if err := a.activateOpenAPIAsset(ctx, orgID, sourceName, specAsset.id); err != nil {
 				return err
 			}
 			res.set("openApi", jsObjOf("assetId", specAsset.id, "title", specAsset.title, "version", orNilPtr(specAsset.version),
@@ -386,6 +375,26 @@ func (a *API) runSourceConfigChange(ctx context.Context, orgID, userID string, p
 		res.set("secretRef", secretName)
 	}
 	return res, nil
+}
+
+// activateOpenAPIAsset marks the OpenAPI document of a source as the one
+// in use, and the source's earlier document as superseded.
+func (a *API) activateOpenAPIAsset(ctx context.Context, orgID, sourceName, assetID string) error {
+	return pgx.BeginFunc(ctx, a.DB, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `
+			update openapi_spec_asset
+			   set status = 'superseded', updated_at = now()
+			 where org_id = $1 and source_name = $2 and status = 'active' and id <> $3::uuid`,
+			orgID, sourceName, assetID); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `
+			update openapi_spec_asset
+			   set status = 'active', source_name = $2, activated_at = now(), updated_at = now()
+			 where org_id = $1 and id = $3::uuid`,
+			orgID, sourceName, assetID)
+		return err
+	})
 }
 
 func sourceChangeReason(action string, payload *jsObj) string {

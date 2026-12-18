@@ -175,13 +175,24 @@ func rawRecipients(raw string) ([]factRecipient, string, bool) {
 // executed actions reached before, to name what is unusual.
 func buildApprovalFacts(kind string, payload any, orgDomains []string, knownHost func(string) bool) approvalFacts {
 	f := approvalFacts{Headline: actionLabel(kind), Lines: []string{}, Flags: []string{}}
+	facts, route := payload, ""
 	if kind == graphjinAPIMutationKind {
+		// The card names the operation and shows the request that the API
+		// gets, not the GraphQL text.
 		operation, _ := jsGet(payload, "operation").(string)
 		source, _ := jsGet(payload, "source").(string)
-		f.Headline += ": " + factValue(operation+" on "+source)
+		f.Headline = factValue(actionLabel(operation) + " through the " + source + " API")
+		if body := jsGet(payload, "body"); body != nil {
+			facts = body
+		}
+		method, _ := jsGet(payload, "method").(string)
+		path, _ := jsGet(payload, "path").(string)
+		if method != "" && path != "" {
+			route = "Request: " + method + " " + path
+		}
 	}
 	var leaves []factLeaf
-	factLeaves(payload, "", 0, &leaves)
+	factLeaves(facts, "", 0, &leaves)
 	flag := func(s string) {
 		if !slices.Contains(f.Flags, s) {
 			f.Flags = append(f.Flags, s)
@@ -256,6 +267,9 @@ func buildApprovalFacts(kind string, payload any, orgDomains []string, knownHost
 		recipientLines = append(recipientLines, "Subject: "+factValue(subject))
 	}
 	f.Lines = append(recipientLines, f.Lines...)
+	if route != "" {
+		f.Lines = append([]string{route}, f.Lines...)
+	}
 	switch {
 	case len(addresses) > 0:
 		f.Headline += ": " + factValue(strings.Join(addresses, ", "))

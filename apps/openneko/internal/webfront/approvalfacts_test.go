@@ -71,3 +71,17 @@ func TestApprovalFactsReadTheMailItself(t *testing.T) {
 		t.Errorf("deep leaves %+v", f)
 	}
 }
+
+func TestApprovalFactsNameAnAPIOperationInWords(t *testing.T) {
+	payload, _ := jsParse([]byte(`{"source":"operations","operation":"place_purchase_order","method":"POST","path":"/purchase-orders",
+		"body":{"call":{"body":{"vendor_id":1496,"items":[{"product_id":707,"quantity":500}]}}},
+		"query":"mutation { place_purchase_order(call: {body: {vendor_id: 1496}}) { ok } }"}`))
+	f := buildApprovalFacts(graphjinAPIMutationKind, payload, nil, nil)
+	if f.Headline != "Place purchase order through the operations API" {
+		t.Errorf("headline %q", f.Headline)
+	}
+	want := []string{"Request: POST /purchase-orders", "vendor_id: 1496", "product_id: 707", "quantity: 500"}
+	if !slices.Equal(f.Lines, want) {
+		t.Errorf("lines %q", f.Lines)
+	}
+}

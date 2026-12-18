@@ -36,6 +36,7 @@ func TestStartStepsRunInOrder(t *testing.T) {
 		[]string{"run", "--rm", "-T", "--pull", "never", "adventureworks-init"},
 		[]string{"run", "--rm", "-T", "--no-deps", "--pull", "never", "neko-adventureworks-seed"},
 		prod[3],
+		[]string{"run", "--rm", "-T", "--no-deps", "--pull", "never", "neko-demo-api-seed"},
 	)
 	if got := commands(compose.ModeDemo); !reflect.DeepEqual(got, demo) {
 		t.Fatalf("demo steps = %v", got)

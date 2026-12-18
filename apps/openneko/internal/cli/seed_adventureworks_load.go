@@ -17,6 +17,7 @@ import (
 
 	"github.com/open-neko/neko/apps/openneko/assets"
 	"github.com/open-neko/neko/apps/openneko/internal/db"
+	"github.com/open-neko/neko/apps/openneko/internal/demoapi"
 )
 
 const defaultAdventureWorksZipURL = "https://github.com/Microsoft/sql-server-samples/releases/download/adventureworks/AdventureWorks-oltp-install-script.zip"
@@ -90,7 +91,7 @@ func runAdventureWorksLoad(ctx context.Context, cfg adventureWorksLoadConfig) er
 	}
 	if loaded {
 		cfg.logf("'%s' already populated; skipping load", cfg.Database)
-		return nil
+		return cfg.ensureDemoOutbox(ctx)
 	}
 
 	workDir := filepath.Join(cfg.CacheDir, "adventureworks")
@@ -119,8 +120,22 @@ func runAdventureWorksLoad(ctx context.Context, cfg adventureWorksLoadConfig) er
 	if err := markAdventureWorksLoadComplete(ctx, conn); err != nil {
 		return err
 	}
+	if err := demoapi.EnsureSchema(ctx, conn); err != nil {
+		return err
+	}
 	cfg.logf("done")
 	return nil
+}
+
+// ensureDemoOutbox adds the schema of the demo operations API to a database
+// that an earlier release loaded.
+func (c adventureWorksLoadConfig) ensureDemoOutbox(ctx context.Context) error {
+	conn, err := c.connect(ctx, c.Database)
+	if err != nil {
+		return err
+	}
+	defer conn.Close(ctx)
+	return demoapi.EnsureSchema(ctx, conn)
 }
 
 func (c adventureWorksLoadConfig) isAlreadyLoaded(ctx context.Context) (bool, error) {
