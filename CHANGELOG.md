@@ -1,5 +1,18 @@
 # Changelog
 
+## [7.3.2](https://github.com/open-neko/openneko/compare/v7.3.1...v7.3.2) (2026-12-18)
+
+
+### Bug Fixes
+
+* **actions:** name people and sources, and check the agent's numbers ([350e012](https://github.com/open-neko/openneko/commit/350e012aea071e0a471842a4773f2c057215c48e))
+* **actions:** show company system actions in business words ([ebdb617](https://github.com/open-neko/openneko/commit/ebdb6170883ed83b91e3981e8b2313ce7159a492))
+* **actions:** the detail page names the full record, and the reaction test waits for the listener ([d5cfb31](https://github.com/open-neko/openneko/commit/d5cfb3197fb61805dbd46b6d5db01dee4d59f49b))
+* **demo:** add an operations API that the demo can act on ([c40d1bb](https://github.com/open-neko/openneko/commit/c40d1bb7af91b050ab080c61fee48df234fa8ab3))
+* **demo:** an operations system for the demo, and approvals in business words ([2e24e4c](https://github.com/open-neko/openneko/commit/2e24e4c9e7bc2b25d4832d6ba6da9199b511b4de))
+* **prompt:** claim an approval only when an approval request exists ([264b965](https://github.com/open-neko/openneko/commit/264b965659100639a92fcd5adba363742dae81db))
+* **work:** show one approval card for each proposed action ([01ababe](https://github.com/open-neko/openneko/commit/01ababe3cfc6be550c713680600149178bb62a16))
+
 ## [7.3.1](https://github.com/open-neko/openneko/compare/v7.3.0...v7.3.1) (2026-12-17)
 
 
