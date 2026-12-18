@@ -499,6 +499,29 @@
        "variables": {
         "type": "object",
         "additionalProperties": true
+       },
+       "intent": {
+        "type": "string",
+        "description": "For a mutation: one sentence for the approver"
+       },
+       "facts": {
+        "type": "array",
+        "description": "For a mutation: the facts for the approver",
+        "items": {
+         "type": "object",
+         "properties": {
+          "label": {
+           "type": "string"
+          },
+          "value": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "label",
+          "value"
+         ]
+        }
        }
       },
       "required": [
@@ -695,6 +718,29 @@
        "variables": {
         "type": "object",
         "additionalProperties": true
+       },
+       "intent": {
+        "type": "string",
+        "description": "For a mutation: one sentence for the approver"
+       },
+       "facts": {
+        "type": "array",
+        "description": "For a mutation: the facts for the approver",
+        "items": {
+         "type": "object",
+         "properties": {
+          "label": {
+           "type": "string"
+          },
+          "value": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "label",
+          "value"
+         ]
+        }
        }
       },
       "required": [
@@ -2514,6 +2560,29 @@
        "variables": {
         "type": "object",
         "additionalProperties": true
+       },
+       "intent": {
+        "type": "string",
+        "description": "For a mutation: one sentence for the approver"
+       },
+       "facts": {
+        "type": "array",
+        "description": "For a mutation: the facts for the approver",
+        "items": {
+         "type": "object",
+         "properties": {
+          "label": {
+           "type": "string"
+          },
+          "value": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "label",
+          "value"
+         ]
+        }
        }
       },
       "required": [

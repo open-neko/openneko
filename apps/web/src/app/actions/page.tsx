@@ -16,6 +16,7 @@ import { ActionChanges } from "@/components/ActionChanges";
 import { Disclosure } from "@/components/ui/disclosure";
 import { useApprovalDecisions } from "@/hooks/useApprovalDecisions";
 import {
+  API_ACTION_KIND,
   actionOutcome,
   describeOutcome,
   systemForActionKind,
@@ -321,8 +322,10 @@ function ActionsPageInner() {
                   id: r.id,
                   tone: rowToneFor(r),
                   headline: r.facts?.headline || r.kind,
-                  detail: describeOutcome(outcomeOf(r), r.executionError ?? r.failureReason, systemForActionKind(r.kind)),
-                  target: r.target,
+                  detail: r.kind === API_ACTION_KIND && r.summary && outcomeOf(r) === "waiting"
+                    ? r.summary
+                    : describeOutcome(outcomeOf(r), r.executionError ?? r.failureReason, systemForActionKind(r.kind)),
+                  target: r.kind === API_ACTION_KIND ? null : r.target,
                   kind: r.kind,
                   payload: r.payload,
                   rejectionReason:
@@ -429,22 +432,29 @@ function ActionReadingPane({
             {action.facts.flags.map((flag) => <li key={flag}><Badge variant="watch">{flag}</Badge></li>)}
           </ul>
         ) : null}
-        {action.summary ? (
+        {action.summary && action.kind === API_ACTION_KIND ? (
+          <p className="m-0 mt-2 text-ui-body-sm text-text2 break-words">{action.summary}</p>
+        ) : action.summary ? (
           <p className="m-0 mt-2 text-ui-caption text-text3 break-words">The agent&apos;s description: {action.summary}</p>
+        ) : null}
+        {action.kind === API_ACTION_KIND && action.facts?.lines.length ? (
+          <ul className="m-0 mt-3 grid list-none gap-0.5 p-0 text-ui-body-sm text-text2">
+            {action.facts.lines.map((line, index) => <li key={index} className="break-words">{line}</li>)}
+          </ul>
         ) : null}
         <div className="text-ui-body-sm text-text2 mt-2 leading-[1.5]">
           Proposed by <span className="text-text font-semibold">{workflowDisplayName(action.workflow)}</span>
           {action.triggeredByObservation ? <> · triggered by “{action.triggeredByObservation.title}”</> : null}
         </div>
 
-        {action.target && (
+        {action.target && action.kind !== API_ACTION_KIND && (
           <div className="mt-4">
             <div className="text-ui-caption font-semibold text-text3 mb-1.5">The agent&apos;s target</div>
             <code className="font-mono text-ui-caption text-text2 break-all">{action.target}</code>
           </div>
         )}
 
-        <ActionChanges payload={action.payload} className="mt-4" />
+        {action.kind === API_ACTION_KIND ? null : <ActionChanges payload={action.payload} className="mt-4" />}
 
         <Disclosure title="Technical details" className="mt-4">
           <div className="grid gap-2 text-ui-caption text-text2">

@@ -103,7 +103,8 @@ func TestRegisterManagedAPISourceOnTheDemoConfig(t *testing.T) {
 	if err != nil || plan == nil {
 		t.Fatalf("plan: %+v, %v", plan, err)
 	}
-	if plan.source != "operations" || plan.method != "POST" || plan.path != "/purchase-orders" {
+	if plan.source != "operations" || plan.method != "POST" || plan.path != "/purchase-orders" || plan.title != "Place a purchase order" ||
+		plan.labels["vendor_id"] != "Vendor" || plan.labels["unit_price"] != "Unit price" {
 		t.Fatalf("plan = %+v", plan)
 	}
 

@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -164,7 +165,8 @@ func TestRunGraphjinAPIMutationBecomesAnApprovalRequest(t *testing.T) {
 	}
 
 	variables := map[string]any{"request": map[string]any{"body": map[string]any{"order_id": "SO-43659", "priority": "expedite"}}}
-	out, refusal := call("execute_graphql", map[string]any{"query": apiMutationQuery, "variables": variables})
+	out, refusal := call("execute_graphql", map[string]any{"query": apiMutationQuery, "variables": variables,
+		"intent": "Send order SO-43659 by express.", "facts": []any{map[string]any{"label": "Order", "value": "SO-43659"}}})
 	if refusal != "" || !strings.Contains(out, `pending_approval`) {
 		t.Fatalf("API mutation: %s %q", out, refusal)
 	}
@@ -176,8 +178,10 @@ func TestRunGraphjinAPIMutationBecomesAnApprovalRequest(t *testing.T) {
 		t.Fatalf("request: %s", got)
 	}
 	facts := a.approvalFactsFor(t.Context(), "org", graphjinAPIMutationKind, decodeJS(t, rowText(t, db, `select payload::text from action_request where id = $1`, requestID)))
-	if facts.Headline != "Select fulfillment route through the selection_api API" || facts.Lines[0] != "Request: POST /selections" ||
-		!strings.Contains(strings.Join(facts.Lines, "\n"), "order_id: SO-43659") || strings.Contains(strings.Join(facts.Lines, "\n"), "query:") {
+	if got := rowText(t, db, `select summary from action_request where id = $1`, requestID); got != "Send order SO-43659 by express." {
+		t.Fatalf("summary: %s", got)
+	}
+	if facts.Headline != "Select fulfillment route" || !slices.Equal(facts.Lines, []string{"Order: SO-43659"}) {
 		t.Fatalf("approval card: %+v", facts)
 	}
 
@@ -185,7 +189,7 @@ func TestRunGraphjinAPIMutationBecomesAnApprovalRequest(t *testing.T) {
 	if err := a.ActionExecute(t.Context(), "org", requestID); err != nil {
 		t.Fatal(err)
 	}
-	if got := sent(); len(got) != 1 || !strings.HasPrefix(got[0], "execute_graphql ") || !strings.Contains(got[0], "SO-43659") {
+	if got := sent(); len(got) != 1 || !strings.HasPrefix(got[0], "execute_graphql ") || !strings.Contains(got[0], "SO-43659") || strings.Contains(got[0], "express") {
 		t.Fatalf("approval sent %v", got)
 	}
 	if got := rowText(t, db, `select r.status || '|' || e.status || '|' || e.command_or_operation from action_request r join action_execution e on e.action_request_id = r.id where r.id = $1`, requestID); got != "executed|succeeded|selection_api.select_fulfillment_route" {
@@ -224,5 +228,16 @@ func TestRunGraphjinAPIMutationBecomesAnApprovalRequest(t *testing.T) {
 	}
 	if got := rowText(t, db, `select status from action_request where id = $1`, savedID); got != "failed" {
 		t.Fatalf("a changed saved query: %s", got)
+	}
+}
+
+func TestAPIReplyMessageReadsThePlainResult(t *testing.T) {
+	reply, _ := jsParse([]byte(`{"content":[{"type":"text","text":"{\"data\":{\"place_purchase_order\":{\"ok\":true,\"response_json\":{\"message\":\"Purchase order 4013 placed with Team Athletic Co.\"}}}}"}]}`))
+	if got := apiReplyMessage(reply); got != "Purchase order 4013 placed with Team Athletic Co." {
+		t.Errorf("message %q", got)
+	}
+	bare, _ := jsParse([]byte(`{"content":[{"type":"text","text":"{\"data\":{\"place_purchase_order\":{\"ok\":true}}}"}]}`))
+	if got := apiReplyMessage(bare); got != "" {
+		t.Errorf("no message gave %q", got)
 	}
 }

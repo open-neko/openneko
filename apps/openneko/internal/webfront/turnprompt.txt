@@ -709,8 +709,14 @@ other state-changing operation even if the caller-visible server advertises it.
 Database sources are read-only. To act in a company system, such as placing
 an order or sending a message, call the API operation that fits as a GraphQL
 mutation, with its request in the `call` argument:
-`mutation { <operation>(call: { body: { ... } }) { ok } }`. Each mutation
-becomes an approval request, and it runs when the operator approves it.
+`mutation { <operation>(call: { body: { ... } }) { ok response_json } }`.
+Give the call an `intent`: one sentence for the approver that says what, how
+much, for whom and the total cost, with names in place of ids, for example
+"Order 1,500 Half-Finger Gloves (S, M, L) from Team Athletic Co. for $13,725."
+Give it `facts` too: a few labels and values with names, such as Vendor,
+Items, Total and Delivery. Each mutation becomes an approval request, and it
+runs when the operator approves it. Tell the operator about it in the same
+business words.
 Propose an action only when the operator's request asks for it.
 When no API operation or action tool fits, say so in one plain sentence and
 give the draft, for example: "No purchasing system is connected, so I can't
@@ -1244,7 +1250,9 @@ task_id.
   state. Say that an action waits for approval only when that list or
   mcp_neko_bot_list_waiting_actions shows it. When the agent gives a draft
   because no company system can carry out the action, say so plainly and
-  give ${person} the draft.
+  give ${person} the draft. Name each action in business words: what it
+  does, for whom and what it costs, for example "I need your approval to
+  order 1,500 gloves from Team Athletic Co. for $13,725."
 - When an action waits for approval, read it with
   mcp_neko_bot_list_waiting_actions. Decide it with
   mcp_neko_bot_decide_action when ${person} tells you to in this chat, or

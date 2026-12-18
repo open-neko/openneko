@@ -116,6 +116,9 @@ func TestPlacePurchaseOrderWritesAPendingOrder(t *testing.T) {
 	if out["purchase_order_id"] != float64(4013) || out["status"] != "pending" || out["buyer_employee_id"] != float64(261) {
 		t.Fatalf("the order is %v", out)
 	}
+	if msg, _ := out["message"].(string); !strings.HasPrefix(msg, "Purchase order 4013 placed with ") {
+		t.Fatalf("the message is %q", msg)
+	}
 	if out["subtotal"] != 6575.0 || out["tax"] != 526.0 || out["freight"] != 164.38 || out["total_due"] != 7265.38 {
 		t.Fatalf("the sums are %v", out)
 	}
@@ -183,7 +186,7 @@ func TestCreateWorkOrder(t *testing.T) {
 		t.Fatalf("the work order holds %d", got)
 	}
 	code, out = call(t, h, "/work-orders", `{"product_id": 707, "quantity": 5}`)
-	if code != 422 || !strings.Contains(out["error"].(string), "bought, not made") {
+	if code != 422 || !strings.Contains(out["error"].(string), "bought, not made") || !strings.HasPrefix(out["message"].(string), "Product ") {
 		t.Fatalf("%d %v", code, out)
 	}
 	code, _ = call(t, h, "/work-orders", `{"product_id": 749, "quantity": 5, "start_date": "2026-12-20", "due_date": "2026-12-19"}`)

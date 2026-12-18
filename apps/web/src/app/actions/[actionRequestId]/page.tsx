@@ -8,6 +8,7 @@ import CreatorCredit from "@/components/CreatorCredit";
 import PageHeading from "@/components/PageHeading";
 import SectionNav from "@/components/SectionNav";
 import {
+  API_ACTION_KIND,
   OUTCOME_LABEL,
   actionOutcome,
   describeOutcome,
@@ -306,8 +307,8 @@ export default function ActionPage() {
           title={ar.facts?.headline || ar.kind}
           meta={OUTCOME_LABEL[outcome]}
           description={[
-            ar.kind,
-            ar.target ? `The agent's target: ${ar.target}` : null,
+            ar.kind === API_ACTION_KIND ? ar.summary : ar.kind,
+            ar.target && ar.kind !== API_ACTION_KIND ? `The agent's target: ${ar.target}` : null,
             ar.riskLevel ? `${ar.riskLevel.charAt(0).toUpperCase()}${ar.riskLevel.slice(1)} risk` : null,
             formatRelative(ar.createdAt),
           ]
@@ -331,7 +332,13 @@ export default function ActionPage() {
         <Section title="Receipt">
           <dl className="grid gap-3.5 m-0">
             {ar.facts?.flags.length ? <Field label="Unusual">{ar.facts.flags.join(" · ")}</Field> : null}
-            {ar.summary ? <Field label="Agent's description">{ar.summary}</Field> : null}
+            {ar.summary && ar.kind !== API_ACTION_KIND ? <Field label="Agent's description">{ar.summary}</Field> : null}
+            {ar.kind === API_ACTION_KIND
+              ? ar.facts?.lines.map((line, index) => {
+                  const [label, ...rest] = line.split(": ");
+                  return <Field key={index} label={label}>{rest.join(": ")}</Field>;
+                })
+              : null}
             <Field label="Proposed">
               <span className="tabular-nums">{formatTime(ar.createdAt)}</span>
               {workflow && (

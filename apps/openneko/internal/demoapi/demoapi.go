@@ -107,6 +107,18 @@ func refuse(status int, format string, args ...any) error {
 	return &apiError{status, fmt.Sprintf(format, args...)}
 }
 
+// sentence gives a refusal as a sentence for a person.
+func sentence(msg string) string {
+	msg = strings.TrimSpace(msg)
+	if msg == "" {
+		return msg
+	}
+	if strings.HasSuffix(msg, ".") {
+		return strings.ToUpper(msg[:1]) + msg[1:]
+	}
+	return strings.ToUpper(msg[:1]) + msg[1:] + "."
+}
+
 func (s *Server) now() time.Time {
 	if s.Now != nil {
 		return s.Now().UTC()
@@ -125,7 +137,7 @@ func (s *Server) handle(op func(context.Context, pgx.Tx, json.RawMessage) (any, 
 		var raw json.RawMessage
 		dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20))
 		if err := dec.Decode(&raw); err != nil {
-			reply(w, http.StatusBadRequest, map[string]any{"error": "the body must be one JSON object"})
+			reply(w, http.StatusBadRequest, map[string]any{"error": "the body must be one JSON object", "message": "The request was not complete."})
 			return
 		}
 		var out any
@@ -137,9 +149,9 @@ func (s *Server) handle(op func(context.Context, pgx.Tx, json.RawMessage) (any, 
 		var refusal *apiError
 		switch {
 		case errors.As(err, &refusal):
-			reply(w, refusal.status, map[string]any{"error": refusal.msg})
+			reply(w, refusal.status, map[string]any{"error": refusal.msg, "message": sentence(refusal.msg)})
 		case err != nil:
-			reply(w, http.StatusInternalServerError, map[string]any{"error": "the operation failed: " + err.Error()})
+			reply(w, http.StatusInternalServerError, map[string]any{"error": "the operation failed: " + err.Error(), "message": "The operations system had a problem. Try again later."})
 		default:
 			reply(w, http.StatusCreated, out)
 		}
@@ -368,6 +380,7 @@ func (s *Server) placePurchaseOrder(ctx context.Context, tx pgx.Tx, raw json.Raw
 		"purchase_order_id": id, "status": "pending", "vendor_id": in.VendorID, "vendor_name": vendor,
 		"buyer_employee_id": *buyer, "order_date": dateText(ordered), "subtotal": subtotal, "tax": tax,
 		"freight": freight, "total_due": cents(subtotal + tax + freight), "lines": lines,
+		"message": sentence(fmt.Sprintf("purchase order %d placed with %s", id, vendor)),
 	}, nil
 }
 
@@ -422,7 +435,8 @@ func (s *Server) createWorkOrder(ctx context.Context, tx pgx.Tx, raw json.RawMes
 		return nil, err
 	}
 	return map[string]any{"work_order_id": id, "product_id": in.ProductID, "product_name": name, "quantity": in.Quantity,
-		"start_date": dateText(*start), "due_date": dateText(*due)}, nil
+		"start_date": dateText(*start), "due_date": dateText(*due),
+		"message": sentence(fmt.Sprintf("work order %d started for %d %s", id, in.Quantity, name))}, nil
 }
 
 type transferIn struct {
@@ -499,7 +513,8 @@ func (s *Server) transferStock(ctx context.Context, tx pgx.Tx, raw json.RawMessa
 		return nil, err
 	}
 	return map[string]any{"transfer_id": id, "product_id": in.ProductID, "product_name": name, "quantity": in.Quantity,
-		"from_location": from, "from_quantity_after": have - in.Quantity, "to_location": to, "to_quantity_after": after}, nil
+		"from_location": from, "from_quantity_after": have - in.Quantity, "to_location": to, "to_quantity_after": after,
+		"message": sentence(fmt.Sprintf("moved %d %s from %s to %s", in.Quantity, name, from, to))}, nil
 }
 
 type customerMessageIn struct {
@@ -583,6 +598,7 @@ func (s *Server) sendCustomerMessage(ctx context.Context, tx pgx.Tx, raw json.Ra
 		return nil, err
 	}
 	out := map[string]any{"message_id": id, "status": "sent to the demo outbox", "kind": "customer_email", "recipient": *email,
+		"message": "Message sent to " + *email + ".",
 		"subject": subject, "sales_order_id": in.SalesOrderID, "sent_at": sent.UTC().Format(time.RFC3339)}
 	if name != nil {
 		out["recipient_name"] = *name
@@ -618,5 +634,6 @@ func (s *Server) sendTeamAlert(ctx context.Context, tx pgx.Tx, raw json.RawMessa
 		return nil, err
 	}
 	return map[string]any{"message_id": id, "status": "posted to the demo outbox", "kind": "team_alert", "recipient": channel,
+		"message": "Alert posted to " + channel + ".",
 		"sent_at": sent.UTC().Format(time.RFC3339)}, nil
 }

@@ -74,14 +74,36 @@ func TestApprovalFactsReadTheMailItself(t *testing.T) {
 
 func TestApprovalFactsNameAnAPIOperationInWords(t *testing.T) {
 	payload, _ := jsParse([]byte(`{"source":"operations","operation":"place_purchase_order","method":"POST","path":"/purchase-orders",
-		"body":{"call":{"body":{"vendor_id":1496,"items":[{"product_id":707,"quantity":500}]}}},
+		"body":{"call":{"body":{"vendor_id":1496,"items":[{"product_id":707,"quantity":500,"unit_price":9.15}]}}},
 		"query":"mutation { place_purchase_order(call: {body: {vendor_id: 1496}}) { ok } }"}`))
 	f := buildApprovalFacts(graphjinAPIMutationKind, payload, nil, nil)
-	if f.Headline != "Place purchase order through the operations API" {
-		t.Errorf("headline %q", f.Headline)
+	if f.Headline != "Place purchase order" || !slices.Equal(f.Lines, []string{"Quantity: 500", "Unit price: 9.15"}) {
+		t.Errorf("with no spec words: %q %q", f.Headline, f.Lines)
 	}
-	want := []string{"Request: POST /purchase-orders", "vendor_id: 1496", "product_id: 707", "quantity: 500"}
-	if !slices.Equal(f.Lines, want) {
-		t.Errorf("lines %q", f.Lines)
+
+	payload.(*jsObj).set("title", "Place a purchase order.")
+	payload.(*jsObj).set("labels", jsObjOf("quantity", "How many", "unit_price", "Price each"))
+	f = buildApprovalFacts(graphjinAPIMutationKind, payload, nil, nil)
+	if f.Headline != "Place a purchase order" || !slices.Equal(f.Lines, []string{"How many: 500", "Price each: 9.15"}) {
+		t.Errorf("with spec words: %q %q", f.Headline, f.Lines)
+	}
+
+	payload.(*jsObj).set("display", []any{jsObjOf("label", "Vendor", "value", "Advanced Bicycles"), jsObjOf("label", "Total", "value", "$4,575")})
+	f = buildApprovalFacts(graphjinAPIMutationKind, payload, nil, nil)
+	if !slices.Equal(f.Lines, []string{"Vendor: Advanced Bicycles", "Total: $4,575"}) {
+		t.Errorf("with the agent's facts: %q", f.Lines)
+	}
+	for _, line := range f.Lines {
+		if strings.Contains(line, "POST") || strings.Contains(line, "_id") {
+			t.Errorf("technical line %q", line)
+		}
+	}
+}
+
+func TestDisplayFactsKeepLabelledValues(t *testing.T) {
+	in, _ := jsParse([]byte(`[{"label":"Vendor","value":"Team Athletic Co."},{"label":"Total","value":13725},{"label":"","value":"x"},{"value":"y"}]`))
+	got := displayFacts(in)
+	if len(got) != 2 || jsGet(got[1], "value") != "13725" {
+		t.Errorf("facts %v", jsStringify(got, false))
 	}
 }
