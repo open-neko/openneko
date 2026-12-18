@@ -180,7 +180,7 @@ func TestApprovals(t *testing.T) {
 		`"triggeredByObservation":null,"kind":"note","target":null,"facts":{"headline":"Note","lines":["a: 2","b: 1"],"flags":[]},` +
 		`"payload":{"a":[2],"b":1},"riskLevel":"low","summary":null,` +
 		`"scope":"internal","status":"executed","minutesSaved":12,"approvedAt":"2026-11-03T06:00:01.500Z","approverKind":"policy",` +
-		`"approverLabel":"Auto small","rejectionReason":null,"failureReason":null,"outcome":"completed","executionError":null,` +
+		`"approverLabel":"Auto small","botName":null,"rejectionReason":null,"failureReason":null,"outcome":"completed","executionError":null,` +
 		`"runAt":"2026-11-01T08:00:00.123Z","createdAt":"2026-11-03T06:00:00.000Z"}],"count":1,"filter":"fired"}`
 	if w.Body.String() != want {
 		t.Errorf("fired:\n got %s\nwant %s", w.Body.String(), want)
@@ -251,7 +251,7 @@ func TestActionRequests(t *testing.T) {
 	}
 	tail := `"executor":"magento","commandOrOperation":null,"payload":null,"result":null,"externalRef":null,"status":"failed",` +
 		`"error":"connection refused","startedAt":"2026-11-03T08:00:30.000Z","finishedAt":null,"createdAt":"2026-11-03T08:01:00.000Z"}],` +
-		`"workflow":null,"policy":null,"upstreamOutput":null,"approverKind":"operator","canRetry":true}`
+		`"workflow":null,"policy":null,"upstreamOutput":null,"approverKind":"operator","approverName":"Ada","botName":null,"canRetry":true}`
 	if !strings.HasSuffix(w.Body.String(), tail) {
 		t.Errorf("detail tail: %s", w.Body.String())
 	}
@@ -263,7 +263,7 @@ func TestActionRequests(t *testing.T) {
 		`"workflow":{"id":"` + wfOrg + `","name":"Org flow"}`,
 		`"policy":{"id":"` + policyID + `","name":"Auto small","mode":"auto"}`,
 		`"upstreamOutput":{"id":"` + outputID + `","title":"Late order","workflowRunId":"` + runOrg + `"}`,
-		`"approverKind":"policy","canRetry":false}`,
+		`"approverKind":"policy","approverName":null,"botName":null,"canRetry":false}`,
 	} {
 		if !strings.Contains(w.Body.String(), part) {
 			t.Errorf("detail lacks %s: %s", part, w.Body.String())

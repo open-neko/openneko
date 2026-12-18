@@ -17,9 +17,14 @@ export function describeActionFailure(error: string | null | undefined, system =
   return `The change did not run in ${system}. OpenNeko changed nothing.`;
 }
 
+// An API action runs in a company system. Its card speaks in the approver's
+// words, and its technical parts stay in the details.
+export const API_ACTION_KIND = "graphjin.api_mutation";
+
 export function systemForActionKind(kind: string): string {
   const prefix = kind.split(".")[0];
   if (prefix === "magento") return "Magento";
+  if (kind === API_ACTION_KIND) return "the company system";
   return "the target system";
 }
 

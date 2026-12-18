@@ -1,0 +1,350 @@
+openapi: 3.0.3
+info:
+  title: AdventureWorks Operations (demo)
+  version: 1.0.0
+  description: >-
+    The operations system of the AdventureWorks demo. Each call writes into
+    the AdventureWorks demo database. Messages and alerts stay in the demo
+    outbox of that database; nothing leaves the stack.
+servers:
+  - url: http://demo-api:8080
+paths:
+  /purchase-orders:
+    post:
+      operationId: place_purchase_order
+      summary: Place a purchase order
+      description: >-
+        Writes a pending purchase order with one line for each item. A line
+        with no unit_price takes the vendor's standard price for the product.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [vendor_id, items]
+              properties:
+                vendor_id:
+                  title: Vendor
+                  type: integer
+                  description: purchasing.vendor.businessentityid
+                items:
+                  title: Items
+                  type: array
+                  minItems: 1
+                  items:
+                    type: object
+                    required: [product_id, quantity]
+                    properties:
+                      product_id:
+                        title: Product
+                        type: integer
+                      quantity:
+                        title: Quantity
+                        type: integer
+                        minimum: 1
+                      unit_price:
+                        title: Unit price
+                        type: number
+                      due_date:
+                        title: Delivery date
+                        type: string
+                        format: date
+                buyer_employee_id:
+                  title: Buyer
+                  type: integer
+                  description: The buyer. The default is the buyer of the vendor's last order.
+                ship_method_id:
+                  title: Shipping
+                  type: integer
+                  description: purchasing.shipmethod.shipmethodid
+      responses:
+        "201":
+          description: The purchase order, with status pending.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PurchaseOrder"
+        "400":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /work-orders:
+    post:
+      operationId: create_work_order
+      summary: Start a work order
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [product_id, quantity]
+              properties:
+                product_id:
+                  title: Product
+                  type: integer
+                quantity:
+                  title: Quantity
+                  type: integer
+                  minimum: 1
+                start_date:
+                  title: Start date
+                  type: string
+                  format: date
+                due_date:
+                  title: Delivery date
+                  type: string
+                  format: date
+      responses:
+        "201":
+          description: The work order.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkOrder"
+        "400":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /stock-transfers:
+    post:
+      operationId: transfer_stock
+      summary: Move stock
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [product_id, from_location_id, to_location_id, quantity]
+              properties:
+                product_id:
+                  title: Product
+                  type: integer
+                from_location_id:
+                  title: From
+                  type: integer
+                  description: production.location.locationid
+                to_location_id:
+                  title: To
+                  type: integer
+                quantity:
+                  title: Quantity
+                  type: integer
+                  minimum: 1
+                note:
+                  title: Note
+                  type: string
+      responses:
+        "201":
+          description: The transfer and the stock at both locations after it.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StockTransfer"
+        "400":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /customer-messages:
+    post:
+      operationId: send_customer_message
+      summary: Send a message to a customer
+      description: >-
+        Puts the message in the demo outbox, addressed to the customer's
+        email address. A new_ship_date also moves the due date of the order.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sales_order_id, subject, body]
+              properties:
+                sales_order_id:
+                  title: Sales order
+                  type: integer
+                subject:
+                  title: Subject
+                  type: string
+                body:
+                  title: Message
+                  type: string
+                new_ship_date:
+                  title: New ship date
+                  type: string
+                  format: date
+      responses:
+        "201":
+          description: The message as sent.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+        "400":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /team-alerts:
+    post:
+      operationId: send_team_alert
+      summary: Alert the team
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [channel, message]
+              properties:
+                channel:
+                  title: Channel
+                  type: string
+                  example: "#revenue-alerts"
+                message:
+                  title: Message
+                  type: string
+      responses:
+        "201":
+          description: The alert as posted.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+        "400":
+          $ref: "#/components/responses/Error"
+components:
+  responses:
+    Error:
+      description: The request was refused.
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              error:
+                type: string
+              message:
+                type: string
+                description: The reason, as a sentence for a person.
+  schemas:
+    PurchaseOrder:
+      type: object
+      properties:
+        message:
+          type: string
+          description: The result, as a sentence for a person.
+        purchase_order_id:
+          type: integer
+        status:
+          type: string
+        vendor_id:
+          type: integer
+        vendor_name:
+          type: string
+        buyer_employee_id:
+          type: integer
+        order_date:
+          type: string
+        subtotal:
+          type: number
+        tax:
+          type: number
+        freight:
+          type: number
+        total_due:
+          type: number
+        lines:
+          type: array
+          items:
+            type: object
+            properties:
+              line_id:
+                type: integer
+              product_id:
+                type: integer
+              product_name:
+                type: string
+              quantity:
+                type: integer
+              unit_price:
+                type: number
+              line_total:
+                type: number
+              due_date:
+                type: string
+    WorkOrder:
+      type: object
+      properties:
+        message:
+          type: string
+          description: The result, as a sentence for a person.
+        work_order_id:
+          type: integer
+        product_id:
+          type: integer
+        product_name:
+          type: string
+        quantity:
+          type: integer
+        start_date:
+          type: string
+        due_date:
+          type: string
+    StockTransfer:
+      type: object
+      properties:
+        message:
+          type: string
+          description: The result, as a sentence for a person.
+        transfer_id:
+          type: integer
+        product_id:
+          type: integer
+        product_name:
+          type: string
+        quantity:
+          type: integer
+        from_location:
+          type: string
+        from_quantity_after:
+          type: integer
+        to_location:
+          type: string
+        to_quantity_after:
+          type: integer
+    Message:
+      type: object
+      properties:
+        message:
+          type: string
+          description: The result, as a sentence for a person.
+        message_id:
+          type: integer
+        status:
+          type: string
+        kind:
+          type: string
+        recipient:
+          type: string
+        recipient_name:
+          type: string
+        subject:
+          type: string
+        sales_order_id:
+          type: integer
+        new_ship_date:
+          type: string
+        sent_at:
+          type: string

@@ -95,13 +95,17 @@ func graphjinTools(b turnBinding, be toolBackend) toolGroup {
 			if err != nil {
 				return nil, err
 			}
-			return applyGraphjinToolPolicy(jsArray(result), b.GraphjinToolPolicy), nil
+			return withChangeIntent(applyGraphjinToolPolicy(jsArray(result), b.GraphjinToolPolicy)), nil
 		},
 		call: func(ctx context.Context, name string, args *jsObj) (any, error) {
 			if err := assertGraphjinToolCall(b.GraphjinToolPolicy, name, args); err != nil {
 				return nil, err
 			}
 			be.audit(ctx, "/v1/graphjin/tools/call")
+			intent, display := jsStringOrEmpty(jsGet(args, "intent")), jsGet(args, "facts")
+			if args != nil {
+				args = dropKeysOf(args, "intent", "facts")
+			}
 			in := graphjinToolCall{OrgID: caller.OrgID, RunID: caller.RunID, Name: name, Arguments: args}
 			return traceGraphjinToolCall(b.trace(), name, args, func() (any, error) {
 				plan, err := be.planGraphjinMutation(ctx, in)
@@ -109,12 +113,37 @@ func graphjinTools(b turnBinding, be toolBackend) toolGroup {
 					return nil, err
 				}
 				if plan != nil {
-					return b.requestGraphjinMutation(ctx, be, plan)
+					return b.requestGraphjinMutation(ctx, be, plan, intent, display)
 				}
 				return be.callGraphjinTool(ctx, in)
 			})
 		},
 	}}
+}
+
+// withChangeIntent adds the intent and facts arguments to execute_graphql.
+// The approver reads them on the approval card of a change.
+func withChangeIntent(tools []any) []any {
+	for _, entry := range tools {
+		tool, _ := entry.(*jsObj)
+		if jsGet(tool, "name") != "execute_graphql" {
+			continue
+		}
+		input, _ := jsGet(tool, "inputSchema").(*jsObj)
+		props, _ := jsGet(input, "properties").(*jsObj)
+		if props == nil {
+			continue
+		}
+		input = cloneJSObj(input)
+		props = cloneJSObj(props)
+		props.set("intent", jsObjOf("type", "string", "description", "For a mutation: one sentence for the approver"))
+		props.set("facts", jsObjOf("type", "array", "description", "For a mutation: the facts for the approver",
+			"items", jsObjOf("type", "object", "properties", jsObjOf("label", jsObjOf("type", "string"), "value", jsObjOf("type", "string")),
+				"required", []any{"label", "value"})))
+		input.set("properties", props)
+		tool.set("inputSchema", input)
+	}
+	return tools
 }
 
 type graphjinCaller struct {

@@ -2,10 +2,11 @@ import { describe, expect, it } from "vitest";
 import { actionApprovalAttribution } from "@/lib/action-copy";
 
 describe("action trust copy", () => {
-  it("makes policy-approved actions explicit auto-fired rule rows", () => {
+  it("names the rule or the person who approved the action", () => {
     expect(actionApprovalAttribution('rule "Log customer activity"')).toBe(
-      'auto-fired by rule "Log customer activity"',
+      'Run by rule "Log customer activity"',
     );
-    expect(actionApprovalAttribution("you · Amit")).toBe("approved by you · Amit");
+    expect(actionApprovalAttribution("you")).toBe("Approved by you");
+    expect(actionApprovalAttribution("Dana Ortiz")).toBe("Approved by Dana Ortiz");
   });
 });

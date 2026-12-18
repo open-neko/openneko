@@ -141,7 +141,8 @@ func TestTurnDataDatabase(t *testing.T) {
 		t.Fatalf("tools: %s", names)
 	}
 	result, _ := s.handle(ctx, "tools/list", nil)
-	if !strings.Contains(string(result.(json.RawMessage)), `"inputSchema":{"type":"object","properties":{"query":{},"variables":{"not":{}}},"additionalProperties":{"not":{}}}`) {
+	if listed := string(result.(json.RawMessage)); !strings.Contains(listed, `"inputSchema":{"type":"object","properties":{"query":{},"variables":{"not":{}},"intent":`) ||
+		!strings.Contains(listed, `"required":["label","value"]}}},"additionalProperties":{"not":{}}}`) {
 		t.Fatalf("boolean schemas: %s", result)
 	}
 	if gj.count() != 4 {

@@ -30,7 +30,11 @@ func startSteps(mode compose.Mode, bundledDB bool) []startStep {
 			startStep{service: "neko-adventureworks-seed", failure: "AdventureWorks seed failed"},
 		)
 	}
-	return append(steps, startStep{service: "openneko-serve-init", failure: "openneko serve preparation failed"})
+	steps = append(steps, startStep{service: "openneko-serve-init", failure: "openneko serve preparation failed"})
+	if mode == compose.ModeDemo {
+		steps = append(steps, startStep{service: "neko-demo-api-seed", failure: "demo operations API registration failed"})
+	}
+	return steps
 }
 
 // Releases before the start steps ran these services inside `up`, which left

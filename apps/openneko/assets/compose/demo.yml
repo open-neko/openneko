@@ -97,6 +97,53 @@ services:
     command: ["seed", "adventureworks", "--org"]
     restart: "no"
 
+  # The operations API of the demo: purchase orders, work orders, stock
+  # moves, customer messages and team alerts. It writes into the
+  # AdventureWorks database and keeps messages in the demo_ops outbox there.
+  # It sends nothing out of the stack.
+  demo-api:
+    image: ghcr.io/open-neko/neko-cli:${OPENNEKO_VERSION:-latest}
+    command: ["demo-api"]
+    restart: unless-stopped
+    depends_on:
+      adventureworks-init:
+        condition: service_completed_successfully
+    environment:
+      PGHOST: adventureworks-db
+      PGPORT: 5432
+      PGUSER: ${CUSTOMER_PGUSER:-postgres}
+      PGPASSWORD: ${CUSTOMER_PGPASSWORD:-postgres}
+      ADVENTUREWORKS_DB: ${ADVENTUREWORKS_DB:-adventureworks}
+      OPENNEKO_DEMO_API_ADDR: 0.0.0.0:8080
+    expose:
+      - "8080"
+
+  # Registers demo-api as the API source "operations", once for each install,
+  # through the same steps as an admin. It runs after openneko-serve-init,
+  # which fills the DeepORG store. Serve loads the source at its start.
+  neko-demo-api-seed:
+    profiles: ["steps"]
+    image: ghcr.io/open-neko/neko-cli:${OPENNEKO_VERSION:-latest}
+    user: "1001:1001"
+    depends_on:
+      openneko-serve-init:
+        condition: service_completed_successfully
+    environment:
+      OPENNEKO_SEED_TARGET: demo
+      XDG_CONFIG_HOME: /config
+      NEKO_PG_HOST: neko-db
+      NEKO_PG_PORT: "5432"
+      NEKO_PG_USER: neko
+      NEKO_PG_PASSWORD: secret
+      NEKO_PG_DATABASE: neko
+      OPENNEKO_GRAPHJIN_CONFIG: /config/graphjin/agentic.yml
+      OPENNEKO_DEMO_API_URL: http://demo-api:8080
+    volumes:
+      - openneko-config:/config/openneko
+      - graphjin-config:/config/graphjin
+    command: ["seed", "adventureworks", "--api"]
+    restart: "no"
+
   adventureworks-simulator:
     # Trickles realistic sales orders into the AdventureWorks DB on a
     # schedule so the workspace reacts during a trial (briefing numbers

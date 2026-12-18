@@ -39,7 +39,7 @@ var actionLabels = map[string]string{
 	"source_config_admin":    "Change the DeepORG config",
 	"code_create_issue":      "File an issue",
 	"code_draft_patch":       "Draft a code patch",
-	graphjinAPIMutationKind:  "Change data through an API",
+	graphjinAPIMutationKind:  "Act in a company system",
 }
 
 func actionLabel(kind string) string {
@@ -52,6 +52,28 @@ func actionLabel(kind string) string {
 	}
 	text := strings.ToLower(strings.Join(words, " "))
 	return strings.ToUpper(text[:1]) + text[1:]
+}
+
+// apiActionTitle is the summary of an API operation, or its name in words.
+func apiActionTitle(summary, operation string) string {
+	if t := strings.TrimSuffix(strings.TrimSpace(summary), "."); t != "" {
+		return t
+	}
+	return actionLabel(operation)
+}
+
+func idField(key string) bool {
+	lower := strings.ToLower(key)
+	return lower == "id" || strings.HasSuffix(lower, "_id") || strings.HasSuffix(key, "Id")
+}
+
+// fieldLabel is the title of a field from the OpenAPI file, or its name in
+// words.
+func fieldLabel(key string, titles map[string]any) string {
+	if t, ok := titles[key].(string); ok && strings.TrimSpace(t) != "" {
+		return strings.TrimSpace(t)
+	}
+	return actionLabel(key)
 }
 
 type factLeaf struct {
@@ -175,13 +197,24 @@ func rawRecipients(raw string) ([]factRecipient, string, bool) {
 // executed actions reached before, to name what is unusual.
 func buildApprovalFacts(kind string, payload any, orgDomains []string, knownHost func(string) bool) approvalFacts {
 	f := approvalFacts{Headline: actionLabel(kind), Lines: []string{}, Flags: []string{}}
-	if kind == graphjinAPIMutationKind {
+	facts := payload
+	var labels map[string]any
+	var display []any
+	api := kind == graphjinAPIMutationKind
+	if api {
+		// The card names the action in plain words and shows the facts that
+		// the agent gave, or the request fields under their titles.
 		operation, _ := jsGet(payload, "operation").(string)
-		source, _ := jsGet(payload, "source").(string)
-		f.Headline += ": " + factValue(operation+" on "+source)
+		title, _ := jsGet(payload, "title").(string)
+		f.Headline = factValue(apiActionTitle(title, operation))
+		facts = jsGet(payload, "body")
+		if o, ok := jsGet(payload, "labels").(*jsObj); ok {
+			labels = o.vals
+		}
+		display, _ = jsGet(payload, "display").([]any)
 	}
 	var leaves []factLeaf
-	factLeaves(payload, "", 0, &leaves)
+	factLeaves(facts, "", 0, &leaves)
 	flag := func(s string) {
 		if !slices.Contains(f.Flags, s) {
 			f.Flags = append(f.Flags, s)
@@ -210,10 +243,14 @@ func buildApprovalFacts(kind string, payload any, orgDomains []string, knownHost
 		case isText && lower == "channel":
 			channels = append(channels, strings.TrimSpace(s))
 		}
-		if leaf.depth <= factDepthMax && leaf.key != "" {
+		if leaf.depth <= factDepthMax && leaf.key != "" && !(api && idField(leaf.key)) {
+			label := leaf.key
+			if api {
+				label = fieldLabel(leaf.key, labels)
+			}
 			shown++
 			if len(f.Lines) < factLinesMax {
-				f.Lines = append(f.Lines, leaf.key+": "+factValue(leaf.value))
+				f.Lines = append(f.Lines, label+": "+factValue(leaf.value))
 			}
 		}
 		if !isText {
@@ -256,6 +293,12 @@ func buildApprovalFacts(kind string, payload any, orgDomains []string, knownHost
 		recipientLines = append(recipientLines, "Subject: "+factValue(subject))
 	}
 	f.Lines = append(recipientLines, f.Lines...)
+	if len(display) > 0 {
+		f.Lines, shown = []string{}, 0
+		for _, item := range display {
+			f.Lines = append(f.Lines, jsStringOrEmpty(jsGet(item, "label"))+": "+jsStringOrEmpty(jsGet(item, "value")))
+		}
+	}
 	switch {
 	case len(addresses) > 0:
 		f.Headline += ": " + factValue(strings.Join(addresses, ", "))

@@ -8,6 +8,7 @@ import CreatorCredit from "@/components/CreatorCredit";
 import PageHeading from "@/components/PageHeading";
 import SectionNav from "@/components/SectionNav";
 import {
+  API_ACTION_KIND,
   OUTCOME_LABEL,
   actionOutcome,
   describeOutcome,
@@ -80,6 +81,8 @@ type ActionDetailPayload = {
     workflowRunId: string | null;
   } | null;
   approverKind: "operator" | "policy" | "auto" | null;
+  approverName?: string | null;
+  botName?: string | null;
   canRetry: boolean;
 };
 
@@ -275,15 +278,22 @@ export default function ActionPage() {
     policy,
     upstreamOutput,
     approverKind,
+    approverName,
+    botName,
     canRetry,
   } = data;
   const isPending = ar.status === "pending_approval";
+  const isAPIAction = ar.kind === API_ACTION_KIND;
   const latestExecution = executions[0] ?? null;
   const resultStatus =
     latestExecution?.result && typeof latestExecution.result === "object"
       ? ((latestExecution.result as { status?: unknown }).status as string | undefined)
       : undefined;
   const outcome = actionOutcome(ar.status, resultStatus ?? latestExecution?.status);
+  const resultMessage =
+    latestExecution?.result && typeof latestExecution.result === "object"
+      ? ((latestExecution.result as { message?: unknown }).message as string | undefined)
+      : undefined;
   const outcomeSentence = describeOutcome(
     outcome,
     latestExecution?.error ?? ar.failureReason ?? ar.rejectionReason,
@@ -306,8 +316,8 @@ export default function ActionPage() {
           title={ar.facts?.headline || ar.kind}
           meta={OUTCOME_LABEL[outcome]}
           description={[
-            ar.kind,
-            ar.target ? `The agent's target: ${ar.target}` : null,
+            ar.kind === API_ACTION_KIND ? ar.summary : ar.kind,
+            ar.target && ar.kind !== API_ACTION_KIND ? `The agent's target: ${ar.target}` : null,
             ar.riskLevel ? `${ar.riskLevel.charAt(0).toUpperCase()}${ar.riskLevel.slice(1)} risk` : null,
             formatRelative(ar.createdAt),
           ]
@@ -331,9 +341,21 @@ export default function ActionPage() {
         <Section title="Receipt">
           <dl className="grid gap-3.5 m-0">
             {ar.facts?.flags.length ? <Field label="Unusual">{ar.facts.flags.join(" · ")}</Field> : null}
-            {ar.summary ? <Field label="Agent's description">{ar.summary}</Field> : null}
+            {ar.summary && ar.kind !== API_ACTION_KIND ? <Field label="Agent's description">{ar.summary}</Field> : null}
+            {ar.kind === API_ACTION_KIND
+              ? ar.facts?.lines.map((line, index) => {
+                  const [label, ...rest] = line.split(": ");
+                  return <Field key={index} label={label}>{rest.join(": ")}</Field>;
+                })
+              : null}
             <Field label="Proposed">
               <span className="tabular-nums">{formatTime(ar.createdAt)}</span>
+              {botName && !workflow ? (
+                <>
+                  <span className="text-text3/70"> · </span>
+                  <span>by {botName}</span>
+                </>
+              ) : null}
               {workflow && (
                 <>
                   <span className="text-text3/70"> · </span>
@@ -360,11 +382,7 @@ export default function ActionPage() {
                 <>
                   <span className="tabular-nums">{formatTime(ar.approvedAt)}</span>
                   <span className="text-text3/70"> · </span>
-                  {approverKind === "operator" && (
-                    <Tooltip content={ar.approvedByUserId}>
-                      <span>by an operator</span>
-                    </Tooltip>
-                  )}
+                  {approverKind === "operator" && <span>by {approverName ?? "a person"}</span>}
                   {approverKind === "policy" && policy && (
                     <span>
                       by rule <strong>{policy.name}</strong> ({policy.mode})
@@ -382,11 +400,17 @@ export default function ActionPage() {
               )}
             </Field>
 
-            <Field label="Executor">
+            <Field label={isAPIAction ? "Result" : "Executor"}>
               {latestExecution ? (
                 <>
-                  <span className="font-mono">{latestExecution.executor}</span>
-                  <span className="text-text3/70"> · </span>
+                  {isAPIAction ? (
+                    resultMessage ? <><span>{resultMessage}</span><span className="text-text3/70"> · </span></> : null
+                  ) : (
+                    <>
+                      <span className="font-mono">{latestExecution.executor}</span>
+                      <span className="text-text3/70"> · </span>
+                    </>
+                  )}
                   <span
                     className={cn(
                       "inline-block px-2 py-0.5 rounded-full text-ui-caption font-semibold",
@@ -402,7 +426,7 @@ export default function ActionPage() {
                   {latestExecution.finishedAt && (
                     <>
                       <span className="text-text3/70"> · </span>
-                      <span className="font-mono">
+                      <span className={isAPIAction ? "tabular-nums" : "font-mono"}>
                         {formatTime(latestExecution.finishedAt)}
                       </span>
                     </>
@@ -417,7 +441,7 @@ export default function ActionPage() {
                       )}
                     >
                       {outcomeSentence}
-                      {latestExecution.error ? (
+                      {latestExecution.error && !isAPIAction ? (
                         <span className="mt-1 block font-mono text-ui-caption opacity-75">
                           {latestExecution.error}
                         </span>
@@ -443,7 +467,7 @@ export default function ActionPage() {
                 className="bg-transparent border-0 p-0 font-inherit text-accent underline underline-offset-2 cursor-pointer"
                 onClick={() => setShowPayload((s) => !s)}
               >
-                {showPayload ? "Hide" : "Show"} the raw payload
+                {showPayload ? "Hide" : "Show"} the full record
               </Button>
               {showPayload && (
                 <pre className="mt-2 px-3.5 py-3 bg-card border border-border rounded-[10px] font-mono text-ui-body-sm text-text2 whitespace-pre-wrap break-words overflow-x-auto">

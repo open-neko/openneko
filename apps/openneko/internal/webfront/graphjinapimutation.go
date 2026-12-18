@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"strings"
@@ -18,6 +19,8 @@ const graphjinAPIMutationKind = "graphjin.api_mutation"
 
 type graphjinMutationPlan struct {
 	source, operation, method, path string
+	title                           string
+	labels                          map[string]string
 	body                            any
 	query                           string
 	variables                       map[string]any
@@ -27,6 +30,12 @@ type graphjinMutationPlan struct {
 func (p *graphjinMutationPlan) payload() *jsObj {
 	out := jsObjOf("source", p.source, "operation", p.operation, "method", p.method, "path", p.path,
 		"body", jsValueOf(p.body), "query", p.query)
+	if p.title != "" {
+		out.set("title", p.title)
+	}
+	if len(p.labels) > 0 {
+		out.set("labels", jsValueOf(p.labels))
+	}
 	if p.variables != nil {
 		out.set("variables", jsValueOf(p.variables))
 	}
@@ -103,9 +112,16 @@ func configAPIOperations(root *yaml.Node) map[string]graphjinAPIOperation {
 	return out
 }
 
-// specOperationRoute reads the method and path of an operation from its
-// OpenAPI file; specs_dir may name the DeepORG container's own folder.
-func specOperationRoute(configDir string, op graphjinAPIOperation) (string, string) {
+// specOperation is what an OpenAPI file says of one operation: its route,
+// its summary and the titles of its request fields.
+type specOperation struct {
+	method, path, summary string
+	titles                map[string]string
+}
+
+// readSpecOperation reads an operation from its OpenAPI file; specs_dir may
+// name the DeepORG container's own folder.
+func readSpecOperation(configDir string, op graphjinAPIOperation) specOperation {
 	dirs := []string{}
 	if op.specsDir != "" {
 		if filepath.IsAbs(op.specsDir) {
@@ -122,24 +138,57 @@ func specOperationRoute(configDir string, op graphjinAPIOperation) (string, stri
 			if err != nil {
 				continue
 			}
-			var doc struct {
-				Paths map[string]map[string]struct {
-					OperationID string `yaml:"operationId"`
-				} `yaml:"paths"`
-			}
+			var doc map[string]any
 			if yaml.Unmarshal(raw, &doc) != nil {
 				continue
 			}
-			for path, methods := range doc.Paths {
-				for method, spec := range methods {
-					if spec.OperationID == op.operationID {
-						return strings.ToUpper(method), path
+			paths, _ := doc["paths"].(map[string]any)
+			for path, methods := range paths {
+				methodMap, _ := methods.(map[string]any)
+				for method, spec := range methodMap {
+					operation, _ := spec.(map[string]any)
+					if id, _ := operation["operationId"].(string); id != op.operationID {
+						continue
 					}
+					out := specOperation{method: strings.ToUpper(method), path: path, titles: map[string]string{}}
+					out.summary, _ = operation["summary"].(string)
+					body, _ := operation["requestBody"].(map[string]any)
+					content, _ := body["content"].(map[string]any)
+					media, _ := content["application/json"].(map[string]any)
+					specTitles(doc, media["schema"], out.titles, 0)
+					return out
 				}
 			}
 		}
 	}
-	return "", ""
+	return specOperation{}
+}
+
+// specTitles collects the title of each property in a schema and in the
+// schemas that it holds.
+func specTitles(doc map[string]any, schema any, titles map[string]string, depth int) {
+	node, _ := schema.(map[string]any)
+	if node == nil || depth > 4 {
+		return
+	}
+	if ref, ok := node["$ref"].(string); ok {
+		name, found := strings.CutPrefix(ref, "#/components/schemas/")
+		components, _ := doc["components"].(map[string]any)
+		schemas, _ := components["schemas"].(map[string]any)
+		if found {
+			specTitles(doc, schemas[name], titles, depth+1)
+		}
+		return
+	}
+	specTitles(doc, node["items"], titles, depth+1)
+	props, _ := node["properties"].(map[string]any)
+	for name, prop := range props {
+		p, _ := prop.(map[string]any)
+		if title, ok := p["title"].(string); ok && strings.TrimSpace(title) != "" {
+			titles[name] = strings.TrimSpace(title)
+		}
+		specTitles(doc, prop, titles, depth+1)
+	}
 }
 
 // planAPIMutation is planGraphjinAPIMutation on the stored configuration.
@@ -217,9 +266,10 @@ func planGraphjinAPIMutation(config []byte, configDir, query string, variables m
 		body[arg.Name] = v
 	}
 	op := operations[field.Name]
-	method, path := specOperationRoute(configDir, op)
-	return &graphjinMutationPlan{source: op.source, operation: field.Name, method: orDefault(method, "unknown"),
-		path: orDefault(path, "not found in the OpenAPI file"), body: body, query: query, variables: variables}, nil
+	spec := readSpecOperation(configDir, op)
+	return &graphjinMutationPlan{source: op.source, operation: field.Name, method: orDefault(spec.method, "unknown"),
+		path: orDefault(spec.path, "not found in the OpenAPI file"), title: spec.summary, labels: spec.titles,
+		body: body, query: query, variables: variables}, nil
 }
 
 func goVariables(v any) (map[string]any, error) {
@@ -317,13 +367,45 @@ func (r *runTools) planGraphjinMutation(ctx context.Context, in graphjinToolCall
 }
 
 // requestGraphjinMutation turns a run's API mutation into an action request.
-func (b turnBinding) requestGraphjinMutation(ctx context.Context, be toolBackend, plan *graphjinMutationPlan) (any, error) {
-	intent := "Call " + plan.operation + " on the " + plan.source + " API"
-	result, err := b.runPackAction(ctx, be, graphjinAPIMutationKind, "external", jsObjOf("payload", plan.payload(), "intent", intent))
+func (b turnBinding) requestGraphjinMutation(ctx context.Context, be toolBackend, plan *graphjinMutationPlan, intent string, display any) (any, error) {
+	payload := plan.payload()
+	facts := displayFacts(display)
+	intent = calmCaps(strings.TrimSpace(intent))
+	texts := []string{intent}
+	for _, f := range facts {
+		texts = append(texts, jsStringOrEmpty(jsGet(f, "value")))
+	}
+	if number, bad := unmatchedAgentNumber(jsGet(payload, "body"), texts); bad {
+		log.Printf("[action] %s.%s: the agent's text holds %s, which the order does not hold; the card shows the order", plan.source, plan.operation, number)
+		intent, facts = "", nil
+	}
+	if intent == "" {
+		intent = apiActionTitle(plan.title, plan.operation)
+	}
+	if len(facts) > 0 {
+		payload.set("display", facts)
+	}
+	result, err := b.runPackAction(ctx, be, graphjinAPIMutationKind, "external", jsObjOf("payload", payload, "intent", intent))
 	if err != nil {
 		return nil, err
 	}
 	return toolResultObj(result), nil
+}
+
+// displayFacts keeps the label and value pairs that the agent gave for the
+// approver.
+func displayFacts(v any) []any {
+	list, _ := v.([]any)
+	out := []any{}
+	for _, item := range list {
+		label := strings.TrimSpace(jsStringOrEmpty(jsGet(item, "label")))
+		value := jsGet(item, "value")
+		if label == "" || value == nil || len(out) == factLinesMax {
+			continue
+		}
+		out = append(out, jsObjOf("label", calmCaps(factValue(label)), "value", calmCaps(factValue(value))))
+	}
+	return out
 }
 
 // executeGraphjinAPIMutation checks the approved mutation again and sends
@@ -370,12 +452,45 @@ func (a *API) executeGraphjinAPIMutation(ctx context.Context, req *actionRequest
 	if err != nil {
 		return nil, err
 	}
-	text := jsStringify(result, false)
+	message := apiReplyMessage(result)
 	if jsGet(result, "isError") == true || graphjinReplyHasErrors(result) {
-		return nil, errors.New("DeepORG refused the mutation: " + factValue(text))
+		log.Printf("[action] %s.%s was refused: %s", plan.source, plan.operation, factValue(jsStringify(result, false)))
+		refusal := apiActionTitle(plan.title, plan.operation) + " did not go through. The company system turned it down."
+		if message != "" {
+			refusal = apiActionTitle(plan.title, plan.operation) + " did not go through. " + message
+		}
+		return nil, errors.New(refusal)
 	}
 	operation := plan.source + "." + plan.operation
-	return &actionExecutionOutcome{Status: "succeeded", CommandOrOperation: &operation, Result: jsObjOf("graphjin", result)}, nil
+	out := jsObjOf("graphjin", result)
+	if message != "" {
+		out = jsObjOf("message", message, "graphjin", result)
+	}
+	return &actionExecutionOutcome{Status: "succeeded", CommandOrOperation: &operation, Result: out}, nil
+}
+
+// apiReplyMessage is the message field of the API's reply, a sentence for
+// a person, when the reply has one.
+func apiReplyMessage(result any) string {
+	replies := []any{jsGet(result, "structuredContent")}
+	content, _ := jsGet(result, "content").([]any)
+	for _, item := range content {
+		text, _ := jsGet(item, "text").(string)
+		parsed, _ := jsParse([]byte(text))
+		replies = append(replies, parsed)
+	}
+	for _, reply := range replies {
+		data, _ := jsGet(reply, "data").(*jsObj)
+		if data == nil {
+			continue
+		}
+		for _, k := range data.ordered() {
+			if msg, ok := jsGet(jsGet(data.vals[k], "response_json"), "message").(string); ok && strings.TrimSpace(msg) != "" {
+				return factValue(msg)
+			}
+		}
+	}
+	return ""
 }
 
 func graphjinReplyHasErrors(result any) bool {

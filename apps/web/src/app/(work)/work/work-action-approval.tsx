@@ -5,14 +5,17 @@ import { useEffect, useState } from "react";
 import { useBots } from "@/components/chat/useBots";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Disclosure } from "@/components/ui/disclosure";
 import { Input } from "@/components/ui/field";
 import { createApprovalPasskeyAssertion, sendApproval, type PasskeyAssertionPayload } from "@/lib/passkey";
 import { ToolDetail } from "./work-tool-detail";
 import type { ApprovalItem, ToolItem } from "./work-types";
 import { onChange } from "@/lib/person-events";
+import { API_ACTION_KIND } from "@/lib/action-outcome";
 
 type ActionRequestSnapshot = {
   status: string;
+  payload: unknown;
   result: ApprovalItem["result"];
   facts: ApprovalItem["facts"];
 };
@@ -28,6 +31,7 @@ async function fetchActionRequestSnapshot(
   const body = (await res.json()) as {
     actionRequest?: {
       status?: string;
+      payload?: unknown;
       facts?: ApprovalItem["facts"];
       rejectionReason?: string | null;
       failureReason?: string | null;
@@ -76,7 +80,7 @@ async function fetchActionRequestSnapshot(
         : {}),
     };
   }
-  return { status, result, facts: body.actionRequest?.facts ?? null };
+  return { status, result, facts: body.actionRequest?.facts ?? null, payload: body.actionRequest?.payload };
 }
 
 export function ActionApprovalRow({
@@ -101,6 +105,7 @@ export function ActionApprovalRow({
   const [localResult, setLocalResult] =
     useState<ApprovalItem["result"]>(null);
   const [localFacts, setLocalFacts] = useState<ApprovalItem["facts"]>(null);
+  const [payload, setPayload] = useState<unknown>(undefined);
 
   useEffect(() => {
     if (approval.result) return;
@@ -112,6 +117,7 @@ export function ActionApprovalRow({
       );
       if (cancelled || !snapshot) return;
       setLocalFacts(snapshot.facts);
+      setPayload(snapshot.payload);
       setLocalStatus(snapshot.status);
       setLocalResult(snapshot.result);
     };
@@ -132,6 +138,7 @@ export function ActionApprovalRow({
   const facts = approval.facts ?? localFacts;
   const headline = facts?.headline ?? approvalActionLabel(approval.actionKind);
   const agentText = approval.intent ?? approval.summary;
+  const plain = approval.actionKind === API_ACTION_KIND;
   const effectiveResult = approval.result ?? localResult;
   const pending =
     approval.decision === "pending_approval" &&
@@ -170,7 +177,12 @@ export function ActionApprovalRow({
             : processing
               ? "Running"
               : "Approval required";
-  const summary = partlyApplied
+  const resultMessage = effectiveResult?.outcome?.result?.message;
+  const summary = plain && succeeded
+    ? (typeof resultMessage === "string" ? resultMessage : "")
+    : plain && !failed && !partlyApplied && !needsReconciliation && !rejected
+      ? (agentText ?? "")
+      : partlyApplied
     ? "Some changes were applied. Review the action details before retrying."
     : needsReconciliation
       ? "The outcome is uncertain. Review the action details before retrying."
@@ -180,6 +192,7 @@ export function ActionApprovalRow({
           ? (effectiveResult?.rejection_reason ?? "The request was rejected.")
           : headline;
   const hasDetail =
+    plain ||
     tool.input !== undefined ||
     tool.deltas.length > 0 ||
     tool.end?.result !== undefined ||
@@ -272,9 +285,9 @@ export function ActionApprovalRow({
         </span>
         <span className="work-action-row-copy">
           <span className="work-tool-row-name">
-            {approvalActionLabel(approval.actionKind)}
+            {plain ? headline : approvalActionLabel(approval.actionKind)}
           </span>
-          <span className="work-tool-row-subtitle">{summary}</span>
+          {summary ? <span className="work-tool-row-subtitle">{summary}</span> : null}
         </span>
         <span className={`work-action-row-state is-${visualStatus}`}>
           {stateLabel}
@@ -314,7 +327,14 @@ export function ActionApprovalRow({
             size="sm"
             variant="ghost"
             className="work-action-row-detail-toggle"
-            onClick={() => setOpen((value) => !value)}
+            onClick={() => {
+              setOpen((value) => !value);
+              if (plain && payload === undefined) {
+                void fetchActionRequestSnapshot(approval.actionRequestId, approval.actionKind).then((snapshot) =>
+                  setPayload(snapshot?.payload ?? null),
+                );
+              }
+            }}
             aria-expanded={open}
           >
             {open ? "Hide details" : "Details"}
@@ -322,7 +342,7 @@ export function ActionApprovalRow({
         ) : null}
       </div>
 
-      {facts && (facts.lines.length > 0 || facts.flags.length > 0) ? (
+      {facts && (facts.lines.length > 0 || facts.flags.length > 0) && !(plain && !pending) ? (
         <div className="work-action-row-facts grid gap-1 px-3 pb-2 text-ui-caption">
           {facts.flags.length > 0 ? (
             <ul className="m-0 flex list-none flex-wrap gap-1 p-0" aria-label="What is unusual">
@@ -338,7 +358,7 @@ export function ActionApprovalRow({
           ) : null}
         </div>
       ) : null}
-      {agentText ? (
+      {agentText && !plain ? (
         <p className="work-action-row-agent m-0 px-3 pb-2 text-ui-caption text-text3 break-words">
           The agent&apos;s description: {agentText}
         </p>
@@ -382,7 +402,30 @@ export function ActionApprovalRow({
         <div className="work-action-row-error">{localError}</div>
       ) : null}
 
-      {open ? <ToolDetail tool={tool} /> : null}
+      {open && plain ? (
+        <div className="grid gap-2 px-3 pb-3 text-ui-caption text-text2">
+          {facts?.lines.length && !pending ? (
+            <ul className="m-0 grid list-none gap-0.5 p-0">
+              {facts.lines.map((line, index) => <li key={index} className="break-words">{line}</li>)}
+            </ul>
+          ) : null}
+          <Disclosure title="Technical details">
+            <ToolDetail
+              tool={{
+                id: tool.id,
+                name: tool.name,
+                deltas: [],
+                input: payload,
+                end: effectiveResult?.outcome?.result
+                  ? { type: "tool_end", id: tool.id, result: effectiveResult.outcome.result }
+                  : undefined,
+              }}
+            />
+          </Disclosure>
+        </div>
+      ) : open ? (
+        <ToolDetail tool={tool} />
+      ) : null}
     </div>
   );
 }

@@ -14,6 +14,14 @@ services:
       - ${OPENNEKO_DEV_STATE:-./.openneko/dev}/graphjin:/config/graphjin
       - openneko-serve-credentials:/old-credentials
 
+  # scripts/dev-up.sh runs this step after openneko-serve-init.
+  neko-demo-api-seed:
+    environment:
+      OPENNEKO_GRAPHJIN_CONFIG: /config/graphjin/agentic.yml
+    volumes: !override
+      - ${OPENNEKO_CONFIG_VOLUME:-openneko-config}:/config/openneko
+      - ${OPENNEKO_DEV_STATE:-./.openneko/dev}/graphjin:/config/graphjin
+
   # scripts/dev-up.sh runs openneko-serve-init before it starts serve.
   openneko-serve:
     depends_on: !override

@@ -17,6 +17,7 @@ func newSeedCmd() *cobra.Command {
 	var (
 		loadOnly bool
 		orgOnly  bool
+		apiOnly  bool
 	)
 	cmd := &cobra.Command{
 		Use:   "seed [adventureworks]",
@@ -31,11 +32,11 @@ func newSeedCmd() *cobra.Command {
 				return WithExit(2, fmt.Errorf("seed: unknown target %q (want: adventureworks)", target))
 			}
 
-			if err := requireDemoInstance(loadOnly || orgOnly); err != nil {
+			if err := requireDemoInstance(loadOnly || orgOnly || apiOnly); err != nil {
 				return err
 			}
 
-			if loadOnly || orgOnly {
+			if loadOnly || orgOnly || apiOnly {
 				ctx := cmd.Context()
 				out := cmd.OutOrStdout()
 				if loadOnly {
@@ -53,6 +54,11 @@ func newSeedCmd() *cobra.Command {
 						return err
 					}
 					if err := runAdventureWorksOrgSeed(ctx, cfg); err != nil {
+						return err
+					}
+				}
+				if apiOnly {
+					if err := runDemoAPISourceSeed(ctx, out); err != nil {
 						return err
 					}
 				}
@@ -91,6 +97,7 @@ func newSeedCmd() *cobra.Command {
 	}
 	cmd.Flags().BoolVar(&loadOnly, "load", false, "Load the AdventureWorks dataset into the customer database")
 	cmd.Flags().BoolVar(&orgOnly, "org", false, "Seed the AdventureWorks organization, data source, workflows, and policy into neko-db")
+	cmd.Flags().BoolVar(&apiOnly, "api", false, "Register the demo operations API as an API source in the DeepORG store (after serve-init)")
 	return cmd
 }
 
