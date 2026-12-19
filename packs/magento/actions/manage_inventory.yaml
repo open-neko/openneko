@@ -48,6 +48,7 @@ adapter:
       readPath: /V1/inventory/source-items
       defaultClass: 2
       entityType: source_item
+      recordLabel: stock record
       reversible: true
       bodyKey: sourceItems
       inverseOperation: source_items_save
@@ -60,6 +61,7 @@ adapter:
       readPath: /V1/inventory/source-items
       defaultClass: 1
       entityType: source_item
+      recordLabel: stock record
       reversible: true
       bodyKey: sourceItems
       inverseOperation: source_items_save

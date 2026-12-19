@@ -44,6 +44,7 @@ adapter:
       readPath: /V1/products/{sku}
       defaultClass: 2
       entityType: product
+      recordLabel: product
       reversible: true
       bodyKey: product
       inverseOperation: product_delete
@@ -56,6 +57,7 @@ adapter:
       readPath: /V1/products/{sku}
       defaultClass: 2
       entityType: product
+      recordLabel: product
       reversible: true
       bodyKey: product
       inverseOperation: product_update
@@ -75,6 +77,7 @@ adapter:
       readPath: /V1/products/{sku}
       defaultClass: 2
       entityType: product
+      recordLabel: product
       reversible: true
       bodyKey: product
       inverseOperation: product_bulk_update
@@ -88,6 +91,7 @@ adapter:
       readPath: /V1/products/{sku}
       defaultClass: 1
       entityType: product
+      recordLabel: product
       reversible: true
       bodyKey: product
       inverseOperation: product_create
@@ -97,6 +101,7 @@ adapter:
       mutationRoot: magento_operator_v2_magento_set_base_prices
       defaultClass: 1
       entityType: product
+      recordLabel: base price
       reversible: false
       units: *price
     special_prices_set:
@@ -104,6 +109,7 @@ adapter:
       mutationRoot: magento_operator_v2_magento_set_special_prices
       defaultClass: 1
       entityType: product
+      recordLabel: special price
       reversible: false
       units: *price
     special_prices_delete:
@@ -112,6 +118,7 @@ adapter:
       mutationRoot: magento_operator_v2_magento_delete_special_prices
       defaultClass: 1
       entityType: product
+      recordLabel: special price
       reversible: false
       units: *price
     tier_prices_set:
@@ -119,6 +126,7 @@ adapter:
       mutationRoot: magento_operator_v2_magento_set_tier_prices
       defaultClass: 1
       entityType: product
+      recordLabel: tier price
       reversible: false
       units: &tierPrice
         price:
@@ -132,6 +140,7 @@ adapter:
       mutationRoot: magento_operator_v2_magento_delete_tier_prices
       defaultClass: 1
       entityType: product
+      recordLabel: tier price
       reversible: false
       units: *tierPrice
     category_create:
@@ -141,6 +150,7 @@ adapter:
       readPath: /V1/categories/{id}
       defaultClass: 2
       entityType: category
+      recordLabel: category
       reversible: true
       bodyKey: category
       inverseOperation: category_delete
@@ -151,6 +161,7 @@ adapter:
       readPath: /V1/categories/{id}
       defaultClass: 2
       entityType: category
+      recordLabel: category
       reversible: true
       bodyKey: category
       inverseOperation: category_update
@@ -163,6 +174,7 @@ adapter:
       readPath: /V1/categories/{id}
       defaultClass: 1
       entityType: category
+      recordLabel: category
       reversible: true
       bodyKey: category
       inverseOperation: category_create
@@ -182,6 +194,7 @@ adapter:
       readPath: /V1/categories/{categoryId}
       defaultClass: 2
       entityType: category
+      recordLabel: category
       reversible: true
       inverseOperation: category_move
       entityIdField: categoryId
@@ -191,6 +204,7 @@ adapter:
       mutationRoot: magento_operator_v2_magento_assign_category_product
       defaultClass: 2
       entityType: category
+      recordLabel: product in a category
       reversible: false
       numericPathParams: [categoryId]
     category_products_replace:
@@ -198,5 +212,6 @@ adapter:
       mutationRoot: magento_operator_v2_magento_replace_category_products
       defaultClass: 2
       entityType: category
+      recordLabel: product list of a category
       reversible: false
       numericPathParams: [categoryId]

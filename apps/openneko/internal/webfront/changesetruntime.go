@@ -112,6 +112,7 @@ type changesetOperation struct {
 	EntityIDField     string                   `json:"entityIdField"`
 	DefaultClass      int                      `json:"defaultClass"`
 	EntityType        string                   `json:"entityType"`
+	RecordLabel       string                   `json:"recordLabel"`
 	Reversible        bool                     `json:"reversible"`
 	NumericPathParams []string                 `json:"numericPathParams"`
 	ResultMode        string                   `json:"resultMode"`
@@ -612,7 +613,7 @@ func assertChangesetIdentity(rt *changesetRuntime, id *changesetIdentity, path *
 
 // changesetRowRef names the record of a row from what core reads and
 // writes: the lookup keys, the identity field of the record read back, or
-// the path. Only a row with none of these keeps the agent's reference.
+// the path. A row with none of these gets the record label of the operation.
 func changesetRowRef(op *changesetOperation, row changesetChangeRow, before *jsObj) string {
 	var parts []string
 	add := func(v any) {
@@ -643,7 +644,11 @@ func changesetRowRef(op *changesetOperation, row changesetChangeRow, before *jsO
 		add(jsLookup(after, op.EntityIDField))
 	}
 	if len(parts) == 0 {
-		return factValue(row.entityRef)
+		label := strings.TrimSpace(op.RecordLabel)
+		if label == "" {
+			label = "record"
+		}
+		return factValue("1 " + label)
 	}
 	return factValue(strings.Join(parts, " "))
 }

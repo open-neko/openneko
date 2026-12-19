@@ -45,6 +45,7 @@ adapter:
       readPath: /V1/salesRules/{ruleId}
       defaultClass: 1
       entityType: sales_rule
+      recordLabel: promotion
       reversible: true
       bodyKey: rule
       inverseOperation: sales_rule_delete
@@ -63,6 +64,7 @@ adapter:
       readPath: /V1/salesRules/{ruleId}
       defaultClass: 1
       entityType: sales_rule
+      recordLabel: promotion
       reversible: true
       bodyKey: rule
       inverseOperation: sales_rule_update
@@ -75,6 +77,7 @@ adapter:
       readPath: /V1/salesRules/{ruleId}
       defaultClass: 1
       entityType: sales_rule
+      recordLabel: promotion
       reversible: true
       bodyKey: rule
       inverseOperation: sales_rule_create
@@ -85,4 +88,5 @@ adapter:
       mutationRoot: magento_operator_v2_magento_generate_coupons
       defaultClass: 1
       entityType: sales_rule
+      recordLabel: coupon batch
       reversible: false

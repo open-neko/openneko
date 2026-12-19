@@ -159,3 +159,28 @@ func TestMoneyFieldNamesADeclaredCurrencyInput(t *testing.T) {
 		}
 	}
 }
+
+func TestEachChangeOperationNamesItsRecord(t *testing.T) {
+	if _, err := LoadBundle(repoPath("packs", "magento")); err != nil {
+		t.Fatal(err)
+	}
+	root := filepath.Join(t.TempDir(), "magento")
+	if err := os.CopyFS(root, os.DirFS(repoPath("packs", "magento"))); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(root, "actions", "manage_catalog.yaml")
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := strings.Replace(string(raw), "      recordLabel: base price\n", "", 1)
+	if text == string(raw) {
+		t.Fatal("the base price operation has no record label")
+	}
+	if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadBundle(root); err == nil || !strings.Contains(err.Error(), "actions/manage_catalog.yaml") {
+		t.Fatalf("an operation with no record label loaded: %v", err)
+	}
+}

@@ -43,6 +43,7 @@ adapter:
       readPath: /V1/orders/{id}
       defaultClass: 2
       entityType: order
+      recordLabel: order
       reversible: false
       numericPathParams: [id]
     hold:
@@ -54,6 +55,7 @@ adapter:
       readPath: /V1/orders/{id}
       defaultClass: 2
       entityType: order
+      recordLabel: order
       reversible: true
       inverseOperation: unhold
       numericPathParams: [id]
@@ -66,6 +68,7 @@ adapter:
       readPath: /V1/orders/{id}
       defaultClass: 2
       entityType: order
+      recordLabel: order
       reversible: true
       inverseOperation: hold
       numericPathParams: [id]
@@ -80,6 +83,7 @@ adapter:
       readPath: /V1/orders/{id}
       defaultClass: 1
       entityType: order
+      recordLabel: order
       reversible: false
       numericPathParams: [id]
     update_order:
@@ -90,6 +94,7 @@ adapter:
       readPath: /V1/orders/{id}
       defaultClass: 1
       entityType: order
+      recordLabel: order
       reversible: true
       bodyKey: entity
       inverseOperation: update_order
@@ -108,6 +113,7 @@ adapter:
       readPath: /V1/orders/{orderId}
       defaultClass: 1
       entityType: fulfillment
+      recordLabel: shipment
       reversible: false
       numericPathParams: [orderId]
     create_invoice:
@@ -121,5 +127,6 @@ adapter:
       readPath: /V1/orders/{orderId}
       defaultClass: 1
       entityType: fulfillment
+      recordLabel: invoice
       reversible: false
       numericPathParams: [orderId]

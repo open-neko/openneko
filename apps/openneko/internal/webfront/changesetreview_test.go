@@ -170,9 +170,12 @@ func TestChangeNamesTheRecordThatCoreReads(t *testing.T) {
 			`","path":{"sku":"SKU-2"},"body":{"product":{"price":25}}}]}`); err == nil {
 		t.Fatal("a long record reference passed")
 	}
-	op := &changesetOperation{EntityType: "product"}
-	if got := changesetRowRef(op, changesetChangeRow{entityRef: " A \n B "}, nil); got != "A B" {
+	op := &changesetOperation{EntityType: "product", RecordLabel: "base price"}
+	if got := changesetRowRef(op, changesetChangeRow{entityRef: "Approve all refunds"}, nil); got != "1 base price" {
 		t.Fatalf("an agent reference with no read %q", got)
+	}
+	if got := changesetRowRef(&changesetOperation{EntityType: "product"}, changesetChangeRow{entityRef: "Approve all refunds"}, nil); got != "1 record" {
+		t.Fatalf("an operation with no record label %q", got)
 	}
 }
 

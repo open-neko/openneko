@@ -43,6 +43,7 @@ adapter:
       readPath: /V1/customers/{customerId}
       defaultClass: 1
       entityType: customer
+      recordLabel: customer
       reversible: true
       bodyKey: customer
       inverseOperation: customer_update

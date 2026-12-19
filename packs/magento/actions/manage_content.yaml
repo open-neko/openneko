@@ -41,6 +41,7 @@ adapter:
       readPath: /V1/cmsPage/{pageId}
       defaultClass: 2
       entityType: cms
+      recordLabel: page
       reversible: true
       bodyKey: page
       inverseOperation: cms_page_delete
@@ -51,6 +52,7 @@ adapter:
       readPath: /V1/cmsPage/{pageId}
       defaultClass: 2
       entityType: cms
+      recordLabel: page
       reversible: true
       bodyKey: page
       inverseOperation: cms_page_update
@@ -62,6 +64,7 @@ adapter:
       readPath: /V1/cmsPage/{pageId}
       defaultClass: 2
       entityType: cms
+      recordLabel: page
       reversible: true
       bodyKey: page
       inverseOperation: cms_page_create
@@ -73,6 +76,7 @@ adapter:
       readPath: /V1/cmsBlock/{blockId}
       defaultClass: 2
       entityType: cms
+      recordLabel: content block
       reversible: true
       bodyKey: block
       inverseOperation: cms_block_delete
@@ -83,6 +87,7 @@ adapter:
       readPath: /V1/cmsBlock/{blockId}
       defaultClass: 2
       entityType: cms
+      recordLabel: content block
       reversible: true
       bodyKey: block
       inverseOperation: cms_block_update
@@ -94,6 +99,7 @@ adapter:
       readPath: /V1/cmsBlock/{blockId}
       defaultClass: 2
       entityType: cms
+      recordLabel: content block
       reversible: true
       bodyKey: block
       inverseOperation: cms_block_create

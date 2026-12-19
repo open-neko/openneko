@@ -255,6 +255,12 @@ secrets. A read does not follow a redirect.
 | `receipt` | A query that OpenNeko runs after the change, with read rights only. `name` is the key in the result; `field` is the list to keep. The query is one read query with no variables, fragments or directives. Each root field must be a table that a database source of the pack lists in `allowlist.tables`. OpenNeko refuses a pack whose receipt breaks these rules |
 | `minimizePreview` | Show only attribute names and hashes in the preview, for personal data |
 
+Each operation must declare `recordLabel`: the business name of one record,
+such as `base price` or `page`. The approval card names the record from the
+lookup keys, the record that OpenNeko reads, or the path values. When these
+give no name, the card shows the label, such as "1 base price". The card never
+shows the record reference that the agent wrote.
+
 Each operation can declare:
 
 | Operation field | What it does |

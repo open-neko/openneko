@@ -83,6 +83,7 @@ var (
 		req("operationId", str(1)), req("mutationRoot", gqlName), opt("readRoot", gqlName), opt("readOperationId", str(1)),
 		opt("readPath", changesetPath), opt("bodyKey", str(1)), opt("inverseOperation", str(1)), opt("entityIdField", str(1)),
 		req("defaultClass", union(literal(float64(1)), literal(float64(2)))), req("entityType", str(1)), req("reversible", boolean),
+		req("recordLabel", strMax(1, 40)),
 		opt("numericPathParams", array(str(1), 0)), opt("resultMode", enum("sync", "async_bulk")),
 		opt("effect", enum("create", "update", "delete")),
 		opt("identity", strictObj(req("pathParam", str(1)), req("bodyField", str(1)), req("label", str(1)))),
