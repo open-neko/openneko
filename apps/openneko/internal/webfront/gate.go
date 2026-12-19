@@ -95,6 +95,10 @@ type AuthStatus struct {
 	// PublicReach is true when the public URL that an admin saved names a
 	// host that other computers can open.
 	PublicReach bool
+	// AdminSignedIn is true when an administrator signed in through the
+	// live provider once. Until then, the setup key still opens a
+	// reachable install.
+	AdminSignedIn bool
 }
 
 const settingsUnreadable = "OpenNeko cannot read its saved settings. Ask the person who runs OpenNeko to check the install."
@@ -141,6 +145,9 @@ func (g *Gate) Allow(w http.ResponseWriter, r *http.Request) bool {
 		}
 		if !status.Live() {
 			return g.allowSetup(w, r, isAPI)
+		}
+		if !status.AdminSignedIn && g.setupCookieOnly(r) {
+			return true
 		}
 	}
 	if policy.Rule == Public || policy.Rule == Token {
@@ -398,7 +405,7 @@ func (g *Gate) Status(ctx context.Context) AuthStatus {
 		}
 	} else if err != nil {
 		if provider := g.readMarker().provider; provider != nil {
-			status = AuthStatus{Provider: provider}
+			status = AuthStatus{Provider: provider, AdminSignedIn: true}
 		} else {
 			status = AuthStatus{Unknown: true}
 		}

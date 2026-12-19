@@ -210,6 +210,30 @@ func (g *Gate) reachableStatus(ctx context.Context) (AuthStatus, bool) {
 	return status, g.reachable(status)
 }
 
+// setupKeyWindow is true while the setup key opens this install: other
+// computers reach it, and no administrator signed in through a live
+// provider yet.
+func (g *Gate) setupKeyWindow(ctx context.Context) bool {
+	status, reachable := g.reachableStatus(ctx)
+	return reachable && !status.Unknown && !(status.Live() && status.AdminSignedIn)
+}
+
+// setupCookieOnly is true for a request that holds a valid setup cookie and
+// no session. A session wins over the setup cookie.
+func (g *Gate) setupCookieOnly(r *http.Request) bool {
+	if c, err := r.Cookie(SessionCookie); err == nil && g.SessionUserID(c.Value) != "" {
+		return false
+	}
+	return r.Header.Get("Authorization") == "" && g.validSetupCookie(r)
+}
+
+// SetupGrant is true when a request acts as the first administrator by its
+// setup cookie while sign-in is live but no administrator signed in yet.
+func (g *Gate) SetupGrant(r *http.Request) bool {
+	status, reachable := g.reachableStatus(r.Context())
+	return reachable && status.Live() && !status.AdminSignedIn && g.setupCookieOnly(r)
+}
+
 // InSetupWindow is true while other computers can reach this install and no
 // sign-in provider is live.
 func (g *Gate) InSetupWindow(r *http.Request) bool {
@@ -241,7 +265,7 @@ func (a *API) setupKeyEnter(w http.ResponseWriter, r *http.Request) {
 	}
 	returnTo := localReturnPath(r.PostForm.Get("returnTo"))
 	g := a.Gate
-	if !g.InSetupWindow(r) {
+	if !g.setupKeyWindow(r.Context()) {
 		http.Redirect(w, r, "/signin?error="+url.QueryEscape(setupKeyNotInUse), http.StatusSeeOther)
 		return
 	}

@@ -96,6 +96,7 @@ func TestReachableInstallWithoutSignInNeedsTheSetupKey(t *testing.T) {
 	}
 
 	seedSignInSecrets(t, f.Gate.SecretsDir, liveScalekit)
+	seed(t, f.API.DB, `update app_user set last_login_at = now() where id = 'admin'`)
 	f.Gate.Reset()
 	if w := call(f, "GET", "/admin/settings", "", withKey); w.Code != http.StatusFound || !strings.HasPrefix(w.Header().Get("Location"), "/signin?") {
 		t.Fatalf("setup cookie once sign-in is on: %d %q", w.Code, w.Header().Get("Location"))
@@ -195,5 +196,35 @@ func TestWrongSetupKeysNeverLockOutTheOwner(t *testing.T) {
 	enterSetupKey(f, "wrong", "192.0.2.10")
 	if time.Since(start) < setupWrongDelay {
 		t.Fatal("a wrong key costs no delay")
+	}
+}
+
+func TestSetupKeyWorksUntilAnAdministratorSignsIn(t *testing.T) {
+	f := setupKeyFront(t, liveScalekit, true)
+	if w := call(f, "GET", "/api/v1/admin/signin/status", "", nil); w.Code == http.StatusOK {
+		t.Fatalf("no key and no session: %d", w.Code)
+	}
+	w := enterSetupKey(f, testSetupKey, "192.0.2.1")
+	cookies := w.Result().Cookies()
+	if len(cookies) != 1 {
+		t.Fatalf("the setup key while no administrator signed in: %q", w.Header().Get("Location"))
+	}
+	withKey := map[string]string{"Cookie": SetupCookie + "=" + cookies[0].Value}
+	if w := call(f, "GET", "/api/v1/admin/signin/status", "", withKey); w.Code != http.StatusOK {
+		t.Fatalf("the setup cookie while no administrator signed in: %d %s", w.Code, w.Body.String())
+	}
+	member := sessionCookie("member")
+	member["Cookie"] += "; " + SetupCookie + "=" + cookies[0].Value
+	if w := call(f, "GET", "/api/v1/admin/signin/status", "", member); w.Code != http.StatusForbidden {
+		t.Fatalf("a member session with the setup cookie: %d", w.Code)
+	}
+
+	seed(t, f.API.DB, `update app_user set last_login_at = now() where id = 'admin'`)
+	f.Gate.Reset()
+	if w := call(f, "GET", "/api/v1/admin/signin/status", "", withKey); w.Code == http.StatusOK {
+		t.Fatalf("the setup cookie after an administrator signed in: %d", w.Code)
+	}
+	if w := enterSetupKey(f, testSetupKey, "192.0.2.1"); len(w.Result().Cookies()) != 0 {
+		t.Fatal("the setup key gives a cookie after an administrator signed in")
 	}
 }

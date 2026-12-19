@@ -273,7 +273,7 @@ func (g *Gate) fetchProvider(ctx context.Context) (AuthStatus, error) {
 		if err != nil {
 			return AuthStatus{}, err
 		}
-		return AuthStatus{Provider: raw}, nil
+		return AuthStatus{Provider: raw, AdminSignedIn: g.adminSignedIn(ctx)}, nil
 	}
 	raw, err := json.Marshal(signInPendingDescriptor{
 		PluginName:        id,
@@ -288,6 +288,27 @@ func (g *Gate) fetchProvider(ctx context.Context) (AuthStatus, error) {
 		return AuthStatus{}, err
 	}
 	return AuthStatus{Pending: raw}, nil
+}
+
+// adminSignedIn is true when an active administrator signed in through a
+// provider once. When OpenNeko cannot tell, it says yes, so the setup key
+// opens nothing.
+func (g *Gate) adminSignedIn(ctx context.Context) bool {
+	if g.DB == nil {
+		return true
+	}
+	var found bool
+	if err := g.DB.QueryRow(ctx, `
+		select exists (
+			select 1 from app_user u
+			join user_group_membership m on m.user_id = u.id
+			join user_group g on g.id = m.group_id and g.slug = 'administrators'
+			where u.last_login_at is not null and u.disabled_at is null
+		)`).Scan(&found); err != nil {
+		log.Printf("administrator sign-in check: %v", err)
+		return true
+	}
+	return found
 }
 
 var errSettingsLost = errors.New("the saved settings are empty, but this install had sign-in settings before")
