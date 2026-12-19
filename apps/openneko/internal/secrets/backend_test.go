@@ -3,9 +3,11 @@ package secrets
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 )
@@ -82,7 +84,7 @@ func TestFileBackendWaitsForTheLockOfAnotherProcess(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := lockFile(held); err != nil {
+	if err := waitForLock(held); err != nil {
 		t.Fatal(err)
 	}
 	done := make(chan error, 1)
@@ -104,5 +106,32 @@ func TestFileBackendWaitsForTheLockOfAnotherProcess(t *testing.T) {
 	}
 	if info, err := os.Stat(Path(dir)); err != nil || runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
 		t.Errorf("mode %v %v", info, err)
+	}
+}
+
+func TestFileBackendStopsWaitingAndNamesTheHolder(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("OPENNEKO_SECRET_KEY", "test-key")
+	if err := Write(Store{"a": {"K": "one"}}, dir); err != nil {
+		t.Fatal(err)
+	}
+	held, err := os.OpenFile(Path(dir)+".lock", os.O_RDWR, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held.Close()
+	if err := waitForLock(held); err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	err = Write(Store{"a": {"K": "two"}}, dir)
+	if err == nil || !strings.Contains(err.Error(), fmt.Sprintf("process %d", os.Getpid())) || !strings.Contains(err.Error(), "busy") {
+		t.Fatalf("a write behind a held lock: %v", err)
+	}
+	if waited := time.Since(start); waited < lockWait || waited > lockWait+5*time.Second {
+		t.Fatalf("waited %v", waited)
+	}
+	if got, err := Read(dir); err != nil || got["a"]["K"] != "one" {
+		t.Fatalf("got %v %v", got, err)
 	}
 }

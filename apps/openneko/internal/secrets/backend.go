@@ -7,7 +7,9 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"sync"
+	"time"
 
 	"github.com/open-neko/neko/apps/openneko/internal/ownonly"
 )
@@ -95,9 +97,9 @@ func lockStore(file string) (func(), error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := lockFile(lock); err != nil {
+	if err := waitForLock(lock); err != nil {
 		_ = lock.Close()
-		return nil, fmt.Errorf("lock the saved settings: %w", err)
+		return nil, err
 	}
 	if _, done := swept.LoadOrStore(file, true); !done {
 		stale, _ := filepath.Glob(filepath.Join(filepath.Dir(file), "."+StoreFilename+".*.tmp"))
@@ -106,6 +108,40 @@ func lockStore(file string) (func(), error) {
 		}
 	}
 	return func() { _ = lock.Close() }, nil
+}
+
+// lockWait is how long a change waits for another program that changes the
+// saved settings.
+const lockWait = 10 * time.Second
+
+// holderAt is where the holder of the lock writes its name, after the byte
+// that the lock covers.
+const holderAt = 8
+
+func waitForLock(lock *os.File) error {
+	deadline := time.Now().Add(lockWait)
+	for {
+		ok, err := tryLockFile(lock)
+		if err != nil {
+			return fmt.Errorf("lock the saved settings: %w", err)
+		}
+		if ok {
+			name := fmt.Sprintf("%s (process %d)", filepath.Base(os.Args[0]), os.Getpid())
+			if lock.Truncate(holderAt) == nil {
+				_, _ = lock.WriteAt([]byte(name), holderAt)
+			}
+			return nil
+		}
+		if time.Now().After(deadline) {
+			holder := "another OpenNeko program"
+			buf := make([]byte, 200)
+			if n, _ := lock.ReadAt(buf, holderAt); n > 0 {
+				holder = strings.TrimSpace(string(buf[:n]))
+			}
+			return fmt.Errorf("the saved settings are busy: %s has changed them for more than %d seconds. Wait for it to end, or stop it, then try again", holder, int(lockWait/time.Second))
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
 }
 
 // replaceFile writes body to a new file in the same folder and renames it
