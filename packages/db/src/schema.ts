@@ -3339,3 +3339,9 @@ export const state_file = pgTable(
     folder_seq_idx: index("state_file_folder_seq_idx").on(t.folder, t.seq),
   }),
 );
+
+export const install_state = pgTable("install_state", {
+  name: text("name").primaryKey(),
+  value: jsonb("value").notNull().default(sql`'{}'::jsonb`),
+  updated_at: ts("updated_at").notNull().defaultNow(),
+});

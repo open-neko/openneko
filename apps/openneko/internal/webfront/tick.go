@@ -57,8 +57,9 @@ type TickSweep struct {
 
 // TickSweeps does once the timed work that web does on its own timers when
 // no outside scheduler calls it: the stale-run sweep, the pack OAuth
-// refresh, and the retry and prune of inbound channel messages. A lock in
-// the database lets one tick at a time do them; another tick skips them.
+// refresh, the retry and prune of inbound channel messages, and the daily
+// update check. A lock in the database lets one tick at a time do them;
+// another tick skips them.
 func (a *API) TickSweeps(ctx context.Context, now time.Time) (TickSweep, error) {
 	var out TickSweep
 	conn, err := a.DB.Acquire(ctx)
@@ -93,6 +94,10 @@ func (a *API) TickSweeps(ctx context.Context, now time.Time) (TickSweep, error) 
 	if out.InboundPruned, err = a.pruneInboundDedup(ctx, now); err != nil {
 		fail("inbound prune", err)
 	}
+	if err := a.recordTick(ctx, now); err != nil {
+		fail("tick record", err)
+	}
+	a.CheckRelease(ctx, now)
 	return out, nil
 }
 
