@@ -11,8 +11,21 @@ describe("core product word check", () => {
         "apps/openneko/assets/compose/core.yml": "shopify: true",
         "packages/llm/assets/builtin-skills/x/SKILL.md": "such as Magento",
         "apps/openneko/internal/packs/fixtures/x.json": "magento",
+        "apps/openneko/internal/webfront/a.go": `case kind == "resend.email":`,
+        "apps/openneko/internal/webfront/b.go": `PackID: "parallel-search"`,
+        "apps/openneko/internal/webfront/c.go": `"google_workspace.gmail": "Send"`,
+        "apps/openneko/internal/webfront/d.go": `"slack.message": "Post"`,
       }),
-    ).toHaveLength(4);
+    ).toHaveLength(8);
+  });
+
+  it("keeps the Slack channel and the sign-in email service", () => {
+    expect(
+      check({
+        "apps/openneko/internal/webfront/channelslack.go": "func deliverSlack(",
+        "apps/openneko/internal/webfront/adminsignin.go": `"resend": "RESEND_API_KEY",`,
+      }),
+    ).toEqual([]);
   });
 
   it("keeps the old tables of the schema and nothing else", () => {
