@@ -138,6 +138,11 @@ func TestMagentoV2MatchesNode(t *testing.T) {
 		})
 	}
 
+	bundle, err := LoadBundle(repoPath("packs", "magento"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	controls := bundle.Controls
 	for _, c := range fixture.Classify {
 		t.Run("classify/"+c.Name, func(t *testing.T) {
 			in := parse(c.Input)
@@ -160,6 +165,7 @@ func TestMagentoV2MatchesNode(t *testing.T) {
 				DefaultClass:    MagentoRiskClass(orderedField(in, "defaultClass").(float64)),
 				Body:            orderedField(in, "body"),
 				Classifications: stored,
+				Controls:        controls,
 			}))
 			if !reflect.DeepEqual(got, roundTrip(t, c.Output)) {
 				t.Fatalf("Go result differs from Node\n got: %v\nwant: %v", got, c.Output)
@@ -168,7 +174,7 @@ func TestMagentoV2MatchesNode(t *testing.T) {
 	}
 
 	for _, c := range fixture.Handoff {
-		if got := IsMagentoHandoffOnlyOperation(c.OperationID); got != c.HandoffOnly {
+		if got := controls.HandoffOnlyOperation(c.OperationID); got != c.HandoffOnly {
 			t.Errorf("%s: handoff-only %v, Node %v", c.OperationID, got, c.HandoffOnly)
 		}
 	}

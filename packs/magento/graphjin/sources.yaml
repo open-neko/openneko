@@ -7,6 +7,7 @@ sources:
     host: "{{database.host}}"
     port: "{{database.port}}"
     dbname: "{{database.name}}"
+    table_prefix: "{{magento.table_prefix}}"
     user: "{{secret.database.analytics_username}}"
     password: "{{secret.database.analytics_password}}"
     read_only: true
@@ -62,18 +63,19 @@ sources:
         - quote_payment
         - vault_payment_token
       columns:
-        - password_hash
-        - rp_token
-        - rp_token_created_at
-        - confirmation
-        - token
-        - protect_code
-        - cc_number_enc
-        - cc_secure_verify
-        - cc_debug_request_body
-        - cc_debug_response_body
-        - cc_debug_response_serialized
-        - echeck_routing_number
+        - sales_order.protect_code
+        - customer_entity.password_hash
+        - customer_entity.rp_token
+        - customer_entity.rp_token_created_at
+        - customer_entity.confirmation
+        - sales_order_payment.additional_data
+        - sales_order_payment.additional_information
+        - sales_order_payment.cc_number_enc
+        - sales_order_payment.cc_secure_verify
+        - sales_order_payment.cc_debug_request_body
+        - sales_order_payment.cc_debug_response_body
+        - sales_order_payment.cc_debug_response_serialized
+        - sales_order_payment.echeck_routing_number
 
   # This source is installed unconditionally; runtime configuration blocks it
   # unless pack readiness validates the Integration token and domain ACL.

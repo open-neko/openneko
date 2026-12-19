@@ -881,7 +881,7 @@ func (a *API) assertMagentoAutoRule(ctx context.Context, req *actionRequestRecor
 	return check, nil
 }
 
-func (a *API) magentoClassifications(ctx context.Context, orgID, domain, entityType string) ([]packs.MagentoAttributeClassification, error) {
+func (a *API) magentoClassifications(ctx context.Context, orgID, domain, entityType string, controls *packs.Controls) ([]packs.MagentoAttributeClassification, error) {
 	rows, err := a.DB.Query(ctx, `
 		select domain, entity_type, attribute, risk_class, category, rationale
 		  from pack_attribute_classification
@@ -901,7 +901,7 @@ func (a *API) magentoClassifications(ctx context.Context, orgID, domain, entityT
 		return nil, err
 	}
 	if len(stored) == 0 {
-		return packs.DefaultMagentoAttributeClassifications, nil
+		return packs.MagentoClassifications(controls), nil
 	}
 	return stored, nil
 }
@@ -925,7 +925,14 @@ func (a *API) prepareMagentoChangeset(ctx context.Context, req *actionRequestRec
 	if err != nil {
 		return err
 	}
-	classifications, err := a.magentoClassifications(ctx, req.OrgID, def.Domain, op.EntityType)
+	bundle, err := packBundle(req.OrgID, magentoPackID, "")
+	if err != nil {
+		return err
+	}
+	if bundle.Controls == nil {
+		return errors.New("the Magento pack declares no controls")
+	}
+	classifications, err := a.magentoClassifications(ctx, req.OrgID, def.Domain, op.EntityType, bundle.Controls)
 	if err != nil {
 		return err
 	}
@@ -953,6 +960,7 @@ func (a *API) prepareMagentoChangeset(ctx context.Context, req *actionRequestRec
 			DefaultClass:    packs.MagentoRiskClass(op.DefaultClass),
 			Body:            row.body,
 			Classifications: classifications,
+			Controls:        bundle.Controls,
 		})
 		if classification.RiskClass == 0 {
 			return fmt.Errorf("Magento %s cannot be performed by OpenNeko; complete it in Magento Admin", op.OperationID)

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -196,6 +197,11 @@ func (m *fakeMagento) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func TestMagentoChangesetRuntime(t *testing.T) {
+	packsDir, err := filepath.Abs(filepath.Join("..", "..", "..", "..", "packs"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("OPENNEKO_PACKS_DIR", packsDir)
 	f, db := memoryFront(t)
 	a := f.API
 	ctx := context.Background()

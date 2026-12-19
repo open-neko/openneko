@@ -247,7 +247,10 @@ func (a *API) packDoctor(ctx context.Context, orgID, packID string) (*jsObj, err
 	if err == nil {
 		var secretValues map[string]string
 		if secretValues, err = a.resolvePackSecrets(bundle, &jsObj{vals: map[string]any{}}); err == nil {
-			preflight, err = runMagentoPreflight(ctx, magentoInputFrom(inputs, secretValues), magentoHTTPClient)
+			var in magentoPreflightInput
+			if in, err = magentoInputFrom(bundle, inputs, secretValues); err == nil {
+				preflight, err = runMagentoPreflight(ctx, in, magentoHTTPClient)
+			}
 		}
 	}
 	if err != nil {

@@ -117,6 +117,7 @@ type Manifest struct {
 		Review  map[string]string `json:"review"`
 	} `json:"permissions"`
 	Artifacts Artifacts `json:"artifacts"`
+	Controls  *string   `json:"controls,omitempty"`
 	Health    Health    `json:"health"`
 
 	normalized map[string]any
@@ -250,6 +251,7 @@ var (
 			return nil
 		}),
 		opt("permissions", strictObj(opt("network", array(matches(hostPattern, "invalid host"), 0)), opt("review", record(matches(reviewKeyRe, "invalid key"), str(1))))),
+		opt("controls", relativePath),
 		req("artifacts", strictObj(
 			opt("graphjin", strictObj(req("sources", relativePath), req("relationships", relativePath), req("specs", array(relativePath, 0)), opt("savedQueries", relativePath))),
 			opt("metrics", relativePath),

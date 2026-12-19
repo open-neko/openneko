@@ -24,6 +24,15 @@ import (
 	"github.com/open-neko/neko/apps/openneko/internal/packs"
 )
 
+func magentoTestBundle(t *testing.T) *packs.Bundle {
+	t.Helper()
+	bundle, err := packs.LoadBundle(filepath.Join("..", "..", "..", "..", "packs", "magento"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return bundle
+}
+
 func magentoTestStore(t *testing.T) (magentoPreflightInput, func(string)) {
 	t.Helper()
 	dsn := os.Getenv("OPENNEKO_TEST_MAGENTO_MYSQL")
@@ -62,7 +71,12 @@ func magentoTestStore(t *testing.T) (magentoPreflightInput, func(string)) {
 	host, port, _ := net.SplitHostPort(cfg.Addr)
 	var portNumber float64
 	_, _ = fmt.Sscan(port, &portNumber)
-	return magentoPreflightInput{host: host, port: portNumber, database: name, username: name, password: "pw", baseURL: "https://shop.test", storeCode: "all"}, exec
+	limits, err := packDatabaseSourceLimits(magentoTestBundle(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return magentoPreflightInput{host: host, port: portNumber, database: name, username: name, password: "pw", baseURL: "https://shop.test", storeCode: "all",
+		readTables: limits.tables}, exec
 }
 
 func magentoTestShop(status map[string]int) *http.Client {
@@ -173,7 +187,7 @@ func TestMagentoPackApplyRoute(t *testing.T) {
 		from pack_domain_control where pack_id = 'magento' and domain = 'catalog'`); got != "50,2,de" {
 		t.Errorf("caps and scope %s", got)
 	}
-	if got := scalar(`select count(*)::text from pack_attribute_classification where pack_id = 'magento' and pack_default and reviewed`); got != fmt.Sprint(len(magentoPackClassifications)) {
+	if got := scalar(`select count(*)::text from pack_attribute_classification where pack_id = 'magento' and pack_default and reviewed`); got != fmt.Sprint(len(magentoTestBundle(t).Controls.Classifications)) {
 		t.Errorf("classifications %s", got)
 	}
 	if got := scalar(`select (definition_json->'execution'->'runtime'->>'storeIds') || ',' || (definition_json->'execution'->'runtime'->>'currency')
@@ -294,7 +308,7 @@ func TestMagentoGraphjinUpdateMatchesNode(t *testing.T) {
 		t.Fatal(err)
 	}
 	var fixture struct {
-		Classifications []magentoClassification
+		Classifications []packs.AttributeClassification
 		Updates         []struct {
 			Name      string
 			Inputs    map[string]any
@@ -310,18 +324,19 @@ func TestMagentoGraphjinUpdateMatchesNode(t *testing.T) {
 	if err := json.Unmarshal(raw, &fixture); err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(fixture.Classifications, magentoPackClassifications) {
-		t.Errorf("classifications differ from Node:\n got %v\nwant %v", magentoPackClassifications, fixture.Classifications)
+	bundle, err := packBundle("org", "magento", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(fixture.Classifications, bundle.Controls.Classifications) {
+		t.Errorf("classifications differ from Node:\n got %v\nwant %v", bundle.Controls.Classifications, fixture.Classifications)
 	}
 	cases := fixture.Updates
 	if len(cases) != 2 {
 		t.Fatalf("cases: %d", len(cases))
 	}
-	bundle, err := packBundle("org", "magento", "")
-	if err != nil {
-		t.Fatal(err)
-	}
 	for _, c := range cases {
+		c.Inputs["magento.table_prefix"] = c.Preflight.TablePrefix
 		preflight := &magentoPreflightResult{databaseType: c.Preflight.DatabaseType, tablePrefix: c.Preflight.TablePrefix,
 			availableTables: c.Preflight.AvailableAnalyticsTables, blockedTables: c.Preflight.BlockedTables}
 		got, err := magentoGraphjinUpdate(c.Inputs, c.Secrets, preflight, bundle, c.Retired)

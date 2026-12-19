@@ -38,6 +38,7 @@ type magentoPreflightInput struct {
 	host, database, username, password string
 	port                               float64
 	tablePrefix, baseURL, storeCode    string
+	readTables                         []string
 	integrationToken                   string
 	customersEnabled                   bool
 }
@@ -367,19 +368,7 @@ func runMagentoPreflight(ctx context.Context, in magentoPreflightInput, client *
 	if err != nil {
 		return nil, err
 	}
-	available, blocked := []string{}, []string{}
-	analytics := map[string]bool{}
-	for _, name := range magentoReadTables {
-		analytics[prefix+name] = true
-		if slices.Contains(tableNames, prefix+name) {
-			available = append(available, name)
-		}
-	}
-	for _, name := range tableNames {
-		if !analytics[name] {
-			blocked = append(blocked, name)
-		}
-	}
+	available, blocked := (&packSourceLimits{tables: in.readTables}).split(prefix, tableNames)
 	return &magentoPreflightResult{
 		databaseVersion: version.String, databaseType: databaseType, tablePrefix: prefix, tableNames: tableNames,
 		availableTables: available, blockedTables: blocked, storeIDs: storeIDs, scopes: scopes,

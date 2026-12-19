@@ -99,6 +99,8 @@ secrets:
     purpose: graphjin_api_auth
     required: false
 
+controls: controls.yaml
+
 artifacts:
   graphjin:
     sources: graphjin/sources.yaml

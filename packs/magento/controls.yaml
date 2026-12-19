@@ -1,0 +1,110 @@
+domains:
+  - {domain: catalog, riskClass: 2, enabled: true}
+  - {domain: inventory, riskClass: 2, enabled: true}
+  - {domain: orders, riskClass: 2, enabled: true}
+  - {domain: promotions, riskClass: 1, enabled: true}
+  - {domain: content, riskClass: 2, enabled: true}
+  - {domain: customers, riskClass: 1, enabled: false, enabledInput: magento.customers_enabled}
+
+handoffOnly:
+  - '(?i)refund'
+  - '(?i)return.*approve|approve.*return|rma.*approve'
+  - '(?i)payment.*config|tax.*config|currency.*rate'
+  - '(?i)integration|admin.*user|authorization.*role'
+
+classifications:
+  - {domain: catalog, entityType: product, attribute: name, riskClass: 2, category: operational, rationale: 'Reversible catalog metadata'}
+  - {domain: catalog, entityType: product, attribute: sku, riskClass: 2, category: operational, rationale: 'Reversible catalog metadata'}
+  - {domain: catalog, entityType: product, attribute: attribute_set_id, riskClass: 2, category: operational, rationale: 'Reversible catalog metadata'}
+  - {domain: catalog, entityType: product, attribute: type_id, riskClass: 2, category: operational, rationale: 'Reversible catalog metadata'}
+  - {domain: catalog, entityType: product, attribute: status, riskClass: 2, category: operational, rationale: 'Reversible catalog metadata'}
+  - {domain: catalog, entityType: product, attribute: visibility, riskClass: 2, category: operational, rationale: 'Reversible catalog metadata'}
+  - {domain: catalog, entityType: product, attribute: weight, riskClass: 2, category: operational, rationale: 'Reversible catalog metadata'}
+  - {domain: catalog, entityType: product, attribute: description, riskClass: 2, category: content, rationale: 'Reversible catalog metadata'}
+  - {domain: catalog, entityType: product, attribute: short_description, riskClass: 2, category: content, rationale: 'Reversible catalog metadata'}
+  - {domain: catalog, entityType: product, attribute: meta_title, riskClass: 2, category: content, rationale: 'Reversible catalog metadata'}
+  - {domain: catalog, entityType: product, attribute: meta_keyword, riskClass: 2, category: content, rationale: 'Reversible catalog metadata'}
+  - {domain: catalog, entityType: product, attribute: meta_description, riskClass: 2, category: content, rationale: 'Reversible catalog metadata'}
+  - {domain: catalog, entityType: product, attribute: url_key, riskClass: 2, category: operational, rationale: 'Reversible catalog metadata'}
+  - {domain: catalog, entityType: product, attribute: website_ids, riskClass: 2, category: operational, rationale: 'Reversible catalog metadata'}
+  - {domain: catalog, entityType: product, attribute: category_links, riskClass: 2, category: operational, rationale: 'Reversible catalog metadata'}
+  - {domain: catalog, entityType: product, attribute: product_links, riskClass: 2, category: operational, rationale: 'Reversible catalog metadata'}
+  - {domain: catalog, entityType: product, attribute: media_gallery_entries, riskClass: 2, category: operational, rationale: 'Reversible catalog metadata'}
+  - {domain: catalog, entityType: product, attribute: price, riskClass: 2, category: financial, rationale: 'Price changes can run automatically only within the configured delta limit'}
+  - {domain: catalog, entityType: product, attribute: special_price, riskClass: 2, category: financial, rationale: 'Price changes can run automatically only within the configured delta limit'}
+  - {domain: catalog, entityType: product, attribute: tier_price, riskClass: 2, category: financial, rationale: 'Price changes can run automatically only within the configured delta limit'}
+  - {domain: catalog, entityType: product, attribute: value, riskClass: 2, category: financial, rationale: 'Price changes can run automatically only within the configured delta limit'}
+  - {domain: catalog, entityType: product, attribute: cost, riskClass: 1, category: financial, rationale: 'Changes margin-sensitive cost data'}
+  - {domain: catalog, entityType: category, attribute: name, riskClass: 2, category: operational, rationale: 'Reversible category configuration'}
+  - {domain: catalog, entityType: category, attribute: is_active, riskClass: 2, category: operational, rationale: 'Reversible category configuration'}
+  - {domain: catalog, entityType: category, attribute: include_in_menu, riskClass: 2, category: operational, rationale: 'Reversible category configuration'}
+  - {domain: catalog, entityType: category, attribute: parent_id, riskClass: 2, category: operational, rationale: 'Reversible category configuration'}
+  - {domain: catalog, entityType: category, attribute: position, riskClass: 2, category: operational, rationale: 'Reversible category configuration'}
+  - {domain: catalog, entityType: category, attribute: available_sort_by, riskClass: 2, category: operational, rationale: 'Reversible category configuration'}
+  - {domain: catalog, entityType: category, attribute: default_sort_by, riskClass: 2, category: operational, rationale: 'Reversible category configuration'}
+  - {domain: catalog, entityType: category, attribute: description, riskClass: 2, category: content, rationale: 'Reversible category configuration'}
+  - {domain: catalog, entityType: category, attribute: meta_title, riskClass: 2, category: content, rationale: 'Reversible category configuration'}
+  - {domain: catalog, entityType: category, attribute: meta_keywords, riskClass: 2, category: content, rationale: 'Reversible category configuration'}
+  - {domain: catalog, entityType: category, attribute: meta_description, riskClass: 2, category: content, rationale: 'Reversible category configuration'}
+  - {domain: inventory, entityType: source_item, attribute: source_code, riskClass: 2, category: operational, rationale: 'Reversible inventory operation with reservation-aware preview'}
+  - {domain: inventory, entityType: source_item, attribute: sku, riskClass: 2, category: operational, rationale: 'Reversible inventory operation with reservation-aware preview'}
+  - {domain: inventory, entityType: source_item, attribute: quantity, riskClass: 2, category: operational, rationale: 'Reversible inventory operation with reservation-aware preview'}
+  - {domain: inventory, entityType: source_item, attribute: status, riskClass: 2, category: operational, rationale: 'Reversible inventory operation with reservation-aware preview'}
+  - {domain: inventory, entityType: source_item, attribute: notify_stock_qty, riskClass: 2, category: operational, rationale: 'Reversible inventory operation with reservation-aware preview'}
+  - {domain: inventory, entityType: source_item, attribute: use_config_notify_stock_qty, riskClass: 2, category: operational, rationale: 'Reversible inventory operation with reservation-aware preview'}
+  - {domain: orders, entityType: order, attribute: comment, riskClass: 2, category: operational, rationale: 'Routine order operations'}
+  - {domain: orders, entityType: order, attribute: is_customer_notified, riskClass: 2, category: operational, rationale: 'Routine order operations'}
+  - {domain: orders, entityType: order, attribute: is_visible_on_front, riskClass: 2, category: operational, rationale: 'Routine order operations'}
+  - {domain: orders, entityType: order, attribute: hold_before_state, riskClass: 2, category: operational, rationale: 'Routine order operations'}
+  - {domain: orders, entityType: order, attribute: hold_before_status, riskClass: 2, category: operational, rationale: 'Routine order operations'}
+  - {domain: orders, entityType: order, attribute: firstname, riskClass: 1, category: pii, rationale: 'Customer address or identity data'}
+  - {domain: orders, entityType: order, attribute: lastname, riskClass: 1, category: pii, rationale: 'Customer address or identity data'}
+  - {domain: orders, entityType: order, attribute: street, riskClass: 1, category: pii, rationale: 'Customer address or identity data'}
+  - {domain: orders, entityType: order, attribute: city, riskClass: 1, category: pii, rationale: 'Customer address or identity data'}
+  - {domain: orders, entityType: order, attribute: region, riskClass: 1, category: pii, rationale: 'Customer address or identity data'}
+  - {domain: orders, entityType: order, attribute: postcode, riskClass: 1, category: pii, rationale: 'Customer address or identity data'}
+  - {domain: orders, entityType: order, attribute: country_id, riskClass: 1, category: pii, rationale: 'Customer address or identity data'}
+  - {domain: orders, entityType: order, attribute: telephone, riskClass: 1, category: pii, rationale: 'Customer address or identity data'}
+  - {domain: orders, entityType: order, attribute: email, riskClass: 1, category: pii, rationale: 'Customer address or identity data'}
+  - {domain: orders, entityType: fulfillment, attribute: carrier_code, riskClass: 1, category: operational, rationale: 'Customer-visible fulfillment state'}
+  - {domain: orders, entityType: fulfillment, attribute: title, riskClass: 1, category: operational, rationale: 'Customer-visible fulfillment state'}
+  - {domain: orders, entityType: fulfillment, attribute: track_number, riskClass: 1, category: operational, rationale: 'Customer-visible fulfillment state'}
+  - {domain: orders, entityType: fulfillment, attribute: items, riskClass: 1, category: operational, rationale: 'Customer-visible fulfillment state'}
+  - {domain: orders, entityType: fulfillment, attribute: capture, riskClass: 1, category: operational, rationale: 'Customer-visible fulfillment state'}
+  - {domain: orders, entityType: fulfillment, attribute: notify, riskClass: 1, category: operational, rationale: 'Customer-visible fulfillment state'}
+  - {domain: orders, entityType: fulfillment, attribute: append_comment, riskClass: 1, category: operational, rationale: 'Customer-visible fulfillment state'}
+  - {domain: promotions, entityType: sales_rule, attribute: name, riskClass: 1, category: financial, rationale: 'Promotion configuration changes financial exposure'}
+  - {domain: promotions, entityType: sales_rule, attribute: description, riskClass: 1, category: content, rationale: 'Promotion configuration changes financial exposure'}
+  - {domain: promotions, entityType: sales_rule, attribute: from_date, riskClass: 1, category: financial, rationale: 'Promotion configuration changes financial exposure'}
+  - {domain: promotions, entityType: sales_rule, attribute: to_date, riskClass: 1, category: financial, rationale: 'Promotion configuration changes financial exposure'}
+  - {domain: promotions, entityType: sales_rule, attribute: is_active, riskClass: 1, category: financial, rationale: 'Promotion configuration changes financial exposure'}
+  - {domain: promotions, entityType: sales_rule, attribute: uses_per_customer, riskClass: 1, category: financial, rationale: 'Promotion configuration changes financial exposure'}
+  - {domain: promotions, entityType: sales_rule, attribute: stop_rules_processing, riskClass: 1, category: financial, rationale: 'Promotion configuration changes financial exposure'}
+  - {domain: promotions, entityType: sales_rule, attribute: sort_order, riskClass: 1, category: financial, rationale: 'Promotion configuration changes financial exposure'}
+  - {domain: promotions, entityType: sales_rule, attribute: discount_amount, riskClass: 1, category: financial, rationale: 'Promotion or coupon exposure'}
+  - {domain: promotions, entityType: sales_rule, attribute: discount_qty, riskClass: 1, category: financial, rationale: 'Promotion or coupon exposure'}
+  - {domain: promotions, entityType: sales_rule, attribute: discount_step, riskClass: 1, category: financial, rationale: 'Promotion or coupon exposure'}
+  - {domain: promotions, entityType: sales_rule, attribute: times_used, riskClass: 1, category: financial, rationale: 'Promotion or coupon exposure'}
+  - {domain: promotions, entityType: sales_rule, attribute: uses_per_coupon, riskClass: 1, category: financial, rationale: 'Promotion or coupon exposure'}
+  - {domain: promotions, entityType: sales_rule, attribute: usage_limit, riskClass: 1, category: financial, rationale: 'Promotion or coupon exposure'}
+  - {domain: promotions, entityType: sales_rule, attribute: qty, riskClass: 1, category: financial, rationale: 'Promotion or coupon exposure'}
+  - {domain: content, entityType: cms, attribute: identifier, riskClass: 2, category: content, rationale: 'Versioned CMS content'}
+  - {domain: content, entityType: cms, attribute: title, riskClass: 2, category: content, rationale: 'Versioned CMS content'}
+  - {domain: content, entityType: cms, attribute: content, riskClass: 2, category: content, rationale: 'Versioned CMS content'}
+  - {domain: content, entityType: cms, attribute: page_layout, riskClass: 2, category: content, rationale: 'Versioned CMS content'}
+  - {domain: content, entityType: cms, attribute: meta_title, riskClass: 2, category: content, rationale: 'Versioned CMS content'}
+  - {domain: content, entityType: cms, attribute: meta_keywords, riskClass: 2, category: content, rationale: 'Versioned CMS content'}
+  - {domain: content, entityType: cms, attribute: meta_description, riskClass: 2, category: content, rationale: 'Versioned CMS content'}
+  - {domain: content, entityType: cms, attribute: is_active, riskClass: 2, category: content, rationale: 'Versioned CMS content'}
+  - {domain: content, entityType: cms, attribute: store_id, riskClass: 2, category: content, rationale: 'Versioned CMS content'}
+  - {domain: content, entityType: cms, attribute: stores, riskClass: 2, category: content, rationale: 'Versioned CMS content'}
+  - {domain: customers, entityType: customer, attribute: firstname, riskClass: 1, category: pii, rationale: 'Customer personal data; domain is off by default'}
+  - {domain: customers, entityType: customer, attribute: lastname, riskClass: 1, category: pii, rationale: 'Customer personal data; domain is off by default'}
+  - {domain: customers, entityType: customer, attribute: email, riskClass: 1, category: pii, rationale: 'Customer personal data; domain is off by default'}
+  - {domain: customers, entityType: customer, attribute: group_id, riskClass: 1, category: pii, rationale: 'Customer personal data; domain is off by default'}
+  - {domain: customers, entityType: customer, attribute: dob, riskClass: 1, category: pii, rationale: 'Customer personal data; domain is off by default'}
+  - {domain: customers, entityType: customer, attribute: taxvat, riskClass: 1, category: pii, rationale: 'Customer personal data; domain is off by default'}
+  - {domain: customers, entityType: customer, attribute: gender, riskClass: 1, category: pii, rationale: 'Customer personal data; domain is off by default'}
+  - {domain: customers, entityType: customer, attribute: addresses, riskClass: 1, category: pii, rationale: 'Customer personal data; domain is off by default'}
+  - {domain: customers, entityType: customer, attribute: default_billing, riskClass: 1, category: pii, rationale: 'Customer personal data; domain is off by default'}
+  - {domain: customers, entityType: customer, attribute: default_shipping, riskClass: 1, category: pii, rationale: 'Customer personal data; domain is off by default'}

@@ -300,7 +300,11 @@ func (p *packApplyRun) run(ctx context.Context) (*jsObj, error) {
 		return nil, errors.New("pack review is missing or stale; review the exact bundle, configuration, and plan before installing")
 	}
 	if magento {
-		preflight, err := runMagentoPreflight(ctx, magentoInputFrom(inputs, secretValues), magentoHTTPClient)
+		in, err := magentoInputFrom(bundle, inputs, secretValues)
+		if err != nil {
+			return nil, err
+		}
+		preflight, err := runMagentoPreflight(ctx, in, magentoHTTPClient)
 		if err != nil {
 			return nil, err
 		}
@@ -699,7 +703,7 @@ func (p *packApplyRun) run(ctx context.Context) (*jsObj, error) {
 			return err
 		}
 		if p.magento != nil {
-			if err := p.writeMagentoControls(ctx, tx, plainInputs, p.magento); err != nil {
+			if err := p.writeMagentoControls(ctx, tx, bundle.Controls, plainInputs, p.magento); err != nil {
 				return err
 			}
 		}

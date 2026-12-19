@@ -2,6 +2,7 @@ package webfront
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"path"
@@ -14,52 +15,15 @@ import (
 	"github.com/open-neko/neko/apps/openneko/internal/packs"
 )
 
-var magentoReadTables = []string{
-	"sales_order", "sales_order_item", "sales_order_address", "sales_order_status_history", "sales_order_payment",
-	"sales_invoice", "sales_invoice_item", "sales_creditmemo", "sales_creditmemo_item", "sales_shipment",
-	"sales_shipment_item", "customer_entity", "customer_address_entity", "eav_attribute", "catalog_product_entity",
-	"catalog_product_entity_decimal", "catalog_product_entity_int", "catalog_product_entity_text",
-	"catalog_product_entity_varchar", "catalog_category_product", "inventory_source_item", "inventory_reservation",
-	"cataloginventory_stock_item", "store", "store_group", "store_website", "cron_schedule", "indexer_state",
-}
-
-var magentoSecretColumns = map[string][]string{
-	"sales_order":     {"protect_code"},
-	"customer_entity": {"password_hash", "rp_token", "rp_token_created_at", "confirmation"},
-	"sales_order_payment": {"additional_data", "additional_information", "cc_number_enc", "cc_secure_verify",
-		"cc_debug_request_body", "cc_debug_response_body", "cc_debug_response_serialized", "echeck_routing_number"},
-}
-
 var magentoHTTPClient = http.DefaultClient
 
-var magentoDomainControls = []struct {
-	domain    string
-	riskClass int
-	enabled   bool
-}{
-	{"catalog", 2, true}, {"inventory", 2, true}, {"orders", 2, true},
-	{"promotions", 1, true}, {"content", 2, true}, {"customers", 1, false},
-}
-
-type magentoClassification struct {
-	Domain     string `json:"domain"`
-	EntityType string `json:"entityType"`
-	Attribute  string `json:"attribute"`
-	RiskClass  int    `json:"riskClass"`
-	Category   string `json:"category"`
-	Rationale  string `json:"rationale"`
-}
-
-var magentoPackClassifications = func() []magentoClassification {
-	out := make([]magentoClassification, 0, len(packs.DefaultMagentoAttributeClassifications))
-	for _, c := range packs.DefaultMagentoAttributeClassifications {
-		out = append(out, magentoClassification{string(c.Domain), c.EntityType, c.Attribute, int(c.RiskClass), string(c.Category), c.Rationale})
+func magentoInputFrom(bundle *packs.Bundle, inputs *jsObj, secretValues map[string]string) (magentoPreflightInput, error) {
+	limits, err := packDatabaseSourceLimits(bundle)
+	if err != nil {
+		return magentoPreflightInput{}, err
 	}
-	return out
-}()
-
-func magentoInputFrom(inputs *jsObj, secretValues map[string]string) magentoPreflightInput {
 	return magentoPreflightInput{
+		readTables:       limits.tables,
 		host:             jsValueString(inputs.vals["database.host"]),
 		port:             jsToNumber(inputs.vals["database.port"]),
 		database:         jsValueString(inputs.vals["database.name"]),
@@ -70,41 +34,7 @@ func magentoInputFrom(inputs *jsObj, secretValues map[string]string) magentoPref
 		storeCode:        jsValueString(nullishOr(inputs.vals["magento.store_code"], "all")),
 		integrationToken: secretValues["magento.integration_token"],
 		customersEnabled: packTruthy(inputs.vals["magento.customers_enabled"]),
-	}
-}
-
-func magentoGraphjinTables(prefix string, available []string) []any {
-	out := []any{}
-	for _, name := range magentoReadTables {
-		if !slices.Contains(available, name) {
-			continue
-		}
-		table := map[string]any{"name": name, "table": prefix + name, "source": "magento_analytics", "database": "magento_analytics", "read_only": true}
-		if blocked := magentoSecretColumns[name]; blocked != nil {
-			table["blocklist"] = slices.Clone(blocked)
-		}
-		out = append(out, table)
-	}
-	return out
-}
-
-func magentoRelationships(bundle *packs.Bundle, available []string) []any {
-	out := []any{}
-	for _, art := range bundle.Artifacts {
-		if art.Kind != packs.KindRelationships {
-			continue
-		}
-		list, _ := art.Record()["relationships"].([]any)
-		for _, item := range list {
-			rel := jsObjMap(item)
-			left, right := packString(rel["left"]), packString(rel["right"])
-			if slices.Contains(available, strings.Split(left, ".")[0]) && slices.Contains(available, strings.Split(right, ".")[0]) {
-				out = append(out, map[string]any{"from": "magento_analytics:" + left, "to": "magento_analytics:" + right})
-			}
-		}
-		break
-	}
-	return out
+	}, nil
 }
 
 func magentoV2OperationExposure(bundle *packs.Bundle) (map[string]any, error) {
@@ -165,6 +95,14 @@ func magentoGraphjinUpdate(inputs map[string]any, secretValues map[string]string
 	if err != nil {
 		return nil, err
 	}
+	limits, err := packDatabaseSourceLimits(bundle)
+	if err != nil {
+		return nil, err
+	}
+	prefix, err := limits.prefix(inputs)
+	if err != nil {
+		return nil, err
+	}
 	token := secretValues["magento.integration_token"]
 	write := token != ""
 	spec := func(operations map[string]any) map[string]any {
@@ -208,8 +146,8 @@ func magentoGraphjinUpdate(inputs map[string]any, secretValues map[string]string
 			"capabilities": map[string]any{"api.read": true, "api.write": write, "api.delete": write},
 			"access":       map[string]any{"read": "authenticated", "write": access(write), "delete": access(write)},
 		}},
-		"tables":        magentoGraphjinTables(preflight.tablePrefix, preflight.availableTables),
-		"relationships": magentoRelationships(bundle, preflight.availableTables),
+		"tables":        limits.graphjinTables(prefix, preflight.availableTables),
+		"relationships": packSourceRelationships(bundle, limits.source, preflight.availableTables),
 	}
 	if len(retired) > 0 {
 		patches := []any{}
@@ -236,22 +174,22 @@ func magentoCapsFromInputs(inputs map[string]any) map[string]any {
 	}
 }
 
-func (p *packApplyRun) writeMagentoControls(ctx context.Context, tx pgx.Tx, inputs map[string]any, preflight *magentoPreflightResult) error {
+func (p *packApplyRun) writeMagentoControls(ctx context.Context, tx pgx.Tx, controls *packs.Controls, inputs map[string]any, preflight *magentoPreflightResult) error {
+	if controls == nil {
+		return errors.New("the pack declares no controls")
+	}
 	caps := packJSON(magentoCapsFromInputs(inputs))
 	scope := packJSON(map[string]any{"stores": preflight.scopes})
-	for _, control := range magentoDomainControls {
-		enabled := control.enabled
-		if control.domain == "customers" {
-			enabled = packTruthy(inputs["magento.customers_enabled"])
-		}
+	for _, control := range controls.Domains {
+		enabled := control.DomainEnabled(inputs)
 		if _, err := tx.Exec(ctx, `insert into pack_domain_control (org_id, pack_id, domain, risk_class, enabled, auto_execute, caps, scope)
 			values ($1, $7, $2, $3, $4, false, $5::jsonb, $6::jsonb)
 			on conflict (org_id, pack_id, domain) do update set enabled = excluded.enabled, caps = excluded.caps, scope = excluded.scope, updated_at = now()`,
-			p.orgID, control.domain, control.riskClass, enabled, caps, scope, magentoPackID); err != nil {
+			p.orgID, control.Domain, control.RiskClass, enabled, caps, scope, magentoPackID); err != nil {
 			return err
 		}
 	}
-	for _, c := range magentoPackClassifications {
+	for _, c := range controls.Classifications {
 		if _, err := tx.Exec(ctx, `insert into pack_attribute_classification (org_id, pack_id, domain, entity_type, attribute, risk_class, category,
 			rationale, reviewed, pack_default)
 			values ($1, $8, $2, $3, $4, $5, $6, $7, true, true)

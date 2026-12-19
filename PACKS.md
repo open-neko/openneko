@@ -86,6 +86,7 @@ Copy a working `pack.yaml` and edit these sections:
 | `management` | Optional label and local path to an existing application management page |
 | `permissions.network` | Every host used by OAuth and the pack's API sources |
 | `permissions.review` | Optional lines for the review card, by key. A line replaces the line that OpenNeko writes for the same key |
+| `controls` | Optional path to a controls file: the change domains with their risk class and default state, the operations that a person must finish (patterns), and the reviewed attributes with their risk class and category |
 | `artifacts` | Source/relationship files, spec paths, query and YAML directories, and skill directories |
 | `health` | Required preflight checks, readiness groups, post-install steps, and post-write canaries |
 

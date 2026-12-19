@@ -38,6 +38,7 @@
         }
       }
     },
+    "controls": { "$ref": "#/$defs/path" },
     "management": {
       "type": "object",
       "additionalProperties": false,
