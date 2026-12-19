@@ -38,6 +38,26 @@
         }
       }
     },
+    "service": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["access"],
+      "properties": {
+        "label": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "access": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "enum": ["runWorkflows", "postMessages", "actForPeople", "sendEvents"] }
+        },
+        "events": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^[a-z][a-z0-9_.-]+$" }
+        }
+      }
+    },
     "controls": { "$ref": "#/$defs/path" },
     "probes": { "$ref": "#/$defs/path" },
     "management": {
