@@ -1010,7 +1010,9 @@ func changesetActionUser(req *actionRequestRecord, packID string) string {
 	return packID + "-executor"
 }
 
-func (a *API) executeChangesetMutation(ctx context.Context, req *actionRequestRecord, rt *changesetRuntime, op *changesetOperation, path *jsObj, body any, role string) (*changesetMutationResult, error) {
+// executeChangesetMutation sets *sent just before it sends the write. An
+// error with *sent false means that nothing reached the source.
+func (a *API) executeChangesetMutation(ctx context.Context, req *actionRequestRecord, rt *changesetRuntime, op *changesetOperation, path *jsObj, body any, role string, sent *bool) (*changesetMutationResult, error) {
 	if op.Identity != nil {
 		if err := assertChangesetIdentity(rt, op.Identity, path, body); err != nil {
 			return nil, err
@@ -1018,7 +1020,7 @@ func (a *API) executeChangesetMutation(ctx context.Context, req *actionRequestRe
 	}
 	field, err := changesetMutationField(rt.rootPrefix, op.MutationRoot)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("OpenNeko did not send this change because the %s pack names its write operation incorrectly. Ask an admin to update the pack.", rt.packName)
 	}
 	callPath := path
 	if op.OmitPath {
@@ -1039,6 +1041,9 @@ func (a *API) executeChangesetMutation(ctx context.Context, req *actionRequestRe
 		return nil, err
 	}
 	query := fmt.Sprintf("mutation ExecuteChange($call: JSON!) { %s(call: $call) { ok status_code operation_id request_id response_json } }", field)
+	if sent != nil {
+		*sent = true
+	}
 	data, messages, err := a.packActionGraphjinQuery(ctx, rt.graphjinEndpoint, role, token, nil, query, jsObjOf("call", call))
 	if err != nil {
 		return nil, err
@@ -1869,7 +1874,7 @@ func (a *API) executeChangeset(ctx context.Context, req *actionRequestRecord) (*
 		if items == nil {
 			items = []any{}
 		}
-		result, err := a.executeChangesetMutation(ctx, req, rt, op, emptyJSObj(), items, role)
+		result, err := a.executeChangesetMutation(ctx, req, rt, op, emptyJSObj(), items, role, nil)
 		if err != nil {
 			return nil, err
 		}
@@ -1935,8 +1940,7 @@ func (a *API) executeChangeset(ctx context.Context, req *actionRequestRecord) (*
 				if err := a.setChangesetRow(ctx, row.id, `status = 'submitted', started_at = now()`); err != nil {
 					return err
 				}
-				writeAttempted = true
-				result, err := a.executeChangesetMutation(ctx, req, rt, op, row.path, row.after, role)
+				result, err := a.executeChangesetMutation(ctx, req, rt, op, row.path, row.after, role, &writeAttempted)
 				if err != nil {
 					return err
 				}

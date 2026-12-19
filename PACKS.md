@@ -405,8 +405,9 @@ work with MySQL and MariaDB sources only.
 - `executor` names the roles that may run the source's write operations.
   `roles` gives each role a `name` and a `comment`. A role with `classes` runs
   only the operations whose `defaultClass` is in the list. A role without
-  `classes` runs every operation. `root_prefix` is the part that DeepORG adds
-  before each operation name; OpenNeko removes it from the exposed name.
+  `classes` runs every operation. `root_prefix` is required. It is the part
+  that DeepORG adds before each operation name; OpenNeko removes it from the
+  exposed name.
 - An optional secret with no value turns off the source's authentication. The
   source is then view only.
 

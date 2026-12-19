@@ -563,7 +563,7 @@ func packSourceExecutor(source map[string]any) (*packExecutor, error) {
 	block, _ := raw.(map[string]any)
 	roles, _ := block["roles"].([]any)
 	prefix, _ := block["root_prefix"].(string)
-	if block == nil || len(roles) == 0 || prefix != "" && !graphqlName.MatchString(prefix) {
+	if block == nil || len(roles) == 0 || !graphqlName.MatchString(prefix) {
 		return nil, fmt.Errorf("API source %s executor needs roles and a valid root_prefix", packString(source["name"]))
 	}
 	out := &packExecutor{rootPrefix: prefix}

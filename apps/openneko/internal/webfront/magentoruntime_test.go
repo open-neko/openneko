@@ -674,3 +674,73 @@ func TestChangesetRefusesAnOutdatedDefinition(t *testing.T) {
 		t.Errorf("handoff: %v", err)
 	}
 }
+
+func TestChangesetWithNoRootPrefixSendsNothing(t *testing.T) {
+	packsDir := t.TempDir()
+	if err := os.CopyFS(filepath.Join(packsDir, "magento"), os.DirFS(filepath.Join("..", "..", "..", "..", "packs", "magento"))); err != nil {
+		t.Fatal(err)
+	}
+	sources := filepath.Join(packsDir, "magento", "graphjin", "sources.yaml")
+	raw, err := os.ReadFile(sources)
+	if err != nil {
+		t.Fatal(err)
+	}
+	edited := strings.Replace(string(raw), "root_prefix: magento_operator_v2_", `root_prefix: ""`, 1)
+	if edited == string(raw) {
+		t.Fatal("the source has no root prefix")
+	}
+	if err := os.WriteFile(sources, []byte(edited), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	bundle, err := packs.LoadBundle(filepath.Join(packsDir, "magento"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := declarativePackChecks(bundle, map[string]any{}, nil, nil); err == nil || !strings.Contains(err.Error(), "valid root_prefix") {
+		t.Errorf("install check: %v", err)
+	}
+	t.Setenv("OPENNEKO_PACKS_DIR", packsDir)
+	f, db := memoryFront(t)
+	a := f.API
+	ctx := context.Background()
+	seedRiver(t, db, f)
+	shop := &fakeMagento{products: map[string]map[string]any{"SKU-1": {"sku": "SKU-1", "name": "Old"}}}
+	srv := httptest.NewServer(shop)
+	defer srv.Close()
+	graphqlURL := srv.URL + "/api/v1/graphql"
+	const sourceID = "52222222-2222-4222-8222-222222222222"
+	seed(t, db, `insert into data_source (id, org_id, kind, name, graphql_url, mcp_url, auth_mode, is_default, enabled)
+		values ($1, 'org', 'graphjin', 'magento', $2, $3, 'jwt', true, true)`, sourceID, graphqlURL, srv.URL+"/api/v1/mcp")
+	cfg, _ := json.Marshal(map[string]any{"magento.base_url": srv.URL + "/", "magento.store_code": "default",
+		"_runtime": map[string]any{"source": map[string]any{"id": sourceID, "graphqlUrl": graphqlURL, "authMode": "jwt"}}})
+	const installID = "51111111-1111-4111-8111-111111111111"
+	seed(t, db, `insert into pack_install (id, org_id, pack_id, version, status, manifest_hash, config, installed_at)
+		values ($2, 'org', 'magento', '0.4.0', 'installed', 'h', $1::jsonb, now())`, string(cfg), installID)
+	if err := secrets.Write(secrets.Store{"pack.magento": {"MAGENTO_INTEGRATION_TOKEN": "magento-secret-token"}}, a.SecretsDir); err != nil {
+		t.Fatal(err)
+	}
+	def, _ := json.Marshal(magentoPackAction(t, "magento.manage_catalog"))
+	seed(t, db, `insert into pack_action_definition (org_id, kind, description, definition, definition_hash, readiness, enabled)
+		values ('org', 'magento.manage_catalog', 'c', $1::jsonb, 'h', 'ready', true)`, string(def))
+	seed(t, db, `insert into pack_artifact (pack_install_id, org_id, artifact_kind, artifact_key, target_ref, desired_hash, last_applied_hash, ownership, readiness)
+		values ($1, 'org', 'action', 'magento.manage_catalog', 'magento.manage_catalog', 'h', 'h', 'managed', 'ready')`, installID)
+	seed(t, db, `insert into pack_domain_control (org_id, pack_id, domain, risk_class, enabled, auto_execute, caps) values ('org', 'magento', 'catalog', 2, true, false, '{}')`)
+
+	in, _ := jsParse([]byte(`{"orgId":"org","scope":"external","kind":"magento.manage_catalog","status":"pending_approval","summary":"Rename product",
+		"actorUserId":"member","actorRole":"member","actorBackend":"ax","payload":{"operation":"product_update","scope":{"store":"default"},
+		"idempotency_key":"rename-sku-1","rows":[{"entity_ref":"SKU-1","path":{"sku":"SKU-1"},"body":{"product":{"name":"New"}}}]}}`))
+	out, err := a.createActionRequestInGo(ctx, in.(*jsObj))
+	if err != nil {
+		t.Fatal(err)
+	}
+	reqID := out.vals["id"].(string)
+	seed(t, db, `update action_request set status = 'approved', approved_by_user_id = 'admin', approved_at = now() where id = $1::uuid`, reqID)
+	_ = a.ActionExecute(ctx, "org", reqID)
+	if got := rowText(t, db, `select c.status || '|' || r.status || '|' || r.error from action_changeset c join action_changeset_row r on r.changeset_id = c.id`); got !=
+		"failed|failed|OpenNeko did not send this change because the Magento pack names its write operation incorrectly. Ask an admin to update the pack." {
+		t.Errorf("change set: %s", got)
+	}
+	if len(shop.calls) != 0 {
+		t.Errorf("the store got a write: %v", shop.calls)
+	}
+}
