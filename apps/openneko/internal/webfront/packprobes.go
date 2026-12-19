@@ -55,22 +55,31 @@ func packPrivateHostsAllowed(ctx context.Context) bool {
 	return allowed
 }
 
-// packHostFromAdmin reports whether the base_url of an API source starts
-// with an input that the pack gives no default, so the host is the one that
-// an admin typed at install.
-func packHostFromAdmin(bundle *packs.Bundle, source map[string]any) bool {
-	raw := strings.TrimSpace(packString(source["base_url"]))
-	if !strings.HasPrefix(raw, "{{") {
+var packWholeHostInput = regexp.MustCompile(`^\{\{\s*([^{}\s]+)\s*\}\}(/.*)?$`)
+
+// packHostFromAdmin reports whether a person typed the whole scheme and host
+// of the base_url of an API source: one input gives them, the pack gives the
+// input no default, no list of values and no discovery, no probe sets it,
+// and saved holds a value for it.
+func packHostFromAdmin(bundle *packs.Bundle, source map[string]any, saved map[string]any) bool {
+	m := packWholeHostInput.FindStringSubmatch(strings.TrimSpace(packString(source["base_url"])))
+	if m == nil {
 		return false
 	}
-	end := strings.Index(raw, "}}")
-	if end < 0 {
+	key := m[1]
+	if value, _ := saved[key].(string); strings.TrimSpace(value) == "" {
 		return false
 	}
-	key := strings.TrimSpace(raw[2:end])
+	if bundle.Probes != nil {
+		for _, probe := range bundle.Probes.Probes {
+			if probe.Input == key || probe.Discover != nil && slices.Contains(slices.Collect(maps.Values(probe.Discover.Inputs)), key) {
+				return false
+			}
+		}
+	}
 	for _, in := range bundle.Manifest.Inputs {
 		if in.Key == key {
-			return in.Default == nil
+			return in.Default == nil && in.Values == nil && (in.Discover == nil || !*in.Discover)
 		}
 	}
 	return false
@@ -441,7 +450,7 @@ func (r *packProbeRun) httpProbe(ctx context.Context, probe packs.Probe) error {
 	if !probe.HTTP.Auth {
 		header = http.Header{}
 	}
-	ctx = withPackPrivateHosts(ctx, packHostFromAdmin(r.bundle, r.source(probe.Source)))
+	ctx = withPackPrivateHosts(ctx, packHostFromAdmin(r.bundle, r.source(probe.Source), r.inputs.vals))
 	status, body, err := probeGet(ctx, r.client, base.String()+r.path(probe.HTTP.Path), header)
 	if err != nil {
 		return err
@@ -537,7 +546,7 @@ func (r *packProbeRun) gate(ctx context.Context, gate packs.Gate) (*packGateResu
 	}
 	out := &packGateResult{parts: map[string]string{}}
 	authorized := len(header) > 0
-	ctx = withPackPrivateHosts(ctx, packHostFromAdmin(r.bundle, r.source(gate.Source)))
+	ctx = withPackPrivateHosts(ctx, packHostFromAdmin(r.bundle, r.source(gate.Source), r.inputs.vals))
 	for _, part := range gate.Parts {
 		switch {
 		case part.EnabledInput != "" && !packTruthy(r.inputs.vals[part.EnabledInput]):

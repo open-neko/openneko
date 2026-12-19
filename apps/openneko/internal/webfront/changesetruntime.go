@@ -509,7 +509,7 @@ func (a *API) loadChangesetRuntime(ctx context.Context, orgID string, pack *inst
 		roles:            def.Adapter.Roles,
 		receipt:          def.Adapter.Receipt,
 		controls:         pack.bundle.Controls,
-		privateHosts:     packHostFromAdmin(pack.bundle, source),
+		privateHosts:     packHostFromAdmin(pack.bundle, source, pack.config),
 	}, nil
 }
 
