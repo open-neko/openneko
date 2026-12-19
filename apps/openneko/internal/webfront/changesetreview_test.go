@@ -248,3 +248,20 @@ func TestPercentFloorFollowsTheDeclaredUnit(t *testing.T) {
 		}
 	}
 }
+
+func TestChangeCardReadsUnitsFromTheRecord(t *testing.T) {
+	op := &changesetOperation{Units: map[string]changesetUnit{"cost": {Unit: "money", CurrencyField: "currency_code"}}}
+	units := changesetUnits(op, nil)
+	f := changeFormat{units: units, before: jsObjOf("currency_code", "usd"), after: jsObjOf("currency_code", "eur")}
+	if got := f.value("cost", 12.5); got != "$12.50" {
+		t.Errorf("the agent's currency replaced the record's: %q", got)
+	}
+	if got := (changeFormat{units: units, after: jsObjOf("currency_code", "eur")}).value("cost", 12.5); got != "€12.50" {
+		t.Errorf("a new record: %q", got)
+	}
+	for n, want := range map[float64]string{9.999: "$9.999", 10: "$10.00", 1234.5: "$1,234.50", 0.125: "$0.125"} {
+		if got := (changeFormat{units: units, before: jsObjOf("currency_code", "USD")}).value("cost", n); got != want {
+			t.Errorf("%v: %q, want %q", n, got, want)
+		}
+	}
+}

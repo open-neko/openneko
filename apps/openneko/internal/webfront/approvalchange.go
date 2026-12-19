@@ -95,13 +95,31 @@ type changeFormat struct {
 	before, after any
 }
 
-func (f changeFormat) field(name string) string {
-	for _, image := range []any{f.after, f.before} {
+func (f changeFormat) field(name string) string { return changeRowField(f.before, f.after, name) }
+
+// changeRowField is a field of the record that core read, or of the after
+// image when core read no value for it.
+func changeRowField(before, after any, name string) string {
+	for _, image := range []any{before, after} {
 		if v := jsGet(image, name); v != nil {
 			return strings.TrimSpace(jsValueString(v))
 		}
 	}
 	return ""
+}
+
+// changeMoney writes an amount in its currency, with every decimal that
+// two places would round away.
+func changeMoney(n float64, currency string) string {
+	text := displayMetricValue(&n, "currency", currency)
+	digits := 2
+	if f, ok := currencyFormat[currency]; ok {
+		digits = f.digits
+	}
+	if _, frac, ok := strings.Cut(strconv.FormatFloat(math.Abs(n), 'f', -1, 64), "."); ok && len(frac) > 2 {
+		text = strings.Replace(text, intlNumber(math.Abs(n), digits, 2), intlNumber(math.Abs(n), len(frac), len(frac)), 1)
+	}
+	return text
 }
 
 func (f changeFormat) value(key string, v any) string {
@@ -128,7 +146,7 @@ func (f changeFormat) value(key string, v any) string {
 			}
 		}
 		if currency != "" {
-			return displayMetricValue(&n, "currency", currency)
+			return changeMoney(n, currency)
 		}
 	case "percent":
 		return intlNumber(n, 0, 2) + "%"
