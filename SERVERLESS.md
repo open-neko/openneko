@@ -19,56 +19,91 @@ OpenNeko handles these facts as follows:
 - An outside scheduler calls OpenNeko each minute. That call does the timed
   work that OpenNeko otherwise does on its own timers.
 - Postgres holds the job queue, the runs, the DeepORG settings and the saved
-  settings (`OPENNEKO_STATE_STORE=shared`). A bucket holds the user files, and
-  a bucket holds the skills, memory files, chat uploads and DeepORG files.
+  settings. A bucket holds the user files, and a bucket holds the skills,
+  memory files, chat uploads and DeepORG files.
 - With `OPENNEKO_SCHEDULER=external`, web stops in 8 seconds after SIGTERM.
   Jobs that do not finish go back to the queue, and a later call runs them
   again. Web then sends its last file changes to the bucket.
 
-## The three roles
+## The roles
 
-| Role   | Command          | What it does |
-|--------|------------------|--------------|
-| core   | `openneko web`   | The web app, the API, the jobs, the key door. It holds the model keys, the database login and the secret key. |
-| runner | `openneko serve` | Agent turns, in confined runner processes. It reaches a model only through the key door of core. A runner process gets only `PATH` and `TMPDIR`. |
-| data   | `openneko serve` | User files, file search, and the DeepORG data engine as a child process. |
+| Role   | Command           | What it does |
+|--------|-------------------|--------------|
+| core   | `openneko web`    | The web app, the API, the jobs, the key door. It holds the model keys, the database login and the secret key. |
+| runner | `openneko runner` | Agent turns, in confined runner processes. It holds no model key, no database login and no secret key. |
+| data   | `openneko serve`  | User files, file search, and the DeepORG data engine as a child process. |
 
-Today the runner and the data role are one `openneko serve` process. Run it
-as a second container beside web in the same instance (Cloud Run calls this a
-sidecar; ECS tasks and Container Apps replicas hold more than one container).
-The two containers share one in-memory folder for their sockets, the agent
-run folders, the agent folder and the DeepORG folder.
+You can place the runner and the data role in two ways:
 
-Core can check a data role in another container with a shared secret (see
-"The data role"). A runner as a service of its own is not built yet (see "Not
-built yet").
+- **Beside web (one copy).** One `openneko serve` process does the runner
+  and the data role. It runs as a second container in the same instance as
+  web (Cloud Run calls this a sidecar; ECS tasks and Container Apps replicas
+  hold more than one container). The two containers share one in-memory
+  folder for their sockets, the agent run folders, the agent folder and the
+  DeepORG folder. This is the simple setup, for max 1 copy.
+- **As services of their own (more than one copy of web).** `openneko
+  runner` runs as one service and `openneko serve` with no agent socket runs
+  as another. Web reaches them over the network with a shared secret each.
 
 ## Environment variables
 
-| Variable | Container | Value |
-|----------|-----------|-------|
-| `OPENNEKO_SCHEDULER` | web | `external` turns off the timers that the tick replaces. Empty or `internal` keeps the timers. |
-| `OPENNEKO_JOBS_WAKE_TOKEN` | web | The key of the scheduler call. Web does not start in external mode without it. Secret. |
-| `OPENNEKO_WEB_JOBS` | web | `true` (default): web works the queue between requests. `false`: only the scheduler call works the queue. |
-| `PORT` | web | The port of web. The image sets 8080. |
-| `OPENNEKO_PUBLIC_URL` | web | The https address of web. Chat apps and outside services use it. |
-| `OPENNEKO_DATABASE_URL`, or `NEKO_PG_HOST`, `NEKO_PG_PORT`, `NEKO_PG_USER`, `NEKO_PG_PASSWORD`, `NEKO_PG_DATABASE`, `NEKO_PG_SSLMODE` | web, setup jobs | The OpenNeko database. Secret. |
-| `OPENNEKO_SECRET_KEY` | web, setup jobs | The install's secret key. It seals the saved settings. Use the same value at each start. `NEKO_SECRET_KEY` in the serve-init container writes the same key to a file. Secret. |
-| `OPENNEKO_STATE_STORE` | web, migrate job | `shared` keeps the saved settings in Postgres and the agent and DeepORG folders in `OPENNEKO_STATE_BUCKET`. Empty or `local` keeps them on the local disk. |
-| `OPENNEKO_STATE_BUCKET` | web, migrate job | The bucket for the shared folders, `s3://bucket/prefix`. |
-| `OPENNEKO_STATE_BUCKET_ENDPOINT`, `OPENNEKO_STATE_BUCKET_REGION`, `OPENNEKO_STATE_BUCKET_KEY_ID`, `OPENNEKO_STATE_BUCKET_SECRET` | web, migrate job | The S3 endpoint, region and HMAC key of that bucket. Without a key, web uses the AWS login of the task. Key and secret are secrets. |
-| `OPENNEKO_SERVE_SOCKET` | web, serve | The agent socket in the shared in-memory folder, for example `/run/openneko/serve.sock`. |
-| `OPENNEKO_KEY_DOOR_SOCKET` | web, serve | The key door socket, in a folder of its own in the shared in-memory folder. |
-| `OPENNEKO_SERVE_URL` | web | The files part of serve, `http://127.0.0.1:8090`, or the address of the data service. |
-| `OPENNEKO_GRAPHJIN_CONFIG` | web, serve | The config file path in the DeepORG folder. |
-| `OPENNEKO_GRAPHJIN_ADDR` | serve | `127.0.0.1:8081`. The default 8080 is the port of web. |
-| `OPENNEKO_BUILTIN_GRAPHJIN_URL` | web | `http://127.0.0.1:8081`, the DeepORG that core manages. |
-| `OPENNEKO_DATA_SECRET` | web, serve | The shared secret of core and the data role. Set it when serve runs in another container. Secret. |
-| `OPENNEKO_FILES_BUCKET`, `OPENNEKO_FILES_BUCKET_ENDPOINT`, `OPENNEKO_FILES_BUCKET_REGION`, `OPENNEKO_FILES_BUCKET_KEY_ID`, `OPENNEKO_FILES_BUCKET_SECRET` | serve | The bucket for user files, `s3://bucket/prefix`. |
-| `OPENNEKO_SERVE_CREDENTIALS` | serve-init, serve | The folder that `openneko serve-init` writes, for example `/credentials`. |
-| `OPENNEKO_SANDBOX_URL`, `OPENNEKO_SANDBOX_KEY` | serve | The sandbox for the agent terminal. Empty turns the terminal off. |
+### Web (core)
 
-Model provider keys go to web only. Serve drops them from its environment.
+| Variable | Value |
+|----------|-------|
+| `OPENNEKO_SCHEDULER` | `external` turns off the timers that the tick replaces. Empty or `internal` keeps the timers. |
+| `OPENNEKO_JOBS_WAKE_TOKEN` | The key of the scheduler call. Web does not start in external mode without it. Secret. |
+| `OPENNEKO_WEB_JOBS` | `true` (default): web works the queue between requests. `false`: only the scheduler call works the queue. |
+| `PORT` | The port of web. The image sets 8080. |
+| `OPENNEKO_PUBLIC_URL` | The https address of web. Chat apps and outside services use it. |
+| `OPENNEKO_DATABASE_URL`, or `NEKO_PG_HOST`, `NEKO_PG_PORT`, `NEKO_PG_USER`, `NEKO_PG_PASSWORD`, `NEKO_PG_DATABASE`, `NEKO_PG_SSLMODE` | The OpenNeko database. Also for the setup jobs. Secret. |
+| `OPENNEKO_SECRET_KEY` | The install's secret key. It seals the saved settings. Use the same value at each start. Also for the setup jobs. Secret. |
+| `OPENNEKO_STATE_STORE` | `shared` keeps the saved settings in Postgres and the agent and DeepORG folders in `OPENNEKO_STATE_BUCKET`. Empty or `local` keeps them on the local disk. |
+| `OPENNEKO_STATE_BUCKET` | The bucket for the shared folders: `s3://bucket/prefix` or `az://container/prefix`. |
+| `OPENNEKO_STATE_BUCKET_ENDPOINT`, `OPENNEKO_STATE_BUCKET_REGION`, `OPENNEKO_STATE_BUCKET_KEY_ID`, `OPENNEKO_STATE_BUCKET_SECRET` | The endpoint, region and key of that bucket (see "The buckets"). Key id and secret are secrets. |
+| `OPENNEKO_RUNNER_URL` | The address of the runner service, for example `https://runner.internal`. Empty keeps the runner beside web. |
+| `OPENNEKO_RUNNER_SECRET` | The secret that web and the runner service share. Secret. |
+| `OPENNEKO_SERVE_SOCKET` | The agent socket of a serve beside web, for example `/run/openneko/serve.sock`. Leave it empty with a runner service. |
+| `OPENNEKO_KEY_DOOR_SOCKET` | The key door socket of a serve beside web, in a folder of its own. |
+| `OPENNEKO_SERVE_URL` | The files part of serve: `http://127.0.0.1:8090` beside web, or the address of the data service. |
+| `OPENNEKO_BUILTIN_GRAPHJIN_URL` | The DeepORG that core manages: `http://127.0.0.1:8081` beside web, or the DeepORG address of the data service. |
+| `OPENNEKO_GRAPHJIN_CONFIG` | The config file path in the DeepORG folder. |
+| `OPENNEKO_DATA_SECRET` | The secret that web and the data service share. Set it when serve runs in another container. Secret. |
+| Model provider keys | Web only. |
+
+### Runner service (`openneko runner`)
+
+| Variable | Value |
+|----------|-------|
+| `OPENNEKO_RUNNER_SECRET` | The same secret as web. The runner does not start without it. Secret. |
+| `OPENNEKO_RUNNER_ADDR` | The listen address. Without it, `PORT` sets the port on all interfaces (default 8095). |
+| `OPENNEKO_AGENT_RUNS_DIR` | A folder on the in-memory volume for the turn folders. |
+| `OPENNEKO_SERVE_MAX_TURNS` | Turns that one copy runs at once (default 32). |
+| `OPENNEKO_SANDBOX_URL`, `OPENNEKO_SANDBOX_KEY` | The sandbox for the agent terminal. Empty turns the terminal off. The key is a secret. |
+
+Give the runner no model key, no database login and no secret key. When its
+environment holds one, it removes it at start and names it in its log.
+
+### Data service (`openneko serve`)
+
+| Variable | Value |
+|----------|-------|
+| `OPENNEKO_SERVE_CREDENTIALS` | The folder that `openneko serve-init` writes, for example `/credentials`. |
+| `OPENNEKO_SERVE_ADDR` | The files port. Beside web: `127.0.0.1:8090`. As a service: `0.0.0.0:8090`. |
+| `OPENNEKO_GRAPHJIN_CONFIG` | The config file path in the DeepORG folder. |
+| `OPENNEKO_GRAPHJIN_ADDR` | The DeepORG port. Beside web: `127.0.0.1:8081` (8080 is the port of web). As a service: `0.0.0.0:8081`. |
+| `OPENNEKO_DATA_SECRET` | The same secret as web, when serve runs in another container. Secret. |
+| `OPENNEKO_FILES_BUCKET`, `OPENNEKO_FILES_BUCKET_ENDPOINT`, `OPENNEKO_FILES_BUCKET_REGION`, `OPENNEKO_FILES_BUCKET_KEY_ID`, `OPENNEKO_FILES_BUCKET_SECRET` | The bucket for user files: `s3://bucket/prefix` or `az://container/prefix`. Key id and secret are secrets. |
+| `OPENNEKO_STATE_STORE`, `OPENNEKO_STATE_BUCKET` and its four settings | As a service with `OPENNEKO_DATA_SECRET`: the same values as web. The data service then gets the DeepORG folder from the bucket before DeepORG starts and keeps it in step. |
+| `OPENNEKO_SERVE_SOCKET`, `OPENNEKO_SANDBOX_URL`, `OPENNEKO_SANDBOX_KEY` | Beside web only, for the agent turns. Leave them empty on a data service. |
+
+### Setup jobs and serve-init
+
+| Variable | Value |
+|----------|-------|
+| Database login, `OPENNEKO_SECRET_KEY` | As web. |
+| `OPENNEKO_STATE_STORE`, `OPENNEKO_STATE_BUCKET` and its settings | For `openneko migrate state`, and for serve-init: with `shared`, serve-init lets the files role of serve read and write the file list of the shared folders. |
+| `NEKO_SECRET_KEY` | In the serve-init container: writes the same key to a file. Secret. |
 
 ## The scheduler call
 
@@ -85,13 +120,15 @@ One call does this once:
 2. It refreshes the pack sign-in tokens that end soon.
 3. It sends again the chat app messages that did not go through, and it
    removes old message records.
-4. It adds the due scheduled jobs: routines, bot goals, workflow schedules
+4. In shared mode, at most once an hour on each copy, it removes old content
+   from the state bucket (see "The stores").
+5. It adds the due scheduled jobs: routines, bot goals, workflow schedules
    and watchers.
-5. With `OPENNEKO_WEB_JOBS=false`, it works the queue until the queue is
+6. With `OPENNEKO_WEB_JOBS=false`, it works the queue until the queue is
    empty, or until `max_seconds` passes (at most 3540).
 
 Two calls at the same time are safe: a database lock lets one call do steps
-1 to 3, and the queue gives each job to one copy. A missed call is safe: the
+1 to 4, and the queue gives each job to one copy. A missed call is safe: the
 next call does the work that is due.
 
 `GET /readyz` answers 200 when web reaches its database and is not stopping.
@@ -112,20 +149,33 @@ With `OPENNEKO_STATE_STORE=shared`:
   bucket holds each content once, under `blobs/<sha256>`. Web gets the
   folders at start. Then it sends its changes and gets the changes of the
   other copies every 5 seconds and after each request that can change them.
-  When two copies change one file in the same 5 seconds, the later send
-  wins. Web refuses to start in shared mode without the secret key or the
-  bucket.
+  A turn gets the changes of the other copies before it starts, and sends
+  its own changes when it ends. When two copies change one file in the same
+  5 seconds, the later send wins. Web refuses to start in shared mode
+  without the secret key or the bucket.
+- **Clean-up**: the tick removes content under `blobs/` that no file names
+  and that is older than 24 hours, at most 1000 items in one pass. A send
+  holds a shared database lock and checks its content in the bucket under
+  it; the clean-up holds the same lock alone. So a clean-up never removes
+  content that a send names.
 - **Rebuilt at each start**: the agent run folders, the file index and the
   serve login. They stay in the in-memory folder.
 
-The bucket client speaks S3:
+### The buckets
 
-- AWS S3: no endpoint; use the task role or an access key.
-- Google Cloud Storage: endpoint `https://storage.googleapis.com`, region
-  `auto`, and an HMAC key of a service account.
-- Azure Blob Storage has no S3 interface. Run an S3 gateway (for example
-  s3proxy) as one more container in the replica and set the endpoint to it.
-  OpenNeko has no Azure Blob client of its own yet.
+The bucket setting names the kind:
+
+- `s3://bucket/prefix`: any S3 service.
+  - AWS S3: no endpoint; use the task role or an access key.
+  - Google Cloud Storage: endpoint `https://storage.googleapis.com`, region
+    `auto`, and an HMAC key of a service account.
+- `az://container/prefix`: Azure Blob Storage. The endpoint is the account
+  address, `https://<account>.blob.core.windows.net`; the key id is the
+  account name; the secret is the account key. The client signs each call
+  with the account key. It uses the Azure Blob library that the binary
+  already holds for the Snowflake driver, so it adds no dependency.
+
+An endpoint must use https. Plain http is accepted only for localhost.
 
 ### Move a laptop install to the shared stores
 
@@ -142,22 +192,53 @@ Then give the platform the laptop's secret key as `OPENNEKO_SECRET_KEY`. The
 command names the file that holds it. Copy the database itself with
 `openneko database dump` and `openneko database restore`.
 
+## The runner service
+
+Set `OPENNEKO_RUNNER_URL` and `OPENNEKO_RUNNER_SECRET` in web, and the same
+secret in `openneko runner`. Then:
+
+- Web opens one WebSocket connection to `/internal/runner/turn` for each
+  turn. Web sends the time, a fresh random value and a proof made from the
+  secret. The runner checks the proof, refuses a value that it saw before,
+  and answers with its own proof. Web checks that proof before it sends
+  anything. The secret never goes over the network.
+- The proof does not hide the content of the connection. Use an https
+  address, or a private network of the platform.
+- Web sends the start frame, then the files of the turn's folders. The
+  runner writes them into a folder of its own and puts its folder paths in
+  place of the paths of web, in each frame in both directions.
+- Before each tool call and before the end of the turn, the runner sends
+  the files that changed and names the files that went away. Before each
+  tool answer, web does the same. Each side writes the files of the other
+  side only inside the turn's folders. Each side refuses a path that leaves
+  the folder, a path through a link, a file over 32 MB, and more than
+  20000 files or 256 MB in one turn. Neither side sends a link.
+- The model calls of the turn go back over the same connection to the key
+  door of the copy of web that started the turn. That door accepts only the
+  turn's own token. So the load balancer can send a turn to any copy of the
+  runner, and the door call still reaches the right copy of web.
+- The runner keeps the files of a turn only while the turn runs.
+
 ## The data role
 
 DeepORG reads its settings from Postgres. When core changes them, DeepORG
 loads them again, and core waits until DeepORG reports the new version.
 
-In one instance, core reads that report from a state file in the shared
-DeepORG folder. When serve runs in another container, set the same
+Beside web, core reads that report from a state file in the shared DeepORG
+folder. When serve runs in another container, set the same
 `OPENNEKO_DATA_SECRET` in web and serve, and point `OPENNEKO_SERVE_URL` and
 `OPENNEKO_BUILTIN_GRAPHJIN_URL` at serve. Then:
 
 - Core reads the DeepORG state with `POST /internal/data/state` on the files
-  port of serve. Core signs a fresh nonce and the time with the secret; serve
-  refuses a call without that proof, and answers with its own proof. The
-  secret never goes over the network.
+  port of serve. Core signs a fresh value and the time with the secret;
+  serve refuses a call without that proof, and answers with its own proof.
+  The secret never goes over the network.
 - A pack with table limits installs only on a DeepORG whose address is
   `OPENNEKO_BUILTIN_GRAPHJIN_URL` and whose data service proves the secret.
+- In shared mode, the data service gets the DeepORG folder from the state
+  bucket before DeepORG starts. It then keeps the folder in step every 5
+  seconds, as a copy of web does. A change that web makes to an API file
+  reaches DeepORG within about 5 seconds.
 
 ## Two profiles
 
@@ -174,20 +255,56 @@ refresh do not run.
 
 ## More than one copy
 
-With `OPENNEKO_STATE_STORE=shared`, the saved settings and the shared folders
-are safe with more than one copy of web: no change is lost, and a copy sees
-the file changes of another copy within about 5 seconds. These still pin an
-install to one copy (max instances 1):
+**Web: max instances 1, unless all of these are true. Then use more.**
 
-- Data change triggers: each copy holds its own live subscriptions on
-  DeepORG, so each copy can start the same trigger.
-- Folder changes are last-send-wins per file, and a turn on one copy can use
-  a skill that another copy changed in the last 5 seconds.
-- serve runs as a sidecar of each copy, so each copy has its own DeepORG
-  process and its own file index.
+1. `OPENNEKO_STATE_STORE=shared`.
+2. The runner is a service of its own: `OPENNEKO_RUNNER_URL` is set and
+   `OPENNEKO_SERVE_SOCKET` is empty.
+3. The data role is a service of its own: `OPENNEKO_DATA_SECRET` is set and
+   `OPENNEKO_SERVE_URL` and `OPENNEKO_BUILTIN_GRAPHJIN_URL` name it.
 
-Run max 1 until these are solved. More copies are an option for a test
-install that has no data change triggers.
+Why this is safe:
+
+- **Saved settings**: a row lock for each change. No change is lost.
+- **Live connections**: in shared mode one copy at a time runs the chat app
+  connections, the data change triggers, the knowledge refresh and (with
+  the internal scheduler) the timed loops. Postgres keeps that lease as a
+  session lock on a connection of its own. When that copy stops or loses
+  the connection, another copy takes the lease within about 10 seconds.
+  So one copy follows each trigger, and the same trigger does not run
+  twice. For the short time after a lost connection when two copies can
+  both follow a trigger, the queue drops a second workflow run with the
+  same trigger key, and a database lock wakes a bot once for one output.
+- **Folders**: a turn gets the changes of the other copies before it
+  starts, and sends its own changes when it ends.
+- **Turns and the key door**: a turn and its model calls stay on one
+  connection to the copy of web that started it. A stop from another copy
+  reaches the turn through the database.
+- **Jobs and the tick**: the queue gives each job to one copy, and a
+  database lock lets one tick do the sweeps.
+
+Limits that stay:
+
+- When two copies change one file in the same 5 seconds, the later send
+  wins.
+- The Concurrent jobs setting counts the turns of each copy. With 3 copies,
+  up to 3 times that number of turns run at once.
+- A chat app setting that a copy without the lease changes reaches the live
+  connection within 30 seconds.
+- Each copy of web holds its own database connections. Keep the copies
+  times the connections of one copy under the limit of the database.
+
+**Runner service: any number of copies.** Each turn stays on one connection,
+and the runner keeps nothing between turns.
+
+**Data service: max 1.** It runs one DeepORG process and one file index. Two
+copies of it are not tested.
+
+**Cloud Run: max 1 copy of web.** A Cloud Run service takes requests on one
+port only, and the data service needs two (files and DeepORG). So on Cloud
+Run, serve runs as a sidecar of web, and each copy of web would have its own
+DeepORG and file index. Use ECS or Container Apps for more copies, where the
+data service runs apart with two private ports.
 
 ## Per platform
 
@@ -204,8 +321,7 @@ install that has no data change triggers.
   `/internal/tick?max_seconds=3300`, header `Authorization: Bearer <token>`,
   attempt deadline 30 minutes.
 - Secrets: Secret Manager for the database password, `OPENNEKO_SECRET_KEY`,
-  `OPENNEKO_JOBS_WAKE_TOKEN`, `OPENNEKO_DATA_SECRET`, the model keys and both
-  bucket HMAC keys.
+  `OPENNEKO_JOBS_WAKE_TOKEN`, the model keys and both bucket HMAC keys.
 - Database: Cloud SQL for PostgreSQL 16 with `vector`, through the Cloud SQL
   connector or a private address.
 - Buckets: Cloud Storage, one for user files and one prefix for the shared
@@ -215,17 +331,29 @@ install that has no data change triggers.
 - Ports: web 8080 (ingress). Serve 8090 and DeepORG 8081 on localhost.
 - Probes: startup and readiness `GET /readyz` on 8080.
 - SIGTERM: 10 seconds; web stops in 8 and sends its last changes in 1.5.
+- A runner service of its own is possible (one port, WebSockets, 60-minute
+  requests): a second service with `openneko runner`, internal ingress, an
+  in-memory volume for `OPENNEKO_AGENT_RUNS_DIR`. It does not lift the max
+  of 1, because the data role stays a sidecar.
 
 ### AWS
 
 Use ECS on Fargate. App Runner limits a request to 120 seconds and has no
 WebSockets. Lambda keeps no process between calls.
 
-- Task: web and serve, behind an Application Load Balancer.
-- CPU and memory: task 2 vCPU, 4 GiB.
-- Concurrency: the load balancer sends all requests to the task.
-- Time limit: load balancer idle timeout 3600 seconds.
-- Desired 1, min 1, max 1. Fargate does not slow the processor.
+- One copy: a task with web and serve, behind an Application Load Balancer.
+  Task 2 vCPU, 4 GiB. Desired 1, min 1, max 1.
+- More copies: three ECS services.
+  - web: 1 vCPU, 2 GiB, behind the public load balancer, min 1, max as
+    needed.
+  - runner: 1 vCPU, 2 GiB, behind an internal load balancer or Service
+    Connect on port 8095, min 1, max as needed.
+  - data: serve-init and serve, 1 vCPU, 2 GiB, Service Connect on ports
+    8090 and 8081, desired 1, max 1.
+- Concurrency: the load balancer sends all requests to the tasks.
+- Time limit: load balancer idle timeout 3600 seconds, on both load
+  balancers.
+- Fargate does not slow the processor.
 - Scheduler: EventBridge Scheduler or a rule, `rate(1 minute)`, to an API
   destination, POST `/internal/tick`, connection of the API key type with
   `Authorization: Bearer <token>`. An API destination waits 5 seconds, so
@@ -235,30 +363,35 @@ WebSockets. Lambda keeps no process between calls.
 - Buckets: S3, with the task role; no endpoint.
 - Volumes: a task volume for `/run/openneko`, the agent run folders, the agent
   folder and the DeepORG folder. No EFS.
-- Ports: web 8080 to the load balancer. Serve 8090 and DeepORG 8081 on
-  localhost.
+- Ports: web 8080 to the load balancer. Beside web: serve 8090 and DeepORG
+  8081 on localhost.
 - Probes: target group health check `GET /readyz`.
 - SIGTERM: `stopTimeout` 30 seconds.
 
 ### Azure Container Apps
 
-- Container app: web, serve and an S3 gateway in one replica, external
-  ingress to web.
-- CPU and memory: web 1 CPU, 2 GiB; serve 1 CPU, 2 GiB; gateway 0.25 CPU,
-  0.5 GiB.
+- One copy: a container app with web and serve in one replica, external
+  ingress to web. Web 1 CPU, 2 GiB; serve 1 CPU, 2 GiB. Min 1, max 1.
+- More copies: three container apps in one environment.
+  - web: external ingress on 8080, min 1, max as needed.
+  - runner: internal ingress on 8095, transport http (WebSockets pass), min
+    1, max as needed.
+  - data: serve-init as an init container and serve, internal ingress on
+    8090, an additional TCP port 8081 for DeepORG, min 1, max 1.
 - Concurrency: HTTP scale rule of 80 requests.
 - Time limit: ingress ends a request after 240 seconds, so use the always-on
   profile.
-- Min replicas 1, max replicas 1.
 - Scheduler: a Container Apps job with a cron trigger, `* * * * *`, that runs
   `curl -fsS -X POST -H "Authorization: Bearer $TOKEN" https://<web>/internal/tick`.
 - Secrets: Key Vault references in the container app secrets.
 - Database: Azure Database for PostgreSQL flexible server with `vector`.
-- Buckets: Blob Storage through the gateway; set both bucket endpoints to
-  `http://127.0.0.1:<gateway port>`.
+- Buckets: Blob Storage with `az://container/prefix`, the endpoint
+  `https://<account>.blob.core.windows.net`, the account name as the key id
+  and the account key as the secret. No gateway.
 - Volumes: an EmptyDir volume for `/run/openneko`, the agent run folders, the
   agent folder and the DeepORG folder. No Azure Files.
-- Ports: web 8080 (target port). Serve 8090 and DeepORG 8081 on localhost.
+- Ports: web 8080 (target port). Beside web: serve 8090 and DeepORG 8081 on
+  localhost.
 - Probes: startup and readiness `GET /readyz` on 8080.
 - SIGTERM: termination grace period 30 seconds.
 
@@ -272,47 +405,76 @@ before the new web starts:
 2. Once, when an install moves from a laptop or a server:
    `openneko migrate state`.
 
-At each start of an instance, a container writes the serve login before
-serve starts: `openneko serve-init --dir /credentials --hold` on Cloud Run
-and ECS (serve starts after it), or `openneko serve-init --dir /credentials`
-as an init container on Container Apps. This container holds the database
-login and the secret key. Serve does not.
+At each start of serve, a container writes the serve login before serve
+starts: `openneko serve-init --dir /credentials --hold` on Cloud Run and ECS
+(serve starts after it), or `openneko serve-init --dir /credentials` as an
+init container on Container Apps. This container holds the database login
+and the secret key. Serve does not. The runner needs no serve-init.
 
 ## What a deploy template must set
 
-For each platform:
+### All platforms
 
-- CPU and memory of each container, as above.
-- Concurrency and the request time limit.
-- Min and max copies: min 1 (always on) or 0 (Cloud Run scale to zero), max 1
-  (see "More than one copy").
-- The processor mode: always on, or only during requests for scale to zero.
+- Postgres 16 with `vector`.
+- The migrate job before each new release, and the serve-init container
+  before each start of serve.
 - The scheduler job: each minute, POST `/internal/tick`, header
   `Authorization: Bearer <OPENNEKO_JOBS_WAKE_TOKEN>`.
-- The secrets: database login, `OPENNEKO_SECRET_KEY`,
-  `OPENNEKO_JOBS_WAKE_TOKEN`, `OPENNEKO_DATA_SECRET` when serve is apart, the
-  model keys, the bucket keys.
-- Postgres 16 with `vector`.
-- The buckets and `OPENNEKO_STATE_STORE=shared`.
-- The in-memory volume, mounted in web and serve.
-- Ports: 8080 public; 8090 and 8081 local.
-- The migrate job and the serve-init container.
-- Probes: `/readyz` as the startup and readiness probe.
+- Web: `OPENNEKO_SCHEDULER=external`, `OPENNEKO_JOBS_WAKE_TOKEN`,
+  `OPENNEKO_PUBLIC_URL`, the database login, `OPENNEKO_SECRET_KEY`, the
+  model keys, `OPENNEKO_STATE_STORE=shared`, `OPENNEKO_STATE_BUCKET` and its
+  key, `OPENNEKO_GRAPHJIN_CONFIG`, `OPENNEKO_SERVE_URL`,
+  `OPENNEKO_BUILTIN_GRAPHJIN_URL`.
+- Probes: `/readyz` as the startup and readiness probe of web.
+
+### Google Cloud Run (one copy)
+
+- Web and the serve sidecar, second generation, concurrency 80, request
+  limit 3600 seconds, min 1 (always on) or 0 (scale to zero), max 1.
+- CPU always allocated (always on) or only during requests (scale to zero).
+- Web 1 CPU, 2 GiB; serve 1 CPU, 2 GiB.
+- The in-memory volume at `/run/openneko`, in web and serve.
+- Web: `OPENNEKO_SERVE_SOCKET`, `OPENNEKO_KEY_DOOR_SOCKET`,
+  `OPENNEKO_SERVE_URL=http://127.0.0.1:8090`,
+  `OPENNEKO_BUILTIN_GRAPHJIN_URL=http://127.0.0.1:8081`, and
+  `OPENNEKO_WEB_JOBS=false` for scale to zero.
+- Serve: `OPENNEKO_SERVE_SOCKET`, `OPENNEKO_KEY_DOOR_SOCKET`,
+  `OPENNEKO_SERVE_CREDENTIALS`, `OPENNEKO_GRAPHJIN_CONFIG`,
+  `OPENNEKO_GRAPHJIN_ADDR=127.0.0.1:8081`, the files bucket and its HMAC
+  key, the sandbox settings.
+- Cloud Scheduler with `max_seconds=3300` and a 30-minute deadline.
+- Buckets on Cloud Storage with the endpoint `https://storage.googleapis.com`
+  and region `auto`.
+
+### AWS ECS on Fargate
+
+- One copy: the task as above, desired 1, max 1, with the serve socket and
+  localhost settings of the Cloud Run list.
+- More copies: the three services above. Web: `OPENNEKO_RUNNER_URL`,
+  `OPENNEKO_RUNNER_SECRET`, `OPENNEKO_DATA_SECRET`, `OPENNEKO_SERVE_URL` and
+  `OPENNEKO_BUILTIN_GRAPHJIN_URL` at the data service, no
+  `OPENNEKO_SERVE_SOCKET`. Runner: `OPENNEKO_RUNNER_SECRET`,
+  `OPENNEKO_AGENT_RUNS_DIR` on the task volume, the sandbox settings. Data:
+  `OPENNEKO_DATA_SECRET`, `OPENNEKO_SERVE_ADDR=0.0.0.0:8090`,
+  `OPENNEKO_GRAPHJIN_ADDR=0.0.0.0:8081`, `OPENNEKO_SERVE_CREDENTIALS`,
+  `OPENNEKO_GRAPHJIN_CONFIG`, the files bucket, `OPENNEKO_STATE_STORE=shared`
+  and the state bucket.
+- Load balancer idle timeout 3600 seconds; `stopTimeout` 30 seconds.
+- EventBridge with an API destination; keep `OPENNEKO_WEB_JOBS=true`.
+- Buckets on S3 with the task role.
+
+### Azure Container Apps
+
+- One copy: web and serve in one replica, min 1, max 1, with the serve
+  socket and localhost settings of the Cloud Run list.
+- More copies: the three container apps above, with the settings of the ECS
+  list for each role.
+- Always on; termination grace period 30 seconds.
+- A Container Apps job for the tick; keep `OPENNEKO_WEB_JOBS=true`.
+- Buckets on Blob Storage with `az://`, the account endpoint, the account
+  name and the account key.
 
 ## Not built yet
 
-- **The runner as a service of its own.** Core prepares each turn's work
-  folder, the skills and the uploads on its own disk, and the runner reads
-  them by path. A runner in another container needs: a listen address with a
-  shared secret in place of the Unix socket (the turn protocol can run over
-  a WebSocket connection, and the dependency is in the repo); the turn
-  folders in the start frame and the changed folders back before the exit
-  frame; and the key door over an authenticated connection (the door client
-  already takes any dialer). Until then, the runner stays in the instance.
-- **The DeepORG folder for a data service apart.** The shared folders go to
-  the bucket from web only. A data service in another container also needs
-  the API files and staged file sources, so it must get the `deeporg` folder
-  from the bucket.
-- **An Azure Blob client.** Azure uses an S3 gateway today.
-- **Removal of old content in the bucket.** Content that no file names any
-  more stays under `blobs/`.
+- **More than one copy on Cloud Run.** The data service needs two ports.
+- **More than one copy of the data service.** Not tested.
