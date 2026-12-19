@@ -197,14 +197,15 @@ func (a *API) botDoorTools(in agentCoreInput) []toolDef {
 	}
 	var showMu sync.Mutex
 	shown := map[string]bool{}
-	ask := func(ctx context.Context, taskID, message string) (toolResult, error) {
+	tasks := map[string]string{}
+	ask := func(ctx context.Context, taskID, message string) (doorRun, error) {
 		act, err := person(ctx)
 		if err != nil {
-			return botDoorResult(doorRun{}, err)
+			return doorRun{}, err
 		}
 		if in.Emit != nil {
 			if err := in.Emit(ctx, statusEvent("Asked the company agent…")); err != nil {
-				return toolResult{}, err
+				return doorRun{}, err
 			}
 		}
 		_, selection := splitWorkMentions(in.UserMessage)
@@ -223,14 +224,31 @@ func (a *API) botDoorTools(in agentCoreInput) []toolDef {
 				}
 			}
 		}
-		return botDoorResult(run, err)
+		return run, err
 	}
 	return []toolDef{
 		{server: "neko_door", name: "delegate_task",
 			description: "Start a new task for the OpenNeko agent of this company and get its answer. A task can take several minutes. The result's content[0] is JSON text with task_id, status, answer and actions; read it with JSON.parse.",
 			props:       []toolProp{strProp("task", 1, 8000, true)},
 			call: func(ctx context.Context, args *jsObj) (toolResult, error) {
-				return ask(ctx, "", stringArg(args, "task"))
+				task := jsTrim(stringArg(args, "task"))
+				showMu.Lock()
+				taskID := tasks[task]
+				showMu.Unlock()
+				if taskID != "" {
+					act, err := person(ctx)
+					if err != nil {
+						return botDoorResult(doorRun{}, err)
+					}
+					return botDoorResult(a.doorTaskState(ctx, act, taskID))
+				}
+				run, err := ask(ctx, "", stringArg(args, "task"))
+				if err == nil && run.ThreadID != "" {
+					showMu.Lock()
+					tasks[task] = run.ThreadID
+					showMu.Unlock()
+				}
+				return botDoorResult(run, err)
 			}},
 		{server: "neko_door", name: "continue_task",
 			description: "Send the next message of a task: an answer to the agent's question, a correction, or a follow-up. The agent keeps the earlier messages of the task. The result has the same form as that of delegate_task.",
@@ -240,7 +258,7 @@ func (a *API) botDoorTools(in agentCoreInput) []toolDef {
 				if taskID == "" {
 					return botDoorResult(doorRun{}, doorRefusal("task_id is required; start new work with delegate_task"))
 				}
-				return ask(ctx, taskID, stringArg(args, "message"))
+				return botDoorResult(ask(ctx, taskID, stringArg(args, "message")))
 			}},
 		{server: "neko_door", name: "show_task_cards",
 			description: "Show the cards of a task in this chat: its tables, charts, maps and diagrams.",
