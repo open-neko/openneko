@@ -145,3 +145,29 @@ func TestCreateResultCarriesThePreparedCard(t *testing.T) {
 	}
 }
 
+func TestChangeNamesTheRecordThatCoreReads(t *testing.T) {
+	rig := newMagentoRig(t, "member")
+	out, err := rig.create("magento.manage_catalog", "pending_approval",
+		`{"operation":"product_update","scope":{"store":"default"},"idempotency_key":"price-sku-2",
+		"rows":[{"entity_ref":"SKU-1\nand more","path":{"sku":"SKU-2"},"body":{"product":{"price":25}}}]}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := out.vals["id"].(string)
+	if got := rig.text(`select r.entity_ref from action_request q join action_changeset_row r on r.changeset_id = (q.payload->>'changeset_id')::uuid where q.id = $1::uuid`, id); got != "SKU-2" {
+		t.Fatalf("stored record %q, want SKU-2", got)
+	}
+	if f := rig.facts(t, id); len(f.Lines) != 1 || !strings.Contains(f.Lines[0], "of SKU-2 ") {
+		t.Fatalf("card %+v", f)
+	}
+	if _, err := rig.create("magento.manage_catalog", "pending_approval",
+		`{"operation":"product_update","scope":{"store":"default"},"idempotency_key":"long-ref","rows":[{"entity_ref":"`+strings.Repeat("x", 200)+
+			`","path":{"sku":"SKU-2"},"body":{"product":{"price":25}}}]}`); err == nil {
+		t.Fatal("a long record reference passed")
+	}
+	op := &changesetOperation{EntityType: "product"}
+	if got := changesetRowRef(op, changesetChangeRow{entityRef: " A \n B "}, nil); got != "A B" {
+		t.Fatalf("an agent reference with no read %q", got)
+	}
+}
+

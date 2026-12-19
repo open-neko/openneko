@@ -292,7 +292,7 @@ func changesetFacts(payload any) (approvalFacts, bool) {
 	f := approvalFacts{Lines: []string{}, Flags: []string{}, Plain: true}
 	var first []changeDiff
 	for i, row := range rows {
-		ref := jsStringOrEmpty(jsGet(row, "entity_ref"))
+		ref := factValue(jsStringOrEmpty(jsGet(row, "entity_ref")))
 		before, after := jsGet(row, "before"), jsGet(row, "after")
 		diffs := changeDiffs(before, after)
 		if i == 0 {

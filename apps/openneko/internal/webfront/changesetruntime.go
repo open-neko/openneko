@@ -17,6 +17,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 
@@ -609,6 +610,44 @@ func assertChangesetIdentity(rt *changesetRuntime, id *changesetIdentity, path *
 	return nil
 }
 
+// changesetRowRef names the record of a row from what core reads and
+// writes: the lookup keys, the identity field of the record read back, or
+// the path. Only a row with none of these keeps the agent's reference.
+func changesetRowRef(op *changesetOperation, row changesetChangeRow, before *jsObj) string {
+	var parts []string
+	add := func(v any) {
+		switch v.(type) {
+		case string, float64:
+			if s := strings.TrimSpace(jsTemplate(v)); s != "" {
+				parts = append(parts, s)
+			}
+		}
+	}
+	after := changesetExpectedAfterImage(op, row.body)
+	switch {
+	case op.Lookup != nil:
+		if items, _ := after.([]any); len(items) == 1 {
+			for _, key := range op.Lookup.Keys {
+				add(jsLookup(items[0], key))
+			}
+		}
+	case op.EntityIDField != "" && before != nil && before.vals[op.EntityIDField] != nil:
+		add(before.vals[op.EntityIDField])
+	case op.Identity != nil:
+		add(jsLookup(row.path, op.Identity.PathParam))
+	case op.ReadPath != "" && op.Effect != "create":
+		for _, m := range changesetPathParam.FindAllStringSubmatch(op.ReadPath, -1) {
+			add(jsLookup(row.path, m[1]))
+		}
+	case op.Effect == "create" && op.EntityIDField != "":
+		add(jsLookup(after, op.EntityIDField))
+	}
+	if len(parts) == 0 {
+		return factValue(row.entityRef)
+	}
+	return factValue(strings.Join(parts, " "))
+}
+
 func changesetExpectedAfterImage(op *changesetOperation, body any) any {
 	if op.BodyKey != "" && jsIsRecord(body) {
 		if v, ok := asJSObj(body).vals[op.BodyKey]; ok {
@@ -1187,6 +1226,9 @@ func parseChangesetPayload(packName string, p *jsObj) (*changesetChangePayload, 
 		if ref == "" {
 			return nil, fmt.Errorf("Row %d of the %s change needs a record reference (entity_ref).", i+1, packName)
 		}
+		if utf8.RuneCountInString(ref) > factValueMax {
+			return nil, fmt.Errorf("Row %d of the %s change names its record with more than %d characters. Use the record's own number or code.", i+1, packName, factValueMax)
+		}
 		row := changesetChangeRow{entityRef: ref, path: emptyJSObj(), query: emptyJSObj(), body: emptyJSObj()}
 		if v, ok := item.vals["path"]; ok {
 			if row.path = asJSObj(v); row.path == nil {
@@ -1343,7 +1385,7 @@ func (a *API) prepareChangeset(ctx context.Context, req *actionRequestRecord, pa
 		classification packs.ChangeClassification
 	}
 	prepared := make([]preparedRow, 0, len(payload.rows))
-	for _, row := range payload.rows {
+	for i, row := range payload.rows {
 		before := emptyJSObj()
 		if op.Effect != "create" {
 			read, err := readChangesetEntity(ctx, rt, &op, row.path, row.query, row.body)
@@ -1366,6 +1408,8 @@ func (a *API) prepareChangeset(ctx context.Context, req *actionRequestRecord, pa
 		if classification.RiskClass == 0 {
 			return fmt.Errorf("%s %s cannot be performed by OpenNeko; complete it in %s", rt.packName, op.OperationID, rt.controls.CompleteIn)
 		}
+		row.entityRef = changesetRowRef(&op, row, before)
+		payload.rows[i].entityRef = row.entityRef
 		prepared = append(prepared, preparedRow{input: row, before: before, classification: classification})
 	}
 	classifiedRisk := op.DefaultClass
