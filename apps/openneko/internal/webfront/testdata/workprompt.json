@@ -63,8 +63,8 @@
       },
       "scriptData": true
     },
-    "bytes": 53839,
-    "sha256": "1ac21e9a46cea9482243daafc12eaef72c2210dcfdaf706fd3d1fa9215a6a0e6"
+    "bytes": 53847,
+    "sha256": "12fb29b46dd91685c088ae5d211f70972be63262bae6f8c532c648a227c7fd11"
   },
   {
     "name": "telegram member",
@@ -109,8 +109,8 @@
       "bot": null,
       "scriptData": true
     },
-    "bytes": 30052,
-    "sha256": "2d3bfe237238653663cafb9da7512421657615bb11fd57b6932c4deb9b2ffdb4"
+    "bytes": 30060,
+    "sha256": "5998c51658b0ea0d3b53aa3ff6b50b641981c09bdb8b773c08d9f60547354dc7"
   },
   {
     "name": "slack eval without cards",
@@ -158,8 +158,8 @@
       },
       "scriptData": true
     },
-    "bytes": 24321,
-    "sha256": "615434032e55e340c2af452e61a4c79df7ec48442db9379d0490eea5d5c8aa4a"
+    "bytes": 24329,
+    "sha256": "9faa1435a077cdc7f83ad2f06b74b74a8710643c6d864b2cae1f7af9c9c0d076"
   },
   {
     "name": "no tools",
@@ -204,8 +204,8 @@
       "bot": null,
       "scriptData": true
     },
-    "bytes": 49395,
-    "sha256": "a5ed85470e9347ea6dd59c1513835fa2b72890a877c9f84c74e2f4876022d41c"
+    "bytes": 49403,
+    "sha256": "42cfeb68670432cbf27b0db3171d15c1e3a335e8b56d8be8e91cd4d5cfd52ebf"
   },
   {
     "name": "skill list catalog",
@@ -259,8 +259,8 @@
       "bot": null,
       "scriptData": true
     },
-    "bytes": 34212,
-    "sha256": "db6878db6aac242f66f1d109970b230d38b3b7ab466fef9db396018efd652fa0"
+    "bytes": 34220,
+    "sha256": "7cfc9345b12dc0510141271e6cf2ad0553a0985669d2ee8ac951e59781be8a88"
   },
   {
     "name": "skill list catalog empty",
@@ -305,8 +305,8 @@
       "bot": null,
       "scriptData": true
     },
-    "bytes": 33972,
-    "sha256": "44e824f9f8e819c93b8fb6b89fa77a8085cfcad51d16f025f6008573eb9077d8"
+    "bytes": 33980,
+    "sha256": "e35519af9eba8b309aecf70ec82bcd87f374f0d0cdc31b4e323022b9dbe32f73"
   },
   {
     "name": "no sandbox, so no script data",
@@ -351,7 +351,7 @@
       "bot": null,
       "scriptData": false
     },
-    "bytes": 52040,
-    "sha256": "543f58a3cfdadc0156d7686f9043fe4c4a268f45b70256b3324fa64e8e1d07fd"
+    "bytes": 52048,
+    "sha256": "7e260aeedc3d2cbaafef9692ed1990c9e23b8b2c8a511c2b4e0e9bbc0db60fba"
   }
 ]

@@ -281,3 +281,29 @@ func TestPackTableOwnershipIgnoresLetterCase(t *testing.T) {
 		t.Error("a pack took a source that differs only in case")
 	}
 }
+
+func TestUndoErrorsUseBusinessWords(t *testing.T) {
+	rig := newMagentoRig(t, "member")
+	if _, err := rig.create("magento.manage_catalog", "pending_approval",
+		`{"operation":"product_update","scope":{"store":"default"},"idempotency_key":"short","rows":[{"entity_ref":"SKU-1","path":{"sku":"SKU-1"},"body":{"product":{"name":"New"}}}]}`); err == nil ||
+		!strings.HasPrefix(err.Error(), "Each Magento change needs its own change key of 8 to 200 characters."+errorDetails) {
+		t.Fatalf("short change key: %v", err)
+	}
+	out, err := rig.create("magento.manage_catalog", "pending_approval",
+		`{"operation":"product_update","scope":{"store":"default"},"idempotency_key":"rename-sku-1","rows":[{"entity_ref":"SKU-1","path":{"sku":"SKU-1"},"body":{"product":{"name":"New"}}}]}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := out.vals["id"].(string)
+	seed(t, rig.db, `update action_request set status = 'approved', approved_by_user_id = 'member', approved_at = now() where id = $1::uuid`, id)
+	if err := rig.a.ActionExecute(context.Background(), "org", id); err != nil {
+		t.Fatal(err)
+	}
+	rig.shop.mu.Lock()
+	rig.shop.products["SKU-1"]["name"] = "Edited in Magento"
+	rig.shop.mu.Unlock()
+	if _, err := rig.create("magento.undo_changeset", "pending_approval", `{"entity_ref":"SKU-1"}`); err == nil ||
+		err.Error() != "SKU-1 changed in Magento after the earlier change, so OpenNeko did not prepare an undo."+errorDetails+"entity SKU-1 drifted; inverse draft was not created" {
+		t.Fatalf("undo of a changed record: %v", err)
+	}
+}

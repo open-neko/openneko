@@ -1218,6 +1218,12 @@ func (a *API) packDomainControl(ctx context.Context, orgID, packID, packName, do
 	return control, nil
 }
 
+// errorDetails starts the technical part of an error. The web app shows the
+// text before it to people and keeps the rest under Details.
+const errorDetails = "\n\nDetails: "
+
+func detailedError(text, detail string) error { return errors.New(text + errorDetails + detail) }
+
 // changesetServerKeys are the payload keys that only core writes.
 var changesetServerKeys = []string{"preview", "inverse_of"}
 
@@ -1254,7 +1260,8 @@ func parseChangesetPayload(packName string, p *jsObj) (*changesetChangePayload, 
 		return nil, fmt.Errorf("%s change needs at least one row", packName)
 	}
 	if n := utf16Len(key); n < 8 || n > 200 {
-		return nil, fmt.Errorf("Each %s change needs a change key (idempotency_key) of 8 to 200 characters.", packName)
+		return nil, detailedError(fmt.Sprintf("Each %s change needs its own change key of 8 to 200 characters.", packName),
+			"idempotency_key must hold 8 to 200 characters")
 	}
 	out := &changesetChangePayload{operation: operation, scope: scope, idempotencyKey: key}
 	for i, raw := range rawRows {
@@ -1265,7 +1272,8 @@ func parseChangesetPayload(packName string, p *jsObj) (*changesetChangePayload, 
 		ref, _ := item.vals["entity_ref"].(string)
 		ref = strings.TrimSpace(ref)
 		if ref == "" {
-			return nil, fmt.Errorf("Row %d of the %s change needs a record reference (entity_ref).", i+1, packName)
+			return nil, detailedError(fmt.Sprintf("Row %d of the %s change does not name its record.", i+1, packName),
+				fmt.Sprintf("rows[%d].entity_ref is empty", i))
 		}
 		if utf8.RuneCountInString(ref) > factValueMax {
 			return nil, fmt.Errorf("Row %d of the %s change names its record with more than %d characters. Use the record's own number or code.", i+1, packName, factValueMax)
@@ -1752,7 +1760,8 @@ func (a *API) prepareChangesetUndo(ctx context.Context, req *actionRequestRecord
 		}
 		minimize = minimize || def.Adapter.MinimizePreview
 		if !current.Reversible || current.InverseOperation == "" {
-			return fmt.Errorf("%s operation %s does not have a safe inverse", packName, row.operationID)
+			return detailedError(fmt.Sprintf("OpenNeko cannot undo this kind of %s change.", packName),
+				fmt.Sprintf("operation %s does not have a safe inverse", row.operationID))
 		}
 		_, inverse, err := a.changesetOperationInPack(ctx, req.OrgID, packID, packName, current.InverseOperation)
 		if err != nil {
@@ -1777,7 +1786,8 @@ func (a *API) prepareChangesetUndo(ctx context.Context, req *actionRequestRecord
 				 where id::text = $1`, row.id, jsStringify(image, false)); err != nil {
 				return err
 			}
-			return fmt.Errorf("%s entity %s drifted; inverse draft was not created", packName, row.entityRef)
+			return detailedError(fmt.Sprintf("%s changed in %s after the earlier change, so OpenNeko did not prepare an undo.", row.entityRef, packName),
+				fmt.Sprintf("entity %s drifted; inverse draft was not created", row.entityRef))
 		}
 		inverseRows = append(inverseRows, inverseRow{
 			original:      row,
@@ -1793,7 +1803,8 @@ func (a *API) prepareChangesetUndo(ctx context.Context, req *actionRequestRecord
 	operationName := inverseRows[0].operationName
 	for _, row := range inverseRows {
 		if row.operationName != operationName {
-			return fmt.Errorf("%s inverse rows span multiple operations; split them into separate undo drafts", packName)
+			return detailedError(fmt.Sprintf("OpenNeko cannot undo this %s change in one step. Undo each record on its own.", packName),
+				"inverse rows span multiple operations")
 		}
 	}
 	nextStatus := "pending_approval"

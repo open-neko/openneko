@@ -1,7 +1,20 @@
+const ERROR_DETAILS = "\n\nDetails: ";
+const PREFLIGHT = "action preflight failed: ";
+
+// Splits an error into the sentence for people and the technical text that
+// core puts after "Details:".
+export function splitActionError(error: string | null | undefined): { message: string; details: string } {
+  const text = (error ?? "").startsWith(PREFLIGHT) ? (error ?? "").slice(PREFLIGHT.length) : (error ?? "");
+  const at = text.indexOf(ERROR_DETAILS);
+  return at < 0 ? { message: text, details: "" } : { message: text.slice(0, at), details: text.slice(at + ERROR_DETAILS.length) };
+}
+
 // Turns an executor error into a sentence an operator can act on. The raw
 // error stays available as technical detail.
 export function describeActionFailure(error: string | null | undefined, system = "the target system"): string {
-  const text = error ?? "";
+  const { message, details } = splitActionError(error);
+  if (details) return message;
+  const text = message;
   if (/\b(Ask an admin|An admin can)\b/.test(text)) return text;
   if (/fetch failed|ECONNREFUSED|ENOTFOUND|EAI_AGAIN|connection refused|getaddrinfo|socket hang up/i.test(text)) {
     return `OpenNeko could not reach ${system}, so it changed nothing. Ask a follow-up to propose it again once ${system} is back.`;

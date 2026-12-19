@@ -285,8 +285,6 @@ func changeHeadline(entity, effect string, rows int, diffs []changeDiff, undo bo
 	return "Change " + withArticle(what)
 }
 
-// changesetFacts names a prepared change in business words from the
-// before and after images that OpenNeko read from the source.
 func changesetFacts(payload any) (approvalFacts, bool) {
 	preview := asJSObj(jsGet(payload, "preview"))
 	if preview == nil {

@@ -11,7 +11,7 @@ import { createApprovalPasskeyAssertion, sendApproval, type PasskeyAssertionPayl
 import { ToolDetail } from "./work-tool-detail";
 import type { ApprovalItem, ToolItem } from "./work-types";
 import { onChange } from "@/lib/person-events";
-import { API_ACTION_KIND } from "@/lib/action-outcome";
+import { API_ACTION_KIND, splitActionError } from "@/lib/action-outcome";
 
 type ActionRequestSnapshot = {
   status: string;
@@ -187,7 +187,7 @@ export function ActionApprovalRow({
     : needsReconciliation
       ? "The outcome is uncertain. Review the action details before retrying."
       : failed
-        ? (effectiveResult?.error ?? "The action failed.")
+        ? (splitActionError(effectiveResult?.error).message || "The action failed.")
         : rejected
           ? (effectiveResult?.rejection_reason ?? "The request was rejected.")
           : headline;
@@ -413,7 +413,9 @@ export function ActionApprovalRow({
                 input: payload,
                 end: effectiveResult?.outcome?.result
                   ? { type: "tool_end", id: tool.id, result: effectiveResult.outcome.result }
-                  : undefined,
+                  : effectiveResult?.error
+                    ? { type: "tool_end", id: tool.id, error: effectiveResult.error }
+                    : undefined,
               }}
             />
           </Disclosure>

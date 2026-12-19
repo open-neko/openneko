@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { API_ACTION_KIND, actionOutcome, describeActionFailure, describeOutcome, systemForActionKind } from "@/lib/action-outcome";
+import { API_ACTION_KIND, actionOutcome, describeActionFailure, describeOutcome, splitActionError, systemForActionKind } from "@/lib/action-outcome";
 
 describe("actionOutcome", () => {
   it("keeps a person's rejection apart from a system failure", () => {
@@ -25,6 +25,15 @@ describe("describeActionFailure", () => {
   it("shows a message that tells an admin what to do", () => {
     const text = "Update the Shop pack to continue. An admin can do this at Admin, Settings, Packs.";
     expect(describeActionFailure(text, "Shop")).toBe(text);
+  });
+
+  it("shows the sentence for people and keeps the details back", () => {
+    const text =
+      "action preflight failed: SKU-1 changed in Magento after the earlier change, so OpenNeko did not prepare an undo.\n\nDetails: entity SKU-1 drifted; inverse draft was not created";
+    expect(describeActionFailure(text, "Magento")).toBe(
+      "SKU-1 changed in Magento after the earlier change, so OpenNeko did not prepare an undo.",
+    );
+    expect(splitActionError(text).details).toBe("entity SKU-1 drifted; inverse draft was not created");
   });
 
   it("falls back to a plain sentence", () => {
