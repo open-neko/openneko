@@ -1125,8 +1125,9 @@ domain, core sets the daily limit to three times the `exposure` cap.
 Core checks the daily limit when it prepares a change and again when the
 approved change starts, under a lock of the pack domain, so two changes at
 once cannot both pass. The daily limit has no currency of its own, so the
-sum adds the amounts of every currency of the day. A change with money in two
-currencies is refused. When the whole day is in the currency of the change,
+sum adds the plain amounts of every currency of the day: 100 EUR and 100 USD
+count as 200, with no exchange rate. When you need a strict limit, give the
+domain one currency. A change with money in two currencies is refused. When the whole day is in the currency of the change,
 the refusal shows each amount as money; else it shows plain numbers. An undo is not checked against the daily limit, because it puts back
 a known earlier state. The change that it undoes still counts for the day,
 so a change and its undo cannot free room for more changes.
