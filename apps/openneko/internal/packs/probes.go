@@ -107,8 +107,6 @@ type DoctorCheck struct {
 
 var (
 	builtinProbes = []string{"read_only_grants", "database_version", "table_prefix"}
-	sqlSelect     = regexp.MustCompile(`(?is)^\s*select\s`)
-	sqlRefused    = regexp.MustCompile(`(?i);|\binto\b|\bfor\s+update\b|\block\b|\bsleep\s*\(|\bbenchmark\s*\(|\bload_file\s*\(`)
 	sqlTable      = regexp.MustCompile(`\{table:([A-Za-z0-9_]+)}`)
 	statusText    = regexp.MustCompile(`^(?:[1-5]xx|[1-5][0-9]{2})$`)
 
@@ -176,10 +174,11 @@ func loadProbes(root, rel string, m *Manifest, sources []Artifact) (*Probes, err
 }
 
 func (p *Probes) check(m *Manifest, sources []Artifact) error {
-	kinds := map[string]string{}
+	kinds, limits := map[string]string{}, map[string]ProbeLimits{}
 	for _, s := range sources {
 		if s.Kind == KindSource {
 			kinds[jsString(s.Record()["name"])] = jsString(s.Record()["kind"])
+			limits[jsString(s.Record()["name"])] = ProbeLimitsOf(s.Record())
 		}
 	}
 	inputs := func(keys ...string) error {
@@ -229,8 +228,14 @@ func (p *Probes) check(m *Manifest, sources []Artifact) error {
 			}
 		}
 		if probe.SQL != "" {
-			if err := CheckProbeSQL(probe.SQL); err != nil {
+			if err := CheckProbeStatement(probe.SQL, limits[probe.Source]); err != nil {
 				return fmt.Errorf("probe %s: %w", probe.ID, err)
+			}
+			if d := probe.Discover; d != nil {
+				table := ProbeStatementTable(probe.SQL)
+				if limits[probe.Source].BlockedProbeColumn(table, d.Key) || limits[probe.Source].BlockedProbeColumn(table, d.Value) {
+					return fmt.Errorf("probe %s may not set inputs from a blocked column", probe.ID)
+				}
 			}
 			if strings.Count(probe.SQL, "?") != len(probe.Params) {
 				return fmt.Errorf("probe %s must give one input for each ? of its statement", probe.ID)
@@ -274,15 +279,6 @@ func (p *Probes) check(m *Manifest, sources []Artifact) error {
 		if err := unique(c.ID); err != nil {
 			return err
 		}
-	}
-	return nil
-}
-
-// CheckProbeSQL accepts one plain SELECT statement.
-func CheckProbeSQL(statement string) error {
-	plain := sqlTable.ReplaceAllString(statement, "t")
-	if !sqlSelect.MatchString(plain) || sqlRefused.MatchString(plain) || strings.Contains(plain, "{") {
-		return fmt.Errorf("a probe statement must be one plain SELECT")
 	}
 	return nil
 }

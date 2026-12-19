@@ -46,6 +46,8 @@ sources:
         - store_website
         - cron_schedule
         - indexer_state
+      probe_tables:
+        - core_config_data
     blocklist:
       tables:
         - admin_user

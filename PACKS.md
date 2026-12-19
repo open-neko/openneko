@@ -377,6 +377,8 @@ may read:
 - `allowlist.tables` lists the tables that people and agents can read. OpenNeko
   reads the table list of the database at install. It exposes only the listed
   tables that the database has, and blocks every other table.
+- `allowlist.probe_tables` lists the tables that only a probe reads. People and
+  agents cannot read them.
 - `blocklist.tables` blocks a table, also when the allowlist names it.
 - `blocklist.columns` blocks columns. `orders.secret_code` blocks the column on
   one table. A name without a table blocks the column on every table.
@@ -424,7 +426,7 @@ Each probe names a `source` and does one of these things:
 | `builtin: read_only_grants` | Reads the account's grants. It fails when the account can change data |
 | `builtin: database_version` | Reads the database version and checks it against `compatibility.databases`. `input` receives the database type |
 | `builtin: table_prefix` | Finds the one table prefix for which every table in `tables` exists. `detect` names the table that shows a prefix. `input` holds the configured prefix and receives the found prefix |
-| `sql` | Runs one plain `SELECT`. Write `{table:name}` for a table; OpenNeko adds the prefix. Each `?` takes the value of the input at the same place in `params` |
+| `sql` | Runs one plain `SELECT` from one table. Write the table as `{table:name}`; OpenNeko adds the prefix. The table must be in `allowlist.tables` or `allowlist.probe_tables` of the source, and not in `blocklist.tables`. The statement may not name a blocked column, use `*`, a join, a subquery, a comment or a variable. It may call only `COALESCE`, `IFNULL`, `NULLIF`, `LOWER`, `UPPER`, `TRIM`, `COUNT`, `MIN`, `MAX` and `SUM`. Each `?` takes the value of the input at the same place in `params`. A probe reads at most 1,000 rows and 1 MiB |
 | `http` | Sends a GET to `path` on the API source. Set `auth: true` to send the source's credentials |
 
 A probe can also:

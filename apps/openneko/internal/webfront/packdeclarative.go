@@ -493,7 +493,7 @@ func packTableLimitsCheck(source map[string]any) error {
 		}
 		for k, v := range block {
 			list, isList := v.([]any)
-			if k != "tables" && (k != "columns" || key != "blocklist") || !isList {
+			if k != "tables" && (k != "columns" || key != "blocklist") && (k != "probe_tables" || key != "allowlist") || !isList {
 				return fmt.Errorf("unsupported %s property %s", key, k)
 			}
 			for _, item := range list {

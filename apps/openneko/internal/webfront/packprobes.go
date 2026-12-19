@@ -279,7 +279,7 @@ func (r *packProbeRun) probe(ctx context.Context, probe packs.Probe) error {
 }
 
 func (r *packProbeRun) sqlProbe(ctx context.Context, conn *sql.Conn, probe packs.Probe) error {
-	if err := packs.CheckProbeSQL(probe.SQL); err != nil {
+	if err := packs.CheckProbeStatement(probe.SQL, packs.ProbeLimitsOf(r.source(probe.Source))); err != nil {
 		return err
 	}
 	prefix, err := r.text(r.source(probe.Source), "table_prefix")
@@ -689,6 +689,11 @@ func sqlColumn(ctx context.Context, conn *sql.Conn, query string, args ...any) (
 
 // sqlRows reads rows as maps by column name. Integer and decimal columns
 // become numbers; other byte values become text.
+const (
+	probeRowLimit  = 1000
+	probeByteLimit = 1 << 20
+)
+
 func sqlRows(ctx context.Context, conn *sql.Conn, query string, args ...any) ([]map[string]any, error) {
 	rows, err := conn.QueryContext(ctx, query, args...)
 	if err != nil {
@@ -700,7 +705,11 @@ func sqlRows(ctx context.Context, conn *sql.Conn, query string, args ...any) ([]
 		return nil, err
 	}
 	var out []map[string]any
+	size := 0
 	for rows.Next() {
+		if len(out) == probeRowLimit {
+			return nil, fmt.Errorf("the check returned more than %d rows", probeRowLimit)
+		}
 		values := make([]any, len(types))
 		pointers := make([]any, len(types))
 		for i := range values {
@@ -711,7 +720,13 @@ func sqlRows(ctx context.Context, conn *sql.Conn, query string, args ...any) ([]
 		}
 		row := map[string]any{}
 		for i, t := range types {
+			if b, ok := values[i].([]byte); ok {
+				size += len(b)
+			}
 			row[t.Name()] = sqlValue(values[i], t.DatabaseTypeName())
+		}
+		if size > probeByteLimit {
+			return nil, errors.New("the check returned too much data")
 		}
 		out = append(out, row)
 	}

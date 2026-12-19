@@ -404,6 +404,11 @@ func TestMagentoPreflightDatabase(t *testing.T) {
 	if _, _, err := preflight("old", ""); err == nil || err.Error() != `Magento store code "old" is missing or inactive` {
 		t.Errorf("inactive store: %v", err)
 	}
+	exec(fmt.Sprintf("INSERT INTO %[1]s.m2_core_config_data SELECT 'default', 0, 'general/locale/timezone', 'UTC' FROM %[1]s.m2_store a, %[1]s.m2_store b, %[1]s.m2_store c, %[1]s.m2_store d, %[1]s.m2_store e", name))
+	if _, _, err := preflight("all", ""); err == nil || err.Error() != "the check returned more than 1000 rows" {
+		t.Errorf("too many rows: %v", err)
+	}
+	exec(fmt.Sprintf("DELETE FROM %s.m2_core_config_data", name))
 	exec(fmt.Sprintf("GRANT INSERT ON %[1]s.* TO '%[1]s'@'%%'", name))
 	if _, _, err := preflight("all", ""); err == nil || err.Error() != "analytics account is not read-only (unexpected grants: INSERT)" {
 		t.Errorf("write grant: %v", err)
