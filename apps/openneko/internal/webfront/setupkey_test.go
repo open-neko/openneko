@@ -316,6 +316,43 @@ func TestWrongSetupKeysNeverLockOutTheOwner(t *testing.T) {
 	}
 }
 
+func TestWrongSetupKeysKeepABoundedList(t *testing.T) {
+	var f setupFails
+	now := time.Now()
+	for i := range setupFailPeers + 10 {
+		f.add("198.51.100."+strconv.Itoa(i), now)
+	}
+	if len(f.peers) != setupFailPeers || f.order.Len() != setupFailPeers {
+		t.Fatalf("addresses kept: %d %d", len(f.peers), f.order.Len())
+	}
+	if _, ok := f.peers["198.51.100.0"]; ok {
+		t.Fatal("the oldest address stays")
+	}
+	if _, ok := f.peers["198.51.100."+strconv.Itoa(setupFailPeers+9)]; !ok {
+		t.Fatal("the newest address is gone")
+	}
+	f.add("192.0.2.50", now.Add(setupFailWindow+time.Minute))
+	if len(f.peers) != 1 {
+		t.Fatalf("old addresses after the window: %d", len(f.peers))
+	}
+}
+
+func TestWrongSetupKeysWaitOnlyUpToTheLimit(t *testing.T) {
+	var f setupFails
+	f.waiters.Store(setupWaitersMax)
+	start := time.Now()
+	f.wait(t.Context(), time.Minute)
+	if time.Since(start) > 5*time.Second || f.waiters.Load() != setupWaitersMax {
+		t.Fatalf("a try above the limit waited: %v %d", time.Since(start), f.waiters.Load())
+	}
+	f.waiters.Store(0)
+	start = time.Now()
+	f.wait(t.Context(), 30*time.Millisecond)
+	if time.Since(start) < 30*time.Millisecond || f.waiters.Load() != 0 {
+		t.Fatalf("a try below the limit: %v %d", time.Since(start), f.waiters.Load())
+	}
+}
+
 func TestSetupKeyWorksUntilAnAdministratorSignsIn(t *testing.T) {
 	f := setupKeyFront(t, liveScalekit, true)
 	if w := call(f, "GET", "/api/v1/admin/signin/status", "", nil); w.Code == http.StatusOK {

@@ -197,10 +197,11 @@ With `OPENNEKO_STATE_STORE=shared`:
   reads the setup key from the secret store, opens the address and enters
   the key. Web then sets a signed cookie for 2 hours. The first setup asks
   for sign-in before anything else. When sign-in is on, the setup key gives
-  no access, and the person signs in as the administrator. After 5 wrong
-  keys from one address in 10 minutes, or 50 from all addresses, web
-  refuses each try for 10 minutes. The audit log records each correct and
-  each wrong key. A laptop install that listens on 127.0.0.1 needs no setup
+  no access, and the person signs in as the administrator. Web answers a
+  wrong key after one second, and never locks out the correct key. At most
+  64 wrong keys wait at once; web refuses the others at once. The audit log
+  records each correct key, and the wrong keys of each address once in 10
+  minutes. A laptop install that listens on 127.0.0.1 needs no setup
   key for requests from the same computer. A Docker install that
   `openneko start` runs publishes web on 127.0.0.1 until sign-in is on, so
   the same rule applies.

@@ -1,6 +1,7 @@
 package webfront
 
 import (
+	"container/list"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
@@ -17,6 +18,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -99,35 +101,52 @@ func CheckSetupKey(reachable bool, status AuthStatus, key string) (string, error
 	return key, nil
 }
 
+const (
+	setupFailPeers  = 4096
+	setupWaitersMax = 64
+)
+
 type setupFails struct {
-	mu    sync.Mutex
-	peers map[string]*setupPeerFails
+	mu      sync.Mutex
+	peers   map[string]*list.Element
+	order   list.List
+	waiters atomic.Int32
 }
 
 type setupPeerFails struct {
+	peer       string
 	reportedAt time.Time
 	unreported int
 }
 
 // add counts a wrong key from the address. It returns the wrong keys to put
-// in one audit row: at most one row for each address and window.
+// in one audit row: at most one row for each address and window. It keeps at
+// most setupFailPeers addresses and drops the oldest first.
 func (f *setupFails) add(peer string, now time.Time) int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	since := now.Add(-setupFailWindow)
 	if f.peers == nil {
-		f.peers = map[string]*setupPeerFails{}
+		f.peers = map[string]*list.Element{}
 	}
-	for p, pf := range f.peers {
-		if p != peer && pf.reportedAt.Before(since) && pf.unreported == 0 {
-			delete(f.peers, p)
+	for e := f.order.Front(); e != nil; e = f.order.Front() {
+		pf := e.Value.(*setupPeerFails)
+		if pf.peer == peer || !pf.reportedAt.Before(since) || pf.unreported != 0 {
+			break
 		}
+		f.drop(e)
 	}
-	pf := f.peers[peer]
-	if pf == nil {
-		pf = &setupPeerFails{}
-		f.peers[peer] = pf
+	e, ok := f.peers[peer]
+	if !ok {
+		for f.order.Len() >= setupFailPeers {
+			f.drop(f.order.Front())
+		}
+		e = f.order.PushBack(&setupPeerFails{peer: peer})
+		f.peers[peer] = e
+	} else {
+		f.order.MoveToBack(e)
 	}
+	pf := e.Value.(*setupPeerFails)
 	pf.unreported++
 	if !pf.reportedAt.IsZero() && pf.reportedAt.After(since) {
 		return 0
@@ -135,6 +154,27 @@ func (f *setupFails) add(peer string, now time.Time) int {
 	n := pf.unreported
 	pf.reportedAt, pf.unreported = now, 0
 	return n
+}
+
+func (f *setupFails) drop(e *list.Element) {
+	delete(f.peers, e.Value.(*setupPeerFails).peer)
+	f.order.Remove(e)
+}
+
+// wait holds a wrong key for delay. Above setupWaitersMax waiting tries, it
+// returns at once.
+func (f *setupFails) wait(ctx context.Context, delay time.Duration) {
+	if f.waiters.Add(1) > setupWaitersMax {
+		f.waiters.Add(-1)
+		return
+	}
+	defer f.waiters.Add(-1)
+	t := time.NewTimer(delay)
+	defer t.Stop()
+	select {
+	case <-t.C:
+	case <-ctx.Done():
+	}
 }
 
 // setupPeer is the address of the connection. OpenNeko trusts no proxy
@@ -364,10 +404,7 @@ func (a *API) setupKeyEnter(w http.ResponseWriter, r *http.Request) {
 		if tries := g.setupFails.add(peer, g.now()); tries > 0 {
 			a.auditSetupKey(r, "setup_key.refused", map[string]any{"address": peer, "wrongKeys": tries})
 		}
-		select {
-		case <-time.After(setupWrongDelay):
-		case <-r.Context().Done():
-		}
+		g.setupFails.wait(r.Context(), setupWrongDelay)
 		http.Redirect(w, r, setupKeyPageURL(setupKeyWrongCode, returnTo), http.StatusSeeOther)
 		return
 	}
