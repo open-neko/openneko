@@ -1,0 +1,75 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/0.1.2-preview/CreateUIDefinition.MultiVm.json#",
+  "handler": "Microsoft.Azure.CreateUIDef",
+  "version": "0.1.2-preview",
+  "parameters": {
+    "config": {
+      "basics": {
+        "description": "OpenNeko runs in your own subscription on Azure Container Apps, with Azure Database for PostgreSQL, Blob Storage and Key Vault. After the install, open the address, create the administrator and add the model key in the settings.",
+        "resourceGroup": {
+          "allowExisting": false
+        }
+      }
+    },
+    "basics": [
+      {
+        "name": "namePrefix",
+        "type": "Microsoft.Common.TextBox",
+        "label": "Name prefix",
+        "defaultValue": "openneko",
+        "toolTip": "The prefix of each resource name.",
+        "constraints": {
+          "required": true,
+          "regex": "^[a-z][a-z0-9-]{1,10}[a-z0-9]$",
+          "validationMessage": "Use 3 to 12 lower-case letters, digits or hyphens. Start with a letter."
+        }
+      },
+      {
+        "name": "imageTag",
+        "type": "Microsoft.Common.TextBox",
+        "label": "OpenNeko version",
+        "defaultValue": "v7.3.2",
+        "toolTip": "The OpenNeko release to run.",
+        "constraints": {
+          "required": true,
+          "regex": "^v[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?$",
+          "validationMessage": "Use a release tag, for example v7.3.2."
+        }
+      }
+    ],
+    "steps": [
+      {
+        "name": "address",
+        "label": "Address",
+        "elements": [
+          {
+            "name": "about",
+            "type": "Microsoft.Common.InfoBox",
+            "options": {
+              "style": "Info",
+              "text": "OpenNeko gets an https address from Container Apps. To use your own domain, bind it to the web app after the install, then deploy again with the domain here."
+            }
+          },
+          {
+            "name": "customDomain",
+            "type": "Microsoft.Common.TextBox",
+            "label": "Your own domain (optional)",
+            "defaultValue": "",
+            "toolTip": "For example ai.example.com. Leave it empty on the first install.",
+            "constraints": {
+              "required": false,
+              "regex": "^$|^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,}$",
+              "validationMessage": "Use a domain name, for example ai.example.com."
+            }
+          }
+        ]
+      }
+    ],
+    "outputs": {
+      "location": "[location()]",
+      "namePrefix": "[basics('namePrefix')]",
+      "imageTag": "[basics('imageTag')]",
+      "customDomain": "[steps('address').customDomain]"
+    }
+  }
+}

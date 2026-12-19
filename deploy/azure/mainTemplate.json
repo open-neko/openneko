@@ -1,0 +1,1092 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "languageVersion": "2.0",
+  "contentVersion": "1.0.0.0",
+  "metadata": {
+    "_generator": {
+      "name": "bicep",
+      "version": "0.50.24.23643",
+      "templateHash": "15357113351339002121"
+    }
+  },
+  "functions": [
+    {
+      "namespace": "__bicep",
+      "members": {
+        "vaultSecret": {
+          "parameters": [
+            {
+              "type": "string",
+              "name": "vaultUri"
+            },
+            {
+              "type": "string",
+              "name": "name"
+            },
+            {
+              "type": "string",
+              "name": "identity"
+            }
+          ],
+          "output": {
+            "type": "object",
+            "value": {
+              "name": "[parameters('name')]",
+              "keyVaultUrl": "[format('{0}secrets/{1}', parameters('vaultUri'), parameters('name'))]",
+              "identity": "[parameters('identity')]"
+            }
+          }
+        }
+      }
+    }
+  ],
+  "parameters": {
+    "location": {
+      "type": "string",
+      "defaultValue": "[resourceGroup().location]",
+      "metadata": {
+        "description": "The region of all resources."
+      }
+    },
+    "namePrefix": {
+      "type": "string",
+      "defaultValue": "openneko",
+      "minLength": 3,
+      "maxLength": 12,
+      "metadata": {
+        "description": "The prefix of each resource name. Use lower-case letters, digits or hyphens."
+      }
+    },
+    "imageTag": {
+      "type": "string",
+      "defaultValue": "v7.3.2",
+      "metadata": {
+        "description": "The OpenNeko release to run."
+      }
+    },
+    "customDomain": {
+      "type": "string",
+      "defaultValue": "",
+      "metadata": {
+        "description": "Optional. Your own domain for OpenNeko, after you bind it to the web app. Empty uses the Container Apps address."
+      }
+    },
+    "imageRepository": {
+      "type": "string",
+      "defaultValue": "ghcr.io/open-neko",
+      "metadata": {
+        "description": "The registry folder that holds the OpenNeko images."
+      }
+    }
+  },
+  "variables": {
+    "suffix": "[uniqueString(resourceGroup().id)]",
+    "vaultName": "[take(format('{0}-{1}', parameters('namePrefix'), variables('suffix')), 24)]",
+    "storageName": "[format('{0}{1}', take(toLower(replace(parameters('namePrefix'), '-', '')), 11), variables('suffix'))]",
+    "postgresName": "[format('{0}-pg-{1}', parameters('namePrefix'), variables('suffix'))]",
+    "webName": "[format('{0}-web', parameters('namePrefix'))]",
+    "runnerName": "[format('{0}-runner', parameters('namePrefix'))]",
+    "dataName": "[format('{0}-data', parameters('namePrefix'))]",
+    "bucketContainer": "openneko",
+    "graphjinConfig": "/config/graphjin/agentic.yml",
+    "agentRuns": "/var/lib/openneko/agent-runs",
+    "images": {
+      "web": "[format('{0}/neko-web:{1}', parameters('imageRepository'), parameters('imageTag'))]",
+      "serve": "[format('{0}/neko-serve:{1}', parameters('imageRepository'), parameters('imageTag'))]",
+      "cli": "[format('{0}/neko-cli:{1}', parameters('imageRepository'), parameters('imageTag'))]"
+    },
+    "generatedSecrets": [
+      "db-password",
+      "secret-key",
+      "tick-token",
+      "runner-secret",
+      "data-secret"
+    ],
+    "secretsUser": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '4633458b-17de-408a-b874-0445c86b69e6')]",
+    "secretsOfficer": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', 'b86a8fe4-44ce-4948-aee5-eccb2c155cd7')]",
+    "secretReaders": {
+      "db-password": [
+        "web",
+        "data"
+      ],
+      "secret-key": [
+        "web",
+        "data"
+      ],
+      "tick-token": [
+        "web",
+        "tick"
+      ],
+      "runner-secret": [
+        "web",
+        "runner"
+      ],
+      "data-secret": [
+        "web",
+        "data"
+      ],
+      "storage-key": [
+        "web",
+        "data"
+      ]
+    },
+    "vaultSecretNames": "[concat(variables('generatedSecrets'), createArray('storage-key'))]",
+    "secretGrants": "[flatten(map(items(variables('secretReaders')), lambda('item', map(lambdaVariables('item').value, lambda('role', createObject('secret', lambdaVariables('item').key, 'role', lambdaVariables('role')))))))]",
+    "blobEndpoint": "[format('https://{0}.blob.{1}', variables('storageName'), environment().suffixes.storage)]",
+    "stateEnv": [
+      {
+        "name": "OPENNEKO_STATE_STORE",
+        "value": "shared"
+      },
+      {
+        "name": "OPENNEKO_STATE_BUCKET",
+        "value": "[format('az://{0}/state', variables('bucketContainer'))]"
+      },
+      {
+        "name": "OPENNEKO_STATE_BUCKET_ENDPOINT",
+        "value": "[variables('blobEndpoint')]"
+      },
+      {
+        "name": "OPENNEKO_STATE_BUCKET_KEY_ID",
+        "value": "[variables('storageName')]"
+      },
+      {
+        "name": "OPENNEKO_STATE_BUCKET_SECRET",
+        "secretRef": "storage-key"
+      }
+    ]
+  },
+  "resources": {
+    "logs": {
+      "type": "Microsoft.OperationalInsights/workspaces",
+      "apiVersion": "2023-09-01",
+      "name": "[format('{0}-logs', parameters('namePrefix'))]",
+      "location": "[parameters('location')]",
+      "properties": {
+        "sku": {
+          "name": "PerGB2018"
+        },
+        "retentionInDays": 30
+      }
+    },
+    "vnet": {
+      "type": "Microsoft.Network/virtualNetworks",
+      "apiVersion": "2024-01-01",
+      "name": "[format('{0}-net', parameters('namePrefix'))]",
+      "location": "[parameters('location')]",
+      "properties": {
+        "addressSpace": {
+          "addressPrefixes": [
+            "10.50.0.0/16"
+          ]
+        },
+        "subnets": [
+          {
+            "name": "apps",
+            "properties": {
+              "addressPrefix": "10.50.0.0/23",
+              "delegations": [
+                {
+                  "name": "apps",
+                  "properties": {
+                    "serviceName": "Microsoft.App/environments"
+                  }
+                }
+              ],
+              "serviceEndpoints": [
+                {
+                  "service": "Microsoft.Storage"
+                }
+              ]
+            }
+          },
+          {
+            "name": "database",
+            "properties": {
+              "addressPrefix": "10.50.4.0/24",
+              "delegations": [
+                {
+                  "name": "database",
+                  "properties": {
+                    "serviceName": "Microsoft.DBforPostgreSQL/flexibleServers"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "appsSubnet": {
+      "existing": true,
+      "type": "Microsoft.Network/virtualNetworks/subnets",
+      "apiVersion": "2024-01-01",
+      "name": "[format('{0}/{1}', format('{0}-net', parameters('namePrefix')), 'apps')]",
+      "dependsOn": [
+        "vnet"
+      ]
+    },
+    "databaseSubnet": {
+      "existing": true,
+      "type": "Microsoft.Network/virtualNetworks/subnets",
+      "apiVersion": "2024-01-01",
+      "name": "[format('{0}/{1}', format('{0}-net', parameters('namePrefix')), 'database')]",
+      "dependsOn": [
+        "vnet"
+      ]
+    },
+    "databaseZone": {
+      "type": "Microsoft.Network/privateDnsZones",
+      "apiVersion": "2024-06-01",
+      "name": "[format('{0}.private.postgres.database.azure.com', variables('postgresName'))]",
+      "location": "global"
+    },
+    "databaseZoneLink": {
+      "type": "Microsoft.Network/privateDnsZones/virtualNetworkLinks",
+      "apiVersion": "2024-06-01",
+      "name": "[format('{0}/{1}', format('{0}.private.postgres.database.azure.com', variables('postgresName')), 'openneko')]",
+      "location": "global",
+      "properties": {
+        "registrationEnabled": false,
+        "virtualNetwork": {
+          "id": "[resourceId('Microsoft.Network/virtualNetworks', format('{0}-net', parameters('namePrefix')))]"
+        }
+      },
+      "dependsOn": [
+        "databaseZone",
+        "vnet"
+      ]
+    },
+    "webIdentity": {
+      "type": "Microsoft.ManagedIdentity/userAssignedIdentities",
+      "apiVersion": "2023-01-31",
+      "name": "[format('{0}-web', parameters('namePrefix'))]",
+      "location": "[parameters('location')]"
+    },
+    "runnerIdentity": {
+      "type": "Microsoft.ManagedIdentity/userAssignedIdentities",
+      "apiVersion": "2023-01-31",
+      "name": "[format('{0}-runner', parameters('namePrefix'))]",
+      "location": "[parameters('location')]"
+    },
+    "dataIdentity": {
+      "type": "Microsoft.ManagedIdentity/userAssignedIdentities",
+      "apiVersion": "2023-01-31",
+      "name": "[format('{0}-data', parameters('namePrefix'))]",
+      "location": "[parameters('location')]"
+    },
+    "tickIdentity": {
+      "type": "Microsoft.ManagedIdentity/userAssignedIdentities",
+      "apiVersion": "2023-01-31",
+      "name": "[format('{0}-tick', parameters('namePrefix'))]",
+      "location": "[parameters('location')]"
+    },
+    "setupIdentity": {
+      "type": "Microsoft.ManagedIdentity/userAssignedIdentities",
+      "apiVersion": "2023-01-31",
+      "name": "[format('{0}-setup', parameters('namePrefix'))]",
+      "location": "[parameters('location')]"
+    },
+    "vault": {
+      "type": "Microsoft.KeyVault/vaults",
+      "apiVersion": "2023-07-01",
+      "name": "[variables('vaultName')]",
+      "location": "[parameters('location')]",
+      "properties": {
+        "tenantId": "[subscription().tenantId]",
+        "sku": {
+          "family": "A",
+          "name": "standard"
+        },
+        "enableRbacAuthorization": true,
+        "enabledForTemplateDeployment": true,
+        "enableSoftDelete": true,
+        "softDeleteRetentionInDays": 7
+      }
+    },
+    "setupCanWriteSecrets": {
+      "type": "Microsoft.Authorization/roleAssignments",
+      "apiVersion": "2022-04-01",
+      "scope": "[resourceId('Microsoft.KeyVault/vaults', variables('vaultName'))]",
+      "name": "[guid(resourceId('Microsoft.KeyVault/vaults', variables('vaultName')), resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-setup', parameters('namePrefix'))), variables('secretsOfficer'))]",
+      "properties": {
+        "roleDefinitionId": "[variables('secretsOfficer')]",
+        "principalId": "[reference('setupIdentity').principalId]",
+        "principalType": "ServicePrincipal"
+      },
+      "dependsOn": [
+        "setupIdentity",
+        "vault"
+      ]
+    },
+    "makeSecrets": {
+      "type": "Microsoft.Resources/deploymentScripts",
+      "apiVersion": "2023-08-01",
+      "name": "[format('{0}-make-secrets', parameters('namePrefix'))]",
+      "location": "[parameters('location')]",
+      "kind": "AzureCLI",
+      "identity": {
+        "type": "UserAssigned",
+        "userAssignedIdentities": {
+          "[format('{0}', resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-setup', parameters('namePrefix'))))]": {}
+        }
+      },
+      "properties": {
+        "azCliVersion": "2.61.0",
+        "timeout": "PT20M",
+        "retentionInterval": "PT1H",
+        "cleanupPreference": "OnSuccess",
+        "environmentVariables": [
+          {
+            "name": "VAULT",
+            "value": "[variables('vaultName')]"
+          },
+          {
+            "name": "NAMES",
+            "value": "[join(variables('generatedSecrets'), ' ')]"
+          }
+        ],
+        "scriptContent": "set -eu\nfor attempt in $(seq 1 30); do\n  if az keyvault secret list --vault-name \"$VAULT\" --output none 2>/dev/null; then break; fi\n  sleep 10\ndone\nfor name in $NAMES; do\n  if ! az keyvault secret show --vault-name \"$VAULT\" --name \"$name\" --output none 2>/dev/null; then\n    value=$(head -c 36 /dev/urandom | base64 | tr -d '/+=\\n')\n    az keyvault secret set --vault-name \"$VAULT\" --name \"$name\" --value \"$value\" --output none\n  fi\ndone\n"
+      },
+      "dependsOn": [
+        "setupCanWriteSecrets",
+        "setupIdentity",
+        "vault"
+      ]
+    },
+    "vaultRef": {
+      "existing": true,
+      "type": "Microsoft.KeyVault/vaults",
+      "apiVersion": "2023-07-01",
+      "name": "[variables('vaultName')]"
+    },
+    "storage": {
+      "type": "Microsoft.Storage/storageAccounts",
+      "apiVersion": "2023-05-01",
+      "name": "[variables('storageName')]",
+      "location": "[parameters('location')]",
+      "kind": "StorageV2",
+      "sku": {
+        "name": "Standard_LRS"
+      },
+      "properties": {
+        "accessTier": "Hot",
+        "allowBlobPublicAccess": false,
+        "allowSharedKeyAccess": true,
+        "minimumTlsVersion": "TLS1_2",
+        "supportsHttpsTrafficOnly": true,
+        "networkAcls": {
+          "defaultAction": "Deny",
+          "bypass": "AzureServices",
+          "virtualNetworkRules": [
+            {
+              "id": "[resourceId('Microsoft.Network/virtualNetworks/subnets', format('{0}-net', parameters('namePrefix')), 'apps')]",
+              "action": "Allow"
+            }
+          ]
+        }
+      },
+      "dependsOn": [
+        "vnet"
+      ]
+    },
+    "blobs": {
+      "type": "Microsoft.Storage/storageAccounts/blobServices",
+      "apiVersion": "2023-05-01",
+      "name": "[format('{0}/{1}', variables('storageName'), 'default')]",
+      "dependsOn": [
+        "storage"
+      ]
+    },
+    "bucket": {
+      "type": "Microsoft.Storage/storageAccounts/blobServices/containers",
+      "apiVersion": "2023-05-01",
+      "name": "[format('{0}/{1}/{2}', variables('storageName'), 'default', variables('bucketContainer'))]",
+      "properties": {
+        "publicAccess": "None"
+      },
+      "dependsOn": [
+        "blobs"
+      ]
+    },
+    "storageKey": {
+      "type": "Microsoft.KeyVault/vaults/secrets",
+      "apiVersion": "2023-07-01",
+      "name": "[format('{0}/{1}', variables('vaultName'), 'storage-key')]",
+      "properties": {
+        "value": "[listKeys('storage', '2023-05-01').keys[0].value]"
+      },
+      "dependsOn": [
+        "storage",
+        "vault"
+      ]
+    },
+    "secretRefs": {
+      "copy": {
+        "name": "secretRefs",
+        "count": "[length(variables('vaultSecretNames'))]"
+      },
+      "existing": true,
+      "type": "Microsoft.KeyVault/vaults/secrets",
+      "apiVersion": "2023-07-01",
+      "name": "[format('{0}/{1}', variables('vaultName'), variables('vaultSecretNames')[copyIndex()])]",
+      "dependsOn": [
+        "vault"
+      ]
+    },
+    "readSecrets": {
+      "copy": {
+        "name": "readSecrets",
+        "count": "[length(variables('secretGrants'))]"
+      },
+      "type": "Microsoft.Authorization/roleAssignments",
+      "apiVersion": "2022-04-01",
+      "scope": "[resourceId('Microsoft.KeyVault/vaults/secrets', variables('vaultName'), variables('vaultSecretNames')[indexOf(variables('vaultSecretNames'), variables('secretGrants')[copyIndex()].secret)])]",
+      "name": "[guid(resourceId('Microsoft.KeyVault/vaults', variables('vaultName')), variables('secretGrants')[copyIndex()].secret, variables('secretGrants')[copyIndex()].role, variables('secretsUser'))]",
+      "properties": {
+        "roleDefinitionId": "[variables('secretsUser')]",
+        "principalId": "[if(equals(variables('secretGrants')[copyIndex()].role, 'web'), reference('webIdentity').principalId, if(equals(variables('secretGrants')[copyIndex()].role, 'data'), reference('dataIdentity').principalId, if(equals(variables('secretGrants')[copyIndex()].role, 'runner'), reference('runnerIdentity').principalId, reference('tickIdentity').principalId)))]",
+        "principalType": "ServicePrincipal"
+      },
+      "dependsOn": [
+        "dataIdentity",
+        "makeSecrets",
+        "runnerIdentity",
+        "storageKey",
+        "tickIdentity",
+        "vault",
+        "webIdentity"
+      ]
+    },
+    "environment": {
+      "type": "Microsoft.App/managedEnvironments",
+      "apiVersion": "2024-03-01",
+      "name": "[format('{0}-env', parameters('namePrefix'))]",
+      "location": "[parameters('location')]",
+      "properties": {
+        "appLogsConfiguration": {
+          "destination": "log-analytics",
+          "logAnalyticsConfiguration": {
+            "customerId": "[reference('logs').customerId]",
+            "sharedKey": "[listKeys('logs', '2023-09-01').primarySharedKey]"
+          }
+        },
+        "vnetConfiguration": {
+          "infrastructureSubnetId": "[resourceId('Microsoft.Network/virtualNetworks/subnets', format('{0}-net', parameters('namePrefix')), 'apps')]",
+          "internal": false
+        },
+        "workloadProfiles": [
+          {
+            "name": "Consumption",
+            "workloadProfileType": "Consumption"
+          }
+        ]
+      },
+      "dependsOn": [
+        "logs",
+        "vnet"
+      ]
+    },
+    "web": {
+      "type": "Microsoft.App/containerApps",
+      "apiVersion": "2024-03-01",
+      "name": "[variables('webName')]",
+      "location": "[parameters('location')]",
+      "identity": {
+        "type": "UserAssigned",
+        "userAssignedIdentities": {
+          "[format('{0}', resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-web', parameters('namePrefix'))))]": {}
+        }
+      },
+      "properties": {
+        "environmentId": "[resourceId('Microsoft.App/managedEnvironments', format('{0}-env', parameters('namePrefix')))]",
+        "workloadProfileName": "Consumption",
+        "configuration": {
+          "activeRevisionsMode": "Single",
+          "ingress": {
+            "external": true,
+            "targetPort": 8080,
+            "transport": "auto",
+            "allowInsecure": false
+          },
+          "secrets": [
+            "[__bicep.vaultSecret(reference('vault').vaultUri, 'db-password', resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-web', parameters('namePrefix'))))]",
+            "[__bicep.vaultSecret(reference('vault').vaultUri, 'secret-key', resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-web', parameters('namePrefix'))))]",
+            "[__bicep.vaultSecret(reference('vault').vaultUri, 'tick-token', resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-web', parameters('namePrefix'))))]",
+            "[__bicep.vaultSecret(reference('vault').vaultUri, 'runner-secret', resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-web', parameters('namePrefix'))))]",
+            "[__bicep.vaultSecret(reference('vault').vaultUri, 'data-secret', resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-web', parameters('namePrefix'))))]",
+            "[__bicep.vaultSecret(reference('vault').vaultUri, 'storage-key', resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-web', parameters('namePrefix'))))]"
+          ]
+        },
+        "template": {
+          "terminationGracePeriodSeconds": 30,
+          "initContainers": [
+            {
+              "name": "migrate",
+              "image": "[variables('images').cli]",
+              "args": [
+                "migrate"
+              ],
+              "env": [
+                {
+                  "name": "NEKO_PG_HOST",
+                  "value": "[reference('postgres').outputs.fqdn.value]"
+                },
+                {
+                  "name": "NEKO_PG_PORT",
+                  "value": "5432"
+                },
+                {
+                  "name": "NEKO_PG_USER",
+                  "value": "neko"
+                },
+                {
+                  "name": "NEKO_PG_DATABASE",
+                  "value": "[reference('postgres').outputs.databaseName.value]"
+                },
+                {
+                  "name": "NEKO_PG_SSLMODE",
+                  "value": "require"
+                },
+                {
+                  "name": "NEKO_PG_PASSWORD",
+                  "secretRef": "db-password"
+                },
+                {
+                  "name": "OPENNEKO_SECRET_KEY",
+                  "secretRef": "secret-key"
+                }
+              ],
+              "resources": {
+                "cpu": "[json('0.5')]",
+                "memory": "1Gi"
+              }
+            }
+          ],
+          "containers": [
+            {
+              "name": "web",
+              "image": "[variables('images').web]",
+              "resources": {
+                "cpu": "[json('1')]",
+                "memory": "2Gi"
+              },
+              "probes": [
+                {
+                  "type": "Startup",
+                  "httpGet": {
+                    "path": "/readyz",
+                    "port": 8080
+                  },
+                  "periodSeconds": 5,
+                  "timeoutSeconds": 3,
+                  "failureThreshold": 60
+                },
+                {
+                  "type": "Readiness",
+                  "httpGet": {
+                    "path": "/readyz",
+                    "port": 8080
+                  },
+                  "periodSeconds": 10,
+                  "timeoutSeconds": 3,
+                  "failureThreshold": 3
+                }
+              ],
+              "env": "[concat(createArray(createObject('name', 'NEKO_PG_HOST', 'value', reference('postgres').outputs.fqdn.value), createObject('name', 'NEKO_PG_PORT', 'value', '5432'), createObject('name', 'NEKO_PG_USER', 'value', 'neko'), createObject('name', 'NEKO_PG_DATABASE', 'value', reference('postgres').outputs.databaseName.value), createObject('name', 'NEKO_PG_SSLMODE', 'value', 'require'), createObject('name', 'NEKO_PG_PASSWORD', 'secretRef', 'db-password'), createObject('name', 'OPENNEKO_SECRET_KEY', 'secretRef', 'secret-key')), variables('stateEnv'), createArray(createObject('name', 'OPENNEKO_INSTALL_KIND', 'value', 'azure-marketplace'), createObject('name', 'OPENNEKO_SCHEDULER', 'value', 'external'), createObject('name', 'OPENNEKO_WEB_JOBS', 'value', 'true'), createObject('name', 'OPENNEKO_PUBLIC_URL', 'value', if(empty(parameters('customDomain')), format('https://{0}.{1}', variables('webName'), reference('environment').defaultDomain), format('https://{0}', parameters('customDomain')))), createObject('name', 'OPENNEKO_JOBS_WAKE_TOKEN', 'secretRef', 'tick-token'), createObject('name', 'OPENNEKO_RUNNER_URL', 'value', format('http://{0}:8095', variables('runnerName'))), createObject('name', 'OPENNEKO_RUNNER_SECRET', 'secretRef', 'runner-secret'), createObject('name', 'OPENNEKO_SERVE_URL', 'value', format('http://{0}:8090', variables('dataName'))), createObject('name', 'OPENNEKO_BUILTIN_GRAPHJIN_URL', 'value', format('http://{0}:8081', variables('dataName'))), createObject('name', 'OPENNEKO_DATA_SECRET', 'secretRef', 'data-secret'), createObject('name', 'OPENNEKO_GRAPHJIN_CONFIG', 'value', variables('graphjinConfig'))))]"
+            }
+          ],
+          "scale": {
+            "minReplicas": 1,
+            "maxReplicas": 1
+          }
+        }
+      },
+      "dependsOn": [
+        "data",
+        "environment",
+        "postgres",
+        "readSecrets",
+        "storage",
+        "vault",
+        "webIdentity"
+      ]
+    },
+    "runner": {
+      "type": "Microsoft.App/containerApps",
+      "apiVersion": "2024-03-01",
+      "name": "[variables('runnerName')]",
+      "location": "[parameters('location')]",
+      "identity": {
+        "type": "UserAssigned",
+        "userAssignedIdentities": {
+          "[format('{0}', resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-runner', parameters('namePrefix'))))]": {}
+        }
+      },
+      "properties": {
+        "environmentId": "[resourceId('Microsoft.App/managedEnvironments', format('{0}-env', parameters('namePrefix')))]",
+        "workloadProfileName": "Consumption",
+        "configuration": {
+          "activeRevisionsMode": "Single",
+          "ingress": {
+            "external": false,
+            "transport": "tcp",
+            "targetPort": 8095,
+            "exposedPort": 8095
+          },
+          "secrets": [
+            "[__bicep.vaultSecret(reference('vault').vaultUri, 'runner-secret', resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-runner', parameters('namePrefix'))))]"
+          ]
+        },
+        "template": {
+          "terminationGracePeriodSeconds": 30,
+          "containers": [
+            {
+              "name": "runner",
+              "image": "[variables('images').serve]",
+              "args": [
+                "runner"
+              ],
+              "resources": {
+                "cpu": "[json('1')]",
+                "memory": "2Gi"
+              },
+              "env": [
+                {
+                  "name": "OPENNEKO_RUNNER_ADDR",
+                  "value": "0.0.0.0:8095"
+                },
+                {
+                  "name": "OPENNEKO_AGENT_RUNS_DIR",
+                  "value": "[variables('agentRuns')]"
+                },
+                {
+                  "name": "OPENNEKO_RUNNER_SECRET",
+                  "secretRef": "runner-secret"
+                }
+              ]
+            }
+          ],
+          "scale": {
+            "minReplicas": 1,
+            "maxReplicas": 3
+          }
+        }
+      },
+      "dependsOn": [
+        "environment",
+        "readSecrets",
+        "runnerIdentity",
+        "vault"
+      ]
+    },
+    "data": {
+      "type": "Microsoft.App/containerApps",
+      "apiVersion": "2024-03-01",
+      "name": "[variables('dataName')]",
+      "location": "[parameters('location')]",
+      "identity": {
+        "type": "UserAssigned",
+        "userAssignedIdentities": {
+          "[format('{0}', resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-data', parameters('namePrefix'))))]": {}
+        }
+      },
+      "properties": {
+        "environmentId": "[resourceId('Microsoft.App/managedEnvironments', format('{0}-env', parameters('namePrefix')))]",
+        "workloadProfileName": "Consumption",
+        "configuration": {
+          "activeRevisionsMode": "Single",
+          "ingress": {
+            "external": false,
+            "transport": "tcp",
+            "targetPort": 8090,
+            "exposedPort": 8090,
+            "additionalPortMappings": [
+              {
+                "external": false,
+                "targetPort": 8081,
+                "exposedPort": 8081
+              }
+            ]
+          },
+          "secrets": [
+            "[__bicep.vaultSecret(reference('vault').vaultUri, 'db-password', resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-data', parameters('namePrefix'))))]",
+            "[__bicep.vaultSecret(reference('vault').vaultUri, 'secret-key', resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-data', parameters('namePrefix'))))]",
+            "[__bicep.vaultSecret(reference('vault').vaultUri, 'data-secret', resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-data', parameters('namePrefix'))))]",
+            "[__bicep.vaultSecret(reference('vault').vaultUri, 'storage-key', resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-data', parameters('namePrefix'))))]"
+          ]
+        },
+        "template": {
+          "terminationGracePeriodSeconds": 30,
+          "volumes": [
+            {
+              "name": "credentials",
+              "storageType": "EmptyDir"
+            }
+          ],
+          "initContainers": [
+            {
+              "name": "migrate",
+              "image": "[variables('images').cli]",
+              "args": [
+                "migrate"
+              ],
+              "env": [
+                {
+                  "name": "NEKO_PG_HOST",
+                  "value": "[reference('postgres').outputs.fqdn.value]"
+                },
+                {
+                  "name": "NEKO_PG_PORT",
+                  "value": "5432"
+                },
+                {
+                  "name": "NEKO_PG_USER",
+                  "value": "neko"
+                },
+                {
+                  "name": "NEKO_PG_DATABASE",
+                  "value": "[reference('postgres').outputs.databaseName.value]"
+                },
+                {
+                  "name": "NEKO_PG_SSLMODE",
+                  "value": "require"
+                },
+                {
+                  "name": "NEKO_PG_PASSWORD",
+                  "secretRef": "db-password"
+                },
+                {
+                  "name": "OPENNEKO_SECRET_KEY",
+                  "secretRef": "secret-key"
+                }
+              ],
+              "resources": {
+                "cpu": "[json('0.5')]",
+                "memory": "1Gi"
+              }
+            },
+            {
+              "name": "serve-init",
+              "image": "[variables('images').serve]",
+              "args": [
+                "serve-init",
+                "--dir",
+                "/credentials"
+              ],
+              "resources": {
+                "cpu": "[json('0.5')]",
+                "memory": "1Gi"
+              },
+              "volumeMounts": [
+                {
+                  "volumeName": "credentials",
+                  "mountPath": "/credentials"
+                }
+              ],
+              "env": "[concat(createArray(createObject('name', 'NEKO_PG_HOST', 'value', reference('postgres').outputs.fqdn.value), createObject('name', 'NEKO_PG_PORT', 'value', '5432'), createObject('name', 'NEKO_PG_USER', 'value', 'neko'), createObject('name', 'NEKO_PG_DATABASE', 'value', reference('postgres').outputs.databaseName.value), createObject('name', 'NEKO_PG_SSLMODE', 'value', 'require'), createObject('name', 'NEKO_PG_PASSWORD', 'secretRef', 'db-password'), createObject('name', 'OPENNEKO_SECRET_KEY', 'secretRef', 'secret-key')), variables('stateEnv'), createArray(createObject('name', 'XDG_CONFIG_HOME', 'value', '/config'), createObject('name', 'OPENNEKO_GRAPHJIN_CONFIG', 'value', variables('graphjinConfig'))))]"
+            }
+          ],
+          "containers": [
+            {
+              "name": "serve",
+              "image": "[variables('images').serve]",
+              "args": [
+                "serve"
+              ],
+              "resources": {
+                "cpu": "[json('1')]",
+                "memory": "2Gi"
+              },
+              "volumeMounts": [
+                {
+                  "volumeName": "credentials",
+                  "mountPath": "/credentials"
+                }
+              ],
+              "env": "[concat(variables('stateEnv'), createArray(createObject('name', 'OPENNEKO_SERVE_CREDENTIALS', 'value', '/credentials'), createObject('name', 'OPENNEKO_SERVE_ADDR', 'value', '0.0.0.0:8090'), createObject('name', 'OPENNEKO_GRAPHJIN_CONFIG', 'value', variables('graphjinConfig')), createObject('name', 'OPENNEKO_GRAPHJIN_ADDR', 'value', '0.0.0.0:8081'), createObject('name', 'OPENNEKO_DATA_SECRET', 'secretRef', 'data-secret'), createObject('name', 'OPENNEKO_FILES_BUCKET', 'value', format('az://{0}/files', variables('bucketContainer'))), createObject('name', 'OPENNEKO_FILES_BUCKET_ENDPOINT', 'value', variables('blobEndpoint')), createObject('name', 'OPENNEKO_FILES_BUCKET_KEY_ID', 'value', variables('storageName')), createObject('name', 'OPENNEKO_FILES_BUCKET_SECRET', 'secretRef', 'storage-key')))]"
+            }
+          ],
+          "scale": {
+            "minReplicas": 1,
+            "maxReplicas": 1
+          }
+        }
+      },
+      "dependsOn": [
+        "bucket",
+        "dataIdentity",
+        "environment",
+        "postgres",
+        "readSecrets",
+        "storage",
+        "vault"
+      ]
+    },
+    "tick": {
+      "type": "Microsoft.App/jobs",
+      "apiVersion": "2024-03-01",
+      "name": "[format('{0}-tick', parameters('namePrefix'))]",
+      "location": "[parameters('location')]",
+      "identity": {
+        "type": "UserAssigned",
+        "userAssignedIdentities": {
+          "[format('{0}', resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-tick', parameters('namePrefix'))))]": {}
+        }
+      },
+      "properties": {
+        "environmentId": "[resourceId('Microsoft.App/managedEnvironments', format('{0}-env', parameters('namePrefix')))]",
+        "workloadProfileName": "Consumption",
+        "configuration": {
+          "triggerType": "Schedule",
+          "replicaTimeout": 120,
+          "replicaRetryLimit": 0,
+          "scheduleTriggerConfig": {
+            "cronExpression": "* * * * *",
+            "parallelism": 1,
+            "replicaCompletionCount": 1
+          },
+          "secrets": [
+            "[__bicep.vaultSecret(reference('vault').vaultUri, 'tick-token', resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-tick', parameters('namePrefix'))))]"
+          ]
+        },
+        "template": {
+          "containers": [
+            {
+              "name": "tick",
+              "image": "[variables('images').web]",
+              "command": [
+                "/bin/sh",
+                "-c",
+                "curl -fsS --max-time 100 -X POST -H \"Authorization: Bearer $OPENNEKO_JOBS_WAKE_TOKEN\" \"$TICK_URL\""
+              ],
+              "resources": {
+                "cpu": "[json('0.25')]",
+                "memory": "0.5Gi"
+              },
+              "env": [
+                {
+                  "name": "OPENNEKO_JOBS_WAKE_TOKEN",
+                  "secretRef": "tick-token"
+                },
+                {
+                  "name": "TICK_URL",
+                  "value": "[format('{0}/internal/tick', format('https://{0}.{1}', variables('webName'), reference('environment').defaultDomain))]"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "dependsOn": [
+        "environment",
+        "readSecrets",
+        "tickIdentity",
+        "vault",
+        "web"
+      ]
+    },
+    "postgres": {
+      "type": "Microsoft.Resources/deployments",
+      "apiVersion": "2025-04-01",
+      "name": "openneko-postgres",
+      "properties": {
+        "expressionEvaluationOptions": {
+          "scope": "inner"
+        },
+        "mode": "Incremental",
+        "parameters": {
+          "name": {
+            "value": "[variables('postgresName')]"
+          },
+          "location": {
+            "value": "[parameters('location')]"
+          },
+          "subnetId": {
+            "value": "[resourceId('Microsoft.Network/virtualNetworks/subnets', format('{0}-net', parameters('namePrefix')), 'database')]"
+          },
+          "privateDnsZoneId": {
+            "value": "[resourceId('Microsoft.Network/privateDnsZones', format('{0}.private.postgres.database.azure.com', variables('postgresName')))]"
+          },
+          "adminLogin": {
+            "value": "neko"
+          },
+          "adminPassword": {
+            "reference": {
+              "keyVault": {
+                "id": "[resourceId('Microsoft.KeyVault/vaults', variables('vaultName'))]"
+              },
+              "secretName": "db-password"
+            }
+          }
+        },
+        "template": {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "contentVersion": "1.0.0.0",
+          "metadata": {
+            "_generator": {
+              "name": "bicep",
+              "version": "0.50.24.23643",
+              "templateHash": "1087757528526117260"
+            }
+          },
+          "parameters": {
+            "name": {
+              "type": "string",
+              "metadata": {
+                "description": "The server name."
+              }
+            },
+            "location": {
+              "type": "string",
+              "metadata": {
+                "description": "The region of the server."
+              }
+            },
+            "subnetId": {
+              "type": "string",
+              "metadata": {
+                "description": "The subnet for the server. It must be delegated to PostgreSQL flexible servers."
+              }
+            },
+            "privateDnsZoneId": {
+              "type": "string",
+              "metadata": {
+                "description": "The private DNS zone of the server."
+              }
+            },
+            "adminLogin": {
+              "type": "string",
+              "metadata": {
+                "description": "The administrator login."
+              }
+            },
+            "adminPassword": {
+              "type": "securestring",
+              "metadata": {
+                "description": "The administrator password."
+              }
+            }
+          },
+          "resources": [
+            {
+              "type": "Microsoft.DBforPostgreSQL/flexibleServers",
+              "apiVersion": "2024-08-01",
+              "name": "[parameters('name')]",
+              "location": "[parameters('location')]",
+              "sku": {
+                "name": "Standard_B2s",
+                "tier": "Burstable"
+              },
+              "properties": {
+                "version": "16",
+                "administratorLogin": "[parameters('adminLogin')]",
+                "administratorLoginPassword": "[parameters('adminPassword')]",
+                "authConfig": {
+                  "passwordAuth": "Enabled",
+                  "activeDirectoryAuth": "Disabled"
+                },
+                "storage": {
+                  "storageSizeGB": 32,
+                  "autoGrow": "Enabled"
+                },
+                "backup": {
+                  "backupRetentionDays": 7,
+                  "geoRedundantBackup": "Disabled"
+                },
+                "highAvailability": {
+                  "mode": "Disabled"
+                },
+                "network": {
+                  "delegatedSubnetResourceId": "[parameters('subnetId')]",
+                  "privateDnsZoneArmResourceId": "[parameters('privateDnsZoneId')]",
+                  "publicNetworkAccess": "Disabled"
+                }
+              }
+            },
+            {
+              "type": "Microsoft.DBforPostgreSQL/flexibleServers/configurations",
+              "apiVersion": "2024-08-01",
+              "name": "[format('{0}/{1}', parameters('name'), 'azure.extensions')]",
+              "properties": {
+                "value": "VECTOR",
+                "source": "user-override"
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.DBforPostgreSQL/flexibleServers', parameters('name'))]"
+              ]
+            },
+            {
+              "type": "Microsoft.DBforPostgreSQL/flexibleServers/databases",
+              "apiVersion": "2024-08-01",
+              "name": "[format('{0}/{1}', parameters('name'), 'neko')]",
+              "properties": {
+                "charset": "UTF8",
+                "collation": "en_US.utf8"
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.DBforPostgreSQL/flexibleServers/configurations', parameters('name'), 'azure.extensions')]",
+                "[resourceId('Microsoft.DBforPostgreSQL/flexibleServers', parameters('name'))]"
+              ]
+            },
+            {
+              "type": "Microsoft.Authorization/locks",
+              "apiVersion": "2020-05-01",
+              "scope": "[resourceId('Microsoft.DBforPostgreSQL/flexibleServers', parameters('name'))]",
+              "name": "openneko-database",
+              "properties": {
+                "level": "CanNotDelete",
+                "notes": "Remove this lock before you delete the OpenNeko database."
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.DBforPostgreSQL/flexibleServers', parameters('name'))]"
+              ]
+            }
+          ],
+          "outputs": {
+            "fqdn": {
+              "type": "string",
+              "value": "[reference(resourceId('Microsoft.DBforPostgreSQL/flexibleServers', parameters('name')), '2024-08-01').fullyQualifiedDomainName]"
+            },
+            "databaseName": {
+              "type": "string",
+              "value": "neko"
+            }
+          }
+        }
+      },
+      "dependsOn": [
+        "databaseZone",
+        "databaseZoneLink",
+        "makeSecrets",
+        "vnet"
+      ]
+    }
+  },
+  "outputs": {
+    "url": {
+      "type": "string",
+      "value": "[if(empty(parameters('customDomain')), format('https://{0}.{1}', variables('webName'), reference('environment').defaultDomain), format('https://{0}', parameters('customDomain')))]"
+    },
+    "appUrl": {
+      "type": "string",
+      "value": "[format('https://{0}.{1}', variables('webName'), reference('environment').defaultDomain)]"
+    },
+    "customDomainVerificationId": {
+      "type": "string",
+      "value": "[reference('environment').customDomainConfiguration.customDomainVerificationId]"
+    },
+    "keyVault": {
+      "type": "string",
+      "value": "[variables('vaultName')]"
+    },
+    "databaseServer": {
+      "type": "string",
+      "value": "[variables('postgresName')]"
+    },
+    "storageAccount": {
+      "type": "string",
+      "value": "[variables('storageName')]"
+    }
+  }
+}
