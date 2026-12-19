@@ -521,6 +521,9 @@ func changesetAuth(source, inputs map[string]any, values map[string]string) (str
 		raw = auth["token"]
 	case auth["type"] == "api_key" && cmpOr(in, "header") == "header":
 		keyName, _ = auth["key_name"].(string)
+		if keyName = strings.TrimSpace(keyName); keyName == "" {
+			return "", "", errors.New("The API key of this source names no header, so OpenNeko does not send it. Add key_name to the source, then retry.")
+		}
 		raw = auth["key_value"]
 	default:
 		return "", "", nil

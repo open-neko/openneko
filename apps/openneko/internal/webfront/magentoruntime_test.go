@@ -818,6 +818,9 @@ func TestChangesetReadSendsTheSourceSignIn(t *testing.T) {
 	if keyName, token, err := changesetAuth(map[string]any{"auth": map[string]any{"type": "api_key", "key_name": "k", "key_in": "query", "key_value": "v"}}, map[string]any{}, values); err != nil || keyName != "" || token != "" {
 		t.Fatalf("a query key gave a sign-in: %q %q %v", keyName, token, err)
 	}
+	if _, token, err := changesetAuth(map[string]any{"auth": map[string]any{"type": "api_key", "key_value": "{{secret.shop.key}}"}}, map[string]any{}, values); err == nil || token != "" {
+		t.Fatalf("a header key with no name was sent: %q %v", token, err)
+	}
 }
 
 func TestChangesetReadFailureUsesPlainWords(t *testing.T) {

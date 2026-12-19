@@ -429,11 +429,14 @@ func validateReferences(artifacts []Artifact) error {
 				source, api := apiSources[jsString(adapter["source"])]
 				auth, _ := source["auth"].(map[string]any)
 				in, _ := auth["key_in"].(string)
+				keyName, _ := auth["key_name"].(string)
 				switch {
 				case !api:
 					err = fmt.Errorf("action artifact %s writes to %s, which is not an API source; a pack writes only to API sources", a.Path, jsString(adapter["source"]))
 				case auth["type"] != "bearer" && (auth["type"] != "api_key" || (in != "" && in != "header")):
 					err = fmt.Errorf("action artifact %s writes to %s, which does not sign in with a bearer token or an API key in a header; a change needs one of them to read the record", a.Path, jsString(adapter["source"]))
+				case auth["type"] == "api_key" && strings.TrimSpace(keyName) == "":
+					err = fmt.Errorf("action artifact %s writes to %s, whose API key has no key_name; name the header that carries the key", a.Path, jsString(adapter["source"]))
 				}
 			}
 			if receipt, ok := adapter["receipt"].(map[string]any); ok && err == nil {

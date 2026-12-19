@@ -35,6 +35,7 @@ func TestChangesetSourceSignsInAsTheRuntimeReads(t *testing.T) {
 		{"an API key in a header", "    auth:\n      type: api_key\n      key_name: x-api-key\n      key_value: \"{{secret.magento.integration_token}}\"\n    read_only: false\n", true},
 		{"an API key in the query", "    auth:\n      type: api_key\n      key_name: key\n      key_in: query\n      key_value: \"{{secret.magento.integration_token}}\"\n    read_only: false\n", false},
 		{"no sign-in", "    read_only: false\n", false},
+		{"an API key with no header name", "    auth:\n      type: api_key\n      key_value: \"{{secret.magento.integration_token}}\"\n    read_only: false\n", false},
 	} {
 		root := filepath.Join(t.TempDir(), "magento")
 		if err := os.CopyFS(root, os.DirFS(repoPath("packs", "magento"))); err != nil {
@@ -53,7 +54,7 @@ func TestChangesetSourceSignsInAsTheRuntimeReads(t *testing.T) {
 			t.Fatal(err)
 		}
 		_, err = LoadBundle(root)
-		if c.loads != (err == nil) || !c.loads && !strings.Contains(err.Error(), "does not sign in with a bearer token or an API key in a header") {
+		if c.loads != (err == nil) || !c.loads && !strings.Contains(err.Error(), "does not sign in with a bearer token or an API key in a header") && !strings.Contains(err.Error(), "has no key_name") {
 			t.Fatalf("%s: %v", c.name, err)
 		}
 	}
