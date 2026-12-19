@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { confirmDialog } from "@/components/ConfirmModal";
+import { Alert, AlertAction, AlertDescription } from "@/components/ui/alert";
 import { ActionGroup } from "@/components/ui/action-group";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -10,7 +11,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Disclosure } from "@/components/ui/disclosure";
 import { Field, Input } from "@/components/ui/field";
 import { LocalDateTime } from "@/components/ui/local-date-time";
-import { Row, RowList } from "@/components/ui/row-list";
+import { RowList } from "@/components/ui/row-list";
 import { Section } from "@/components/ui/section";
 
 type Right = "runWorkflows" | "postMessages" | "actForPeople" | "sendEvents";
@@ -43,8 +44,10 @@ const RIGHT_WORDS: Record<Right, string> = {
 
 async function packApi<T>(path: string, body?: unknown): Promise<T> {
   const response = await fetch(path, body === undefined ? { cache: "no-store" } : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-  const result = await response.json();
-  if (!response.ok) throw new Error(result.error ?? `Request failed (${response.status})`);
+  const result = await response.json().catch(() => null);
+  if (!response.ok || result === null) {
+    throw new Error(response.status < 500 && result?.error ? result.error : "OpenNeko did not answer. Try again in a moment.");
+  }
   return result as T;
 }
 
@@ -73,6 +76,7 @@ function PeopleChoice({ people, chosen, onChange, idPrefix }: {
 export default function PackServiceAccess({ packId }: { packId: string }) {
   const path = `/api/v1/admin/packs/${encodeURIComponent(packId)}/access`;
   const [access, setAccess] = useState<Access | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [issued, setIssued] = useState<Issued | null>(null);
   const [name, setName] = useState("");
@@ -85,9 +89,10 @@ export default function PackServiceAccess({ packId }: { packId: string }) {
     try {
       const next = await packApi<Access>(path);
       setAccess(next);
+      setLoadError(null);
       setRights(current => current.length ? current : next.service?.rights ?? []);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : String(error));
+      setLoadError(error instanceof Error ? error.message : String(error));
     }
   }, [path]);
 
@@ -96,7 +101,17 @@ export default function PackServiceAccess({ packId }: { packId: string }) {
     return () => window.clearTimeout(timer);
   }, [load]);
 
-  const service = access?.service;
+  if (!access) {
+    return <Section level={3} title="Access for this pack's service">
+      {loadError
+        ? <Alert variant="destructive">
+            <AlertDescription>OpenNeko could not read the access keys. {loadError}</AlertDescription>
+            <AlertAction><Button type="button" size="sm" variant="secondary" onClick={() => void load()}>Try again</Button></AlertAction>
+          </Alert>
+        : <p className="text-ui-body-sm text-text2" role="status">Reading the access keys…</p>}
+    </Section>;
+  }
+  const service = access.service;
   if (!service) return null;
 
   async function act<T>(label: string, body: Record<string, unknown>): Promise<T | null> {
@@ -157,9 +172,13 @@ export default function PackServiceAccess({ packId }: { packId: string }) {
     }
   }
 
-  async function copy(text: string) {
-    await navigator.clipboard?.writeText(text);
-    toast.success("Copied.");
+  async function copy(text: string, what: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast.success(`The ${what} is copied.`);
+    } catch {
+      toast.error(`OpenNeko could not copy the ${what}. Select it and copy it yourself.`);
+    }
   }
 
   return <Section
@@ -172,8 +191,8 @@ export default function PackServiceAccess({ packId }: { packId: string }) {
         <p className="text-ui-body-sm font-medium">Copy this key now. OpenNeko does not show it again.</p>
         <code className="break-all text-ui-caption">{issued.token}</code>
         <ActionGroup align="start">
-          <Button type="button" variant="secondary" onClick={() => void copy(issued.token)}>Copy key</Button>
-          {issued.signingSecret ? <Button type="button" variant="secondary" onClick={() => void copy(issued.signingSecret!)}>Copy signing secret</Button> : null}
+          <Button type="button" variant="secondary" onClick={() => void copy(issued.token, "key")}>Copy key</Button>
+          {issued.signingSecret ? <Button type="button" variant="secondary" onClick={() => void copy(issued.signingSecret!, "signing secret")}>Copy signing secret</Button> : null}
           <Button type="button" variant="ghost" onClick={() => setIssued(null)}>Done</Button>
         </ActionGroup>
         <Disclosure title="Connection details">
@@ -192,20 +211,22 @@ export default function PackServiceAccess({ packId }: { packId: string }) {
         {access.keys.map(key => {
           const chosen = edits[key.id] ?? key.people;
           return <li key={key.id} className="grid gap-3 px-4 py-3">
-            <Row
-              title={key.name}
-              meta={<>
-                {key.rights.map(right => RIGHT_WORDS[right]).join(" · ")}
-                <br />
-                Created <LocalDateTime value={key.createdAt} />
-                {key.lastUsedAt ? <> · Last used <LocalDateTime value={key.lastUsedAt} /></> : " · Not used yet"}
-                {key.expiresAt ? <> · Ends <LocalDateTime value={key.expiresAt} /></> : null}
-              </>}
-              trailing={<ActionGroup align="end">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="grid min-w-0 flex-1 basis-64 gap-0.5">
+                <p className="font-medium [overflow-wrap:anywhere]">{key.name}</p>
+                <p className="text-ui-body-sm text-text2">
+                  {key.rights.map(right => RIGHT_WORDS[right]).join(" · ")}
+                  <br />
+                  Created <LocalDateTime value={key.createdAt} />
+                  {key.lastUsedAt ? <> · Last used <LocalDateTime value={key.lastUsedAt} /></> : " · Not used yet"}
+                  {key.expiresAt ? <> · Ends <LocalDateTime value={key.expiresAt} /></> : null}
+                </p>
+              </div>
+              <ActionGroup align="start">
                 <Button type="button" size="sm" variant="secondary" disabled={busy !== null} onClick={() => void rotate(key)}>Replace key</Button>
                 <Button type="button" size="sm" variant="danger" disabled={busy !== null} onClick={() => void revoke(key)}>Stop key</Button>
-              </ActionGroup>}
-            />
+              </ActionGroup>
+            </div>
             {needsPeople(key.rights) ? <Disclosure title="People this service may act for" meta={`${key.people.length} chosen`}>
               <div className="grid gap-3">
                 <PeopleChoice people={access.people} chosen={chosen} idPrefix={`key-${key.id}`} onChange={next => setEdits(current => ({ ...current, [key.id]: next }))} />
@@ -216,7 +237,7 @@ export default function PackServiceAccess({ packId }: { packId: string }) {
             </Disclosure> : null}
           </li>;
         })}
-      </RowList> : <p className="text-ui-body-sm text-text2">No access keys yet.</p>}
+      </RowList> : <p className="text-ui-body-sm text-text2">No access keys yet. Create a key below and give it to the {service.label} service.</p>}
 
       <form onSubmit={create} className="grid gap-4">
         <fieldset disabled={busy !== null} className="grid gap-4">
