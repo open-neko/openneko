@@ -38,6 +38,8 @@ const (
 	proofHeader = "X-OpenNeko-Runner-Proof"
 	maxSkew     = 2 * time.Minute
 	dialTimeout = 15 * time.Second
+	pingEvery   = 20 * time.Second
+	pingTimeout = 15 * time.Second
 
 	chunkBytes = 256 << 10
 	queueDepth = 64
@@ -66,40 +68,30 @@ func sign(secret, side, stamp, nonce string) string {
 	return hex.EncodeToString(mac.Sum(nil))
 }
 
-// Guard accepts the connections of core on the runner service. It refuses a
-// proof that it saw before.
+// Guard accepts the connections of core on the runner service. Each
+// connection gets a fresh challenge, and both proofs cover it, so a proof
+// that someone saw on another connection opens nothing.
 type Guard struct {
 	secret string
-	mu     sync.Mutex
-	seen   map[string]time.Time
 }
 
-func NewGuard(secret string) *Guard {
-	return &Guard{secret: secret, seen: map[string]time.Time{}}
-}
+func NewGuard(secret string) *Guard { return &Guard{secret: secret} }
 
-func (g *Guard) fresh(stamp, nonce string) bool {
+func timely(stamp, nonce string) bool {
 	sec, err := strconv.ParseInt(stamp, 10, 64)
 	if err != nil || len(nonce) < 32 || len(nonce) > 128 {
 		return false
 	}
-	at := time.Unix(sec, 0)
-	if d := time.Since(at); d > maxSkew || d < -maxSkew {
-		return false
+	d := time.Since(time.Unix(sec, 0))
+	return d <= maxSkew && d >= -maxSkew
+}
+
+func randomHex() (string, error) {
+	b := make([]byte, 32)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
 	}
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	now := time.Now()
-	for k, until := range g.seen {
-		if now.After(until) {
-			delete(g.seen, k)
-		}
-	}
-	if _, ok := g.seen[nonce]; ok {
-		return false
-	}
-	g.seen[nonce] = now.Add(2 * maxSkew)
-	return true
+	return hex.EncodeToString(b), nil
 }
 
 // Accept proves the secret to core and opens the link. It writes the
@@ -107,13 +99,33 @@ func (g *Guard) fresh(stamp, nonce string) bool {
 func (g *Guard) Accept(w http.ResponseWriter, r *http.Request) (*Link, error) {
 	stamp, nonce := r.Header.Get(timeHeader), r.Header.Get(nonceHeader)
 	want := sign(g.secret, "core", stamp, nonce)
-	if g.secret == "" || !hmac.Equal([]byte(want), []byte(r.Header.Get(proofHeader))) || !g.fresh(stamp, nonce) {
+	if g.secret == "" || !hmac.Equal([]byte(want), []byte(r.Header.Get(proofHeader))) || !timely(stamp, nonce) {
 		http.Error(w, "the caller did not prove the runner secret", http.StatusUnauthorized)
 		return nil, ErrRefused
 	}
 	w.Header().Set(proofHeader, sign(g.secret, "runner", stamp, nonce))
 	ws, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true, CompressionMode: websocket.CompressionDisabled})
 	if err != nil {
+		return nil, err
+	}
+	challenge, err := randomHex()
+	if err != nil {
+		_ = ws.CloseNow()
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), dialTimeout)
+	defer cancel()
+	if err := ws.Write(ctx, websocket.MessageBinary, []byte(challenge)); err != nil {
+		_ = ws.CloseNow()
+		return nil, err
+	}
+	_, got, err := ws.Read(ctx)
+	if err != nil || !hmac.Equal(got, []byte(sign(g.secret, "core-bind", stamp, nonce+challenge))) {
+		_ = ws.Close(websocket.StatusPolicyViolation, "the caller did not prove the runner secret")
+		return nil, ErrRefused
+	}
+	if err := ws.Write(ctx, websocket.MessageBinary, []byte(sign(g.secret, "runner-bind", stamp, nonce+challenge))); err != nil {
+		_ = ws.CloseNow()
 		return nil, err
 	}
 	return newLink(ws), nil
@@ -125,11 +137,11 @@ func Dial(ctx context.Context, base, secret string) (*Link, error) {
 	if secret == "" {
 		return nil, fmt.Errorf("%s needs %s", URLEnv, SecretEnv)
 	}
-	nb := make([]byte, 32)
-	if _, err := rand.Read(nb); err != nil {
+	nonce, err := randomHex()
+	if err != nil {
 		return nil, err
 	}
-	nonce, stamp := hex.EncodeToString(nb), strconv.FormatInt(time.Now().Unix(), 10)
+	stamp := strconv.FormatInt(time.Now().Unix(), 10)
 	h := http.Header{}
 	h.Set(timeHeader, stamp)
 	h.Set(nonceHeader, nonce)
@@ -144,6 +156,21 @@ func Dial(ctx context.Context, base, secret string) (*Link, error) {
 		return nil, fmt.Errorf("the agent runner service does not answer: %w", err)
 	}
 	if !hmac.Equal([]byte(res.Header.Get(proofHeader)), []byte(sign(secret, "runner", stamp, nonce))) {
+		_ = ws.CloseNow()
+		return nil, ErrRefused
+	}
+	_, challenge, err := ws.Read(dctx)
+	if err != nil || len(challenge) != 64 {
+		_ = ws.CloseNow()
+		return nil, ErrRefused
+	}
+	bound := nonce + string(challenge)
+	if err := ws.Write(dctx, websocket.MessageBinary, []byte(sign(secret, "core-bind", stamp, bound))); err != nil {
+		_ = ws.CloseNow()
+		return nil, ErrRefused
+	}
+	_, proof, err := ws.Read(dctx)
+	if err != nil || !hmac.Equal(proof, []byte(sign(secret, "runner-bind", stamp, bound))) {
 		_ = ws.CloseNow()
 		return nil, ErrRefused
 	}
@@ -167,7 +194,29 @@ func newLink(ws *websocket.Conn) *Link {
 	l.Turn = &Channel{link: l, id: channelTurn, in: make(chan []byte, queueDepth)}
 	l.Door = &Channel{link: l, id: channelDoor, in: make(chan []byte, queueDepth)}
 	go l.read()
+	go l.ping()
 	return l
+}
+
+// ping keeps a quiet link open through the idle limits of load balancers,
+// and ends the link when the other side stops answering.
+func (l *Link) ping() {
+	tick := time.NewTicker(pingEvery)
+	defer tick.Stop()
+	for {
+		select {
+		case <-l.ctx.Done():
+			return
+		case <-tick.C:
+		}
+		ctx, cancel := context.WithTimeout(l.ctx, pingTimeout)
+		err := l.ws.Ping(ctx)
+		cancel()
+		if err != nil {
+			_ = l.Close()
+			return
+		}
+	}
 }
 
 func (l *Link) read() {

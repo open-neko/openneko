@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/coder/websocket"
+
 	"github.com/open-neko/neko/apps/openneko/internal/testsock"
 )
 
@@ -27,7 +29,7 @@ func TestDialRefusesAWrongSecretOnEachSide(t *testing.T) {
 		t.Fatalf("a wrong core secret: %v", err)
 	}
 	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _ = (&Guard{secret: "other", seen: map[string]time.Time{}}).acceptWithout(w, r)
+		_, _ = (&Guard{secret: "other"}).acceptWithout(w, r)
 	}))
 	defer fake.Close()
 	if _, err := Dial(context.Background(), fake.URL, "shared"); !errors.Is(err, ErrRefused) {
@@ -41,18 +43,43 @@ func (g *Guard) acceptWithout(w http.ResponseWriter, r *http.Request) (*Link, er
 	return g.Accept(w, r)
 }
 
-func TestGuardRefusesAProofThatItSaw(t *testing.T) {
-	g := NewGuard("s")
-	stamp := time.Now().Unix()
-	nonce := strings.Repeat("a", 32)
-	if !g.fresh(itoa(stamp), nonce) {
-		t.Fatal("a new proof was refused")
+func TestACapturedHandshakeOpensNoOtherConnection(t *testing.T) {
+	accepted := make(chan error, 4)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		link, err := NewGuard("shared").Accept(w, r)
+		if link != nil {
+			_ = link.Close()
+		}
+		accepted <- err
+	}))
+	defer srv.Close()
+	stamp := itoa(time.Now().Unix())
+	nonce := strings.Repeat("a", 64)
+	h := http.Header{}
+	h.Set(timeHeader, stamp)
+	h.Set(nonceHeader, nonce)
+	h.Set(proofHeader, sign("shared", "core", stamp, nonce))
+	ctx := context.Background()
+	replay := func(answer func(challenge string) []byte) error {
+		ws, _, err := websocket.Dial(ctx, srv.URL+TurnPath, &websocket.DialOptions{HTTPHeader: h})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer ws.CloseNow()
+		_, challenge, err := ws.Read(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = ws.Write(ctx, websocket.MessageBinary, answer(string(challenge)))
+		_, _, _ = ws.Read(ctx)
+		return <-accepted
 	}
-	if g.fresh(itoa(stamp), nonce) {
-		t.Fatal("a proof was accepted twice")
+	var first string
+	if err := replay(func(c string) []byte { first = c; return []byte(sign("shared", "core-bind", stamp, nonce+c)) }); err != nil {
+		t.Fatalf("the first connection: %v", err)
 	}
-	if g.fresh(itoa(stamp-600), strings.Repeat("b", 32)) {
-		t.Fatal("an old proof was accepted")
+	if err := replay(func(string) []byte { return []byte(sign("shared", "core-bind", stamp, nonce+first)) }); !errors.Is(err, ErrRefused) {
+		t.Fatalf("a replayed handshake opened a link: %v", err)
 	}
 }
 

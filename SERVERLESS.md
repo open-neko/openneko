@@ -233,11 +233,20 @@ secret in `openneko runner`. Then:
 
 - Web opens one WebSocket connection to `/internal/runner/turn` for each
   turn. Web sends the time, a fresh random value and a proof made from the
-  secret. The runner checks the proof, refuses a value that it saw before,
-  and answers with its own proof. Web checks that proof before it sends
-  anything. The secret never goes over the network.
+  secret. The runner checks the proof and sends a fresh challenge on the
+  new connection. Web answers with a proof that covers the challenge, and
+  the runner answers with its own. Web checks that proof before it sends
+  anything. So a proof that someone saw on one connection opens no other
+  connection, on any copy of the runner. The secret never goes over the
+  network.
 - The proof does not hide the content of the connection. Use an https
-  address, or a private network of the platform.
+  address, or a private network of the platform. The templates use plain
+  HTTP inside the private network: on AWS and Azure only web can reach the
+  runner port, and on Cloud Run the runner takes internal traffic only.
+- Both sides send a WebSocket ping every 20 seconds, so an idle limit of a
+  load balancer does not end a quiet turn. When the link drops, the turn
+  ends as failed with a plain message. OpenNeko does not run that turn
+  again, so no tool call runs twice.
 - Web sends the start frame, then the files of the turn's folders. The
   runner writes them into a folder of its own and puts its folder paths in
   place of the paths of web, in each frame in both directions.
