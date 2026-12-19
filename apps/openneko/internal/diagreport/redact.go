@@ -55,7 +55,7 @@ var (
 	secretKV  = regexp.MustCompile(`(?i)\b([a-z_-]*(?:password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|credential|cookie|session|authorization)[a-z_-]*)(\s*[:=]\s*)("[^"]*"|'[^']*'|[^\s,;&]+)`)
 	keyShape  = regexp.MustCompile(`\b(sk-[A-Za-z0-9_-]{8,}|sk_(?:live|test)_[A-Za-z0-9]{8,}|gh[pousr]_[A-Za-z0-9]{16,}|github_pat_[A-Za-z0-9_]{20,}|xox[abprs]-[A-Za-z0-9-]{8,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{20,}|ya29\.[A-Za-z0-9._-]+|eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*)`)
 	email     = regexp.MustCompile(`(?i)[a-z0-9._%+-]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}`)
-	opaque    = regexp.MustCompile(`[A-Za-z0-9+/_-]{32,}={0,2}`)
+	opaque    = regexp.MustCompile(`[A-Za-z0-9+/_=-]{32,}`)
 	quoted    = regexp.MustCompile("(^|[^A-Za-z])(\"[^\"]*\"|'[^']*'|`[^`]*`|“[^”]*”|‘[^’]*’|«[^»]*»)")
 	jsonish   = regexp.MustCompile(`[\[{][^\[\]{}]*[\]}]`)
 	homePath  = regexp.MustCompile(`(?i)(/Users|/home|[A-Z]:\\Users)[/\\][^/\\\s:]+`)
@@ -139,7 +139,21 @@ func (r *Redactor) Clean(kind Kind, value string) string {
 		}
 		return r.HostCode(m)
 	})
-	s = opaque.ReplaceAllString(s, "[secret]")
+	s = opaque.ReplaceAllStringFunc(s, func(m string) string {
+		digits, letters := 0, 0
+		for _, c := range m {
+			switch {
+			case c >= '0' && c <= '9':
+				digits++
+			case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z':
+				letters++
+			}
+		}
+		if digits >= 6 && letters >= 6 {
+			return "[secret]"
+		}
+		return m
+	})
 	s = strings.TrimSpace(spaces.ReplaceAllString(s, " "))
 	limit := factLimit
 	if kind == Text {

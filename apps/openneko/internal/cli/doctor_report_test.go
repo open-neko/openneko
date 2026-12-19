@@ -41,7 +41,7 @@ func TestDoctorReportHoldsNoSecret(t *testing.T) {
 	t.Cleanup(stop)
 	t.Setenv(webAdminSocketEnv, socket)
 
-	cmd := withDoctorReport(&cobra.Command{Use: "doctor", RunE: func(c *cobra.Command, _ []string) error {
+	cmd := withDoctorReport(&cobra.Command{Use: "doctor", Args: cobra.NoArgs, RunE: func(c *cobra.Command, _ []string) error {
 		fmt.Fprintln(c.OutOrStdout(), "database: FAIL — dial postgres://neko:s3cr3t-db-pass@erp.acme-fake.example:5432/x")
 		fmt.Fprintln(c.OutOrStdout(), "serverless: missing — NEKO_SECRET_KEY=abcd-fake-key-1234 for jane.doe@acme-fake.example")
 		fmt.Fprintln(c.OutOrStdout(), "data: erp.acme-fake.example refused the connection")
@@ -50,7 +50,7 @@ func TestDoctorReportHoldsNoSecret(t *testing.T) {
 	out := filepath.Join(t.TempDir(), "report.txt")
 	var stdout bytes.Buffer
 	cmd.SetOut(&stdout)
-	cmd.SetArgs([]string{"--report=" + out})
+	cmd.SetArgs([]string{"--report", out})
 	if err := cmd.Execute(); err != nil {
 		t.Fatal(err)
 	}

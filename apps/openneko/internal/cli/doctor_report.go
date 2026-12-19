@@ -37,10 +37,22 @@ func withDoctorReport(cmd *cobra.Command) *cobra.Command {
 	var path string
 	cmd.Flags().StringVar(&path, "report", "", "Write a diagnosis report with no secrets to this file (default: a new file in this folder). Read it before you send it.")
 	cmd.Flags().Lookup("report").NoOptDefVal = "auto"
-	run := cmd.RunE
+	run, check := cmd.RunE, cmd.Args
+	cmd.Args = func(c *cobra.Command, args []string) error {
+		if path == "auto" && len(args) == 1 {
+			return nil
+		}
+		if check == nil {
+			return nil
+		}
+		return check(c, args)
+	}
 	cmd.RunE = func(c *cobra.Command, args []string) error {
 		if path == "" {
 			return run(c, args)
+		}
+		if path == "auto" && len(args) == 1 {
+			path, args = args[0], nil
 		}
 		return writeDoctorReport(c, args, run, path, time.Now())
 	}
