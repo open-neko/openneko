@@ -10,6 +10,7 @@ import (
 	"log"
 	"math"
 	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -21,6 +22,7 @@ import (
 	"unicode/utf16"
 
 	"github.com/open-neko/neko/apps/openneko/internal/llm"
+	"github.com/open-neko/neko/apps/openneko/internal/runnerlink"
 	"github.com/open-neko/openneko/apps/ax-harness/keydoor"
 )
 
@@ -537,7 +539,11 @@ func runAxOnce(ctx context.Context, cfg *llm.AxBackendConfig, o axTurnOptions, n
 	start := jsObjOf("type", "start", "environ", stringsAny(environ), "spec", spec, "bridge", bridge,
 		"model_key_env", "MODEL_API_KEY", "model_keys", modelKeys)
 
-	turn, err := dialAxTurn(ctx, o.Socket, start, bridgeTools(bridge, o.Tools))
+	var door http.Handler
+	if o.Door != nil {
+		door = o.Door
+	}
+	turn, err := dialAxTurn(ctx, o.Socket, start, bridgeTools(bridge, o.Tools), door)
 	if err != nil {
 		return axTurnOutcome{}, err
 	}
@@ -783,7 +789,7 @@ func bridgeTools(bridge bool, tools *toolServer) *toolServer {
 // axServeTurn is one connection to serve's socket. Hanging up cancels the
 // turn in serve.
 type axServeTurn struct {
-	conn     net.Conn
+	conn     io.ReadWriteCloser
 	frames   chan json.RawMessage
 	mu       sync.Mutex
 	diag     strings.Builder
@@ -797,14 +803,25 @@ type axServeTurn struct {
 	unwatch  func() bool
 }
 
-func dialAxTurn(ctx context.Context, socket string, start *jsObj, tools *toolServer) (*axServeTurn, error) {
-	if socket == "" {
-		return nil, errors.New("openneko serve unavailable: no serve socket is set")
-	}
-	var d net.Dialer
-	conn, err := d.DialContext(ctx, "unix", socket)
-	if err != nil {
-		return nil, fmt.Errorf("openneko serve unavailable: %w", err)
+func dialAxTurn(ctx context.Context, socket string, start *jsObj, tools *toolServer, door http.Handler) (*axServeTurn, error) {
+	var conn io.ReadWriteCloser
+	remote := runnerlink.Remote()
+	if remote {
+		turn, err := runnerlink.DialTurn(ctx, runnerlink.URL(), runnerlink.Secret(), []byte(jsStringify(start, false)), door)
+		if err != nil {
+			return nil, fmt.Errorf("the agent runner service is unavailable: %w", err)
+		}
+		conn = turn
+	} else {
+		if socket == "" {
+			return nil, errors.New("openneko serve unavailable: no serve socket is set")
+		}
+		var d net.Dialer
+		unix, err := d.DialContext(ctx, "unix", socket)
+		if err != nil {
+			return nil, fmt.Errorf("openneko serve unavailable: %w", err)
+		}
+		conn = unix
 	}
 	t := &axServeTurn{conn: conn, frames: make(chan json.RawMessage, 64)}
 	toolCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
@@ -829,9 +846,11 @@ func dialAxTurn(ctx context.Context, socket string, start *jsObj, tools *toolSer
 		t.mu.Unlock()
 		t.stop()
 	})
-	if err := send(start); err != nil {
-		t.stop()
-		return nil, fmt.Errorf("openneko serve unavailable: %w", err)
+	if !remote {
+		if err := send(start); err != nil {
+			t.stop()
+			return nil, fmt.Errorf("openneko serve unavailable: %w", err)
+		}
 	}
 	go t.read()
 	return t, nil

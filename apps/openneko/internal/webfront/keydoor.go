@@ -8,6 +8,7 @@ import (
 	"os"
 
 	"github.com/open-neko/neko/apps/openneko/internal/llm"
+	"github.com/open-neko/neko/apps/openneko/internal/runnerlink"
 	"github.com/open-neko/openneko/apps/ax-harness/keydoor"
 )
 
@@ -38,7 +39,13 @@ func (a *API) keyDoor(socket string) (*llm.KeyDoor, error) {
 	a.doorMu.Lock()
 	defer a.doorMu.Unlock()
 	if socket == "" {
-		return nil, errors.New("the key door needs the serve socket")
+		if !runnerlink.Remote() {
+			return nil, errors.New("the key door needs the serve socket")
+		}
+		if a.Door == nil {
+			a.Door = a.newKeyDoor()
+		}
+		return a.Door, nil
 	}
 	path := keydoor.SocketPath(os.Getenv, socket)
 	if a.Door != nil && a.doorPath == path {

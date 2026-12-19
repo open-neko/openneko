@@ -20,6 +20,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/open-neko/neko/apps/openneko/internal/llm"
+	"github.com/open-neko/neko/apps/openneko/internal/runnerlink"
 	"github.com/open-neko/neko/apps/openneko/internal/secretenv"
 	"github.com/open-neko/openneko/apps/ax-harness/embedding"
 	"github.com/open-neko/openneko/apps/ax-harness/sandbox"
@@ -597,7 +598,15 @@ const agentRuntimeUnavailable = "The agent runtime (openneko serve) is unavailab
 // agentRuntimeReady is verifyAgentRuntimeReady(): serve answers on its
 // socket and the org's model keys load.
 func (a *API) agentRuntimeReady(ctx context.Context, orgID string) error {
-	if socket := a.serveSocket(); socket != "" {
+	if runnerlink.Remote() {
+		dialCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
+		conn, err := dialAgentStatus(dialCtx, "")
+		if err != nil {
+			return fmt.Errorf("the agent runner service is unavailable: %w", err)
+		}
+		_ = conn.Close()
+	} else if socket := a.serveSocket(); socket != "" {
 		dialCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 		defer cancel()
 		var d net.Dialer
