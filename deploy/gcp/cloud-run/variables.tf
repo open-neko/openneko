@@ -20,6 +20,17 @@ variable "name_prefix" {
   }
 }
 
+variable "image_digests" {
+  description = "Optional. The sha256 digest of each image: web, serve and cli. A digest pins the image, so a moved tag does not change it."
+  type        = map(string)
+  default     = {}
+
+  validation {
+    condition     = alltrue([for k, v in var.image_digests : contains(["web", "serve", "cli"], k) && can(regex("^sha256:[0-9a-f]{64}$", v))])
+    error_message = "Use the keys web, serve and cli, each with a value sha256:<64 hex digits>."
+  }
+}
+
 variable "image_tag" {
   description = "The OpenNeko release to run."
   type        = string

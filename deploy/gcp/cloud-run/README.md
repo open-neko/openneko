@@ -56,6 +56,7 @@ when you need more copies of web.
 | `image_tag` | `v7.3.2` | The OpenNeko release. |
 | `domain` | empty | Optional. Your own domain. Empty uses the run.app address. |
 | `image_registry` | empty | Advanced. A registry folder with the images. |
+| `image_digests` | empty | Advanced. The digest of each image (`web`, `serve`, `cli`). A digest pins the image. |
 | `runner_service` | `false` | Advanced. The agent runner as a service of its own. |
 | `deletion_protection` | `true` | Protects the database and the service. |
 
@@ -87,6 +88,16 @@ terraform apply -var project_id=<your-project>
 
 Terraform keeps the generated secrets in its state. Keep the state in a
 private bucket with restricted access, or use Infrastructure Manager.
+
+## First install checklist
+
+- Pin the images. A release tag can move. Get the digest of each image
+  with `docker buildx imagetools inspect ghcr.io/open-neko/neko-web:<tag>`
+  (and `neko-serve`, `neko-cli`), and give the three digests in `image_digests`.
+- Cloud Run starts web before `serve-keys` has written the serve login,
+  because `serve-keys` has no port for a startup probe. Serve waits up to
+  60 seconds for the login. When serve stops with "the serve credentials
+  are not in /credentials", read the log of `serve-keys`.
 
 ## After the install
 

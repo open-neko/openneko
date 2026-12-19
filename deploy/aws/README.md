@@ -49,6 +49,7 @@ AWS update steps.
 | `DomainName` | none | The domain for OpenNeko. The load balancer needs it for TLS. |
 | `HostedZoneId` | empty | Optional. A Route 53 zone of the domain. |
 | `ImageRepository` | `ghcr.io/open-neko` | Advanced. The registry folder with the images. |
+| `WebImageDigest`, `ServeImageDigest`, `CliImageDigest` | empty | Advanced. The digest of each image. A digest pins the image. |
 
 The region is the region of the stack. The model provider key is not an
 input. The administrator adds it in OpenNeko after the install.
@@ -84,6 +85,16 @@ aws cloudformation deploy --template-file openneko.yaml --stack-name openneko \
   --capabilities CAPABILITY_IAM \
   --parameter-overrides DomainName=<your-domain> HostedZoneId=<zone-id>
 ```
+
+## First install checklist
+
+- Pin the images. A release tag can move. Get the digest of each image
+  with `docker buildx imagetools inspect ghcr.io/open-neko/neko-web:<tag>`
+  (and `neko-serve`, `neko-cli`), and give the three digests in `WebImageDigest`, `ServeImageDigest` and `CliImageDigest`.
+- The `setup` container of the data task writes the first DeepORG
+  configuration into the database from the seed in the serve image. Serve
+  starts only after it ends with success. When the data task stops, read
+  the log of `setup` first.
 
 ## After the install
 

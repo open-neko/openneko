@@ -14,9 +14,11 @@ locals {
 
   registry = var.image_registry != "" ? trimsuffix(var.image_registry, "/") : "${var.region}-docker.pkg.dev/${var.project_id}/${google_artifact_registry_repository.ghcr[0].repository_id}/open-neko"
   images = {
-    web   = "${local.registry}/neko-web:${var.image_tag}"
-    serve = "${local.registry}/neko-serve:${var.image_tag}"
-    cli   = "${local.registry}/neko-cli:${var.image_tag}"
+    for role in ["web", "serve", "cli"] : role => (
+      contains(keys(var.image_digests), role)
+      ? "${local.registry}/neko-${role}@${var.image_digests[role]}"
+      : "${local.registry}/neko-${role}:${var.image_tag}"
+    )
   }
 
   service_name = "${var.name_prefix}-web"

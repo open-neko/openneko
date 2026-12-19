@@ -25,7 +25,8 @@ bicep build main.bicep --outfile mainTemplate.json
   - `data` (`openneko serve` with DeepORG) with internal TCP ingress on 8090
     and 8081. Max 1 replica.
 - The `runner` app (`openneko runner`) in a second, internal environment
-  in a subnet of its own, with internal TCP ingress on 8095. Web reaches it
+  in a subnet of its own, with TCP ingress on 8095. The environment is
+  internal, so only the virtual network reaches it. Web reaches it
   at `http://<prefix>-runner.<runner environment domain>:8095` through a
   private DNS zone. The network rules of that subnet let in only web on
   port 8095. They stop the runner from reaching the rest of the network,
@@ -59,6 +60,7 @@ the Azure update steps.
 | `imageTag` | `v7.3.2` | The OpenNeko release. |
 | `customDomain` | empty | Optional. Your own domain, after you bind it. |
 | `imageRepository` | `ghcr.io/open-neko` | Advanced. The registry folder with the images. |
+| `imageDigests` | empty | Advanced. The digest of each image (`web`, `serve`, `cli`). A digest pins the image. |
 
 The model provider key is not an input. The administrator adds it in
 OpenNeko after the install.
@@ -86,6 +88,20 @@ Use the Azure portal form, or:
 az group create --name openneko --location eastus
 az deployment group create --resource-group openneko --template-file main.bicep
 ```
+
+## First install checklist
+
+- Pin the images. A release tag can move. Get the digest of each image
+  with `docker buildx imagetools inspect ghcr.io/open-neko/neko-web:<tag>`
+  (and `neko-serve`, `neko-cli`), and give the three digests in `imageDigests`.
+- Key Vault roles can take some minutes to reach Key Vault. When the first
+  deployment stops with a Key Vault secret error in web, data or the tick
+  job, run the same deployment again. The runner gets its secret from the
+  deployment and does not wait for a role.
+- Web reaches the runner by its full name through a private DNS zone. Web
+  reaches the data app by its short name `http://<prefix>-data:8090` with
+  TCP ingress. After the first deployment, open the diagnosis report in
+  the settings and confirm that the data service answers.
 
 ## After the install
 

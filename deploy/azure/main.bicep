@@ -17,6 +17,9 @@ param customDomain string = ''
 @description('The registry folder that holds the OpenNeko images.')
 param imageRepository string = 'ghcr.io/open-neko'
 
+@description('Optional. The sha256 digest of each image: web, serve and cli. A digest pins the image, so a moved tag does not change it.')
+param imageDigests object = {}
+
 var suffix = uniqueString(resourceGroup().id)
 var vaultName = take('${namePrefix}-${suffix}', 24)
 var storageName = '${take(toLower(replace(namePrefix, '-', '')), 11)}${suffix}'
@@ -28,9 +31,9 @@ var bucketContainer = 'openneko'
 var graphjinConfig = '/config/graphjin/agentic.yml'
 var agentRuns = '/var/lib/openneko/agent-runs'
 var images = {
-  web: '${imageRepository}/neko-web:${imageTag}'
-  serve: '${imageRepository}/neko-serve:${imageTag}'
-  cli: '${imageRepository}/neko-cli:${imageTag}'
+  web: contains(imageDigests, 'web') ? '${imageRepository}/neko-web@${imageDigests.web}' : '${imageRepository}/neko-web:${imageTag}'
+  serve: contains(imageDigests, 'serve') ? '${imageRepository}/neko-serve@${imageDigests.serve}' : '${imageRepository}/neko-serve:${imageTag}'
+  cli: contains(imageDigests, 'cli') ? '${imageRepository}/neko-cli@${imageDigests.cli}' : '${imageRepository}/neko-cli:${imageTag}'
 }
 var generatedSecrets = [
   'db-password'

@@ -16,6 +16,7 @@ import (
 	"github.com/open-neko/neko/apps/openneko/internal/datarole"
 	"github.com/open-neko/neko/apps/openneko/internal/files"
 	"github.com/open-neko/neko/apps/openneko/internal/filestore"
+	"github.com/open-neko/neko/apps/openneko/internal/llm"
 	"github.com/open-neko/neko/apps/openneko/internal/native"
 	"github.com/open-neko/neko/apps/openneko/internal/secretenv"
 	"github.com/open-neko/neko/apps/openneko/internal/statestore"
@@ -53,6 +54,11 @@ func newServeCmd() *cobra.Command {
 			}
 			if credentials == "" && !handed && !development {
 				return errors.New("openneko serve needs its credentials from `openneko serve-init` in production mode, so that no part of serve holds the secret-key or the main database login")
+			}
+			if credentials != "" && !handed && llm.InContainer() {
+				if err := waitServeCredentials(cmd.Context(), credentials, serveCredentialsWait); err != nil {
+					return err
+				}
 			}
 			key, dsn, err := serveKeyAndDatabase(credentials, handed)
 			if err != nil {

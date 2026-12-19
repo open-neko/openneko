@@ -18,6 +18,9 @@ Metadata:
           default: Advanced
         Parameters:
           - ImageRepository
+          - WebImageDigest
+          - ServeImageDigest
+          - CliImageDigest
     ParameterLabels:
       NamePrefix:
         default: Name prefix
@@ -53,9 +56,27 @@ Parameters:
     Type: String
     Default: ghcr.io/open-neko
     Description: The registry folder that holds the OpenNeko images.
+  WebImageDigest:
+    Type: String
+    Default: ""
+    AllowedPattern: "^(sha256:[0-9a-f]{64})?$"
+    Description: Optional. The sha256 digest of the web image. A digest pins the image, so a moved tag does not change it.
+  ServeImageDigest:
+    Type: String
+    Default: ""
+    AllowedPattern: "^(sha256:[0-9a-f]{64})?$"
+    Description: Optional. The sha256 digest of the serve image.
+  CliImageDigest:
+    Type: String
+    Default: ""
+    AllowedPattern: "^(sha256:[0-9a-f]{64})?$"
+    Description: Optional. The sha256 digest of the cli image.
 
 Conditions:
   HasZone: !Not [!Equals [!Ref HostedZoneId, ""]]
+  HasWebDigest: !Not [!Equals [!Ref WebImageDigest, ""]]
+  HasServeDigest: !Not [!Equals [!Ref ServeImageDigest, ""]]
+  HasCliDigest: !Not [!Equals [!Ref CliImageDigest, ""]]
 
 Resources:
   Vpc:
@@ -662,7 +683,7 @@ Resources:
       TaskRoleArn: !GetAtt WebTaskRole.Arn
       ContainerDefinitions:
         - Name: migrate
-          Image: !Sub "${ImageRepository}/neko-cli:${ImageTag}"
+          Image: !If [HasCliDigest, !Sub "${ImageRepository}/neko-cli@${CliImageDigest}", !Sub "${ImageRepository}/neko-cli:${ImageTag}"]
           Essential: false
           Command:
             - migrate
@@ -689,7 +710,7 @@ Resources:
               awslogs-region: !Ref AWS::Region
               awslogs-stream-prefix: web
         - Name: web
-          Image: !Sub "${ImageRepository}/neko-web:${ImageTag}"
+          Image: !If [HasWebDigest, !Sub "${ImageRepository}/neko-web@${WebImageDigest}", !Sub "${ImageRepository}/neko-web:${ImageTag}"]
           Essential: true
           StopTimeout: 30
           DependsOn:
@@ -764,7 +785,7 @@ Resources:
       ExecutionRoleArn: !GetAtt RunnerExecutionRole.Arn
       ContainerDefinitions:
         - Name: runner
-          Image: !Sub "${ImageRepository}/neko-serve:${ImageTag}"
+          Image: !If [HasServeDigest, !Sub "${ImageRepository}/neko-serve@${ServeImageDigest}", !Sub "${ImageRepository}/neko-serve:${ImageTag}"]
           Essential: true
           StopTimeout: 30
           Command:
@@ -805,7 +826,7 @@ Resources:
         - Name: credentials
       ContainerDefinitions:
         - Name: migrate
-          Image: !Sub "${ImageRepository}/neko-cli:${ImageTag}"
+          Image: !If [HasCliDigest, !Sub "${ImageRepository}/neko-cli@${CliImageDigest}", !Sub "${ImageRepository}/neko-cli:${ImageTag}"]
           Essential: false
           Command:
             - migrate
@@ -832,7 +853,7 @@ Resources:
               awslogs-region: !Ref AWS::Region
               awslogs-stream-prefix: data
         - Name: setup
-          Image: !Sub "${ImageRepository}/neko-serve:${ImageTag}"
+          Image: !If [HasServeDigest, !Sub "${ImageRepository}/neko-serve@${ServeImageDigest}", !Sub "${ImageRepository}/neko-serve:${ImageTag}"]
           Essential: false
           Command:
             - serve-init
@@ -872,7 +893,7 @@ Resources:
               awslogs-region: !Ref AWS::Region
               awslogs-stream-prefix: data
         - Name: serve-keys
-          Image: !Sub "${ImageRepository}/neko-serve:${ImageTag}"
+          Image: !If [HasServeDigest, !Sub "${ImageRepository}/neko-serve@${ServeImageDigest}", !Sub "${ImageRepository}/neko-serve:${ImageTag}"]
           Essential: true
           Command:
             - serve-init
@@ -930,7 +951,7 @@ Resources:
               awslogs-region: !Ref AWS::Region
               awslogs-stream-prefix: data
         - Name: serve
-          Image: !Sub "${ImageRepository}/neko-serve:${ImageTag}"
+          Image: !If [HasServeDigest, !Sub "${ImageRepository}/neko-serve@${ServeImageDigest}", !Sub "${ImageRepository}/neko-serve:${ImageTag}"]
           Essential: true
           StopTimeout: 30
           Command:

@@ -431,10 +431,11 @@ WebSockets. Lambda keeps no process between calls.
   ingress to web. Web 1 CPU, 2 GiB; serve 1 CPU, 2 GiB. Min 1, max 1.
 - More copies: three container apps.
   - web: external ingress on 8080, min 1, max as needed.
-  - runner: in an internal environment and a subnet of its own, internal
-    TCP ingress on 8095, min 1, max as needed. The network rules of that
-    subnet let in only web, and stop the runner from reaching the database,
-    the data service, the storage account and the key vault.
+  - runner: in an internal environment and a subnet of its own, TCP
+    ingress on 8095 that only the virtual network reaches, min 1, max as
+    needed. The network rules of that subnet let in only web, and stop the
+    runner from reaching the database, the data service, the storage
+    account and the key vault.
   - data: serve-init as an init container and serve, internal ingress on
     8090, an additional TCP port 8081 for DeepORG, min 1, max 1.
 - Concurrency: HTTP scale rule of 80 requests.

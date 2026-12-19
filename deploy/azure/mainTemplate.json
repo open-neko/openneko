@@ -6,7 +6,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.50.24.23643",
-      "templateHash": "3646177506217459684"
+      "templateHash": "12683087526348196275"
     }
   },
   "functions": [
@@ -77,6 +77,13 @@
       "metadata": {
         "description": "The registry folder that holds the OpenNeko images."
       }
+    },
+    "imageDigests": {
+      "type": "object",
+      "defaultValue": {},
+      "metadata": {
+        "description": "Optional. The sha256 digest of each image: web, serve and cli. A digest pins the image, so a moved tag does not change it."
+      }
     }
   },
   "variables": {
@@ -91,9 +98,9 @@
     "graphjinConfig": "/config/graphjin/agentic.yml",
     "agentRuns": "/var/lib/openneko/agent-runs",
     "images": {
-      "web": "[format('{0}/neko-web:{1}', parameters('imageRepository'), parameters('imageTag'))]",
-      "serve": "[format('{0}/neko-serve:{1}', parameters('imageRepository'), parameters('imageTag'))]",
-      "cli": "[format('{0}/neko-cli:{1}', parameters('imageRepository'), parameters('imageTag'))]"
+      "web": "[if(contains(parameters('imageDigests'), 'web'), format('{0}/neko-web@{1}', parameters('imageRepository'), parameters('imageDigests').web), format('{0}/neko-web:{1}', parameters('imageRepository'), parameters('imageTag')))]",
+      "serve": "[if(contains(parameters('imageDigests'), 'serve'), format('{0}/neko-serve@{1}', parameters('imageRepository'), parameters('imageDigests').serve), format('{0}/neko-serve:{1}', parameters('imageRepository'), parameters('imageTag')))]",
+      "cli": "[if(contains(parameters('imageDigests'), 'cli'), format('{0}/neko-cli@{1}', parameters('imageRepository'), parameters('imageDigests').cli), format('{0}/neko-cli:{1}', parameters('imageRepository'), parameters('imageTag')))]"
     },
     "generatedSecrets": [
       "db-password",
@@ -1304,7 +1311,7 @@
             "_generator": {
               "name": "bicep",
               "version": "0.50.24.23643",
-              "templateHash": "9145491831416915153"
+              "templateHash": "1638278450562951139"
             }
           },
           "parameters": {
@@ -1357,7 +1364,7 @@
                 "configuration": {
                   "activeRevisionsMode": "Single",
                   "ingress": {
-                    "external": false,
+                    "external": true,
                     "transport": "tcp",
                     "targetPort": 8095,
                     "exposedPort": 8095

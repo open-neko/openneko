@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/spf13/cobra"
@@ -333,6 +334,28 @@ func checkServeCredentials(dir string) error {
 		}
 	}
 	return nil
+}
+
+const serveCredentialsWait = 60 * time.Second
+
+// waitServeCredentials waits until the serve-init container has written
+// each credential to dir, at most limit.
+func waitServeCredentials(ctx context.Context, dir string, limit time.Duration) error {
+	ctx, cancel := context.WithTimeout(ctx, limit)
+	defer cancel()
+	tick := time.NewTicker(250 * time.Millisecond)
+	defer tick.Stop()
+	for {
+		err := checkServeCredentials(dir)
+		if err == nil {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("the serve credentials are not in %s after %s: %w", dir, limit, err)
+		case <-tick.C:
+		}
+	}
 }
 
 func serveCredentialsHanded() bool {
