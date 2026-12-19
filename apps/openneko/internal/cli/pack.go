@@ -63,6 +63,7 @@ func newPackCmd() *cobra.Command {
 		newPackConfigureCmd(),
 		newPackUpgradeCmd(),
 		newPackUninstallCmd(),
+		newPackAccessCmd(),
 	)
 	return cmd
 }
