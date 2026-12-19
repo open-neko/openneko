@@ -173,23 +173,36 @@ type botReaction struct{ Emoji, Text string }
 // to. A turn that a group message started by @name reads the newest
 // message of the person.
 func (a *API) turnReply(ctx context.Context, orgID, threadID, runID string, named bool, bot threadBot, person string) (*botReply, error) {
-	var role, content, author *string
-	err := a.DB.QueryRow(ctx, `select q.role, q.content, b.name from work_message m
+	var role, content, author, pack *string
+	err := a.DB.QueryRow(ctx, `select q.role, q.content, b.name, q.author_pack_id from work_message m
 		left join work_message q on q.id = m.reply_to_id
 		left join bot b on b.id = q.author_bot_id
 		where m.org_id = $1 and m.thread_id = $2::uuid and m.role = 'user' and (m.run_id::text = $3 or $4)
-		order by m.created_at desc limit 1`, orgID, threadID, runID, named).Scan(&role, &content, &author)
+		order by m.created_at desc limit 1`, orgID, threadID, runID, named).Scan(&role, &content, &author, &pack)
 	if errors.Is(err, pgx.ErrNoRows) || err == nil && role == nil {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	name := orDefault(deref(author), bot.Name)
-	if *role == "user" {
-		name = person
+	text := messageExcerpt(*content, replyPromptMax)
+	switch *role {
+	case "user":
+		return &botReply{Author: person, Text: text}, nil
+	case "service":
+		label := a.packServiceLabel(ctx, orgID, deref(pack))
+		return &botReply{Author: label, Text: packServiceQuote(label, text)}, nil
 	}
-	return &botReply{Author: name, Text: messageExcerpt(*content, replyPromptMax)}, nil
+	return &botReply{Author: orDefault(deref(author), bot.Name), Text: text}, nil
+}
+
+// packServiceLabel is the name that the chat shows for the service of a pack.
+func (a *API) packServiceLabel(ctx context.Context, orgID, packID string) string {
+	if packID == "" {
+		return "outside"
+	}
+	_, label, _ := a.packService(ctx, orgID, packID)
+	return label
 }
 
 // takeReactions gives the person's reactions to the bot's messages that

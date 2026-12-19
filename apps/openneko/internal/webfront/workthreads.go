@@ -779,7 +779,7 @@ func (a *API) threadBundle(ctx context.Context, orgID, userID, threadID string, 
 
 	messageSQL := `select m.id::text, m.run_id::text, m.role, m.content, m.created_at, m.author_bot_id::text,
 			q.id::text, q.role, q.content, case when q.role = 'user' then coalesce(nullif(u.name, ''), u.email, '')
-				else coalesce(qb.name, tb.name, '') end, x.emoji,
+				when q.role = 'service' then coalesce(q.author_pack_id, '') else coalesce(qb.name, tb.name, '') end, x.emoji,
 			(select json_agg(json_build_object('botId', r.bot_id, 'name', rb.name, 'emoji', r.emoji) order by r.created_at)
 				from work_message_bot_reaction r join bot rb on rb.id = r.bot_id where r.message_id = m.id), m.author_pack_id
 		from work_message m
@@ -883,6 +883,11 @@ func (a *API) threadBundle(ctx context.Context, orgID, userID, threadID string, 
 			labels[*m.AuthorPackID] = label
 		}
 		b.Messages[i].AuthorPackLabel = label
+	}
+	for _, m := range b.Messages {
+		if q := m.ReplyTo; q != nil && q.Role == "service" {
+			q.Author = a.packServiceLabel(ctx, orgID, q.Author)
+		}
 	}
 
 	b.EventsByRun.byRun = map[string][]json.RawMessage{}
