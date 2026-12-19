@@ -10,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/open-neko/neko/apps/openneko/assets"
 	"github.com/open-neko/neko/apps/openneko/internal/secrets"
 )
 
@@ -198,5 +199,25 @@ func TestUndoChecksWhoMaySeeTheChange(t *testing.T) {
 	if _, err := rig.create("magento.undo_changeset", "pending_approval", `{"changeset_id":"`+changeset+`","idempotency_key":"undo-again-1"}`); err == nil ||
 		!strings.HasPrefix(err.Error(), "An undo of this Magento change already waits") {
 		t.Fatalf("a second undo: %v", err)
+	}
+}
+
+func TestChangesetPackMigrationLeavesAnUnknownPackEmpty(t *testing.T) {
+	_, db := memoryFront(t)
+	sql, err := assets.MigrationsFS.ReadFile("migrations/0181_changeset_pack.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	seed(t, db, `insert into pack_install (id, org_id, pack_id, version, status, manifest_hash, config, installed_at)
+		values ('51111111-1111-4111-8111-111111111111', 'org', 'magento', '2.0.0', 'installed', 'h', '{}', now())`)
+	seed(t, db, `insert into action_request (id, org_id, scope, kind, status, payload) values
+		('53333333-3333-4333-8333-333333333333', 'org', 'external', 'ledger.post_entry', 'executed', '{}')`)
+	seed(t, db, `insert into action_changeset (org_id, action_request_id, domain, operation_id, risk_class, idempotency_key, status, cap_snapshot)
+		values ('org', '53333333-3333-4333-8333-333333333333', 'ledger', 'post', 2, 'gone-pack-1', 'applied', '{}'),
+		       ('org', null, 'catalog', 'product_update', 2, 'no-request-1', 'applied', '{}')`)
+	seed(t, db, string(sql))
+	got := rowText(t, db, `select string_agg(idempotency_key || '=' || coalesce(pack_id, 'none'), ',' order by idempotency_key) from action_changeset`)
+	if got != "gone-pack-1=none,no-request-1=magento" {
+		t.Fatalf("pack of each change set: %s", got)
 	}
 }

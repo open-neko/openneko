@@ -14,6 +14,7 @@ UPDATE action_changeset c
 UPDATE action_changeset c
    SET pack_id = 'magento'
  WHERE c.pack_id IS NULL
+   AND c.action_request_id IS NULL
    AND EXISTS (SELECT 1 FROM pack_install i WHERE i.org_id = c.org_id AND i.pack_id = 'magento');
 
 CREATE INDEX IF NOT EXISTS action_changeset_org_pack_idx ON action_changeset (org_id, pack_id, created_at DESC);
