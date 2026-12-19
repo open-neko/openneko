@@ -165,3 +165,14 @@ func TestActivityWithoutDeclaredLabels(t *testing.T) {
 		t.Fatalf("got %+v", activity)
 	}
 }
+
+func TestFailedActivityNamesTheDeclaredSystem(t *testing.T) {
+	failed := testChangeset(ActivityChangeset{Domain: "billing", OperationID: "invoice_update", Status: "failed"})
+	if got := BuildActivity(nil, []ActivityChangeset{failed}, nil); len(got) != 1 || got[0].CurrentState == nil ||
+		*got[0].CurrentState != "Current data in the connected system was not confirmed" {
+		t.Fatalf("got %+v", got)
+	}
+	if got := BuildActivity(&Controls{Activity: &ActivityLabels{App: "Ledger"}}, []ActivityChangeset{failed}, nil); *got[0].CurrentState != "Current data in Ledger was not confirmed" {
+		t.Fatalf("got %+v", got)
+	}
+}

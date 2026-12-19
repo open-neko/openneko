@@ -230,7 +230,7 @@ func (l *ActivityLabels) statusPresentation(cs ActivityChangeset, change changeT
 			"needs_attention", "Needs attention", strPtr("Current state needs review")
 	case "failed":
 		return change.request + " failed", "The requested change could not be completed in " + app + ".",
-			"failed", "Failed", strPtr("Current store data was not confirmed")
+			"failed", "Failed", strPtr("Current data in " + app + " was not confirmed")
 	}
 	return change.request + " cancelled", "The requested change was cancelled before it completed.",
 		"cancelled", "Cancelled", strPtr("Nothing changed")

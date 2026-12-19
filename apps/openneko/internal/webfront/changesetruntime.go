@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"maps"
 	"math"
 	"net/http"
@@ -581,7 +582,7 @@ func changesetGet(ctx context.Context, rt *changesetRuntime, target string, time
 		return 0, nil, err
 	}
 	if len(raw) > changesetMaxResponseBytes {
-		return 0, nil, fmt.Errorf("%s response exceeded 2 MiB", rt.packName)
+		return 0, nil, fmt.Errorf("%s sent a reply that is too large for OpenNeko to read. OpenNeko changed nothing.", rt.packName)
 	}
 	if len(raw) == 0 {
 		return resp.StatusCode, nil, nil
@@ -672,7 +673,8 @@ func readChangesetEntity(ctx context.Context, rt *changesetRuntime, op *changese
 		return nil, nil
 	}
 	if status < 200 || status > 299 {
-		return nil, fmt.Errorf("%s precondition read failed: HTTP %d", rt.packName, status)
+		log.Printf("[packs] %s read %s: HTTP %d", rt.packID, target, status)
+		return nil, fmt.Errorf("OpenNeko could not read the current record in %s, so it changed nothing. Check the pack's access, then retry.", rt.packName)
 	}
 	if lookup != nil {
 		label := strings.ReplaceAll(lookup.Label, " ", "-")
@@ -1055,7 +1057,8 @@ func (a *API) executeChangesetMutation(ctx context.Context, req *actionRequestRe
 		status = jsScalarNumber(v)
 	}
 	if resp.vals["ok"] != true || status >= 400 {
-		return nil, fmt.Errorf("%s change failed with HTTP %s", rt.packName, statusLabel)
+		log.Printf("[packs] %s change %s: HTTP %s", rt.packID, op.OperationID, statusLabel)
+		return nil, fmt.Errorf("%s refused the change. Check the record in %s, then retry.", rt.packName, rt.packName)
 	}
 	requestID, _ := resp.vals["request_id"].(string)
 	return &changesetMutationResult{requestID: requestID, response: parseResponseJSON(resp.vals["response_json"])}, nil
@@ -1071,7 +1074,8 @@ func waitForChangesetAsync(ctx context.Context, rt *changesetRuntime, as *change
 			return nil, err
 		}
 		if status < 200 || status > 299 {
-			return nil, fmt.Errorf("%s status read failed: HTTP %d", rt.packName, status)
+			log.Printf("[packs] %s status read %s: HTTP %d", rt.packID, target, status)
+			return nil, fmt.Errorf("%s did not report the result of the change. Check the record in %s before you retry.", rt.packName, rt.packName)
 		}
 		if ops := as.operations(last); len(ops) > 0 {
 			done := true
@@ -1152,7 +1156,7 @@ func parseChangesetPayload(packName string, p *jsObj) (*changesetChangePayload, 
 		return nil, fmt.Errorf("%s change needs at least one row", packName)
 	}
 	if n := utf16Len(key); n < 8 || n > 200 {
-		return nil, fmt.Errorf("%s change needs an idempotency_key between 8 and 200 characters", packName)
+		return nil, fmt.Errorf("Each %s change needs a change key (idempotency_key) of 8 to 200 characters.", packName)
 	}
 	out := &changesetChangePayload{operation: operation, scope: scope, idempotencyKey: key}
 	for i, raw := range rawRows {
@@ -1163,7 +1167,7 @@ func parseChangesetPayload(packName string, p *jsObj) (*changesetChangePayload, 
 		ref, _ := item.vals["entity_ref"].(string)
 		ref = strings.TrimSpace(ref)
 		if ref == "" {
-			return nil, fmt.Errorf("%s row %d needs entity_ref", packName, i+1)
+			return nil, fmt.Errorf("Row %d of the %s change needs a record reference (entity_ref).", i+1, packName)
 		}
 		row := changesetChangeRow{entityRef: ref, path: emptyJSObj(), query: emptyJSObj(), body: emptyJSObj()}
 		if v, ok := item.vals["path"]; ok {
@@ -1388,7 +1392,7 @@ func (a *API) prepareChangeset(ctx context.Context, req *actionRequestRecord, pa
 	}
 	if err == nil {
 		if existingRequest != req.ID || existingOperation != payload.operation {
-			return fmt.Errorf("%s idempotency key is already bound to a different change-set", rt.packName)
+			return fmt.Errorf("Another %s change already uses this change key. Use a new key.", rt.packName)
 		}
 		next := cloneJSObj(req.Payload)
 		next.set("changeset_id", existingID)
@@ -1557,7 +1561,7 @@ func (a *API) prepareChangesetUndo(ctx context.Context, req *actionRequestRecord
 	key, _ := req.Payload.vals["idempotency_key"].(string)
 	key = strings.TrimSpace(key)
 	if originalID == "" || utf16Len(key) < 8 {
-		return fmt.Errorf("%s undo needs changeset_id and idempotency_key", packName)
+		return fmt.Errorf("To undo a %s change, give the change (changeset_id) and a new change key (idempotency_key).", packName)
 	}
 	var domain, summary, status, owner string
 	var risk int
@@ -1573,7 +1577,7 @@ func (a *API) prepareChangesetUndo(ctx context.Context, req *actionRequestRecord
 		return fmt.Errorf("This change was not made by %s, so %s cannot undo it.", packName, packName)
 	}
 	if err != nil || (status != "applied" && status != "partially_applied") {
-		return fmt.Errorf("Only an applied or partially applied %s change-set can be undone", packName)
+		return fmt.Errorf("OpenNeko can undo only a %s change that was applied in full or in part.", packName)
 	}
 	rows, err := a.loadChangesetRows(ctx, originalID)
 	if err != nil {
@@ -1636,7 +1640,7 @@ func (a *API) prepareChangesetUndo(ctx context.Context, req *actionRequestRecord
 		})
 	}
 	if len(inverseRows) == 0 {
-		return fmt.Errorf("%s change-set has no applied rows to undo", packName)
+		return fmt.Errorf("This %s change has no applied rows to undo.", packName)
 	}
 	operationName := inverseRows[0].operationName
 	for _, row := range inverseRows {
@@ -1771,7 +1775,7 @@ func (a *API) executeChangeset(ctx context.Context, req *actionRequestRecord) (*
 	}
 	changesetID, _ := req.Payload.vals["changeset_id"].(string)
 	if changesetID == "" {
-		return nil, fmt.Errorf("%s action has no prepared change-set", pack.name)
+		return nil, fmt.Errorf("This %s request has no prepared change. Ask for the change again.", pack.name)
 	}
 	var requestID, status, operationID string
 	var risk int
@@ -1783,7 +1787,7 @@ func (a *API) executeChangeset(ctx context.Context, req *actionRequestRecord) (*
 		return nil, err
 	}
 	if err != nil || requestID != req.ID {
-		return nil, fmt.Errorf("%s change-set does not belong to this approved request", pack.name)
+		return nil, fmt.Errorf("This %s change does not belong to the approved request. Ask for the change again.", pack.name)
 	}
 	if risk == 1 {
 		if err := a.requireHumanApproval(ctx, req, pack.name); err != nil {
@@ -1791,7 +1795,8 @@ func (a *API) executeChangeset(ctx context.Context, req *actionRequestRecord) (*
 		}
 	}
 	if status != "approved" && status != "pending_approval" {
-		return nil, fmt.Errorf("%s change-set status=%s; expected approved", pack.name, status)
+		log.Printf("[packs] %s change %s has status %s", packID, changesetID, status)
+		return nil, fmt.Errorf("This %s change is not approved, so OpenNeko did not run it.", pack.name)
 	}
 	def, op, err := a.changesetOperationInPack(ctx, req.OrgID, packID, pack.name, operationID)
 	if err != nil {
@@ -1835,12 +1840,13 @@ func (a *API) executeChangeset(ctx context.Context, req *actionRequestRecord) (*
 			if _, err := a.DB.Exec(ctx, `update action_changeset set status = 'reconcile_required', reconciled_at = now(), updated_at = now() where id::text = $1`, changesetID); err != nil {
 				return nil, err
 			}
-			return nil, fmt.Errorf("%s change-set drifted after preview; nothing was submitted", rt.packName)
+			return nil, fmt.Errorf("The record in %s changed after the preview, so OpenNeko sent nothing. Review the change again.", rt.packName)
 		}
 	}
 	role := rt.roles[strconv.Itoa(risk)]
 	if role == "" {
-		return nil, fmt.Errorf("%s declares no executor for risk class %d", rt.packName, risk)
+		log.Printf("[packs] %s has no executor role for risk class %d", rt.packID, risk)
+		return nil, fmt.Errorf("The %s pack gives no one the right to run a change at this approval level. Ask an admin to update the pack.", rt.packName)
 	}
 	if _, err := a.DB.Exec(ctx, `
 		update action_changeset
@@ -2048,9 +2054,9 @@ func (a *API) executeChangeset(ctx context.Context, req *actionRequestRecord) (*
 	}
 	if final == "failed" {
 		if firstRowError != "" {
-			return nil, fmt.Errorf("Every %s change-set row failed: %s", rt.packName, firstRowError)
+			return nil, fmt.Errorf("No row of this %s change was applied. First problem: %s", rt.packName, firstRowError)
 		}
-		return nil, fmt.Errorf("Every %s change-set row failed", rt.packName)
+		return nil, fmt.Errorf("No row of this %s change was applied.", rt.packName)
 	}
 	outcomeStatus := final
 	if final == "applied" {

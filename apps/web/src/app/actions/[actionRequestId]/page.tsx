@@ -442,11 +442,6 @@ export default function ActionPage() {
                       )}
                     >
                       {outcomeSentence}
-                      {latestExecution.error && !isAPIAction ? (
-                        <span className="mt-1 block font-mono text-ui-caption opacity-75">
-                          {latestExecution.error}
-                        </span>
-                      ) : null}
                     </div>
                   )}
                 </>
@@ -472,6 +467,7 @@ export default function ActionPage() {
               </Button>
               {showPayload && (
                 <pre className="mt-2 px-3.5 py-3 bg-card border border-border rounded-[10px] font-mono text-ui-body-sm text-text2 whitespace-pre-wrap break-words overflow-x-auto">
+                  {latestExecution?.error ? `${latestExecution.error}\n\n` : ""}
                   {JSON.stringify(ar.payload, null, 2)}
                 </pre>
               )}

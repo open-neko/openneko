@@ -744,3 +744,13 @@ func TestChangesetWithNoRootPrefixSendsNothing(t *testing.T) {
 		t.Errorf("the store got a write: %v", shop.calls)
 	}
 }
+
+func TestChangesetReadFailureUsesPlainWords(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusBadGateway) }))
+	defer srv.Close()
+	rt := &changesetRuntime{packID: "shop", packName: "Shop", baseURL: srv.URL, token: "t", privateHosts: true}
+	_, err := readChangesetEntity(context.Background(), rt, &changesetOperation{ReadPath: "/items/{id}"}, jsObjOf("id", "1"), emptyJSObj(), nil)
+	if err == nil || err.Error() != "OpenNeko could not read the current record in Shop, so it changed nothing. Check the pack's access, then retry." {
+		t.Fatalf("read failure: %v", err)
+	}
+}

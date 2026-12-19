@@ -2,6 +2,7 @@
 // error stays available as technical detail.
 export function describeActionFailure(error: string | null | undefined, system = "the target system"): string {
   const text = error ?? "";
+  if (/\b(Ask an admin|An admin can)\b/.test(text)) return text;
   if (/fetch failed|ECONNREFUSED|ENOTFOUND|EAI_AGAIN|connection refused|getaddrinfo|socket hang up/i.test(text)) {
     return `OpenNeko could not reach ${system}, so it changed nothing. Ask a follow-up to propose it again once ${system} is back.`;
   }

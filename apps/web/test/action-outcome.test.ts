@@ -22,6 +22,11 @@ describe("describeActionFailure", () => {
     ).toBe("OpenNeko could not reach Magento, so it changed nothing. Ask a follow-up to propose it again once Magento is back.");
   });
 
+  it("shows a message that tells an admin what to do", () => {
+    const text = "Update the Shop pack to continue. An admin can do this at Admin, Settings, Packs.";
+    expect(describeActionFailure(text, "Shop")).toBe(text);
+  });
+
   it("falls back to a plain sentence", () => {
     expect(describeActionFailure("boom", "Magento")).toBe("The change did not run in Magento. OpenNeko changed nothing.");
   });
