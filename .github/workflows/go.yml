@@ -142,11 +142,13 @@ jobs:
           fi
 
   # macOS capacity is short, so one macOS job per run runs the tests and then
-  # checks the Linux-built archive and its Homebrew cask.
+  # checks the Linux-built archive and its Homebrew cask. A release commit
+  # follows its merge commit by minutes and gets no runner, so it skips.
   test-macos:
     name: test (macos-15)
     runs-on: macos-15
     needs: native-archives
+    if: "${{ !(github.event_name == 'push' && startsWith(github.event.head_commit.message, 'chore(main): release')) }}"
     defaults:
       run:
         working-directory: apps/openneko
