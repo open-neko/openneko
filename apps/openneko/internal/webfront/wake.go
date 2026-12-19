@@ -120,8 +120,7 @@ func (h *Wake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(reply)
 }
 
-// sweep runs the sweeps on a context of their own, so that a caller who
-// stops waiting does not stop a token refresh midway.
+// sweep runs the sweeps on a context that the caller cannot cancel.
 func (h *Wake) sweep(parent context.Context, now time.Time) TickSweep {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(parent), tickSweepTimeout)
 	defer cancel()

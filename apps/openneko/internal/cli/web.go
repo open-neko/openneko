@@ -286,13 +286,9 @@ with exit code 0, so its supervisor starts it again.`,
 	return cmd
 }
 
-// stopGrace fits the shortest stop time of the container platforms: Cloud
-// Run gives 10 seconds after SIGTERM.
 const stopGrace = 8 * time.Second
 
-// stopTogether stops the requests, the agent turns and the jobs at the same
-// time, so that all three end inside stopGrace. A tick's jobs go back to the
-// queue.
+// stopTogether stops the requests, the agent turns and the jobs at once.
 func stopTogether(srv *http.Server, api *webfront.API, runner *jobs.Runner) {
 	ctx, cancel := context.WithTimeout(context.Background(), stopGrace)
 	defer cancel()

@@ -135,8 +135,7 @@ func CheckLocal(ctx context.Context, pool *pgxpool.Pool, getenv func(string) str
 	return fmt.Errorf("this install keeps its saved settings and folders in the shared stores, but %s is not shared: set %s=shared and %s; to start with the local store anyway, set %s=true", ModeEnv, ModeEnv, BucketEnv, AllowLocalEnv)
 }
 
-// Check reads and unseals the saved settings, so that a start with a key
-// that cannot open them stops at once.
+// Check reads and unseals the saved settings.
 func (p *PGSecrets) Check() error {
 	if _, err := p.Load(""); err != nil {
 		return fmt.Errorf("the saved settings in the database cannot be opened, so OpenNeko does not start: check that OPENNEKO_SECRET_KEY is the key that sealed them: %w", err)

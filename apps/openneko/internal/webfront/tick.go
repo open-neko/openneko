@@ -17,9 +17,7 @@ const (
 	TickPath  = "/internal/tick"
 	ReadyPath = "/readyz"
 
-	SchedulerEnv = "OPENNEKO_SCHEDULER"
-	// TickMaxSeconds bounds a tick on a web with an outside scheduler: one
-	// tick may hold a long agent run inside a 60-minute request.
+	SchedulerEnv   = "OPENNEKO_SCHEDULER"
 	TickMaxSeconds = 3540
 
 	readyTimeout = 2 * time.Second

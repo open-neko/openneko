@@ -358,15 +358,12 @@ func (p *packOAuth) disconnect(ctx context.Context) (bool, error) {
 	return removed, p.bindInstallation(ctx, next)
 }
 
-// lockPackOAuth keeps connect, refresh and disconnect of one connection apart,
-// also across processes.
 func (a *API) lockPackOAuth(ctx context.Context, orgID, packID, key string) (func(), error) {
 	return a.holdLock(ctx, "pack-oauth:"+orgID+":"+packID+":"+key)
 }
 
 // holdLock holds a database lock on lockKey until the returned function
-// runs, so that two copies of web do not do the same work at once. It waits
-// at most lockWaitLimit.
+// runs. It waits at most lockWaitLimit.
 func (a *API) holdLock(ctx context.Context, lockKey string) (func(), error) {
 	wait, cancel := context.WithTimeout(ctx, lockWaitLimit)
 	defer cancel()

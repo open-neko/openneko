@@ -172,9 +172,13 @@ With `OPENNEKO_STATE_STORE=shared`:
   bucket holds each content once, under `blobs/<sha256>`. Web gets the
   folders at start. Then it sends its changes and gets the changes of the
   other copies every 5 seconds and after each request that can change them.
-  A turn gets the changes of the other copies before it starts, and sends
-  its own changes when it ends. When two copies change one file in the same
-  5 seconds, the later send wins. Web refuses to start in shared mode
+  A chat turn and a workflow turn get the changes of the other copies
+  before they start, and send their own changes when they end. A bot turn
+  (a wake, a door call, a routine or a goal) and a background agent job
+  read no shared file: a bot works from the database, and a job gets an
+  empty folder. Their new files go out with the next 5-second send. When
+  two copies change one file in the same 5 seconds, the later send wins.
+  Web refuses to start in shared mode
   without the secret key or the bucket, or when the secret key cannot open
   the saved settings. In shared mode web records the mode in the database.
   A later start without `OPENNEKO_STATE_STORE=shared` then stops with a
@@ -327,8 +331,9 @@ Why this is safe:
   twice. For the short time after a lost connection when two copies can
   both follow a trigger, the queue drops a second workflow run with the
   same trigger key, and a database lock wakes a bot once for one output.
-- **Folders**: a turn gets the changes of the other copies before it
-  starts, and sends its own changes when it ends.
+- **Folders**: a chat turn and a workflow turn get the changes of the
+  other copies before they start, and send their own changes when they
+  end. Bot turns and background agent jobs read no shared file.
 - **Turns and the key door**: a turn and its model calls stay on one
   connection to the copy of web that started it. A stop from another copy
   reaches the turn through the database.
