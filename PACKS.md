@@ -79,7 +79,7 @@ Copy a working `pack.yaml` and edit these sections:
 | `apiVersion`, `kind` | `openneko.app/v1` and `SolutionPack` |
 | `metadata` | Stable lowercase-slug `id`, display `name`, semantic `version`, lowercase-slug `publisher` and `category` |
 | `compatibility` | DeepORG versions, supported application editions/versions, and database engines/versions. `compatibility.openneko` is optional; OpenNeko does not check it |
-| `inputs` | Named settings with a type: `string`, `url`, `integer`, `enum`, `timezone`, or `boolean`; defaults and required values as appropriate |
+| `inputs` | Named settings with a type: `string`, `url`, `integer`, `enum`, `timezone`, or `boolean`; defaults and required values as appropriate. An input can declare an `upgradeChoice` ([Upgrade choice](#upgrade-choice)) |
 | `secrets` | Secret keys, purpose, and whether required; never credential values |
 | `oauth` | Connection scope, provider label, setup/help copy, OAuth endpoints, input and secret references, account identity fields, and consent scopes |
 | `channels` | Optional built-in channel names: `slack`, `telegram`, `hud`. Accepted for older packs; it does not turn a channel on ([Channels](#channels)) |
@@ -97,6 +97,26 @@ A health check name must name a built-in check or a check in the probes file.
 
 The [manifest schema](apps/openneko/internal/packs/manifest.go) is the authoritative field
 reference. Unknown manifest fields are rejected.
+
+### Upgrade choice
+
+An `enum` input whose values hold `ask` and `auto` can declare
+`upgradeChoice` with a `question` and a `line`. Use it when a policy names the
+input in `modeInput` and an earlier pack version installed that policy in auto
+mode. OpenNeko then asks the admin once, on the admin rules page, when the policy
+is in auto mode and the install has no value for the input. The admin's answer
+sets the policy mode and goes into the install's settings.
+
+```yaml
+inputs:
+  - key: search.approval
+    type: enum
+    values: [ask, auto]
+    default: ask
+    upgradeChoice:
+      question: Web search runs each search with no approval.
+      line: Each search sends its search text out of this install. Choose whether a person approves each search.
+```
 
 ## Artifacts and stable identities
 
@@ -155,14 +175,62 @@ names participate in artifact identity.
 ### Message bodies
 
 OpenNeko checks the `body` of every pack action when the action is proposed
-and again before it runs. Nothing in it may make the receiver's mail client,
-the chat service or a browser fetch a URL, and a link must show its real host.
-A Slack body gets `unfurl_links` and `unfurl_media` set to false, and an image
-block or an image URL field is refused. The Resend `html` field is reduced to
-safe HTML (text, headings, lists, tables and links), and Resend `attachments`
-are refused. A Gmail `raw` message is refused when its HTML part loads a URL
-or hides a link's host, or when it holds an attachment. Any other body that
-holds HTML which loads a URL is refused.
+and again before it runs. First it runs the checks that the action declares in
+`bodyChecks`, in their order. Then it runs the core checks on every pack
+action. A declaration adds checks; it cannot turn off a core check.
+
+The core checks refuse a body when:
+
+- a field such as `image_url`, `icon_url`, `thumbnail_url` or `logo_url` holds
+  a URL that the receiver fetches;
+- a link in the form `<https://host/path|text>` does not show its host in its
+  text;
+- a `raw` field, at any depth, holds an email message whose HTML part loads a
+  URL or hides a link's host, or that holds an attachment;
+- HTML in any text field loads a URL or hides a link's host.
+
+### Body checks
+
+`bodyChecks` is a list on a `graphjin_api_operation` action. Each item names
+one `check` and its settings. A field is one body field name, such as `html`.
+Word settings take plain words: letters, digits, spaces and hyphens.
+
+| Check | What it does | Settings |
+| --- | --- | --- |
+| `fetchedFields` | Refuses a field, at any depth, that the receiver fetches from a URL, and an object whose `type` is a fetched block. | `fields`; optional `blockTypes`, `receiver` |
+| `linkText` | Refuses a `<url\|text>` link whose text hides its host. It runs as a core check too; name it to run it earlier. | none |
+| `linksOnly` | Refuses every URL in the named fields, except the `url` of an object whose `type` is in `links`. That URL must be http, https or mailto. With `textShowsHost: true`, the object's `text` must show the host. | `fields`; optional `links` (`type`, `textShowsHost`) |
+| `switchOff` | Sets the named fields to `false`, for example link previews. With `when`, only when that field is in the body. | `fields`; optional `when` |
+| `textLimit` | Refuses a text field longer than `max` characters. | `field`, `max`; optional `label`, `owner` |
+| `listLimit` | Refuses a field that is not a list of texts, a list longer than `maxItems`, or an item longer than `maxItemLength`. | `field`, `maxItems`, `maxItemLength`; optional `item`, `items`, `owner` |
+| `noAttachments` | Refuses a body that holds one of the named fields. | `fields`; optional `receiver`, `noun` |
+| `safeHTML` | Reduces each named field to safe HTML: text, headings, lists, tables and links. A link that hides its host gets the host after it. | `fields`; optional `noun` |
+| `mimeMessage` | Checks each named field, at any depth, as a base64url email message, like the core `raw` check. | `fields` |
+| `channelReplyRule` | Applies the org's answer rule of a built-in channel to the place in the named field. Data goes to a group chat only where the rule lets answers go. | `channel` (`slack` or `telegram`), `field` |
+
+The words go into the refusal message. For example, `receiver: Slack` gives
+"which Slack fetches", and `label: search objective` with `owner: search`
+gives "the search objective has 501 characters; a search needs at most 500".
+
+```yaml
+bodyChecks:
+  - check: noAttachments
+    fields: [attachments]
+    receiver: Resend
+    noun: email
+  - check: safeHTML
+    fields: [html]
+    noun: email
+```
+
+OpenNeko refuses an action that names a check it does not know. A built-in
+pack's checks also hold for an action that an older version of that pack
+stored.
+
+### Action label
+
+`label` on an action is the short name that the approval card shows, such as
+`Send an email`. Without it, the card makes a name from the action kind.
 
 ### Change sets
 
