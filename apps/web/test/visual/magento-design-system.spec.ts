@@ -5,7 +5,7 @@ async function serveMagentoPack(page: Page) {
   const pack = "**/api/v1/admin/packs/magento";
   await page.route(`${pack}/status`, route => route.fulfill({ json: MAGENTO_VISUAL_FIXTURE.status }));
   await page.route(`${pack}/doctor`, route => route.fulfill({ json: MAGENTO_VISUAL_FIXTURE.doctor }));
-  await page.route(`${pack}/store-management`, route => route.fulfill({ json: MAGENTO_VISUAL_FIXTURE.management }));
+  await page.route(`${pack}/controls`, route => route.fulfill({ json: MAGENTO_VISUAL_FIXTURE.management }));
 }
 
 function captureBrowserErrors(page: Page) {

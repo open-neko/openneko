@@ -280,6 +280,19 @@ A message can hold `{cap}`, and a `delta` message also `{delta}`. An automatic
 rule stops itself when it reaches its daily cap, and an administrator must turn
 it on again.
 
+An administrator reads and changes the controls at
+`/api/v1/admin/packs/{packId}/controls`. Only an administrator can use it. A
+read gives the domains with their caps and readiness, the automatic rules, the
+recent change sets and handoffs, and the activity. A change sends one `action`:
+
+| Action | What it changes |
+|---|---|
+| `update_domain` | Turns a domain on or off, turns automatic changes on or off, or sets caps. The domain and each cap must be ones that the controls file declares. Only a domain with risk class 2 can run changes automatically |
+| `create_rule` | Saves an automatic rule for a domain that runs changes automatically. The action must be one of the pack's actions in that domain. The daily cap cannot pass the domain's `autoRules.dailyCap` value |
+| `set_rule_status` | Turns one rule on or off |
+
+OpenNeko refuses any other action, domain or cap.
+
 ## Connectors and credentials
 
 A custom API source can declare bearer authentication like this:
@@ -694,8 +707,8 @@ file and runs the canaries. The Magento pack uses this path. `go test -run
 TestMagentoGraphjinUpdateMatchesNode ./internal/webfront` checks its update and its
 classifications against a Node fixture.
 `openneko web` also runs the OAuth routes
-(client setup, connect and callback, status and disconnect) and the Magento
-store-management settings and activity route. On a deployment-scope connection,
+(client setup, connect and callback, status and disconnect) and the pack
+controls route. On a deployment-scope connection,
 `openneko web` applies the new token to the installed pack's DeepORG sources and
 sets the readiness of the actions that use them. Each minute it refreshes a
 deployment-scope token that ends within five minutes, then applies it again. On a

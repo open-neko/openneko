@@ -270,7 +270,7 @@ export default function MagentoPackAdmin() {
       setStatus(nextStatus);
       if (nextStatus && nextStatus.status !== "removed") {
         const [nextManagement, nextDoctor] = await Promise.all([
-          api<StoreManagement>("/api/v1/admin/packs/magento/store-management"),
+          api<StoreManagement>("/api/v1/admin/packs/magento/controls"),
           runDoctor ? api<DoctorResult>("/api/v1/admin/packs/magento/doctor") : Promise.resolve(null),
         ]);
         setManagement(nextManagement);
@@ -330,7 +330,7 @@ export default function MagentoPackAdmin() {
   ) {
     setBusy(key);
     try {
-      const next = await api<StoreManagement>("/api/v1/admin/packs/magento/store-management", {
+      const next = await api<StoreManagement>("/api/v1/admin/packs/magento/controls", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(input),

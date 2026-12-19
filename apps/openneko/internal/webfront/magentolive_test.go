@@ -92,11 +92,11 @@ func TestMagentoLiveAcceptance(t *testing.T) {
 		var out *jsObj
 		var err error
 		if body == nil {
-			out, err = a.readMagentoStoreManagement(ctx, orgID)
+			out, err = a.readPackControls(ctx, orgID, "magento")
 		} else {
 			in := jsValue(body)
 			in.set("actorUserId", nullable(adminUserID))
-			out, err = a.updateMagentoStoreManagement(ctx, orgID, in)
+			out, err = a.updatePackControls(ctx, orgID, "magento", in)
 		}
 		if err != nil {
 			return nil, err

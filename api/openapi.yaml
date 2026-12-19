@@ -209,10 +209,11 @@ components:
           - 'null'
         callbackUrl:
           type: string
-    MagentoStoreManagement:
+    PackControls:
       type: object
       additionalProperties: false
       required:
+      - pack
       - controls
       - rules
       - changesets
@@ -221,6 +222,17 @@ components:
       - operations
       - handoffOnly
       properties:
+        pack:
+          type: object
+          additionalProperties: false
+          required:
+          - id
+          - name
+          properties:
+            id:
+              type: string
+            name:
+              type: string
         controls:
           type: array
           items:
@@ -3212,96 +3224,6 @@ paths:
                 properties:
                   error:
                     type: string
-  /admin/packs/magento/store-management:
-    get:
-      operationId: getAdminPacksMagentoStoreManagement
-      tags:
-      - admin
-      summary: Get the Magento store management settings
-      x-access: admin
-      security:
-      - session: []
-      - deviceToken: []
-      responses:
-        '200':
-          description: The Magento store management settings, rules and activity
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/MagentoStoreManagement'
-        '400':
-          description: The store management settings could not be read
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/PackOAuthFailure'
-        '401':
-          description: The session or device token is not valid
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '403':
-          description: The caller is not an administrator
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  error:
-                    type: string
-    post:
-      operationId: postAdminPacksMagentoStoreManagement
-      tags:
-      - admin
-      summary: Save the Magento store management settings
-      x-access: admin
-      security:
-      - session: []
-      - deviceToken: []
-      requestBody:
-        required: false
-        content:
-          application/json:
-            schema:
-              type: object
-      responses:
-        '200':
-          description: The updated Magento store management settings, rules and activity
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/MagentoStoreManagement'
-        '400':
-          description: The body is not a valid JSON object, or the store management action is invalid
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/PackOAuthFailure'
-        '401':
-          description: The session or device token is not valid
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '403':
-          description: The caller is not an administrator
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  error:
-                    type: string
-        '413':
-          description: The body is larger than 64 KB
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  error:
-                    type: string
   /admin/packs/upload:
     post:
       operationId: postAdminPacksUpload
@@ -3380,6 +3302,108 @@ paths:
                     type: string
         '415':
           description: The content type is not application/zip
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+  /admin/packs/{packId}/controls:
+    get:
+      operationId: getAdminPacksByPackIdControls
+      tags:
+      - admin
+      summary: Get the controls of a pack
+      x-access: admin
+      security:
+      - session: []
+      - deviceToken: []
+      parameters:
+      - name: packId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The domain controls, automatic rules and activity of the pack
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PackControls'
+        '400':
+          description: The pack controls could not be read
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PackOAuthFailure'
+        '401':
+          description: The session or device token is not valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The caller is not an administrator
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+    post:
+      operationId: postAdminPacksByPackIdControls
+      tags:
+      - admin
+      summary: Change one control of a pack
+      x-access: admin
+      security:
+      - session: []
+      - deviceToken: []
+      parameters:
+      - name: packId
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: The domain controls, automatic rules and activity after the change
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PackControls'
+        '400':
+          description: The body is not a valid JSON object, or the action, domain or cap is not one that the pack declares
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PackOAuthFailure'
+        '401':
+          description: The session or device token is not valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The caller is not an administrator
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+        '413':
+          description: The body is larger than 64 KB
           content:
             application/json:
               schema:

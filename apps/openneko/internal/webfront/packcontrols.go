@@ -13,9 +13,24 @@ import (
 	"github.com/open-neko/neko/apps/openneko/internal/packs"
 )
 
-const magentoPackID = "magento"
+// packActionKinds is the set of action kinds that the pack declares.
+func packActionKinds(bundle *packs.Bundle) map[string]bool {
+	kinds := map[string]bool{}
+	for _, art := range bundle.Artifacts {
+		if art.Kind == packs.KindAction {
+			if kind, ok := art.Record()["kind"].(string); ok {
+				kinds[kind] = true
+			}
+		}
+	}
+	return kinds
+}
 
-func (a *API) readMagentoStoreManagement(ctx context.Context, orgID string) (*jsObj, error) {
+func (a *API) readPackControls(ctx context.Context, orgID, packID string) (*jsObj, error) {
+	bundle, err := packBundle(orgID, packID, "")
+	if err != nil {
+		return nil, err
+	}
 	type controlRow struct {
 		domain      string
 		riskClass   int
@@ -27,7 +42,7 @@ func (a *API) readMagentoStoreManagement(ctx context.Context, orgID string) (*js
 	}
 	var controls []controlRow
 	rows, err := a.DB.Query(ctx, `select domain, risk_class, enabled, auto_execute, caps::text, scope::text, updated_at
-		from pack_domain_control where org_id = $1 and pack_id = $2 order by domain`, orgID, magentoPackID)
+		from pack_domain_control where org_id = $1 and pack_id = $2 order by domain`, orgID, packID)
 	if err != nil {
 		return nil, err
 	}
@@ -63,7 +78,7 @@ func (a *API) readMagentoStoreManagement(ctx context.Context, orgID string) (*js
 	var rules []ruleRow
 	rows, err = a.DB.Query(ctx, `select id::text, name, instruction, domain, action_kind, compiled_policy::text,
 		daily_cap, cooldown_seconds, enabled, suspended_reason, last_fired_at
-		from pack_auto_rule where org_id = $1 and pack_id = $2 order by updated_at desc`, orgID, magentoPackID)
+		from pack_auto_rule where org_id = $1 and pack_id = $2 order by updated_at desc`, orgID, packID)
 	if err != nil {
 		return nil, err
 	}
@@ -83,11 +98,7 @@ func (a *API) readMagentoStoreManagement(ctx context.Context, orgID string) (*js
 		return nil, err
 	}
 
-	bundle, err := packBundle(orgID, magentoPackID, "")
-	if err != nil {
-		return nil, err
-	}
-	changesetsOut, handoffsOut, activity, err := a.packActivity(ctx, orgID, magentoPackID, bundle.Controls)
+	changesetsOut, handoffsOut, activity, err := a.packActivity(ctx, orgID, packID, bundle.Controls)
 	if err != nil {
 		return nil, err
 	}
@@ -98,17 +109,22 @@ func (a *API) readMagentoStoreManagement(ctx context.Context, orgID string) (*js
 		reason     *string
 	}
 	var actionDefs []defRow
-	rows, err = a.DB.Query(ctx, `select definition::text, readiness, readiness_reason
-		from pack_action_definition where org_id = $1 and enabled = true`, orgID)
+	declaredKinds := packActionKinds(bundle)
+	rows, err = a.DB.Query(ctx, `select kind, definition::text, readiness, readiness_reason
+		from pack_action_definition where org_id = $1 and enabled = true order by kind`, orgID)
 	if err != nil {
 		return nil, err
 	}
 	for rows.Next() {
 		var r defRow
+		var kind string
 		var rawDef []byte
-		if err := rows.Scan(&rawDef, &r.readiness, &r.reason); err != nil {
+		if err := rows.Scan(&kind, &rawDef, &r.readiness, &r.reason); err != nil {
 			rows.Close()
 			return nil, err
+		}
+		if !declaredKinds[kind] {
+			continue
 		}
 		parsed, _ := jsParse(rawDef)
 		r.definition, _ = parsed.(*jsObj)
@@ -127,13 +143,19 @@ func (a *API) readMagentoStoreManagement(ctx context.Context, orgID string) (*js
 		reason    *string
 	}
 	readinessByDomain := map[string]domainReadiness{}
+	ruleActions := map[string]string{}
 	handoffKinds := []any{}
 	for _, action := range actionDefs {
 		adapter, ok := action.definition.vals["adapter"].(*jsObj)
 		if !ok {
 			continue
 		}
-		if adapterRole(jsStringOrEmpty(adapter.vals["kind"]), 1) == adapterHandoff {
+		operations := 0
+		if ops, ok := adapter.vals["operations"].(*jsObj); ok {
+			operations = len(ops.vals)
+		}
+		role := adapterRole(jsStringOrEmpty(adapter.vals["kind"]), operations)
+		if role == adapterHandoff {
 			for _, kind := range jsArray(adapter.vals["handoffKinds"]) {
 				if k, ok := kind.(string); ok && !slices.Contains(handoffKinds, any(k)) {
 					handoffKinds = append(handoffKinds, k)
@@ -142,6 +164,9 @@ func (a *API) readMagentoStoreManagement(ctx context.Context, orgID string) (*js
 			continue
 		}
 		domain := jsStringOrEmpty(action.definition.vals["domain"])
+		if _, exists := ruleActions[domain]; !exists && role == adapterChangeset {
+			ruleActions[domain] = jsStringOrEmpty(action.definition.vals["kind"])
+		}
 		if _, exists := readinessByDomain[domain]; !exists || action.readiness == "blocked" {
 			readinessByDomain[domain] = domainReadiness{readiness: action.readiness, reason: action.reason}
 		}
@@ -194,6 +219,10 @@ func (a *API) readMagentoStoreManagement(ctx context.Context, orgID string) (*js
 			}
 			readinessMsg = bundle.Controls.ReadinessDetail(rStr)
 		}
+		var ruleAction any
+		if kind, ok := ruleActions[c.domain]; ok {
+			ruleAction = kind
+		}
 		controlsOut = append(controlsOut, jsObjOf(
 			"domain", c.domain,
 			"automationEligible", c.riskClass == 2,
@@ -204,6 +233,7 @@ func (a *API) readMagentoStoreManagement(ctx context.Context, orgID string) (*js
 			"readiness", readiness,
 			"readinessReason", reason,
 			"readinessMessage", readinessMsg,
+			"ruleAction", ruleAction,
 			"updatedAt", isoMillis(c.updatedAt),
 		))
 	}
@@ -231,6 +261,7 @@ func (a *API) readMagentoStoreManagement(ctx context.Context, orgID string) (*js
 	}
 
 	return jsObjOf(
+		"pack", jsObjOf("id", packID, "name", bundle.Manifest.Metadata.Name),
 		"controls", controlsOut,
 		"rules", rulesOut,
 		"changesets", changesetsOut,
@@ -244,33 +275,40 @@ func (a *API) readMagentoStoreManagement(ctx context.Context, orgID string) (*js
 	), nil
 }
 
-func (a *API) updateMagentoStoreManagement(ctx context.Context, orgID string, input *jsObj) (*jsObj, error) {
+func (a *API) updatePackControls(ctx context.Context, orgID, packID string, input *jsObj) (*jsObj, error) {
 	action := jsStringOrEmpty(input.vals["action"])
 	var actorUserID *string
 	if s, ok := input.vals["actorUserId"].(string); ok {
 		actorUserID = &s
 	}
 
-	bundle, err := packBundle(orgID, magentoPackID, "")
+	bundle, err := packBundle(orgID, packID, "")
 	if err != nil {
 		return nil, err
 	}
+	packName := bundle.Manifest.Metadata.Name
 	controls := bundle.Controls
 	declaredCaps := controls.DefaultCaps()
+	var declaredDomains []string
+	if controls != nil {
+		for _, d := range controls.Domains {
+			declaredDomains = append(declaredDomains, d.Domain)
+		}
+	}
 	switch action {
 	case "update_domain":
 		domain := jsStringOrEmpty(input.vals["domain"])
-		if !slices.Contains([]string{"catalog", "inventory", "orders", "promotions", "content", "customers"}, domain) {
-			return nil, errors.New("unknown Magento change domain")
+		if !slices.Contains(declaredDomains, domain) {
+			return nil, fmt.Errorf("unknown %s change domain", packName)
 		}
 		var riskClass int
 		var enabled, autoExecute bool
 		var rawCaps []byte
 		err := a.DB.QueryRow(ctx, `select risk_class, enabled, auto_execute, caps::text
-			from pack_domain_control where org_id = $1 and pack_id = $3 and domain = $2 limit 1`, orgID, domain, magentoPackID).
+			from pack_domain_control where org_id = $1 and pack_id = $3 and domain = $2 limit 1`, orgID, domain, packID).
 			Scan(&riskClass, &enabled, &autoExecute, &rawCaps)
 		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, fmt.Errorf("Magento %s control is not installed", domain)
+			return nil, fmt.Errorf("%s %s control is not installed", packName, domain)
 		}
 		if err != nil {
 			return nil, err
@@ -280,7 +318,7 @@ func (a *API) updateMagentoStoreManagement(ctx context.Context, orgID string, in
 		}
 		if b, ok := input.vals["autoExecute"].(bool); ok {
 			if b && riskClass != 2 {
-				return nil, errors.New("Automatic execution is not available for this Magento domain")
+				return nil, fmt.Errorf("Automatic execution is not available for this %s domain", packName)
 			}
 			autoExecute = b
 		}
@@ -289,15 +327,15 @@ func (a *API) updateMagentoStoreManagement(ctx context.Context, orgID string, in
 		if inCaps, exists := input.vals["caps"]; exists && inCaps != nil {
 			inCapsObj, ok := inCaps.(*jsObj)
 			if !ok {
-				return nil, errors.New("Magento caps must be an object")
+				return nil, fmt.Errorf("%s caps must be an object", packName)
 			}
 			for _, key := range inCapsObj.ordered() {
 				if _, ok := declaredCaps[key]; !ok {
-					return nil, fmt.Errorf("unknown Magento cap %s", key)
+					return nil, fmt.Errorf("unknown %s cap %s", packName, key)
 				}
 				num := jsLooseNumber(inCapsObj.vals[key])
 				if math.IsNaN(num) || math.IsInf(num, 0) || num < 0 {
-					return nil, fmt.Errorf("Magento cap %s must be non-negative", key)
+					return nil, fmt.Errorf("%s cap %s must be non-negative", packName, key)
 				}
 				capsObj.set(key, num)
 			}
@@ -305,7 +343,7 @@ func (a *API) updateMagentoStoreManagement(ctx context.Context, orgID string, in
 		if _, err := a.DB.Exec(ctx, `update pack_domain_control
 			set enabled = $3, auto_execute = $4, caps = $5::jsonb, updated_by_user_id = $6, updated_at = now()
 			where org_id = $1 and pack_id = $7 and domain = $2`,
-			orgID, domain, enabled, autoExecute, jsStringify(capsObj, false), actorUserID, magentoPackID); err != nil {
+			orgID, domain, enabled, autoExecute, jsStringify(capsObj, false), actorUserID, packID); err != nil {
 			return nil, err
 		}
 
@@ -332,28 +370,32 @@ func (a *API) updateMagentoStoreManagement(ctx context.Context, orgID string, in
 		}
 		cooldownSeconds := jsLooseNumber(cooldownRaw)
 		if name == "" || utf16Len(name) > 120 || instruction == "" || utf16Len(instruction) > 1000 {
-			return nil, errors.New("Magento automatic rule needs a concise name and instruction")
+			return nil, fmt.Errorf("%s automatic rule needs a concise name and instruction", packName)
 		}
 		if !isSafeInteger(dailyCap) || dailyCap < 1 || !isSafeInteger(cooldownSeconds) || cooldownSeconds < 0 {
-			return nil, errors.New("Magento automatic rule caps are invalid")
+			return nil, fmt.Errorf("%s automatic rule caps are invalid", packName)
 		}
 		var ctrlEnabled, ctrlAuto bool
 		var ctrlRisk int
 		var rawCaps []byte
 		err := a.DB.QueryRow(ctx, `select enabled, auto_execute, risk_class, caps::text
-			from pack_domain_control where org_id = $1 and pack_id = $3 and domain = $2 limit 1`, orgID, domain, magentoPackID).
+			from pack_domain_control where org_id = $1 and pack_id = $3 and domain = $2 limit 1`, orgID, domain, packID).
 			Scan(&ctrlEnabled, &ctrlAuto, &ctrlRisk, &rawCaps)
 		if errors.Is(err, pgx.ErrNoRows) || (err == nil && (!ctrlEnabled || !ctrlAuto || ctrlRisk != 2)) {
-			return nil, fmt.Errorf("Magento %s automatic execution is not enabled", domain)
+			return nil, fmt.Errorf("%s %s automatic execution is not enabled", packName, domain)
 		}
 		if err != nil {
 			return nil, err
+		}
+		notInDomain := fmt.Errorf("%s automatic rule action does not belong to this domain", packName)
+		if !packActionKinds(bundle)[actionKind] {
+			return nil, notInDomain
 		}
 		var rawDef []byte
 		err = a.DB.QueryRow(ctx, `select definition::text from pack_action_definition
 			where org_id = $1 and kind = $2 and enabled = true limit 1`, orgID, actionKind).Scan(&rawDef)
 		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, errors.New("Magento automatic rule action does not belong to this domain")
+			return nil, notInDomain
 		}
 		if err != nil {
 			return nil, err
@@ -361,7 +403,7 @@ func (a *API) updateMagentoStoreManagement(ctx context.Context, orgID string, in
 		defVal, _ := jsParse(rawDef)
 		defObj, _ := defVal.(*jsObj)
 		if defObj == nil || jsStringOrEmpty(defObj.vals["domain"]) != domain {
-			return nil, errors.New("Magento automatic rule action does not belong to this domain")
+			return nil, notInDomain
 		}
 		capsVal, _ := jsParse(rawCaps)
 		var controlDailyCap float64
@@ -395,7 +437,7 @@ func (a *API) updateMagentoStoreManagement(ctx context.Context, orgID string, in
 				suspended_reason = null,
 				updated_at = now()`,
 			orgID, name, instruction, domain, actionKind, jsStringify(compiledPolicy, false),
-			int(dailyCap), int(cooldownSeconds), ruleEnabled, actorUserID, magentoPackID); err != nil {
+			int(dailyCap), int(cooldownSeconds), ruleEnabled, actorUserID, packID); err != nil {
 			return nil, err
 		}
 
@@ -403,7 +445,7 @@ func (a *API) updateMagentoStoreManagement(ctx context.Context, orgID string, in
 		ruleID, _ := input.vals["ruleId"].(string)
 		ruleEnabled, okEnabled := input.vals["enabled"].(bool)
 		if ruleID == "" || !okEnabled {
-			return nil, errors.New("Magento rule status needs ruleId and enabled")
+			return nil, fmt.Errorf("%s rule status needs ruleId and enabled", packName)
 		}
 		var suspended *string
 		if !ruleEnabled {
@@ -412,13 +454,13 @@ func (a *API) updateMagentoStoreManagement(ctx context.Context, orgID string, in
 		}
 		if _, err := a.DB.Exec(ctx, `update pack_auto_rule
 			set enabled = $3, suspended_reason = $4, updated_at = now()
-			where id::text = $1 and org_id = $2 and pack_id = $5`, ruleID, orgID, ruleEnabled, suspended, magentoPackID); err != nil {
+			where id::text = $1 and org_id = $2 and pack_id = $5`, ruleID, orgID, ruleEnabled, suspended, packID); err != nil {
 			return nil, err
 		}
 
 	default:
-		return nil, errors.New("unknown Magento store-management action")
+		return nil, fmt.Errorf("unknown %s controls action", packName)
 	}
 
-	return a.readMagentoStoreManagement(ctx, orgID)
+	return a.readPackControls(ctx, orgID, packID)
 }

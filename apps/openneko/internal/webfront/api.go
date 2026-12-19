@@ -292,7 +292,7 @@ var GoRoutes = map[string][]string{
 	"/api/v1/admin/packs":                                         {"GET"},
 	"/api/v1/admin/packs/upload":                                  {"POST"},
 	"/api/v1/admin/packs/{packId}/{action}":                       {"GET", "POST"},
-	"/api/v1/admin/packs/magento/store-management":                {"GET", "POST"},
+	"/api/v1/admin/packs/{packId}/controls":                       {"GET", "POST"},
 	"/api/v1/admin/reckon-webhooks":                               {"GET", "POST"},
 	"/api/v1/admin/reckon-webhooks/{reckonWorkflowId}":            {"DELETE"},
 	"/api/v1/bots":                                                {"GET", "POST"},
@@ -495,7 +495,7 @@ func (a *API) table() map[string]map[string]http.HandlerFunc {
 			"/api/v1/admin/packs":                                  {"GET": a.adminPacks},
 			"/api/v1/admin/packs/upload":                           {"POST": a.adminPackUpload},
 			"/api/v1/admin/packs/{packId}/{action}":                {"GET": a.adminPackRead, "POST": a.adminPackWrite},
-			"/api/v1/admin/packs/magento/store-management":         {"GET": a.adminStoreManagement, "POST": a.adminStoreManagement},
+			"/api/v1/admin/packs/{packId}/controls":                {"GET": a.adminPackControls, "POST": a.adminPackControls},
 			"/api/v1/admin/reckon-webhooks":                        {"GET": a.adminCompatWebhooks, "POST": a.adminCompatWebhookImport},
 			"/api/v1/admin/reckon-webhooks/{reckonWorkflowId}":     {"DELETE": a.adminCompatWebhookRemove},
 			"/api/v1/bots":                                         {"GET": a.bots, "POST": a.botCreate},
@@ -560,9 +560,12 @@ func (a *API) Handler(r *http.Request) http.HandlerFunc {
 }
 
 // templateMatch finds a route with {name} segments and sets the path values,
-// decoded per segment as Next does.
+// decoded per segment as Next does. A route with more fixed segments wins.
 func (a *API) templateMatch(r *http.Request) map[string]http.HandlerFunc {
 	got := strings.Split(APIV1Path(r.URL.EscapedPath()), "/")
+	var best map[string]http.HandlerFunc
+	var bestValues map[string]string
+	bestFixed := -1
 	for route, methods := range a.table() {
 		if !strings.Contains(route, "{") {
 			continue
@@ -597,14 +600,14 @@ func (a *API) templateMatch(r *http.Request) map[string]http.HandlerFunc {
 				break
 			}
 		}
-		if matched {
-			for k, v := range values {
-				r.SetPathValue(k, v)
-			}
-			return methods
+		if fixed := len(want) - strings.Count(route, "{"); matched && fixed > bestFixed {
+			best, bestValues, bestFixed = methods, values, fixed
 		}
 	}
-	return nil
+	for k, v := range bestValues {
+		r.SetPathValue(k, v)
+	}
+	return best
 }
 
 func sendJSON(w http.ResponseWriter, status int, body any) {

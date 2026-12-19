@@ -139,16 +139,21 @@ func (a *API) packWrite(w http.ResponseWriter, r *http.Request, act actor) {
 	a.servePackApply(w, r, act, packID, action, body)
 }
 
-func (a *API) adminStoreManagement(w http.ResponseWriter, r *http.Request) {
+func (a *API) adminPackControls(w http.ResponseWriter, r *http.Request) {
 	act, ok := a.settingsAdmin(w, r)
 	if !ok {
 		return
 	}
+	packID := r.PathValue("packId")
+	if !packIDPattern.MatchString(packID) {
+		sendError(w, http.StatusNotFound, "unknown pack operation")
+		return
+	}
 	ctx := context.WithoutCancel(r.Context())
 	if r.Method != http.MethodPost {
-		out, err := a.readMagentoStoreManagement(ctx, act.OrgID)
+		out, err := a.readPackControls(ctx, act.OrgID, packID)
 		if err != nil {
-			sendPackFailure(w, http.StatusBadRequest, err, "store_management")
+			sendPackFailure(w, http.StatusBadRequest, err, "controls")
 			return
 		}
 		sendJSValue(w, http.StatusOK, out)
@@ -159,9 +164,9 @@ func (a *API) adminStoreManagement(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	body.set("actorUserId", nullable(act.UserID))
-	out, err := a.updateMagentoStoreManagement(ctx, act.OrgID, body)
+	out, err := a.updatePackControls(ctx, act.OrgID, packID, body)
 	if err != nil {
-		sendPackFailure(w, http.StatusBadRequest, err, "store_management")
+		sendPackFailure(w, http.StatusBadRequest, err, "controls")
 		return
 	}
 	sendJSValue(w, http.StatusOK, out)

@@ -65,8 +65,8 @@ func TestAdminPacksAdminOnly(t *testing.T) {
 		{"POST", "/api/v1/admin/packs/upload", "ZIP"},
 		{"GET", "/api/v1/admin/packs/magento/status", ""},
 		{"POST", "/api/v1/admin/packs/magento/install", `{}`},
-		{"GET", "/api/v1/admin/packs/magento/store-management", ""},
-		{"POST", "/api/admin/packs/magento/store-management", `{}`},
+		{"GET", "/api/v1/admin/packs/magento/controls", ""},
+		{"POST", "/api/admin/packs/magento/controls", `{}`},
 		{"GET", "/api/v1/admin/reckon-webhooks", ""},
 		{"POST", "/api/v1/admin/reckon-webhooks", `{}`},
 		{"DELETE", "/api/v1/admin/reckon-webhooks/x", ""},
@@ -140,8 +140,8 @@ func TestAdminPackWrites(t *testing.T) {
 		{"/api/v1/admin/packs/magento/install", "[1]", 400, "request body must be an object"},
 		{"/api/v1/admin/packs/magento/install", "null", 400, "request body must be an object"},
 		{"/api/v1/admin/packs/magento/install", `{"v":"` + strings.Repeat("x", 65<<10) + `"}`, 413, "request is too large"},
-		{"/api/v1/admin/packs/magento/store-management", "{broken", 400, "request body must be valid JSON"},
-		{"/api/v1/admin/packs/magento/store-management", `{"v":"` + strings.Repeat("x", 65<<10) + `"}`, 413, "request is too large"},
+		{"/api/v1/admin/packs/magento/controls", "{broken", 400, "request body must be valid JSON"},
+		{"/api/v1/admin/packs/magento/controls", `{"v":"` + strings.Repeat("x", 65<<10) + `"}`, 413, "request is too large"},
 	} {
 		r := httptest.NewRequest("POST", c.path, io.NopCloser(strings.NewReader(c.body)))
 		r.ContentLength = -1
@@ -159,7 +159,7 @@ func TestAdminPackWrites(t *testing.T) {
 	}
 }
 
-func TestMagentoStoreManagement(t *testing.T) {
+func TestPackControls(t *testing.T) {
 	t.Setenv("OPENNEKO_PACKS_DIR", filepath.Join("..", "..", "..", "..", "packs"))
 	f, wk := packFront(t)
 	admin := sessionCookie("admin")
@@ -182,9 +182,9 @@ func TestMagentoStoreManagement(t *testing.T) {
 	seed(t, db, `insert into pack_handoff (org_id, pack_id, kind, entity_ref, status, draft, evidence)
 		values ('org', 'magento', 'online_refund', '000000101', 'ready_for_human', '{"amount":50}'::jsonb, '{"reason":"damaged"}'::jsonb)`)
 
-	w := call(f, "GET", "/api/v1/admin/packs/magento/store-management", "", admin)
+	w := call(f, "GET", "/api/v1/admin/packs/magento/controls", "", admin)
 	if w.Code != 200 {
-		t.Fatalf("GET store-management: %d %s", w.Code, w.Body.String())
+		t.Fatalf("GET controls: %d %s", w.Code, w.Body.String())
 	}
 	got := decode(t, w)
 	controls := got["controls"].([]any)
@@ -207,7 +207,7 @@ func TestMagentoStoreManagement(t *testing.T) {
 	}
 
 	// Enable autoExecute and update cap on catalog.
-	w = call(f, "POST", "/api/v1/admin/packs/magento/store-management",
+	w = call(f, "POST", "/api/v1/admin/packs/magento/controls",
 		`{"action":"update_domain","domain":"catalog","autoExecute":true,"caps":{"maxRowsPerChangeset":25},"actorUserId":"forged"}`, admin)
 	if w.Code != 200 {
 		t.Fatalf("POST update_domain: %d %s", w.Code, w.Body.String())
@@ -218,15 +218,15 @@ func TestMagentoStoreManagement(t *testing.T) {
 	}
 
 	// Reject autoExecute on Class 1 domain.
-	w = call(f, "POST", "/api/v1/admin/packs/magento/store-management",
+	w = call(f, "POST", "/api/v1/admin/packs/magento/controls",
 		`{"action":"update_domain","domain":"promotions","autoExecute":true}`, admin)
 	if w.Code != 400 || decode(t, w)["error"] != "Automatic execution is not available for this Magento domain" ||
-		decode(t, w)["diagnostic"].(map[string]any)["phase"] != "store_management" {
+		decode(t, w)["diagnostic"].(map[string]any)["phase"] != "controls" {
 		t.Errorf("promotions autoExecute: %d %s", w.Code, w.Body.String())
 	}
 
 	// Create automatic rule.
-	w = call(f, "POST", "/api/v1/admin/packs/magento/store-management",
+	w = call(f, "POST", "/api/v1/admin/packs/magento/controls",
 		`{"action":"create_rule","name":"Low stock","instruction":"Update copy","domain":"catalog","actionKind":"magento.manage_catalog","dailyCap":5,"cooldownSeconds":600,"enabled":true}`, admin)
 	if w.Code != 200 {
 		t.Fatalf("POST create_rule: %d %s", w.Code, w.Body.String())
@@ -238,14 +238,14 @@ func TestMagentoStoreManagement(t *testing.T) {
 	ruleID := rules[0].(map[string]any)["id"].(string)
 
 	// Exceed daily cap ceiling.
-	w = call(f, "POST", "/api/v1/admin/packs/magento/store-management",
+	w = call(f, "POST", "/api/v1/admin/packs/magento/controls",
 		`{"action":"create_rule","name":"Too high","instruction":"Update copy","domain":"catalog","actionKind":"magento.manage_catalog","dailyCap":15,"cooldownSeconds":600,"enabled":true}`, admin)
 	if w.Code != 400 || decode(t, w)["error"] != "Rule daily cap exceeds the domain ceiling of 10" {
 		t.Errorf("cap ceiling: %d %s", w.Code, w.Body.String())
 	}
 
 	// Suspend rule.
-	w = call(f, "POST", "/api/v1/admin/packs/magento/store-management",
+	w = call(f, "POST", "/api/v1/admin/packs/magento/controls",
 		`{"action":"set_rule_status","ruleId":"`+ruleID+`","enabled":false}`, admin)
 	if w.Code != 200 {
 		t.Fatalf("POST set_rule_status: %d %s", w.Code, w.Body.String())
@@ -255,8 +255,36 @@ func TestMagentoStoreManagement(t *testing.T) {
 		t.Errorf("suspended rule %v", rules[0])
 	}
 
+	if pack := got["pack"].(map[string]any); pack["id"] != "magento" || pack["name"] != "Magento" {
+		t.Errorf("pack %v", pack)
+	}
+	if controls[0].(map[string]any)["ruleAction"] != "magento.manage_catalog" || controls[1].(map[string]any)["ruleAction"] != nil {
+		t.Errorf("rule actions %v", controls)
+	}
+	for body, message := range map[string]string{
+		`{"action":"update_domain","domain":"payments","enabled":true}`:                                                               "unknown Magento change domain",
+		`{"action":"update_domain","domain":"catalog","caps":{"maxRefund":5}}`:                                                        "unknown Magento cap maxRefund",
+		`{"action":"update_domain","domain":"catalog","caps":{"maxRowsPerChangeset":-1}}`:                                             "Magento cap maxRowsPerChangeset must be non-negative",
+		`{"action":"create_rule","name":"Other","instruction":"x","domain":"catalog","actionKind":"slack.post_message","dailyCap":1}`: "Magento automatic rule action does not belong to this domain",
+		`{"action":"drop_table"}`: "unknown Magento controls action",
+	} {
+		if w := call(f, "POST", "/api/v1/admin/packs/magento/controls", body, admin); w.Code != 400 || decode(t, w)["error"] != message {
+			t.Errorf("%s: %d %s", body, w.Code, w.Body.String())
+		}
+	}
+	if w := call(f, "POST", "/api/v1/admin/packs/slack/controls", `{"action":"update_domain","domain":"catalog","enabled":true}`, admin); w.Code != 400 || decode(t, w)["error"] != "unknown Slack change domain" {
+		t.Errorf("slack domain: %d %s", w.Code, w.Body.String())
+	}
+	var enabled bool
+	if err := db.QueryRow(ctx, `select enabled from pack_domain_control where org_id = 'org' and pack_id = 'magento' and domain = 'catalog'`).Scan(&enabled); err != nil || !enabled {
+		t.Errorf("catalog enabled = %v (%v)", enabled, err)
+	}
+	if w := call(f, "GET", "/api/v1/admin/packs/magento/status", "", admin); w.Code == 200 && decode(t, w)["controls"] != nil {
+		t.Errorf("status route answered as controls: %s", w.Body.String())
+	}
+
 	if calls := wk.take(); len(calls) != 0 {
-		t.Errorf("worker should not be called for store-management: %v", calls)
+		t.Errorf("worker should not be called for pack controls: %v", calls)
 	}
 }
 
