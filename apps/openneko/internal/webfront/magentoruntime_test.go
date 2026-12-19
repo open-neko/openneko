@@ -332,9 +332,10 @@ func TestMagentoChangesetRuntime(t *testing.T) {
 	seed(t, db, `insert into data_source (id, org_id, kind, name, graphql_url, mcp_url, auth_mode, is_default, enabled)
 		values ($1, 'org', 'graphjin', 'magento', $2, $3, 'jwt', true, true)`, sourceID, graphqlURL, srv.URL+"/api/v1/mcp")
 	cfg, _ := json.Marshal(map[string]any{
-		"magento.base_url":   srv.URL + "/",
-		"magento.store_code": "default",
-		"_runtime":           map[string]any{"source": map[string]any{"id": sourceID, "graphqlUrl": graphqlURL, "authMode": "jwt"}},
+		"magento.base_url":      srv.URL + "/",
+		"magento.store_code":    "default",
+		"magento.base_currency": "EUR",
+		"_runtime":              map[string]any{"source": map[string]any{"id": sourceID, "graphqlUrl": graphqlURL, "authMode": "jwt"}},
 	})
 	const installID = "51111111-1111-4111-8111-111111111111"
 	seed(t, db, `insert into pack_install (id, org_id, pack_id, version, status, manifest_hash, config, installed_at)
@@ -375,6 +376,9 @@ func TestMagentoChangesetRuntime(t *testing.T) {
 		`controlled_automation_eligible|{"name": "Old"}` {
 		t.Fatalf("preview: %s", got)
 	}
+	if got := text(`select payload->'preview'->'units'->'price'->>'unit' || '|' || (payload->'preview'->'units'->'price'->>'currency') from action_request where id = $1::uuid`, reqID); got != "money|EUR" {
+		t.Fatalf("preview units: %s", got)
+	}
 	if got := text(`select c.status || '|' || c.risk_class || '|' || r.status || '|' || (r.before_image->>'name') from action_changeset c join action_changeset_row r on r.changeset_id = c.id where c.id = $1::uuid`, changeset); got != "pending_approval|2|draft|Old" {
 		t.Fatalf("stored change-set: %s", got)
 	}
@@ -392,6 +396,9 @@ func TestMagentoChangesetRuntime(t *testing.T) {
 	}
 	if got := text(`select c.status || '|' || c.approved_by_user_id || '|' || r.status || '|' || r.external_ref || '|' || (r.reconciled_image->>'name') from action_changeset c join action_changeset_row r on r.changeset_id = c.id where c.id = $1::uuid`, changeset); got != "applied|admin|applied|req-1|New" {
 		t.Fatalf("applied change-set: %s", got)
+	}
+	if _, _, activity, err := a.packActivity(ctx, "org", "magento", nil); err != nil || jsStringOrEmpty(jsGet(activity.([]any)[0], "description")) != "The name of SKU-1 is now New." {
+		t.Fatalf("activity: %v %s", err, jsStringify(activity, false))
 	}
 	shop.mu.Lock()
 	call, _ := json.Marshal(shop.calls[0])

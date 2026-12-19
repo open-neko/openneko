@@ -55,6 +55,7 @@ func (a *API) packActivity(ctx context.Context, orgID, packID string, controls *
 	}
 
 	rowsByChangeset := map[string][]packs.ActivityRow{}
+	imagesByChangeset := map[string][]changesetStoredRow{}
 	if len(csIDs) > 0 {
 		rows, err = a.DB.Query(ctx, `select changeset_id::text, entity_ref, before_image::text, after_image::text
 			from action_changeset_row where changeset_id = any($1::uuid[])`, csIDs)
@@ -72,6 +73,7 @@ func (a *API) packActivity(ctx context.Context, orgID, packID string, controls *
 			_ = json.Unmarshal(rawBefore, &beforeVal)
 			_ = json.Unmarshal(rawAfter, &afterVal)
 			rowsByChangeset[csID] = append(rowsByChangeset[csID], packs.ActivityRow{EntityRef: entityRef, BeforeImage: beforeVal, AfterImage: afterVal})
+			imagesByChangeset[csID] = append(imagesByChangeset[csID], changesetStoredRow{entityRef: entityRef, before: jsonbObj(rawBefore), after: jsonbObj(rawAfter)})
 		}
 		rows.Close()
 		if err := rows.Err(); err != nil {
@@ -115,6 +117,7 @@ func (a *API) packActivity(ctx context.Context, orgID, packID string, controls *
 		return nil, nil, nil, err
 	}
 
+	detail := a.changesetDetails(ctx, orgID, packID)
 	changesetsOut = make([]any, 0, len(changesets))
 	activityChangesets := make([]packs.ActivityChangeset, 0, len(changesets))
 	for _, cs := range changesets {
@@ -161,6 +164,7 @@ func (a *API) packActivity(ctx context.Context, orgID, packID string, controls *
 			CreatedAt:     createdISO,
 			ReconciledAt:  reconciledISO,
 			Rows:          rowsByChangeset[cs.id],
+			Detail:        detail(cs.operationID, cs.status, imagesByChangeset[cs.id]),
 		})
 	}
 
@@ -198,4 +202,44 @@ func (a *API) packActivity(ctx context.Context, orgID, packID string, controls *
 	raw, _ := json.Marshal(packs.BuildActivity(controls, activityChangesets, activityHandoffs))
 	activity, _ = jsParse(raw)
 	return changesetsOut, handoffsOut, activity, nil
+}
+
+// changesetDetails gives a function that says in one sentence what a change
+// of one row does or did, with the units that its operation declares.
+func (a *API) changesetDetails(ctx context.Context, orgID, packID string) func(operation, status string, rows []changesetStoredRow) string {
+	none := func(string, string, []changesetStoredRow) string { return "" }
+	pack, err := a.loadInstalledPack(ctx, orgID, packID)
+	if err != nil {
+		return none
+	}
+	defs, err := a.packChangesetDefinitions(ctx, orgID, packID)
+	if err != nil {
+		return none
+	}
+	return func(operation, status string, rows []changesetStoredRow) string {
+		if len(rows) != 1 || rows[0].before == nil || rows[0].after == nil {
+			return ""
+		}
+		for i := range defs {
+			op, ok := defs[i].Adapter.Operations[operation]
+			if !ok || defs[i].Adapter.MinimizePreview {
+				continue
+			}
+			units := changesetUnits(&op, pack.inputs)
+			switch status {
+			case "applied":
+				return changesetDoneMessage(&op, rows, false, units)
+			case "pending_approval", "previewed":
+				after := changesetExpectedAfterImage(&op, rows[0].after)
+				before := changesetProjectBeforeImage(rows[0].before, after)
+				entity := plainWords(op.EntityType)
+				if entity == "" {
+					entity = "record"
+				}
+				return changeRowSentence(rows[0].entityRef, op.Effect, entity, changeDiffs(before, after), changeFormat{units, before, after})
+			}
+			return ""
+		}
+		return ""
+	}
 }

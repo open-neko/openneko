@@ -103,25 +103,26 @@ type changesetAsync struct {
 }
 
 type changesetOperation struct {
-	OperationID       string             `json:"operationId"`
-	MutationRoot      string             `json:"mutationRoot"`
-	ReadPath          string             `json:"readPath"`
-	BodyKey           string             `json:"bodyKey"`
-	InverseOperation  string             `json:"inverseOperation"`
-	EntityIDField     string             `json:"entityIdField"`
-	DefaultClass      int                `json:"defaultClass"`
-	EntityType        string             `json:"entityType"`
-	Reversible        bool               `json:"reversible"`
-	NumericPathParams []string           `json:"numericPathParams"`
-	ResultMode        string             `json:"resultMode"`
-	Effect            string             `json:"effect"`
-	Identity          *changesetIdentity `json:"identity"`
-	OmitPath          bool               `json:"omitPath"`
-	Lookup            *changesetLookup   `json:"lookup"`
-	Confirm           *changesetConfirm  `json:"confirm"`
-	Expect            []changesetDerive  `json:"expect"`
-	Reread            string             `json:"reread"`
-	Async             *changesetAsync    `json:"async"`
+	OperationID       string                   `json:"operationId"`
+	MutationRoot      string                   `json:"mutationRoot"`
+	ReadPath          string                   `json:"readPath"`
+	BodyKey           string                   `json:"bodyKey"`
+	InverseOperation  string                   `json:"inverseOperation"`
+	EntityIDField     string                   `json:"entityIdField"`
+	DefaultClass      int                      `json:"defaultClass"`
+	EntityType        string                   `json:"entityType"`
+	Reversible        bool                     `json:"reversible"`
+	NumericPathParams []string                 `json:"numericPathParams"`
+	ResultMode        string                   `json:"resultMode"`
+	Effect            string                   `json:"effect"`
+	Identity          *changesetIdentity       `json:"identity"`
+	OmitPath          bool                     `json:"omitPath"`
+	Lookup            *changesetLookup         `json:"lookup"`
+	Confirm           *changesetConfirm        `json:"confirm"`
+	Expect            []changesetDerive        `json:"expect"`
+	Reread            string                   `json:"reread"`
+	Async             *changesetAsync          `json:"async"`
+	Units             map[string]changesetUnit `json:"units"`
 }
 
 type changesetReceipt struct {
@@ -1515,6 +1516,9 @@ func (a *API) prepareChangeset(ctx context.Context, req *actionRequestRecord, pa
 		"caps", jsValueOf(caps.Snapshot),
 		"rows", previewRows,
 	))
+	if units := changesetUnits(&op, pack.inputs); units != nil && !def.Adapter.MinimizePreview {
+		asJSObj(next.vals["preview"]).set("units", units)
+	}
 	if err := a.setActionRequestPayload(ctx, req, next); err != nil {
 		return err
 	}
@@ -1713,6 +1717,9 @@ func (a *API) prepareChangesetUndo(ctx context.Context, req *actionRequestRecord
 		"row_count", float64(len(inverseRows)),
 		"rows", previewRows,
 	))
+	if units := changesetUnits(inverseRows[0].inverse, pack.inputs); units != nil && !minimize {
+		asJSObj(next.vals["preview"]).set("units", units)
+	}
 	return a.setActionRequestPayload(ctx, req, next)
 }
 
@@ -2098,7 +2105,7 @@ func (a *API) executeChangeset(ctx context.Context, req *actionRequestRecord) (*
 	}
 	result.set("retry", "never")
 	if final == "applied" {
-		result.set("message", changesetDoneMessage(op, rows, def.Adapter.MinimizePreview))
+		result.set("message", changesetDoneMessage(op, rows, def.Adapter.MinimizePreview, changesetUnits(op, pack.inputs)))
 	}
 	return &actionExecutionOutcome{
 		Status:             outcomeStatus,

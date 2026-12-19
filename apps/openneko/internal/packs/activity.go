@@ -81,6 +81,7 @@ type ActivityChangeset struct {
 	CreatedAt     string         `json:"createdAt"`
 	ReconciledAt  *string        `json:"reconciledAt"`
 	Rows          []ActivityRow  `json:"rows"`
+	Detail        string         `json:"detail,omitempty"`
 }
 
 type ActivityHandoff struct {
@@ -212,15 +213,19 @@ func (l *ActivityLabels) app() string {
 
 func (l *ActivityLabels) statusPresentation(cs ActivityChangeset, change changeText) (title, desc, outcome, outcomeLabel string, currentState *string) {
 	app := l.app()
+	reverted, completed := change.revertedDescription, change.completedDescription
+	review := "An administrator needs to review this change before anything is updated in " + app + "."
+	if cs.Detail != "" {
+		reverted, completed, review = cs.Detail, cs.Detail, cs.Detail+" "+review
+	}
 	if cs.InverseOfID != nil && *cs.InverseOfID != "" && cs.Status == "applied" {
-		return change.revertedTitle, change.revertedDescription, "reverted", "Reverted", strPtr(change.currentState)
+		return change.revertedTitle, reverted, "reverted", "Reverted", strPtr(change.currentState)
 	}
 	switch cs.Status {
 	case "applied":
-		return change.completedTitle, change.completedDescription, "completed", "Completed", nil
+		return change.completedTitle, completed, "completed", "Completed", nil
 	case "pending_approval", "previewed":
-		return change.request + " awaiting approval",
-			"An administrator needs to review this change before anything is updated in " + app + ".",
+		return change.request + " awaiting approval", review,
 			"awaiting_approval", "Awaiting approval", strPtr("Nothing changed yet")
 	case "approved", "executing":
 		return change.request + " in progress", app + " is applying the approved change now.", "in_progress", "In progress", nil

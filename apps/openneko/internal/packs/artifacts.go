@@ -76,6 +76,7 @@ var (
 	)...)
 
 	changesetPath  = matches(changesetPathRe, `must start with "/"`)
+	changeUnit     = enum("money", "percent", "count")
 	changesetMatch = strictObj(req("read", str(1)), opt("expected", str(1)), opt("value", nullable(scalar)))
 	changesetItems = strictObj(req("read", str(1)), opt("expected", str(1)), opt("field", str(1)), opt("keys", array(str(1), 1)))
 	changesetOp    = strictObj(
@@ -99,6 +100,8 @@ var (
 		opt("async", strictObj(req("idFields", array(str(1), 1)), req("statusPath", changesetPath), req("listFields", array(str(1), 1)),
 			req("statusFields", array(str(1), 1)), req("terminal", array(number, 1)), req("success", array(number, 1)),
 			opt("timeoutSeconds", integer(1)))),
+		opt("units", record(str(1), strictObj(req("unit", changeUnit), opt("currencyInput", str(1)), opt("currencyField", str(1)),
+			opt("unitBy", strictObj(req("field", str(1)), req("values", record(str(1), changeUnit))))))),
 	)
 	legacyKinds         = array(matches(regexp.MustCompile(`^[a-z][a-z0-9_]*$`), "must be a lowercase adapter name"), 1)
 	changesetActionRule = strictObj(append(baseFields,

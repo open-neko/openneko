@@ -114,3 +114,30 @@ func TestPercentCeilingHasAFloor(t *testing.T) {
 		t.Fatalf("a percent ceiling with no block loaded: %v", err)
 	}
 }
+
+func TestMoneyFieldNamesADeclaredCurrencyInput(t *testing.T) {
+	for _, c := range []struct{ from, to, want string }{
+		{"currencyInput: magento.base_currency }", "currencyInput: magento.currency }", "units.price.currencyInput must name a declared input"},
+		{"price: { unit: money,", "price: { unit: euro,", "no union member matched"},
+	} {
+		root := filepath.Join(t.TempDir(), "magento")
+		if err := os.CopyFS(root, os.DirFS(repoPath("packs", "magento"))); err != nil {
+			t.Fatal(err)
+		}
+		path := filepath.Join(root, "actions", "manage_catalog.yaml")
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		text := strings.Replace(string(raw), c.from, c.to, 1)
+		if text == string(raw) {
+			t.Fatalf("the action lacks %q", c.from)
+		}
+		if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := LoadBundle(root); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Fatalf("%s: %v", c.to, err)
+		}
+	}
+}

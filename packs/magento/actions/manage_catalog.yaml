@@ -48,6 +48,8 @@ adapter:
       bodyKey: product
       inverseOperation: product_delete
       entityIdField: sku
+      units: &price
+        price: { unit: money, currencyInput: magento.base_currency }
     product_update:
       operationId: magentoUpdateProduct
       mutationRoot: magento_operator_v2_magento_update_product
@@ -58,6 +60,7 @@ adapter:
       bodyKey: product
       inverseOperation: product_update
       entityIdField: sku
+      units: *price
     product_bulk_update:
       operationId: magentoBulkUpdateProducts
       async:
@@ -77,6 +80,7 @@ adapter:
       inverseOperation: product_bulk_update
       entityIdField: sku
       resultMode: async_bulk
+      units: *price
     product_delete:
       operationId: magentoDeleteProduct
       effect: delete
@@ -94,12 +98,14 @@ adapter:
       defaultClass: 1
       entityType: product
       reversible: false
+      units: *price
     special_prices_set:
       operationId: magentoSetSpecialPrices
       mutationRoot: magento_operator_v2_magento_set_special_prices
       defaultClass: 1
       entityType: product
       reversible: false
+      units: *price
     special_prices_delete:
       operationId: magentoDeleteSpecialPrices
       effect: delete
@@ -107,12 +113,19 @@ adapter:
       defaultClass: 1
       entityType: product
       reversible: false
+      units: *price
     tier_prices_set:
       operationId: magentoSetTierPrices
       mutationRoot: magento_operator_v2_magento_set_tier_prices
       defaultClass: 1
       entityType: product
       reversible: false
+      units: &tierPrice
+        price:
+          unit: money
+          currencyInput: magento.base_currency
+          unitBy: { field: price_type, values: { discount: percent } }
+        quantity: { unit: count }
     tier_prices_delete:
       operationId: magentoDeleteTierPrices
       effect: delete
@@ -120,6 +133,7 @@ adapter:
       defaultClass: 1
       entityType: product
       reversible: false
+      units: *tierPrice
     category_create:
       operationId: magentoCreateCategory
       effect: create

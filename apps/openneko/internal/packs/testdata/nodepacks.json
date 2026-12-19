@@ -1284,8 +1284,8 @@
       "dir": "magento",
       "manifest": "{\"apiVersion\":\"openneko.app/v1\",\"artifacts\":{\"actions\":\"actions\",\"graphjin\":{\"relationships\":\"graphjin/relationships.yaml\",\"savedQueries\":\"graphjin/saved-queries\",\"sources\":\"graphjin/sources.yaml\",\"specs\":[\"graphjin/specs/magento-operator-v1.yaml\",\"graphjin/specs/magento-operator-v2.yaml\"]},\"metrics\":\"metrics\",\"policies\":\"policies\",\"skills\":[\"skills/magento-review-performance\",\"skills/magento-investigate-order\",\"skills/magento-triage-fulfillment\",\"skills/magento-investigate-refunds\",\"skills/magento-check-inventory\",\"skills/magento-diagnose-platform-health\",\"skills/magento-manage-catalog\",\"skills/magento-run-promotions\",\"skills/magento-security-advisories\"],\"watchers\":\"watchers\",\"workflows\":\"workflows\"},\"compatibility\":{\"applications\":[{\"editions\":[\"open-source\",\"adobe-commerce\"],\"id\":\"magento\",\"versions\":\">=2.4.6 <2.5.0\"}],\"databases\":[{\"engine\":\"mariadb\",\"versions\":\">=10.6\"},{\"engine\":\"mysql\",\"versions\":\">=8.0\"}],\"graphjin\":{\"analytics\":\">=3.18.42 <4.0.0\",\"operator\":\">=3.20.77 <4.0.0\"}},\"controls\":\"controls.yaml\",\"health\":{\"postInstall\":[\"analytics-smoke\",\"operational-data\",\"secret-columns\"],\"postWriteCanary\":[],\"readiness\":{\"analytics\":[\"analytics-smoke\",\"operational-data\",\"secret-columns\"],\"catalog\":[\"operator-catalog\"],\"content\":[\"operator-content\"],\"customers\":[\"operator-customers\"],\"inventory\":[\"operator-inventory\",\"magento-bulk-consumers\"],\"orders\":[\"operator-orders\"],\"promotions\":[\"operator-promotions\"]},\"requiredPreflight\":[\"mariadb-read-only\",\"magento-table-prefix\",\"magento-store-settings\",\"magento-scopes\",\"mariadb-version\",\"magento-version\"]},\"inputs\":[{\"key\":\"magento.base_url\",\"required\":true,\"type\":\"url\"},{\"default\":\"all\",\"key\":\"magento.store_code\",\"type\":\"string\"},{\"default\":\"\",\"key\":\"magento.table_prefix\",\"type\":\"string\"},{\"discover\":true,\"key\":\"magento.base_currency\",\"type\":\"string\"},{\"discover\":true,\"key\":\"magento.timezone\",\"type\":\"timezone\"},{\"default\":\"external_network\",\"key\":\"database.connectivity_mode\",\"type\":\"enum\",\"values\":[\"external_network\",\"host_gateway\",\"remote\"]},{\"key\":\"database.host\",\"required\":true,\"type\":\"string\"},{\"default\":3306,\"key\":\"database.port\",\"type\":\"integer\"},{\"key\":\"database.name\",\"required\":true,\"type\":\"string\"},{\"discover\":true,\"key\":\"database.type\",\"type\":\"enum\",\"values\":[\"mariadb\",\"mysql\"]},{\"default\":500,\"key\":\"magento.max_rows_per_changeset\",\"type\":\"integer\"},{\"default\":10,\"key\":\"magento.max_price_delta_percent\",\"type\":\"integer\"},{\"default\":30,\"key\":\"magento.max_discount_percent\",\"type\":\"integer\"},{\"default\":500,\"key\":\"magento.max_coupon_count\",\"type\":\"integer\"},{\"default\":5000,\"key\":\"magento.max_projected_exposure\",\"type\":\"integer\"},{\"default\":25,\"key\":\"magento.max_daily_auto_actions\",\"type\":\"integer\"},{\"default\":3600,\"key\":\"magento.sku_cooldown_seconds\",\"type\":\"integer\"},{\"default\":false,\"key\":\"magento.customers_enabled\",\"type\":\"boolean\"}],\"kind\":\"SolutionPack\",\"management\":{\"label\":\"Manage store operations\",\"page\":\"page.yaml\"},\"metadata\":{\"category\":\"commerce\",\"id\":\"magento\",\"name\":\"Magento\",\"publisher\":\"openneko\",\"version\":\"0.4.0\"},\"oauth\":[],\"permissions\":{\"network\":[],\"review\":{\"apiWrite\":\"specific Magento changes require approval and must be enabled individually\",\"customerPii\":\"available to authenticated read-only queries\",\"database\":\"view-only reporting\",\"paymentData\":\"operational fields available; credentials and raw gateway payloads blocked\"}},\"probes\":\"probes.yaml\",\"secrets\":[{\"key\":\"database.analytics_username\",\"purpose\":\"graphjin_source\",\"required\":true},{\"key\":\"database.analytics_password\",\"purpose\":\"graphjin_source\",\"required\":true},{\"key\":\"magento.integration_token\",\"purpose\":\"graphjin_api_auth\",\"required\":false}]}",
       "manifestHash": "49d068bcc166c2d8d6afa1c246f18c3f198b762b6721c7c55eb0b96ed1b7ed60",
-      "bundleHash": "dcebfe8f58a6e9a086c2937984eee0524b204b6eb9dbce46eb3bbecb6a9eb31a",
-      "filesHash": "696ddfeecd1affb0d1f06cca714e6a77ac2bae2fb1ee0049e20a71c9e345d8c2",
+      "bundleHash": "684a2687ae4e74b0258c2735e7e60f71033feef7ada5e1474e50f5ec949da4e8",
+      "filesHash": "c4451da19143441061985d74b1ed43a2d5813e2d1479ff40dd4c7caa8c0f12ad",
       "artifacts": [
         {
           "kind": "action",
@@ -1299,7 +1299,7 @@
           "key": "action.manage_catalog",
           "targetRef": "magento.manage_catalog",
           "path": "actions/manage_catalog.yaml",
-          "hash": "3e492ea8e18fb9f0fad4c13d08b18286f5c4564e39b87ee9636a11c863316b2d"
+          "hash": "7dcf0f7ffe735488a58235549b7ce0d997815f4067d0240f3329af52068d677c"
         },
         {
           "kind": "action",
@@ -1334,7 +1334,7 @@
           "key": "action.manage_promotions",
           "targetRef": "magento.manage_promotions",
           "path": "actions/manage_promotions.yaml",
-          "hash": "ba5528b2bdffde2143b022d66c8247854ce5deabd22c32ad8e342e7ac610c55c"
+          "hash": "c9173314c7dfd19d50058a97c8091f58b039a2d54337d53a0e459478f0ee341a"
         },
         {
           "kind": "action",

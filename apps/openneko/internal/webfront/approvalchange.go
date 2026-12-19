@@ -2,14 +2,137 @@ package webfront
 
 import (
 	"fmt"
+	"maps"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 )
 
 type changeDiff struct {
-	attr          string
+	key, attr     string
 	before, after any
+}
+
+// changesetUnit is the declared unit of one field of a change: money with
+// its currency from a pack input or a field of the row, a percent, or a
+// count. unitBy picks another unit from the value of a field of the row.
+type changesetUnit struct {
+	Unit          string `json:"unit"`
+	CurrencyInput string `json:"currencyInput"`
+	CurrencyField string `json:"currencyField"`
+	UnitBy        *struct {
+		Field  string            `json:"field"`
+		Values map[string]string `json:"values"`
+	} `json:"unitBy"`
+}
+
+// changesetUnits is the preview form of the units of an operation, with the
+// currency of each pack input filled in.
+func changesetUnits(op *changesetOperation, inputs map[string]any) *jsObj {
+	if op == nil || len(op.Units) == 0 {
+		return nil
+	}
+	out := emptyJSObj()
+	for _, field := range slices.Sorted(maps.Keys(op.Units)) {
+		u := op.Units[field]
+		entry := jsObjOf("unit", u.Unit)
+		if c, ok := inputs[u.CurrencyInput].(string); ok && strings.TrimSpace(c) != "" {
+			entry.set("currency", strings.ToUpper(strings.TrimSpace(c)))
+		}
+		if u.CurrencyField != "" {
+			entry.set("currency_field", u.CurrencyField)
+		}
+		if u.UnitBy != nil {
+			values := emptyJSObj()
+			for _, k := range slices.Sorted(maps.Keys(u.UnitBy.Values)) {
+				values.set(k, u.UnitBy.Values[k])
+			}
+			entry.set("unit_by", jsObjOf("field", u.UnitBy.Field, "values", values))
+		}
+		out.set(field, entry)
+	}
+	return out
+}
+
+const changeItemsMax = 3
+
+// items writes the fields with a unit of each item of a list, such as the
+// prices of a product.
+func (f changeFormat) items(list []any) string {
+	var out []string
+	for _, item := range list {
+		obj := asJSObj(item)
+		if obj == nil {
+			continue
+		}
+		row := changeFormat{units: f.units, after: obj}
+		var labels, parts []string
+		for _, k := range obj.ordered() {
+			if jsGet(f.units, k) != nil {
+				labels, parts = append(labels, plainWords(k)), append(parts, row.value(k, obj.vals[k]))
+			}
+		}
+		if len(parts) > 1 {
+			for i := range parts {
+				parts[i] = labels[i] + " " + parts[i]
+			}
+		}
+		if len(parts) > 0 {
+			out = append(out, strings.Join(parts, ", "))
+		}
+	}
+	if len(out) > changeItemsMax {
+		out = append(out[:changeItemsMax], fmt.Sprintf("%d more", len(out)-changeItemsMax))
+	}
+	return strings.Join(out, "; ")
+}
+
+// changeFormat writes the values of one row with the units of its fields.
+type changeFormat struct {
+	units         *jsObj
+	before, after any
+}
+
+func (f changeFormat) field(name string) string {
+	for _, image := range []any{f.after, f.before} {
+		if v := jsGet(image, name); v != nil {
+			return strings.TrimSpace(jsValueString(v))
+		}
+	}
+	return ""
+}
+
+func (f changeFormat) value(key string, v any) string {
+	if list, ok := v.([]any); ok && f.units != nil {
+		return f.items(list)
+	}
+	u := asJSObj(jsGet(f.units, key))
+	n, isNumber := orderNumber(v)
+	if u == nil || !isNumber {
+		return changeValue(v)
+	}
+	unit := jsStringOrEmpty(u.vals["unit"])
+	if by := u.vals["unit_by"]; by != nil {
+		if pick := jsStringOrEmpty(jsGet(jsGet(by, "values"), f.field(jsStringOrEmpty(jsGet(by, "field"))))); pick != "" {
+			unit = pick
+		}
+	}
+	switch unit {
+	case "money":
+		currency := jsStringOrEmpty(u.vals["currency"])
+		if name := jsStringOrEmpty(u.vals["currency_field"]); name != "" {
+			if c := f.field(name); c != "" {
+				currency = strings.ToUpper(c)
+			}
+		}
+		if currency != "" {
+			return displayMetricValue(&n, "currency", currency)
+		}
+	case "percent":
+		return intlNumber(n, 0, 2) + "%"
+	}
+	return changeValue(v)
 }
 
 // changeDiffs lists the fields of after whose value differs from before.
@@ -28,7 +151,7 @@ func changeDiffs(before, after any) []changeDiff {
 		if was != nil && jsCanonicalEqual(was, a.vals[k]) {
 			continue
 		}
-		out = append(out, changeDiff{attr: plainWords(k), before: was, after: a.vals[k]})
+		out = append(out, changeDiff{key: k, attr: plainWords(k), before: was, after: a.vals[k]})
 	}
 	return out
 }
@@ -56,7 +179,7 @@ func changeValue(v any) string {
 	return ""
 }
 
-func changeRowSentence(ref, effect string, entity string, diffs []changeDiff) string {
+func changeRowSentence(ref, effect string, entity string, diffs []changeDiff, f changeFormat) string {
 	switch effect {
 	case "create":
 		return "Add the " + entity + " " + ref + "."
@@ -65,7 +188,7 @@ func changeRowSentence(ref, effect string, entity string, diffs []changeDiff) st
 	}
 	if len(diffs) == 1 {
 		d := diffs[0]
-		from, to := changeValue(d.before), changeValue(d.after)
+		from, to := f.value(d.key, d.before), f.value(d.key, d.after)
 		switch {
 		case from != "" && to != "":
 			return fmt.Sprintf("Change the %s of %s from %s to %s.", d.attr, ref, from, to)
@@ -76,7 +199,7 @@ func changeRowSentence(ref, effect string, entity string, diffs []changeDiff) st
 	}
 	var parts []string
 	for _, d := range diffs {
-		from, to := changeValue(d.before), changeValue(d.after)
+		from, to := f.value(d.key, d.before), f.value(d.key, d.after)
 		if from != "" && to != "" {
 			parts = append(parts, fmt.Sprintf("%s from %s to %s", d.attr, from, to))
 		} else {
@@ -89,9 +212,9 @@ func changeRowSentence(ref, effect string, entity string, diffs []changeDiff) st
 	return "Change " + ref + ": " + strings.Join(parts, "; ") + "."
 }
 
-func changeDoneSentence(ref string, diffs []changeDiff) string {
+func changeDoneSentence(ref string, diffs []changeDiff, f changeFormat) string {
 	if len(diffs) == 1 {
-		if to := changeValue(diffs[0].after); to != "" {
+		if to := f.value(diffs[0].key, diffs[0].after); to != "" {
 			return fmt.Sprintf("The %s of %s is now %s.", diffs[0].attr, ref, to)
 		}
 	}
@@ -138,16 +261,18 @@ func changesetFacts(payload any) (approvalFacts, bool) {
 	}
 	effect := jsStringOrEmpty(preview.vals["effect"])
 	undo := jsGet(payload, "inverse_of") != nil
+	units := asJSObj(preview.vals["units"])
 	f := approvalFacts{Lines: []string{}, Flags: []string{}, Plain: true}
 	var first []changeDiff
 	for i, row := range rows {
 		ref := jsStringOrEmpty(jsGet(row, "entity_ref"))
-		diffs := changeDiffs(jsGet(row, "before"), jsGet(row, "after"))
+		before, after := jsGet(row, "before"), jsGet(row, "after")
+		diffs := changeDiffs(before, after)
 		if i == 0 {
 			first = diffs
 		}
 		if len(f.Lines) < factLinesMax {
-			f.Lines = append(f.Lines, changeRowSentence(ref, effect, entity, diffs))
+			f.Lines = append(f.Lines, changeRowSentence(ref, effect, entity, diffs, changeFormat{units, before, after}))
 		}
 	}
 	if len(rows) > factLinesMax {
@@ -158,7 +283,7 @@ func changesetFacts(payload any) (approvalFacts, bool) {
 }
 
 // changesetDoneMessage says in one sentence what an applied change did.
-func changesetDoneMessage(op *changesetOperation, rows []changesetStoredRow, minimize bool) string {
+func changesetDoneMessage(op *changesetOperation, rows []changesetStoredRow, minimize bool, units *jsObj) string {
 	if len(rows) != 1 {
 		return fmt.Sprintf("OpenNeko applied all %d changes.", len(rows))
 	}
@@ -176,5 +301,6 @@ func changesetDoneMessage(op *changesetOperation, rows []changesetStoredRow, min
 		return "OpenNeko removed the " + entity + " " + ref + "."
 	}
 	after := changesetExpectedAfterImage(op, rows[0].after)
-	return changeDoneSentence(ref, changeDiffs(changesetProjectBeforeImage(rows[0].before, after), after))
+	before := changesetProjectBeforeImage(rows[0].before, after)
+	return changeDoneSentence(ref, changeDiffs(before, after), changeFormat{units, before, after})
 }

@@ -203,6 +203,7 @@ Each operation can declare:
 | `reread` | Read this path after the write; `{result}` is the number that the write returned |
 | `expect` | Set a field of the expected record from a path value (`fromPath`) or from a second read (`read`), with `otherwise` when the `from` field is empty |
 | `confirm` | How the read after the write proves the write |
+| `units` | The unit of each field that the change sets, for the approval card and the activity. `unit` is `money`, `percent` or `count`. A money field takes its currency from a pack input (`currencyInput`) or from a field of the same record (`currencyField`). `unitBy` picks another unit from the value of a field of the record. Fields in a list, such as a list of prices, use the same names. With no known currency, the card shows the plain number |
 
 A `confirm` block has `ignore` (fields to skip), `map` (a value that the source
 shows under another name) and `rules`. Every rule must pass. With no rules, the

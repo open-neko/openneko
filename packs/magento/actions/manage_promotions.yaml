@@ -49,6 +49,13 @@ adapter:
       bodyKey: rule
       inverseOperation: sales_rule_delete
       entityIdField: rule_id
+      units: &ruleAmounts
+        discount_amount:
+          unit: money
+          currencyInput: magento.base_currency
+          unitBy: { field: simple_action, values: { by_percent: percent, buy_x_get_y: count } }
+        discount_qty: { unit: count }
+        discount_step: { unit: count }
     sales_rule_update:
       operationId: magentoUpdateSalesRule
       confirm: *couponTypes
@@ -60,6 +67,7 @@ adapter:
       bodyKey: rule
       inverseOperation: sales_rule_update
       numericPathParams: [ruleId]
+      units: *ruleAmounts
     sales_rule_delete:
       operationId: magentoDeleteSalesRule
       effect: delete
@@ -71,6 +79,7 @@ adapter:
       bodyKey: rule
       inverseOperation: sales_rule_create
       numericPathParams: [ruleId]
+      units: *ruleAmounts
     coupons_generate:
       operationId: magentoGenerateCoupons
       mutationRoot: magento_operator_v2_magento_generate_coupons

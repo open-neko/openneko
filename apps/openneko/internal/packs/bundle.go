@@ -3,6 +3,7 @@ package packs
 import (
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -332,6 +333,30 @@ func hashTree(root, path string) (string, error) {
 	return CanonicalHash(values)
 }
 
+// validateUnitInputs checks that each money field of a change takes its
+// currency from a declared input.
+func validateUnitInputs(artifacts []Artifact, m *Manifest) error {
+	for _, a := range artifacts {
+		if a.Kind != KindAction {
+			continue
+		}
+		record, _ := a.Content.(map[string]any)
+		adapter, _ := record["adapter"].(map[string]any)
+		operations, _ := adapter["operations"].(map[string]any)
+		for _, name := range slices.Sorted(maps.Keys(operations)) {
+			op, _ := operations[name].(map[string]any)
+			units, _ := op["units"].(map[string]any)
+			for _, field := range slices.Sorted(maps.Keys(units)) {
+				unit, _ := units[field].(map[string]any)
+				if key, ok := unit["currencyInput"].(string); ok && !m.InputDeclared(key) {
+					return fmt.Errorf("action artifact %s: operations.%s.units.%s.currencyInput must name a declared input", a.Path, name, field)
+				}
+			}
+		}
+	}
+	return nil
+}
+
 func validateReferences(artifacts []Artifact) error {
 	sources, apiSources, queries, workflows := map[string]bool{}, map[string]bool{}, map[string]bool{}, map[string]bool{}
 	tables := map[string]bool{}
@@ -547,6 +572,9 @@ func LoadBundle(rootInput string) (*Bundle, error) {
 		identities[id], targetsSeen[target] = true, true
 	}
 	if err := validateReferences(artifacts); err != nil {
+		return nil, err
+	}
+	if err := validateUnitInputs(artifacts, manifest); err != nil {
 		return nil, err
 	}
 	slices.SortStableFunc(artifacts, func(a, b Artifact) int {
