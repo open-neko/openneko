@@ -55,6 +55,24 @@ type UpgradeChoice struct {
 	Line     string `json:"line"`
 }
 
+// Service declares the outside service of a pack: the door rights that its
+// access key may hold and the events that it may send.
+type Service struct {
+	Label  string   `json:"label,omitempty"`
+	Access []string `json:"access"`
+	Events []string `json:"events,omitempty"`
+}
+
+const (
+	RightRunWorkflows = "runWorkflows"
+	RightPostMessages = "postMessages"
+	RightActForPeople = "actForPeople"
+	RightSendEvents   = "sendEvents"
+)
+
+// ServiceRights is the closed list of door rights that a pack service can ask for.
+var ServiceRights = []string{RightRunWorkflows, RightPostMessages, RightActForPeople, RightSendEvents}
+
 type Secret struct {
 	Key      string `json:"key"`
 	Purpose  string `json:"purpose"`
@@ -119,6 +137,7 @@ type Manifest struct {
 	Secrets       []Secret          `json:"secrets"`
 	OAuth         []OAuthConnection `json:"oauth"`
 	Channels      *[]string         `json:"channels,omitempty"`
+	Service       *Service          `json:"service,omitempty"`
 	Permissions   struct {
 		Network []string          `json:"network"`
 		Review  map[string]string `json:"review"`
@@ -256,6 +275,7 @@ var (
 			}
 			return nil
 		}),
+		opt("service", serviceRule),
 		opt("permissions", strictObj(opt("network", array(matches(hostPattern, "invalid host"), 0)), opt("review", record(matches(reviewKeyRe, "invalid key"), str(1))))),
 		opt("controls", relativePath),
 		opt("probes", relativePath),
@@ -276,6 +296,42 @@ var (
 		)),
 	)
 )
+
+var serviceRule = func(v any, path string) error {
+	if err := strictObj(
+		opt("label", strMax(1, 80)),
+		req("access", array(func(v any, path string) error {
+			if s, ok := v.(string); !ok || !slices.Contains(ServiceRights, s) {
+				return issue(path, "is not a right that a service can have. Use one of %s", strings.Join(ServiceRights, ", "))
+			}
+			return nil
+		}, 1)),
+		opt("events", array(matches(keyPattern, "must be a lowercase event name, such as call.ended"), 1)),
+	)(v, path); err != nil {
+		return err
+	}
+	m := v.(map[string]any)
+	for _, list := range []string{"access", "events"} {
+		seen := map[any]bool{}
+		items, _ := m[list].([]any)
+		for i, item := range items {
+			if seen[item] {
+				return issue(fmt.Sprintf("%s[%d]", join(path, list), i), "names %v twice", item)
+			}
+			seen[item] = true
+		}
+	}
+	access, _ := m["access"].([]any)
+	_, hasEvents := m["events"]
+	sends := slices.Contains(access, any(RightSendEvents))
+	if sends && !hasEvents {
+		return issue(join(path, "events"), "list the events that the service sends, because access holds %s", RightSendEvents)
+	}
+	if hasEvents && !sends {
+		return issue(join(path, "access"), "add %s, because the pack lists events", RightSendEvents)
+	}
+	return nil
+}
 
 func containsPart(path, part string) bool {
 	for _, p := range strings.Split(path, "/") {
