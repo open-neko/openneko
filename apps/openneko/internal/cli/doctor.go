@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
 	"strings"
 	"time"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/open-neko/neko/apps/openneko/internal/host"
 	"github.com/open-neko/neko/apps/openneko/internal/preflight"
+	"github.com/open-neko/neko/apps/openneko/internal/webfront"
 )
 
 func newDoctorCmd() *cobra.Command {
@@ -21,6 +23,13 @@ func newDoctorCmd() *cobra.Command {
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			out := cmd.OutOrStdout()
+			schedulerFailed := schedulerDoctor(out, os.Getenv)
+			if mode, _ := webfront.SchedulerMode(); mode == "external" {
+				if schedulerFailed {
+					return WithExit(1, nil)
+				}
+				return nil
+			}
 			if _, ok := nativeInstall(); ok {
 				return runNativeDoctor(cmd.Context(), out)
 			}

@@ -6,6 +6,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -123,3 +124,11 @@ func (h *Ready) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	_, _ = w.Write([]byte("ok"))
 }
+
+// OrgFoldersRoot holds each organization's agent folder: its skills, memory
+// files and chat uploads.
+func OrgFoldersRoot() string { return filepath.Dir(orgAgentRoot("_")) }
+
+// GraphjinFolder is the folder of the DeepORG that OpenNeko runs; "" when it
+// runs none.
+func GraphjinFolder() string { return graphjinFolder() }

@@ -1,0 +1,37 @@
+package cli
+
+import (
+	"bytes"
+	"strings"
+	"testing"
+)
+
+func TestSchedulerDoctor(t *testing.T) {
+	none := func(string) string { return "" }
+	var out bytes.Buffer
+	t.Setenv("OPENNEKO_SCHEDULER", "")
+	if schedulerDoctor(&out, none) || strings.Count(out.String(), "\n") != 1 || !strings.Contains(out.String(), "inside OpenNeko") {
+		t.Fatalf("default doctor = %q", out.String())
+	}
+
+	t.Setenv("OPENNEKO_SCHEDULER", "external")
+	out.Reset()
+	if !schedulerDoctor(&out, none) {
+		t.Fatalf("an empty serverless install passed: %q", out.String())
+	}
+	for _, name := range []string{"OPENNEKO_JOBS_WAKE_TOKEN", "NEKO_SECRET_KEY", "OPENNEKO_FILES_BUCKET", "OPENNEKO_PUBLIC_URL", "shared volume"} {
+		if !strings.Contains(out.String(), name) {
+			t.Errorf("the report names no %s: %q", name, out.String())
+		}
+	}
+
+	env := map[string]string{"OPENNEKO_JOBS_WAKE_TOKEN": "x", "OPENNEKO_DATABASE_URL": "postgres://db/neko", "NEKO_SECRET_KEY": "k",
+		"OPENNEKO_FILES_BUCKET": "s3://files", "OPENNEKO_PUBLIC_URL": "https://neko.example.com", "OPENNEKO_WEB_JOBS": "false"}
+	out.Reset()
+	if schedulerDoctor(&out, func(name string) string { return env[name] }) || !strings.Contains(out.String(), "serverless: ready") {
+		t.Fatalf("a complete serverless install failed: %q", out.String())
+	}
+	if strings.Contains(out.String(), "postgres://") {
+		t.Fatal("the report prints the database address")
+	}
+}
