@@ -53,7 +53,7 @@ type ActionDetailPayload = {
     riskLevel: string | null;
     status: string;
     summary: string | null;
-    facts?: { headline: string; lines: string[]; flags: string[] } | null;
+    facts?: { headline: string; lines: string[]; flags: string[]; plain?: boolean } | null;
     approvedByUserId: string | null;
     approvedAt: string | null;
     rejectionReason: string | null;
@@ -317,8 +317,8 @@ export default function ActionPage() {
           title={ar.facts?.headline || ar.kind}
           meta={OUTCOME_LABEL[outcome]}
           description={[
-            ar.kind === API_ACTION_KIND ? ar.summary : ar.kind,
-            ar.target && ar.kind !== API_ACTION_KIND ? `The agent's target: ${ar.target}` : null,
+            isAPIAction ? ar.summary : ar.facts?.plain ? null : ar.kind,
+            ar.target && !isAPIAction && !ar.facts?.plain ? `The agent's target: ${ar.target}` : null,
             ar.riskLevel ? `${ar.riskLevel.charAt(0).toUpperCase()}${ar.riskLevel.slice(1)} risk` : null,
             formatRelative(ar.createdAt),
           ]
@@ -342,13 +342,15 @@ export default function ActionPage() {
         <Section title="Receipt">
           <dl className="grid gap-3.5 m-0">
             {ar.facts?.flags.length ? <Field label="Unusual">{ar.facts.flags.join(" · ")}</Field> : null}
-            {ar.summary && ar.kind !== API_ACTION_KIND ? <Field label="Agent's description">{ar.summary}</Field> : null}
-            {ar.kind === API_ACTION_KIND
+            {ar.summary && !isAPIAction && !ar.facts?.plain ? <Field label="Agent's description">{ar.summary}</Field> : null}
+            {isAPIAction
               ? ar.facts?.lines.map((line, index) => {
                   const [label, ...rest] = line.split(": ");
                   return <Field key={index} label={label}>{rest.join(": ")}</Field>;
                 })
-              : null}
+              : ar.facts?.plain && ar.facts.lines.length
+                ? <Field label="Change">{ar.facts.lines.join(" ")}</Field>
+                : null}
             <Field label="Proposed">
               <span className="tabular-nums">{formatTime(ar.createdAt)}</span>
               {botName && !workflow ? (

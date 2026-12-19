@@ -138,7 +138,7 @@ export function ActionApprovalRow({
   const facts = approval.facts ?? localFacts;
   const headline = facts?.headline ?? approvalActionLabel(approval.actionKind);
   const agentText = approval.intent ?? approval.summary;
-  const plain = approval.actionKind === API_ACTION_KIND;
+  const plain = approval.actionKind === API_ACTION_KIND || facts?.plain === true;
   const effectiveResult = approval.result ?? localResult;
   const pending =
     approval.decision === "pending_approval" &&
@@ -181,7 +181,7 @@ export function ActionApprovalRow({
   const summary = plain && succeeded
     ? (typeof resultMessage === "string" ? resultMessage : "")
     : plain && !failed && !partlyApplied && !needsReconciliation && !rejected
-      ? (agentText ?? "")
+      ? (facts?.plain ? "" : (agentText ?? ""))
       : partlyApplied
     ? "Some changes were applied. Review the action details before retrying."
     : needsReconciliation

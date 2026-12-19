@@ -18,6 +18,7 @@ type approvalFacts struct {
 	Headline string   `json:"headline"`
 	Lines    []string `json:"lines"`
 	Flags    []string `json:"flags"`
+	Plain    bool     `json:"plain,omitempty"`
 }
 
 const (
@@ -196,6 +197,9 @@ func rawRecipients(raw string) ([]factRecipient, string, bool) {
 // buildApprovalFacts needs the org's own email domains and the hosts that
 // executed actions reached before, to name what is unusual.
 func buildApprovalFacts(kind string, payload any, orgDomains []string, knownHost func(string) bool) approvalFacts {
+	if f, ok := changesetFacts(payload); ok {
+		return f
+	}
 	f := approvalFacts{Headline: actionLabel(kind), Lines: []string{}, Flags: []string{}}
 	facts := payload
 	var labels map[string]any

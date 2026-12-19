@@ -189,7 +189,7 @@ export type ToolItem = {
   approval?: ApprovalItem;
 };
 
-export type ApprovalFacts = { headline: string; lines: string[]; flags: string[] };
+export type ApprovalFacts = { headline: string; lines: string[]; flags: string[]; plain?: boolean };
 
 export type ApprovalItem = {
   actionRequestId: string;

@@ -1507,6 +1507,8 @@ func (a *API) prepareChangeset(ctx context.Context, req *actionRequestRecord, pa
 	next.set("changeset_id", changesetID)
 	next.set("preview", jsObjOf(
 		"execution_mode", mode,
+		"entity_type", op.EntityType,
+		"effect", op.Effect,
 		"row_count", float64(len(prepared)),
 		"projected_exposure", previewExposure,
 		"escalations", jsValueOf(caps.Escalations),
@@ -1586,9 +1588,11 @@ func (a *API) prepareChangesetUndo(ctx context.Context, req *actionRequestRecord
 		operationName string
 		current       *jsObj
 		body          *jsObj
+		inverse       *changesetOperation
 	}
 	var inverseRows []inverseRow
 	var rt *changesetRuntime
+	minimize := false
 	for _, row := range rows {
 		if row.status != "applied" {
 			continue
@@ -1602,6 +1606,7 @@ func (a *API) prepareChangesetUndo(ctx context.Context, req *actionRequestRecord
 				return err
 			}
 		}
+		minimize = minimize || def.Adapter.MinimizePreview
 		if !current.Reversible || current.InverseOperation == "" {
 			return fmt.Errorf("%s operation %s does not have a safe inverse", packName, row.operationID)
 		}
@@ -1635,6 +1640,7 @@ func (a *API) prepareChangesetUndo(ctx context.Context, req *actionRequestRecord
 			operationName: current.InverseOperation,
 			current:       image,
 			body:          changesetInverseBody(inverse, current, row.before, row.after),
+			inverse:       inverse,
 		})
 	}
 	if len(inverseRows) == 0 {
@@ -1690,9 +1696,22 @@ func (a *API) prepareChangesetUndo(ctx context.Context, req *actionRequestRecord
 	next.set("changeset_id", createdID)
 	next.set("inverse_of", originalID)
 	next.set("operation", operationName)
+	previewRows := make([]any, len(inverseRows))
+	for i, row := range inverseRows {
+		preview := jsObjOf("entity_ref", row.original.entityRef)
+		if !minimize {
+			after := changesetExpectedAfterImage(row.inverse, row.body)
+			preview.set("before", changesetProjectBeforeImage(row.current, after))
+			preview.set("after", after)
+		}
+		previewRows[i] = preview
+	}
 	next.set("preview", jsObjOf(
 		"execution_mode", string(packs.ExecutionModeFor(risk)),
+		"entity_type", inverseRows[0].inverse.EntityType,
+		"effect", inverseRows[0].inverse.Effect,
 		"row_count", float64(len(inverseRows)),
+		"rows", previewRows,
 	))
 	return a.setActionRequestPayload(ctx, req, next)
 }
@@ -2078,6 +2097,9 @@ func (a *API) executeChangeset(ctx context.Context, req *actionRequestRecord) (*
 		result.set(rt.receipt.Name, a.changesetReceipt(ctx, rt, req.OrgID))
 	}
 	result.set("retry", "never")
+	if final == "applied" {
+		result.set("message", changesetDoneMessage(op, rows, def.Adapter.MinimizePreview))
+	}
 	return &actionExecutionOutcome{
 		Status:             outcomeStatus,
 		CommandOrOperation: &operationID,
