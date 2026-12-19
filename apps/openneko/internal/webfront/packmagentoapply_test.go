@@ -239,8 +239,12 @@ func TestMagentoPackApplyRoute(t *testing.T) {
 	if order == nil || order["table"] != "m2_sales_order" || fmt.Sprint(order["blocklist"]) != "[protect_code]" {
 		t.Errorf("tables %v", written.Tables)
 	}
-	if len(gj.applies) != 1 || len(gj.queries) != 3 {
-		t.Errorf("applies %d smoke %d", len(gj.applies), len(gj.queries))
+	if len(gj.applies) != 0 || len(gj.queries) != 3 {
+		t.Errorf("live applies %d smoke %d", len(gj.applies), len(gj.queries))
+	}
+	history, err := gjStore.History(context.Background(), 10)
+	if err != nil || len(history) != 2 || history[0].Actor != "pack" || history[0].Reason != "pack magento applied" {
+		t.Errorf("stored versions %+v %v", history, err)
 	}
 
 	w = call(f, "GET", "/api/v1/admin/packs/magento/plan", "", admin)
