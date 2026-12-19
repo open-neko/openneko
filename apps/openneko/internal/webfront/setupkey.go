@@ -275,33 +275,29 @@ var personFreePaths = map[string]bool{
 	oauthRegisterPath: true, oauthTokenPath: true,
 }
 
+var personFreeTemplates = map[string]bool{
+	"/api/v1/hooks/{workflowId}": true, "/api/v1/hooks/{workflowId}/result/{runId}": true, "/api/v1/hooks/packs/{packId}": true,
+	"/api/v1/channels/{channelId}/inbound": true,
+	"/api/v1/workflows/{workflowId}/runs":  true, "/api/v1/workflows/{workflowId}/runs/{runId}": true,
+	"/api/v1/workflows/{workflowId}/runs/{runId}/artifact":    true,
+	"/api/v1/integrations/connect/{plugin}/callback":          true,
+	"/api/v1/pack-accounts/{packId}/{connectionKey}/callback": true,
+}
+
 // personFreeRoute is true for a route that checks its own caller: a
 // signature, a token, a pack access key, or a signed state cookie of the
 // browser that started the flow. Such a route never acts as the solo
-// administrator for a caller with no credential.
+// administrator for a caller with no credential. It decides by the route
+// that the router picks.
 func personFreeRoute(r *http.Request) bool {
-	p := APIV1Path(r.URL.Path)
-	if len(p) > 1 {
-		p = strings.TrimSuffix(p, "/")
-	}
-	if personFreePaths[p] || strings.HasPrefix(p, "/.well-known/") || strings.HasPrefix(p, "/api/v1/hooks/") {
+	if strings.HasPrefix(r.URL.EscapedPath(), "/.well-known/") {
 		return true
 	}
-	if p == doorPath {
+	route := matchedRoute(r)
+	if route == doorPath {
 		return packKeyBearer.MatchString(r.Header.Get("Authorization"))
 	}
-	seg := strings.Split(p, "/")
-	switch {
-	case len(seg) == 6 && seg[3] == "channels" && seg[5] == "inbound":
-		return true
-	case len(seg) >= 6 && seg[3] == "workflows" && seg[5] == "runs":
-		return true
-	case len(seg) == 7 && seg[3] == "integrations" && seg[4] == "connect" && seg[6] == "callback":
-		return true
-	case len(seg) == 7 && seg[3] == "pack-accounts" && seg[6] == "callback":
-		return true
-	}
-	return false
+	return personFreePaths[route] || personFreeTemplates[route]
 }
 
 // allowSetup answers a request from another computer with sign-in off.
