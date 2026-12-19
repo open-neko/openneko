@@ -199,7 +199,9 @@ func TestPercentCeilingCheckFollowsTheFieldUnit(t *testing.T) {
 func TestMoneyFieldNamesADeclaredCurrencyInput(t *testing.T) {
 	for _, c := range []struct{ from, to, want string }{
 		{"currencyInput: magento.base_currency }", "currencyInput: magento.currency }", "units.price.currencyInput must name a declared input"},
-		{"price: { unit: money,", "price: { unit: euro,", "adapter.operations.base_prices_set.units.price.unit: expected one of money, percent, count"},
+		{"price: { unit: money,", "price: { unit: euro,", ".units.price.unit: expected one of money, percent, count"},
+		{"      units: *tierPrice\n      bodyFields: *prices\n", "      units: *tierPrice\n", "operations.tier_prices_delete moves money, so it must list its bodyFields"},
+		{"codes: [price, special_price, cost, msrp] }", "}", "give key and codes together"},
 	} {
 		root := filepath.Join(t.TempDir(), "magento")
 		if err := os.CopyFS(root, os.DirFS(repoPath("packs", "magento"))); err != nil {

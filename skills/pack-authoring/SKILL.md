@@ -177,6 +177,9 @@ These mistakes pass a quick read and fail in use.
   discover) or `currencyField` (a field of the record that core reads). The
   currency is a three-letter code. Without one, the card shows a plain number.
   A percent field with a new value of 90 or more stops the change.
+  An operation with a money unit must list `bodyFields`, the only fields its
+  body may hold. Money inside a keyed list, such as a store attribute list,
+  needs `in: [{list, key, codes}]` on the field that holds the amount.
 - **A private address typed by the admin.** Core reaches a private or
   loopback address only when one input gives the whole scheme and host of
   `base_url`, the input has no default, no values and no discovery, no probe

@@ -48,8 +48,15 @@ adapter:
       bodyKey: product
       inverseOperation: product_delete
       entityIdField: sku
-      units: &price
+      units: &productMoney
         price: { unit: money, currencyInput: magento.base_currency }
+        value:
+          unit: money
+          currencyInput: magento.base_currency
+          in:
+            - { list: custom_attributes, key: attribute_code, codes: [price, special_price, cost, msrp] }
+            - { list: tier_prices }
+      bodyFields: &productFields [id, sku, name, attribute_set_id, price, status, visibility, type_id, created_at, updated_at, weight, extension_attributes, product_links, options, media_gallery_entries, tier_prices, custom_attributes]
     product_update:
       operationId: magentoUpdateProduct
       mutationRoot: magento_operator_v2_magento_update_product
@@ -61,7 +68,8 @@ adapter:
       bodyKey: product
       inverseOperation: product_update
       entityIdField: sku
-      units: *price
+      units: *productMoney
+      bodyFields: *productFields
     product_bulk_update:
       operationId: magentoBulkUpdateProducts
       async:
@@ -82,7 +90,8 @@ adapter:
       inverseOperation: product_bulk_update
       entityIdField: sku
       resultMode: async_bulk
-      units: *price
+      units: *productMoney
+      bodyFields: *productFields
     product_delete:
       operationId: magentoDeleteProduct
       effect: delete
@@ -102,7 +111,9 @@ adapter:
       entityType: product
       recordLabel: base price
       reversible: false
-      units: *price
+      units: &price
+        price: { unit: money, currencyInput: magento.base_currency }
+      bodyFields: &prices [prices]
     special_prices_set:
       operationId: magentoSetSpecialPrices
       mutationRoot: magento_operator_v2_magento_set_special_prices
@@ -111,6 +122,7 @@ adapter:
       recordLabel: special price
       reversible: false
       units: *price
+      bodyFields: *prices
     special_prices_delete:
       operationId: magentoDeleteSpecialPrices
       effect: delete
@@ -120,6 +132,7 @@ adapter:
       recordLabel: special price
       reversible: false
       units: *price
+      bodyFields: *prices
     tier_prices_set:
       operationId: magentoSetTierPrices
       mutationRoot: magento_operator_v2_magento_set_tier_prices
@@ -133,6 +146,7 @@ adapter:
           currencyInput: magento.base_currency
           unitBy: { field: price_type, values: { discount: percent } }
         quantity: { unit: count }
+      bodyFields: *prices
     tier_prices_delete:
       operationId: magentoDeleteTierPrices
       effect: delete
@@ -142,6 +156,7 @@ adapter:
       recordLabel: tier price
       reversible: false
       units: *tierPrice
+      bodyFields: *prices
     category_create:
       operationId: magentoCreateCategory
       effect: create

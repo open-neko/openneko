@@ -25,6 +25,15 @@ type changesetUnit struct {
 		Field  string            `json:"field"`
 		Values map[string]string `json:"values"`
 	} `json:"unitBy"`
+	In []changesetMoneyList `json:"in"`
+}
+
+// changesetMoneyList names a list whose items carry money in the unit's
+// field. With Key, only an item whose Key field is one of Codes does.
+type changesetMoneyList struct {
+	List  string   `json:"list"`
+	Key   string   `json:"key"`
+	Codes []string `json:"codes"`
 }
 
 // changesetUnits is the preview form of the units of an operation, with the

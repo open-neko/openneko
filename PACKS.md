@@ -858,6 +858,7 @@ adapter:
       inverseOperation: rate_update
       units:
         day_rate: { unit: money, currencyInput: rentals.currency }
+      bodyFields: [day_rate]
       confirm:
         rules:
           - equals: { read: day_rate, expected: day_rate }
@@ -953,6 +954,25 @@ units:
   It reads them from the body only for a new record.
 - `unitBy` picks another unit from the value of a field of the record.
 - A field in a list, such as a list of prices, uses the same name.
+- `in` limits a field to the items of named lists. With `key` and `codes`,
+  only an item whose `key` field is one of the codes carries the amount:
+
+  ```yaml
+  value:
+    unit: money
+    currencyInput: shop.currency
+    in:
+      - { list: custom_attributes, key: attribute_code, codes: [special_price, cost] }
+      - { list: tier_prices }
+  ```
+
+  A keyed list pairs the items of the body and of the record by the key. An
+  item that the body leaves out does not count.
+- An operation with a money unit must list `bodyFields`: the fields that its
+  body may hold, under `bodyKey` when the operation has one. OpenNeko refuses
+  a body with any other field, so no money can travel in a field that the
+  exposure and the daily limit do not count. Declare every money field that
+  these fields can hold.
 - With no known currency, the card shows the plain number.
 
 A field with `unit: percent` and a new value of 90 or more stops the change,
@@ -2090,7 +2110,8 @@ The check also accepts an older form of an API action with one operation and
 | `confirm` | no | `ignore[]`, `map`, `rules[]` |
 | `expect` | no | list of `{set, fromPath}` or `{set, read: {path, param, from, field, add}, otherwise}` |
 | `async` | no | `idFields[]`, `statusPath`, `listFields[]`, `statusFields[]`, `terminal[]`, `success[]`; optional `timeoutSeconds` |
-| `units` | no | map of field to `{unit, currencyInput, currencyField, unitBy}` |
+| `units` | no | map of field to `{unit, currencyInput, currencyField, unitBy, in[]}`; `in` items are `{list, key, codes[]}` |
+| `bodyFields` | with a money unit | the only fields that the body may hold |
 
 ### Probes file fields
 
@@ -2117,6 +2138,8 @@ common errors.
 | `lstat …/<folder>: no such file or directory` | The manifest names a folder or file that does not exist | Make the folder, or remove its entry |
 | `uses the kind <kind>, which OpenNeko keeps for its own actions` | The action kind is a core kind | Start the kind with the pack id |
 | `currencyInput must name a declared input` | A money unit names an unknown input | Declare the input, or fix the key |
+| `moves money, so it must list its bodyFields` | An operation with a money unit has no `bodyFields` | List the fields that the body may hold |
+| `give key and codes together` | An `in` item has `key` without `codes`, or the reverse | Give both, or neither |
 | `capRules[n].cap must name a declared cap` | A cap rule names an unknown cap | Add the cap to `caps` |
 | `caps the percent field <field> and needs a block at 90 or less` | A `ceiling` rule on a field of unit `percent` has no `block`, or its block is above 90 | Add `block: {atLeast: 90, message: …}` or a lower value |
 | `must be plain text without markup, links or templates` | A page text holds `<`, `>`, `://` or `{{ }}` | Write plain words |

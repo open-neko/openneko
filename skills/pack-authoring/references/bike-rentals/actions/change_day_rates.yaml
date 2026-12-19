@@ -41,6 +41,7 @@ adapter:
       inverseOperation: rate_update
       units:
         day_rate: { unit: money, currencyInput: rentals.currency }
+      bodyFields: [day_rate]
       confirm:
         rules:
           - equals: { read: day_rate, expected: day_rate }

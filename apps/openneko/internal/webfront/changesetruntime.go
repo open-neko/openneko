@@ -125,6 +125,7 @@ type changesetOperation struct {
 	Reread            string                   `json:"reread"`
 	Async             *changesetAsync          `json:"async"`
 	Units             map[string]changesetUnit `json:"units"`
+	BodyFields        []string                 `json:"bodyFields"`
 }
 
 type changesetReceipt struct {
@@ -716,7 +717,7 @@ func changesetExposure(op *changesetOperation, rows []packs.ChangeRow) (float64,
 			if !money && (picked || u.Unit != "money") {
 				continue
 			}
-			w := moneyWalk{field: field, key: op.EntityIDField}
+			w := moneyWalk{field: field, key: op.EntityIDField, in: u.In}
 			var moved float64
 			var err error
 			if op.Effect == "delete" {
@@ -738,7 +739,32 @@ func changesetExposure(op *changesetOperation, rows []packs.ChangeRow) (float64,
 
 var plainDecimal = regexp.MustCompile(`^-?[0-9]+(\.[0-9]+)?$`)
 
-type moneyWalk struct{ field, key string }
+type moneyWalk struct {
+	field, key string
+	in         []changesetMoneyList
+}
+
+func (w moneyWalk) listOf(name string) *changesetMoneyList {
+	for i := range w.in {
+		if w.in[i].List == name {
+			return &w.in[i]
+		}
+	}
+	return nil
+}
+
+func (l *changesetMoneyList) holds(item any) bool {
+	if l == nil {
+		return false
+	}
+	if l.Key == "" {
+		return true
+	}
+	o := asJSObj(item)
+	return o != nil && o.vals[l.Key] != nil && slices.Contains(l.Codes, jsValueString(o.vals[l.Key]))
+}
+
+func (w moneyWalk) counts(held bool) bool { return len(w.in) == 0 || held }
 
 func (w moneyWalk) value(v any) (float64, error) {
 	if v == nil {
@@ -751,11 +777,13 @@ func (w moneyWalk) value(v any) (float64, error) {
 	return strconv.ParseFloat(text, 64)
 }
 
-func (w moneyWalk) sum(v any) (float64, bool, error) {
+func (w moneyWalk) sum(v any) (float64, bool, error) { return w.sumIn(v, nil, false) }
+
+func (w moneyWalk) sumIn(v any, l *changesetMoneyList, held bool) (float64, bool, error) {
 	total, found := 0.0, false
 	if list, ok := v.([]any); ok {
 		for _, item := range list {
-			n, f, err := w.sum(item)
+			n, f, err := w.sumIn(item, nil, l.holds(item))
 			if err != nil {
 				return 0, false, err
 			}
@@ -769,6 +797,9 @@ func (w moneyWalk) sum(v any) (float64, bool, error) {
 	}
 	for _, k := range o.ordered() {
 		if k == w.field {
+			if !w.counts(held) {
+				continue
+			}
 			n, err := w.value(o.vals[k])
 			if err != nil {
 				return 0, false, err
@@ -776,7 +807,7 @@ func (w moneyWalk) sum(v any) (float64, bool, error) {
 			total, found = total+math.Abs(n), true
 			continue
 		}
-		n, f, err := w.sum(o.vals[k])
+		n, f, err := w.sumIn(o.vals[k], w.listOf(k), false)
 		if err != nil {
 			return 0, false, err
 		}
@@ -786,18 +817,25 @@ func (w moneyWalk) sum(v any) (float64, bool, error) {
 }
 
 func (w moneyWalk) diff(before, after any) (float64, error) {
+	return w.diffIn(before, after, nil, false)
+}
+
+func (w moneyWalk) diffIn(before, after any, l *changesetMoneyList, held bool) (float64, error) {
 	bl, bIsList := before.([]any)
 	al, aIsList := after.([]any)
 	if bIsList || aIsList {
 		if before != nil && after != nil && bIsList != aIsList {
-			b, _, err := w.sum(before)
+			b, _, err := w.sumIn(before, l, false)
 			if err != nil {
 				return 0, err
 			}
-			a, _, err := w.sum(after)
+			a, _, err := w.sumIn(after, l, false)
 			return a + b, err
 		}
-		return w.diffList(bl, al)
+		if l != nil && l.Key != "" {
+			return w.diffKeyed(bl, al, l)
+		}
+		return w.diffList(bl, al, l)
 	}
 	ao := asJSObj(after)
 	if ao == nil {
@@ -812,11 +850,14 @@ func (w moneyWalk) diff(before, after any) (float64, error) {
 			prior, had = bo.vals[k]
 		}
 		if k != w.field {
-			n, err := w.diff(prior, ao.vals[k])
+			n, err := w.diffIn(prior, ao.vals[k], w.listOf(k), false)
 			if err != nil {
 				return 0, err
 			}
 			total += n
+			continue
+		}
+		if !w.counts(held) {
 			continue
 		}
 		a, err := w.value(ao.vals[k])
@@ -834,7 +875,30 @@ func (w moneyWalk) diff(before, after any) (float64, error) {
 	return total, nil
 }
 
-func (w moneyWalk) diffList(before, after []any) (float64, error) {
+// diffKeyed pairs the items of a keyed list by their key, as a store merges
+// them: an item that the body leaves out stays as it was.
+func (w moneyWalk) diffKeyed(before, after []any, l *changesetMoneyList) (float64, error) {
+	total := 0.0
+	for _, item := range after {
+		var prior any
+		if o := asJSObj(item); o != nil {
+			for _, b := range before {
+				if bo := asJSObj(b); bo != nil && jsValueString(bo.vals[l.Key]) == jsValueString(o.vals[l.Key]) {
+					prior = b
+					break
+				}
+			}
+		}
+		n, err := w.diffIn(prior, item, nil, l.holds(item))
+		if err != nil {
+			return 0, err
+		}
+		total += n
+	}
+	return total, nil
+}
+
+func (w moneyWalk) diffList(before, after []any, l *changesetMoneyList) (float64, error) {
 	keys := func(list []any) []string {
 		if w.key == "" {
 			return nil
@@ -868,9 +932,9 @@ func (w moneyWalk) diffList(before, after []any) (float64, error) {
 		var err error
 		if j, ok := pairs[i]; ok {
 			matched[j] = true
-			n, err = w.diff(before[j], item)
+			n, err = w.diffIn(before[j], item, nil, l.holds(item))
 		} else {
-			n, _, err = w.sum(item)
+			n, _, err = w.sumIn(item, nil, l.holds(item))
 		}
 		if err != nil {
 			return 0, err
@@ -881,7 +945,7 @@ func (w moneyWalk) diffList(before, after []any) (float64, error) {
 		if matched[j] {
 			continue
 		}
-		n, _, err := w.sum(item)
+		n, _, err := w.sumIn(item, nil, l.holds(item))
 		if err != nil {
 			return 0, err
 		}
@@ -909,6 +973,35 @@ func jsFieldValues(v any, name string) []string {
 		}
 	}
 	return out
+}
+
+// changesetBodyShape refuses a body field that the operation does not list,
+// so that no money can travel in a field that core does not count.
+func changesetBodyShape(op *changesetOperation, packName string, body any) error {
+	if len(op.BodyFields) == 0 {
+		return nil
+	}
+	if list, ok := body.([]any); ok {
+		for _, item := range list {
+			if err := changesetBodyShape(op, packName, item); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	o := asJSObj(changesetExpectedAfterImage(op, body))
+	if o == nil {
+		return nil
+	}
+	if items, ok := o.vals["items"].([]any); ok && len(o.vals) == 1 {
+		return changesetBodyShape(op, packName, items)
+	}
+	for _, k := range o.ordered() {
+		if !slices.Contains(op.BodyFields, k) {
+			return fmt.Errorf("The %s change cannot carry the field %s. Leave it out and retry.", packName, k)
+		}
+	}
+	return nil
 }
 
 func changesetExpectedAfterImage(op *changesetOperation, body any) any {
@@ -1653,6 +1746,11 @@ func (a *API) prepareChangeset(ctx context.Context, req *actionRequestRecord, pa
 		classification packs.ChangeClassification
 	}
 	prepared := make([]preparedRow, 0, len(payload.rows))
+	for _, row := range payload.rows {
+		if err := changesetBodyShape(&op, rt.packName, row.body); err != nil {
+			return err
+		}
+	}
 	for i, row := range payload.rows {
 		before := emptyJSObj()
 		if op.Effect != "create" {

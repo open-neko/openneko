@@ -479,7 +479,7 @@ func TestMagentoChangesetRuntime(t *testing.T) {
 	}
 
 	if _, _, err := create("magento.manage_catalog", "approved",
-		`{"operation":"product_update","scope":{"store":"default"},"idempotency_key":"cost-sku-1","rows":[{"entity_ref":"SKU-1","path":{"sku":"SKU-1"},"body":{"product":{"cost":4}}}]}`); err == nil ||
+		`{"operation":"product_update","scope":{"store":"default"},"idempotency_key":"cost-sku-1","rows":[{"entity_ref":"SKU-1","path":{"sku":"SKU-1"},"body":{"product":{"custom_attributes":[{"attribute_code":"cost","value":"4"}]}}}]}`); err == nil ||
 		err.Error() != "This Magento change requires approval from a human administrator" {
 		t.Fatalf("cost change without a person: %v", err)
 	}

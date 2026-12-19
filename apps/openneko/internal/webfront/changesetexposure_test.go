@@ -74,3 +74,42 @@ func TestChangesetExposureCountsDeletesSwapsAndRefusesOddNumbers(t *testing.T) {
 		}
 	}
 }
+
+func TestChangesetExposureCountsMoneyInKeyedLists(t *testing.T) {
+	op := &changesetOperation{EntityIDField: "sku", Units: map[string]changesetUnit{
+		"price": {Unit: "money"},
+		"value": {Unit: "money", In: []changesetMoneyList{
+			{List: "custom_attributes", Key: "attribute_code", Codes: []string{"special_price", "cost"}},
+			{List: "tier_prices"},
+		}},
+	}}
+	value := func(raw string) any {
+		v, err := jsParse([]byte(raw))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	before := value(`{"product":{"sku":"MB01","price":"34.00","custom_attributes":[{"attribute_code":"description","value":"Bag"},{"attribute_code":"special_price","value":"30.00"},{"attribute_code":"cost","value":"12.00"}],"tier_prices":[{"customer_group_id":0,"qty":5,"value":"32.00"}]}}`)
+	after := value(`{"product":{"sku":"MB01","custom_attributes":[{"attribute_code":"special_price","value":"1"},{"attribute_code":"description","value":"New text"}],"tier_prices":[{"customer_group_id":0,"qty":5,"value":"2.00"}]}}`)
+	moved, err := changesetExposure(op, []packs.ChangeRow{{BeforeImage: before, AfterImage: after}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if moved != 29+30 {
+		t.Fatalf("moved %v, want 59: special price 30 to 1 and tier price 32 to 2", moved)
+	}
+}
+
+func TestChangesetBodyShapeRefusesAnUnlistedField(t *testing.T) {
+	op := &changesetOperation{BodyKey: "product", BodyFields: []string{"sku", "price", "custom_attributes"}}
+	ok, _ := jsParse([]byte(`{"product":{"sku":"MB01","custom_attributes":[]}}`))
+	if err := changesetBodyShape(op, "Shop", ok); err != nil {
+		t.Fatal(err)
+	}
+	bad, _ := jsParse([]byte(`[{"product":{"sku":"MB01","msrp":"1"}}]`))
+	err := changesetBodyShape(op, "Shop", bad)
+	if err == nil || !strings.Contains(err.Error(), "cannot carry the field msrp") {
+		t.Fatalf("got %v", err)
+	}
+}

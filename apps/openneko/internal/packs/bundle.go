@@ -346,11 +346,25 @@ func validateUnitInputs(artifacts []Artifact, m *Manifest) error {
 		for _, name := range slices.Sorted(maps.Keys(operations)) {
 			op, _ := operations[name].(map[string]any)
 			units, _ := op["units"].(map[string]any)
+			money := false
 			for _, field := range slices.Sorted(maps.Keys(units)) {
 				unit, _ := units[field].(map[string]any)
 				if key, ok := unit["currencyInput"].(string); ok && !m.InputDeclared(key) {
 					return fmt.Errorf("action artifact %s: operations.%s.units.%s.currencyInput must name a declared input", a.Path, name, field)
 				}
+				by, _ := unit["unitBy"].(map[string]any)
+				values, _ := by["values"].(map[string]any)
+				money = money || unit["unit"] == "money" || slices.Contains(slices.Collect(maps.Values(values)), any("money"))
+				lists, _ := unit["in"].([]any)
+				for _, l := range lists {
+					entry, _ := l.(map[string]any)
+					if _, hasKey := entry["key"]; hasKey != (entry["codes"] != nil) {
+						return fmt.Errorf("action artifact %s: operations.%s.units.%s.in: give key and codes together", a.Path, name, field)
+					}
+				}
+			}
+			if _, strict := op["bodyFields"]; money && !strict {
+				return fmt.Errorf("action artifact %s: operations.%s moves money, so it must list its bodyFields; core refuses any other body field", a.Path, name)
 			}
 		}
 	}
