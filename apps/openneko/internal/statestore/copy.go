@@ -36,6 +36,9 @@ type CopyOptions struct {
 	EmptySettings bool
 	SignInOff     bool
 	Report        func(line string)
+	// SignInWorks tells whether the settings give a working sign-in. Nil
+	// checks only that a provider is named.
+	SignInWorks func(secrets.Store) bool
 }
 
 // Copied is what CopyLocal copied.
@@ -95,7 +98,17 @@ func (s *Shared) CopyLocal(ctx context.Context, dir string, opts CopyOptions) (C
 		return out, ErrNoLocalSettings
 	}
 	if replace {
-		from, to := shared[signInSection][signInKey], local[signInSection][signInKey]
+		works := opts.SignInWorks
+		if works == nil {
+			works = func(s secrets.Store) bool { return s[signInSection][signInKey] != "" }
+		}
+		from, to := "", ""
+		if works(shared) {
+			from = shared[signInSection][signInKey]
+		}
+		if works(local) {
+			to = local[signInSection][signInKey]
+		}
 		if from != "" && to == "" && !opts.SignInOff {
 			return out, ErrSignInOff
 		}

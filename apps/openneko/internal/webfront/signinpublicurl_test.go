@@ -50,3 +50,18 @@ func TestSettingsClearedOnPurposeTurnSignInOff(t *testing.T) {
 		t.Fatalf("settings cleared on purpose: %+v", s)
 	}
 }
+
+func TestSignInSettingsReadyNeedsEverySetting(t *testing.T) {
+	scalekit := secrets.Store{"signin": {"PROVIDER": "scalekit"}, "signin.scalekit": {"SCALEKIT_ENVIRONMENT_URL": "https://env.scalekit.com", "SCALEKIT_CLIENT_ID": "cid"}}
+	if signInSettingsReady(scalekit, "") {
+		t.Fatal("scalekit with no client secret works")
+	}
+	scalekit["signin.scalekit"]["SCALEKIT_CLIENT_SECRET"] = "sec"
+	if !signInSettingsReady(scalekit, "") {
+		t.Fatal("scalekit with every setting does not work")
+	}
+	link := secrets.Store{"signin": {"PROVIDER": "magic-link"}, "signin.magic-link": {"MAGIC_LINK_SIGNING_SECRET": strings.Repeat("k", 64), "MAGIC_LINK_FROM": "a@b.co", "RESEND_API_KEY": "re"}}
+	if signInSettingsReady(link, "") || !signInSettingsReady(link, "https://neko.example") {
+		t.Fatal("email-link sign-in must need a public URL")
+	}
+}

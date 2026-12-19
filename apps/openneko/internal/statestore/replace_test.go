@@ -155,3 +155,24 @@ func TestAcceptEmptyEndsTheLockOfEmptySettings(t *testing.T) {
 		t.Fatalf("after accept-empty: %v %v", got, err)
 	}
 }
+
+func TestReplaceRefusesASignInThatDoesNotWork(t *testing.T) {
+	t.Setenv(config.SecretKeyEnv, "test-install-key")
+	pool := testpg.Pool(t, migration)
+	ctx := context.Background()
+	if err := setValue(&PGSecrets{Pool: pool}, t.TempDir(), "signin", "PROVIDER", "scalekit"); err != nil {
+		t.Fatal(err)
+	}
+	if err := setValue(&PGSecrets{Pool: pool}, t.TempDir(), "signin.scalekit", "SCALEKIT_CLIENT_SECRET", "sec"); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	if err := setValue(secrets.FileBackend{}, dir, "signin", "PROVIDER", "scalekit"); err != nil {
+		t.Fatal(err)
+	}
+	works := func(s secrets.Store) bool { return s["signin.scalekit"]["SCALEKIT_CLIENT_SECRET"] != "" }
+	shared := &Shared{Secrets: &PGSecrets{Pool: pool}, Folders: &Folders{Pool: pool, Store: fakeBucket(t), List: []Folder{{Name: "agents", Root: t.TempDir()}}}}
+	if _, err := shared.CopyLocal(ctx, dir, CopyOptions{Replace: true, SignInWorks: works}); !errors.Is(err, ErrSignInOff) {
+		t.Fatalf("a replace with a named sign-in that does not work: %v", err)
+	}
+}

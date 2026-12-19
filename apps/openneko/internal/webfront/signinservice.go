@@ -290,6 +290,32 @@ func (g *Gate) fetchProvider(ctx context.Context) (AuthStatus, error) {
 	return AuthStatus{Pending: raw}, nil
 }
 
+// SignInWorks returns the check that the gate uses for filled sign-in
+// settings: a known provider, its required settings and, for email-link
+// sign-in, a public URL.
+func SignInWorks(ctx context.Context, db *pgxpool.Pool) (func(secrets.Store) bool, error) {
+	public, err := (&Gate{DB: db}).publicURL(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return func(store secrets.Store) bool { return signInSettingsReady(store, public) }, nil
+}
+
+func signInSettingsReady(store secrets.Store, public string) bool {
+	id := store[signInSectionName]["PROVIDER"]
+	spec, ok := signInProviders[id]
+	if !ok {
+		return false
+	}
+	values := store[signInProviderSection(id)]
+	for _, s := range spec.Settings {
+		if s.Required && values[s.Key] == "" {
+			return false
+		}
+	}
+	return id != magicLinkPlugin || public != ""
+}
+
 // adminSignedIn is true when an active administrator signed in through a
 // provider once. When OpenNeko cannot tell, it says yes, so the setup key
 // opens nothing.

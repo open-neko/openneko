@@ -232,8 +232,12 @@ key as this install.`,
 			if err != nil {
 				return err
 			}
+			works, err := webfront.SignInWorks(ctx, pool)
+			if err != nil {
+				return err
+			}
 			copied, err := store.CopyLocal(ctx, "", statestore.CopyOptions{Replace: replace, EmptySettings: emptySettings, SignInOff: signInOff,
-				Report: func(line string) { fmt.Fprintln(out, line) }})
+				SignInWorks: works, Report: func(line string) { fmt.Fprintln(out, line) }})
 			if err != nil {
 				return err
 			}
