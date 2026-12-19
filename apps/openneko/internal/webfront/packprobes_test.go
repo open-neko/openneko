@@ -95,7 +95,7 @@ func TestPackHostFromAdminNeedsTheWholeHost(t *testing.T) {
 		{"{{database.type}}", saved, false},
 		{"http://10.0.0.5", saved, false},
 	} {
-		if got := packHostFromAdmin(bundle, map[string]any{"base_url": c.base}, c.saved); got != c.want {
+		if got := packHostFromAdmin(bundle, map[string]any{"base_url": c.base}, "base_url", c.saved); got != c.want {
 			t.Errorf("%s: %v, want %v", c.base, got, c.want)
 		}
 	}

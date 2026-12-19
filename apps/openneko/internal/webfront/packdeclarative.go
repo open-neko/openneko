@@ -310,6 +310,9 @@ func declarativePackChecks(bundle *packs.Bundle, inputs map[string]any, secrets 
 			if !slices.Contains([]string{"postgres", "mysql", "mariadb"}, packString(source["type"])) {
 				return errors.New("unsupported database type")
 			}
+			if err := packHostRefused(packString(source["host"]), packHostFromAdmin(bundle, authored, "host", inputs)); err != nil {
+				return err
+			}
 			if err := packTableLimitsCheck(source); err != nil {
 				return err
 			}
@@ -331,7 +334,7 @@ func declarativePackChecks(bundle *packs.Bundle, inputs map[string]any, secrets 
 		if base.Scheme != "http" && base.Scheme != "https" || base.User != nil && (base.User.Username() != "" || hasPassword(base.User)) {
 			return errors.New("API base URL must be HTTP(S) without credentials")
 		}
-		if err := packServiceAddressRefused(base, packHostFromAdmin(bundle, authored, inputs)); err != nil {
+		if err := packServiceAddressRefused(base, packHostFromAdmin(bundle, authored, "base_url", inputs)); err != nil {
 			return err
 		}
 		if a, ok := source["auth"]; ok && a != nil {

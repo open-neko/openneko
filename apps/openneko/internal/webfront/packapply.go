@@ -307,6 +307,9 @@ func (p *packApplyRun) run(ctx context.Context) (*jsObj, error) {
 	if err := declarativePackChecks(bundle, plainInputs, secretValues, bindings); err != nil {
 		return nil, err
 	}
+	if err := packSourceHostsResolved(ctx, bundle, plainInputs, secretValues, bindings); err != nil {
+		return nil, err
+	}
 	conflicts := 0
 	allNoop := true
 	for _, e := range plan.Entries {

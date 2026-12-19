@@ -62,7 +62,13 @@ var packMetadataHosts = []string{"metadata", "metadata.google.internal", "metada
 // packServiceAddressRefused applies the rule of packAddressRefused to the
 // host of an API source's base URL before core writes it into DeepORG.
 func packServiceAddressRefused(base *url.URL, allowPrivate bool) error {
-	host := strings.TrimSuffix(strings.ToLower(base.Hostname()), ".")
+	return packHostRefused(base.Hostname(), allowPrivate)
+}
+
+// packHostRefused applies the rule of packAddressRefused to a host as
+// written.
+func packHostRefused(host string, allowPrivate bool) error {
+	host = strings.TrimSuffix(strings.ToLower(strings.Trim(strings.TrimSpace(host), "[]")), ".")
 	if slices.Contains(packMetadataHosts, host) {
 		return errors.New("OpenNeko does not connect a pack to the cloud metadata address " + host)
 	}
@@ -78,14 +84,61 @@ func packServiceAddressRefused(base *url.URL, allowPrivate bool) error {
 	return nil
 }
 
+// packHostLookup resolves the host of a pack source at install.
+var packHostLookup = net.DefaultResolver.LookupNetIP
+
+// packSourceHostsResolved resolves the host of each API and database source
+// of a pack and refuses it when any address breaks the rule of
+// packAddressRefused. A host that does not resolve now passes; DeepORG checks
+// the address again when it connects.
+func packSourceHostsResolved(ctx context.Context, bundle *packs.Bundle, inputs map[string]any, secrets map[string]string, bindings map[string]string) error {
+	for _, art := range bundle.Artifacts {
+		if art.Kind != packs.KindSource || bindings[art.Key] != "" {
+			continue
+		}
+		authored := art.Record()
+		resolved, err := packValue(authored, inputs, secrets)
+		if err != nil {
+			return err
+		}
+		source, _ := resolved.(map[string]any)
+		host, allowPrivate := "", false
+		switch source["kind"] {
+		case "database":
+			host, allowPrivate = packString(source["host"]), packHostFromAdmin(bundle, authored, "host", inputs)
+		case "api":
+			base, err := url.Parse(packString(source["base_url"]))
+			if err != nil {
+				continue
+			}
+			host, allowPrivate = base.Hostname(), packHostFromAdmin(bundle, authored, "base_url", inputs)
+		}
+		host = strings.Trim(strings.TrimSpace(host), "[]")
+		if host == "" || net.ParseIP(host) != nil {
+			continue
+		}
+		addrs, err := packHostLookup(ctx, "ip", host)
+		if err != nil {
+			continue
+		}
+		for _, addr := range addrs {
+			if err := packAddressRefused(net.IP(addr.Unmap().AsSlice()), allowPrivate); err != nil {
+				return fmt.Errorf("the host %s of the pack source %s: %w", host, packString(source["name"]), err)
+			}
+		}
+	}
+	return nil
+}
+
 var packWholeHostInput = regexp.MustCompile(`^\{\{\s*([^{}\s]+)\s*\}\}(/.*)?$`)
 
-// packHostFromAdmin reports whether a person typed the whole scheme and host
-// of the base_url of an API source: one input gives them, the pack gives the
-// input no default, no list of values and no discovery, no probe sets it,
-// and saved holds a value for it.
-func packHostFromAdmin(bundle *packs.Bundle, source map[string]any, saved map[string]any) bool {
-	m := packWholeHostInput.FindStringSubmatch(strings.TrimSpace(packString(source["base_url"])))
+// packHostFromAdmin reports whether a person typed the whole host of a
+// source field, such as the scheme and host of the base_url of an API
+// source: one input gives them, the pack gives the input no default, no list
+// of values and no discovery, no probe sets it, and saved holds a value for
+// it.
+func packHostFromAdmin(bundle *packs.Bundle, source map[string]any, field string, saved map[string]any) bool {
+	m := packWholeHostInput.FindStringSubmatch(strings.TrimSpace(packString(source[field])))
 	if m == nil {
 		return false
 	}
@@ -473,7 +526,7 @@ func (r *packProbeRun) httpProbe(ctx context.Context, probe packs.Probe) error {
 	if !probe.HTTP.Auth {
 		header = http.Header{}
 	}
-	ctx = withPackPrivateHosts(ctx, packHostFromAdmin(r.bundle, r.source(probe.Source), r.inputs.vals))
+	ctx = withPackPrivateHosts(ctx, packHostFromAdmin(r.bundle, r.source(probe.Source), "base_url", r.inputs.vals))
 	status, body, err := probeGet(ctx, r.client, base.String()+r.path(probe.HTTP.Path), header)
 	if err != nil {
 		return err
@@ -569,7 +622,7 @@ func (r *packProbeRun) gate(ctx context.Context, gate packs.Gate) (*packGateResu
 	}
 	out := &packGateResult{parts: map[string]string{}}
 	authorized := len(header) > 0
-	ctx = withPackPrivateHosts(ctx, packHostFromAdmin(r.bundle, r.source(gate.Source), r.inputs.vals))
+	ctx = withPackPrivateHosts(ctx, packHostFromAdmin(r.bundle, r.source(gate.Source), "base_url", r.inputs.vals))
 	for _, part := range gate.Parts {
 		switch {
 		case part.EnabledInput != "" && !packTruthy(r.inputs.vals[part.EnabledInput]):
