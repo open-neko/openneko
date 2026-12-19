@@ -2,6 +2,7 @@ package webfront
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -230,6 +231,7 @@ type fakeMagento struct {
 	roles    []string
 	bulk     string
 	readAuth []string
+	receipts []string
 }
 
 func (m *fakeMagento) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -244,6 +246,13 @@ func (m *fakeMagento) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		_ = json.Unmarshal(raw, &req)
 		if strings.Contains(req.Query, "MagentoIndexerReceipt") {
+			token := strings.Split(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "), ".")
+			var claims struct{ Role string }
+			if len(token) == 3 {
+				payload, _ := base64.RawURLEncoding.DecodeString(token[1])
+				_ = json.Unmarshal(payload, &claims)
+			}
+			m.receipts = append(m.receipts, claims.Role)
 			_, _ = w.Write([]byte(`{"data":{"indexer_state":[{"indexer_id":"catalog_product_price","status":"valid","updated":"2026-11-14"}]}}`))
 			return
 		}
@@ -383,9 +392,13 @@ func TestMagentoChangesetRuntime(t *testing.T) {
 	shop.mu.Lock()
 	call, _ := json.Marshal(shop.calls[0])
 	role := shop.roles[0]
+	receipts := slices.Clone(shop.receipts)
 	shop.mu.Unlock()
 	if string(call) != `{"body":{"product":{"name":"New"}},"path":{"sku":"SKU-1","storeCode":"default"}}` || role != "magento_ops_executor" {
 		t.Fatalf("mutation call: %s %s", call, role)
+	}
+	if !slices.Equal(receipts, []string{"member"}) {
+		t.Fatalf("receipt roles: %v", receipts)
 	}
 
 	undoID, _, err := create("magento.undo_changeset", "pending_approval", `{"changeset_id":"`+changeset+`","idempotency_key":"undo-rename-sku-1"}`)

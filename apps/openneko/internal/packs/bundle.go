@@ -334,12 +334,21 @@ func hashTree(root, path string) (string, error) {
 
 func validateReferences(artifacts []Artifact) error {
 	sources, apiSources, queries, workflows := map[string]bool{}, map[string]bool{}, map[string]bool{}, map[string]bool{}
+	tables := map[string]bool{}
 	for _, a := range artifacts {
 		switch a.Kind {
 		case KindSource:
 			sources[a.TargetRef] = true
-			if record, ok := a.Content.(map[string]any); ok && record["kind"] == "api" {
+			record, _ := a.Content.(map[string]any)
+			if record["kind"] == "api" {
 				apiSources[a.TargetRef] = true
+			}
+			allow, _ := record["allowlist"].(map[string]any)
+			list, _ := allow["tables"].([]any)
+			for _, t := range list {
+				if name, ok := t.(string); ok {
+					tables[name] = true
+				}
 			}
 		case KindSavedQuery:
 			base := filepath.Base(a.Path)
@@ -389,6 +398,11 @@ func validateReferences(artifacts []Artifact) error {
 			}
 			if adapter["kind"] == "changeset" && err == nil && !apiSources[jsString(adapter["source"])] {
 				err = fmt.Errorf("action artifact %s writes to %s, which is not an API source; a pack writes only to API sources", a.Path, jsString(adapter["source"]))
+			}
+			if receipt, ok := adapter["receipt"].(map[string]any); ok && err == nil {
+				if rerr := CheckReceiptQuery(jsString(receipt["query"]), tables); rerr != nil {
+					err = fmt.Errorf("action artifact %s receipt: %w", a.Path, rerr)
+				}
 			}
 			for _, f := range []string{"preconditionQuery", "mutationQuery", "reconciliationQuery"} {
 				if q, has := adapter[f]; has && err == nil {

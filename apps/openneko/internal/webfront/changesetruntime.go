@@ -1076,7 +1076,10 @@ func waitForChangesetAsync(ctx context.Context, rt *changesetRuntime, as *change
 func (a *API) changesetReceipt(ctx context.Context, rt *changesetRuntime, orgID string) any {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	token, err := a.mintGraphjinToken(graphjinClaims{orgID: orgID, userID: rt.packID + "-reconciliation", role: "service"}, 60*time.Second)
+	if _, err := readPackQuery(rt.receipt.Query); err != nil {
+		return []any{}
+	}
+	token, err := a.mintGraphjinToken(graphjinClaims{orgID: orgID, userID: rt.packID + "-reconciliation", role: "member"}, 60*time.Second)
 	if err != nil {
 		return []any{}
 	}

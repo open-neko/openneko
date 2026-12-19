@@ -184,7 +184,7 @@ secrets. A read does not follow a redirect.
 | `readPrefix` | Text before each read path, such as `/rest/{{store_code}}`. `{{input}}` takes a pack input |
 | `pathDefaults` | Path values that each write gets, from pack inputs |
 | `roles` | The DeepORG role for each risk class: `"1"` after a person approves, `"2"` for automatic changes |
-| `receipt` | A query that OpenNeko runs after the change. `name` is the key in the result; `field` is the list to keep |
+| `receipt` | A query that OpenNeko runs after the change, with read rights only. `name` is the key in the result; `field` is the list to keep. The query is one read query with no variables, fragments or directives. Each root field must be a table that a database source of the pack lists in `allowlist.tables`. OpenNeko refuses a pack whose receipt breaks these rules |
 | `minimizePreview` | Show only attribute names and hashes in the preview, for personal data |
 
 Each operation can declare:

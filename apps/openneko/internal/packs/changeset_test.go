@@ -32,3 +32,34 @@ func TestAutomaticChangesNeedDeclaredLimits(t *testing.T) {
 		t.Fatalf("got %+v", got)
 	}
 }
+
+func TestReceiptQueryReadsOnlyPackTables(t *testing.T) {
+	for _, c := range []struct{ query, want string }{
+		{`mutation M { magentoCreateProduct(body: {}) { id } }`, "one read query"},
+		{`query R { users { id email } }`, "the query reads users, which no database source of the pack allows"},
+		{`query R { indexer_state { ... on indexer_state { status } } }`, "no fragments and no directives"},
+		{`query R { indexer_state @database(name: "core") { status } }`, "no fragments and no directives"},
+		{`query R { indexer_state { status } }`, ""},
+	} {
+		root := filepath.Join(t.TempDir(), "magento")
+		if err := os.CopyFS(root, os.DirFS(repoPath("packs", "magento"))); err != nil {
+			t.Fatal(err)
+		}
+		path := filepath.Join(root, "actions", "manage_catalog.yaml")
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		text := strings.Replace(string(raw), `"query MagentoIndexerReceipt { indexer_state { indexer_id status updated } }"`, "'"+c.query+"'", 1)
+		if text == string(raw) {
+			t.Fatal("the receipt query is not in the action")
+		}
+		if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		_, err = LoadBundle(root)
+		if c.want == "" && err != nil || c.want != "" && (err == nil || !strings.Contains(err.Error(), c.want)) {
+			t.Errorf("%s: %v", c.query, err)
+		}
+	}
+}
