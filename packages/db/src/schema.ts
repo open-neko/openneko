@@ -1100,6 +1100,66 @@ export const skill_embedding = pgTable(
   }),
 );
 
+export const pack_service_key = pgTable(
+  "pack_service_key",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    org_id: text("org_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    pack_id: text("pack_id").notNull(),
+    name: text("name").notNull(),
+    token_prefix: text("token_prefix").notNull().unique(),
+    token_verifier: text("token_verifier").notNull(),
+    rights: text("rights").array().notNull().default(sql`'{}'`),
+    expires_at: ts("expires_at"),
+    created_by_user_id: text("created_by_user_id").references(() => app_user.id, {
+      onDelete: "set null",
+    }),
+    created_at: ts("created_at").notNull().defaultNow(),
+    rotated_at: ts("rotated_at"),
+    last_used_at: ts("last_used_at"),
+    revoked_at: ts("revoked_at"),
+    revoked_by_user_id: text("revoked_by_user_id").references(() => app_user.id, {
+      onDelete: "set null",
+    }),
+  },
+  (t) => ({
+    org_pack_idx: index("pack_service_key_org_pack_idx").on(t.org_id, t.pack_id),
+  }),
+);
+
+export const pack_service_key_person = pgTable(
+  "pack_service_key_person",
+  {
+    key_id: uuid("key_id")
+      .notNull()
+      .references(() => pack_service_key.id, { onDelete: "cascade" }),
+    user_id: text("user_id")
+      .notNull()
+      .references(() => app_user.id, { onDelete: "cascade" }),
+    added_at: ts("added_at").notNull().defaultNow(),
+  },
+  (t) => ({
+    pk: primaryKey({ columns: [t.key_id, t.user_id] }),
+  }),
+);
+
+export const pack_service_event = pgTable(
+  "pack_service_event",
+  {
+    key_id: uuid("key_id")
+      .notNull()
+      .references(() => pack_service_key.id, { onDelete: "cascade" }),
+    event_id: text("event_id").notNull(),
+    received_at: ts("received_at").notNull().defaultNow(),
+  },
+  (t) => ({
+    pk: primaryKey({ columns: [t.key_id, t.event_id] }),
+    received_idx: index("pack_service_event_received_idx").on(t.received_at),
+  }),
+);
+
 export const app_device_request = pgTable(
   "app_device_request",
   {
@@ -1315,6 +1375,7 @@ export const work_message = pgTable(
     run_id: uuid("run_id").references(() => work_run.id, { onDelete: "set null" }),
     role: text("role").notNull(),
     content: text("content").notNull(),
+    author_pack_id: text("author_pack_id"),
     created_at: ts("created_at").notNull().defaultNow(),
   },
   (t) => ({
