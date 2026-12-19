@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -818,8 +819,12 @@ func TestChangesetReadSendsTheSourceSignIn(t *testing.T) {
 	if keyName, token, err := changesetAuth(map[string]any{"auth": map[string]any{"type": "api_key", "key_name": "k", "key_in": "query", "key_value": "v"}}, map[string]any{}, values); err != nil || keyName != "" || token != "" {
 		t.Fatalf("a query key gave a sign-in: %q %q %v", keyName, token, err)
 	}
-	if _, token, err := changesetAuth(map[string]any{"auth": map[string]any{"type": "api_key", "key_value": "{{secret.shop.key}}"}}, map[string]any{}, values); err == nil || token != "" {
+	noHeader := map[string]any{"auth": map[string]any{"type": "api_key", "key_value": "{{secret.shop.key}}"}}
+	if _, token, err := changesetAuth(noHeader, map[string]any{}, values); !errors.Is(err, errKeyWithoutHeader) || token != "" {
 		t.Fatalf("a header key with no name was sent: %q %v", token, err)
+	}
+	if _, _, err := changesetAuthFor("shop", "Shop", noHeader, map[string]any{}, values); err == nil || strings.Contains(err.Error(), "key_name") || !strings.Contains(err.Error(), "The Shop pack cannot send its access key") {
+		t.Fatalf("the message for a person: %v", err)
 	}
 }
 

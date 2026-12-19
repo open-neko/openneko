@@ -466,7 +466,7 @@ func (a *API) loadChangesetRuntime(ctx context.Context, orgID string, pack *inst
 	for _, s := range pack.bundle.Manifest.Secrets {
 		values[s.Key] = store["pack."+pack.id][secretEnvKey(s.Key)]
 	}
-	keyName, token, err := changesetAuth(source, inputs, values)
+	keyName, token, err := changesetAuthFor(pack.id, name, source, inputs, values)
 	if err != nil {
 		return nil, err
 	}
@@ -511,6 +511,21 @@ func (a *API) loadChangesetRuntime(ctx context.Context, orgID string, pack *inst
 	}, nil
 }
 
+// errKeyWithoutHeader is the pack author's fault: an api_key source with no
+// key_name. Core logs it and shows a person a message without field names.
+var errKeyWithoutHeader = errors.New("the api_key auth of the source has no key_name")
+
+// changesetAuthFor is changesetAuth with a message for a person: the fault
+// of the pack author goes to the log with its field names.
+func changesetAuthFor(packID, packName string, source, inputs map[string]any, values map[string]string) (string, string, error) {
+	keyName, token, err := changesetAuth(source, inputs, values)
+	if errors.Is(err, errKeyWithoutHeader) {
+		log.Printf("[packs] %s: %v", packID, err)
+		return "", "", fmt.Errorf("The %s pack cannot send its access key to its service. Ask the pack's publisher for a fixed version.", packName)
+	}
+	return keyName, token, err
+}
+
 // changesetAuth gives the header name and the secret that a change sends on
 // its reads. An empty name means a bearer token.
 func changesetAuth(source, inputs map[string]any, values map[string]string) (string, string, error) {
@@ -523,7 +538,7 @@ func changesetAuth(source, inputs map[string]any, values map[string]string) (str
 	case auth["type"] == "api_key" && cmpOr(in, "header") == "header":
 		keyName, _ = auth["key_name"].(string)
 		if keyName = strings.TrimSpace(keyName); keyName == "" {
-			return "", "", errors.New("The API key of this source names no header, so OpenNeko does not send it. Add key_name to the source, then retry.")
+			return "", "", errKeyWithoutHeader
 		}
 		raw = auth["key_value"]
 	default:
