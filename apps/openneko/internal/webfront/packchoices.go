@@ -6,19 +6,16 @@ import (
 	"net/http"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/open-neko/neko/apps/openneko/internal/packs"
 )
 
 // packModeChoice is a pack rule that an earlier pack version installed in
-// auto mode, before the pack asked the admin at install.
+// auto mode, before the pack asked the admin at install. The pack declares
+// the question on the input that the rule's modeInput names.
 type packModeChoice struct {
 	PackID, Input, Policy, Question, Line string
 }
-
-var upgradeModeChoices = []packModeChoice{{
-	PackID: "parallel-search", Input: "parallel_search.approval", Policy: "Parallel web search",
-	Question: "Parallel web search runs each search with no approval.",
-	Line:     "Each search sends its search text out of this install to Parallel. Choose whether a person approves each search.",
-}}
 
 type packChoiceOut struct {
 	PolicyID string `json:"policyId"`
@@ -28,9 +25,48 @@ type packChoiceOut struct {
 	choice   packModeChoice
 }
 
+// declaredModeChoices are the upgrade choices of the packs that the org
+// has installed.
+func (a *API) declaredModeChoices(ctx context.Context, orgID string) ([]packModeChoice, error) {
+	rows, err := a.DB.Query(ctx, `select distinct pack_id, version from pack_install i where org_id = $1 and removed_at is null
+		and exists (select 1 from action_policy p where p.org_id = i.org_id and p.mode = 'auto_approve')`, orgID)
+	if err != nil {
+		return nil, err
+	}
+	installs, err := pgx.CollectRows(rows, pgx.RowToStructByPos[struct{ PackID, Version string }])
+	if err != nil {
+		return nil, err
+	}
+	var out []packModeChoice
+	for _, in := range installs {
+		bundle, err := packBundle(orgID, in.PackID, in.Version)
+		if err != nil {
+			continue
+		}
+		asks := map[string]*packs.UpgradeChoice{}
+		for _, input := range bundle.Manifest.Inputs {
+			if input.UpgradeChoice != nil {
+				asks[input.Key] = input.UpgradeChoice
+			}
+		}
+		for _, art := range bundle.Artifacts {
+			policy := art.Record()
+			key := packString(policy["modeInput"])
+			if ask := asks[key]; art.Kind == packs.KindPolicy && ask != nil {
+				out = append(out, packModeChoice{PackID: in.PackID, Input: key, Policy: packString(policy["name"]), Question: ask.Question, Line: ask.Line})
+			}
+		}
+	}
+	return out, nil
+}
+
 func (a *API) pendingPackChoices(ctx context.Context, orgID string) ([]packChoiceOut, error) {
 	out := []packChoiceOut{}
-	for _, c := range upgradeModeChoices {
+	choices, err := a.declaredModeChoices(ctx, orgID)
+	if err != nil {
+		return nil, err
+	}
+	for _, c := range choices {
 		var id string
 		err := a.DB.QueryRow(ctx, `select p.id::text from action_policy p where p.org_id = $1 and p.name = $3 and p.mode = 'auto_approve'
 			and exists (select 1 from pack_install i where i.org_id = $1 and i.pack_id = $2 and i.removed_at is null
