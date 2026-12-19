@@ -221,3 +221,30 @@ func TestChangesetPackMigrationLeavesAnUnknownPackEmpty(t *testing.T) {
 		t.Fatalf("pack of each change set: %s", got)
 	}
 }
+
+func TestPercentFloorFollowsTheDeclaredUnit(t *testing.T) {
+	parse := func(s string) any {
+		v, err := jsParse([]byte(s))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	rule := magentoPackOperation(t, "magentoUpdateSalesRule")
+	tier := magentoPackOperation(t, "magentoSetTierPrices")
+	for _, c := range []struct {
+		op           *changesetOperation
+		before, body string
+		want         string
+	}{
+		{rule, `{"simple_action":"by_percent"}`, `{"rule":{"discount_amount":95}}`, "discount_amount"},
+		{rule, `{"simple_action":"by_fixed"}`, `{"rule":{"discount_amount":95}}`, ""},
+		{rule, `{"simple_action":"by_fixed"}`, `{"rule":{"simple_action":"by_percent","discount_amount":95}}`, "discount_amount"},
+		{tier, `{}`, `{"prices":[{"price":95,"price_type":"fixed"},{"price":92,"price_type":"discount"}]}`, "price"},
+		{tier, `{}`, `{"prices":[{"price":95,"price_type":"fixed"}]}`, ""},
+	} {
+		if got := strings.Join(changesetPercentFields(c.op, parse(c.before), parse(c.body)), ","); got != c.want {
+			t.Errorf("%s %s: %q, want %q", c.before, c.body, got, c.want)
+		}
+	}
+}

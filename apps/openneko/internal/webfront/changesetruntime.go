@@ -648,6 +648,47 @@ func changesetRowRef(op *changesetOperation, row changesetChangeRow, before *jsO
 	return factValue(strings.Join(parts, " "))
 }
 
+// changesetPercentFields lists the fields of a row whose unit is percent.
+// A field whose unit another field picks counts as percent when the record
+// that core read or any part of the body picks percent.
+func changesetPercentFields(op *changesetOperation, before, body any) []string {
+	var out []string
+	for _, field := range slices.Sorted(maps.Keys(op.Units)) {
+		u := op.Units[field]
+		percent := u.Unit == "percent"
+		if u.UnitBy != nil {
+			for _, v := range append(jsFieldValues(body, u.UnitBy.Field), jsFieldValues(before, u.UnitBy.Field)...) {
+				percent = percent || u.UnitBy.Values[v] == "percent"
+			}
+		}
+		if percent {
+			out = append(out, field)
+		}
+	}
+	return out
+}
+
+// jsFieldValues is the text of each value of the field name at any depth.
+func jsFieldValues(v any, name string) []string {
+	var out []string
+	switch x := v.(type) {
+	case []any:
+		for _, item := range x {
+			out = append(out, jsFieldValues(item, name)...)
+		}
+	default:
+		if o := asJSObj(v); o != nil {
+			for _, k := range o.ordered() {
+				if k == name {
+					out = append(out, strings.TrimSpace(jsValueString(o.vals[k])))
+				}
+				out = append(out, jsFieldValues(o.vals[k], name)...)
+			}
+		}
+	}
+	return out
+}
+
 func changesetExpectedAfterImage(op *changesetOperation, body any) any {
 	if op.BodyKey != "" && jsIsRecord(body) {
 		if v, ok := asJSObj(body).vals[op.BodyKey]; ok {
@@ -1425,6 +1466,9 @@ func (a *API) prepareChangeset(ctx context.Context, req *actionRequestRecord, pa
 		capRows[i] = packs.ChangeRow{BeforeImage: row.before, AfterImage: row.input.body}
 	}
 	caps := packs.EvaluateCaps(rt.controls, packs.CapsInput{
+		PercentFields: func(row packs.ChangeRow) []string {
+			return changesetPercentFields(&op, row.BeforeImage, row.AfterImage)
+		},
 		Domain:            def.Domain,
 		OperationID:       op.OperationID,
 		RiskClass:         classifiedRisk,

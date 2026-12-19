@@ -89,9 +89,27 @@ func TestPackCannotDeclareCoreActionKind(t *testing.T) {
 func TestPercentCeilingHasAFloor(t *testing.T) {
 	controls := &Controls{Caps: []Cap{{Key: "maxDiscountPercent", Default: 99}},
 		CapRules: []CapRule{{Kind: "ceiling", Cap: "maxDiscountPercent", Fields: []string{"discount_amount"}, Message: "over {cap}%"}}}
-	got := EvaluateCaps(controls, CapsInput{RiskClass: 2, Rows: []ChangeRow{{AfterImage: map[string]any{"discount_amount": 95.0}}}})
+	percent := func(row ChangeRow) []string {
+		if m, _ := row.AfterImage.(map[string]any); m["simple_action"] == "by_percent" {
+			return []string{"discount_amount"}
+		}
+		return nil
+	}
+	got := EvaluateCaps(controls, CapsInput{RiskClass: 2, PercentFields: percent,
+		Rows: []ChangeRow{{AfterImage: map[string]any{"discount_amount": 95.0, "simple_action": "by_percent"}}}})
 	if got.Allowed || got.RiskClass != 0 || len(got.Violations) != 1 || got.Violations[0] != percentFloor.Message {
 		t.Fatalf("got %+v", got)
+	}
+	got = EvaluateCaps(controls, CapsInput{RiskClass: 2, PercentFields: percent,
+		Rows: []ChangeRow{{AfterImage: map[string]any{"discount_amount": 95.0, "simple_action": "by_fixed"}}}})
+	if !got.Allowed {
+		t.Fatalf("a money discount of 95 met the percent floor: %+v", got)
+	}
+	tier := &Controls{Caps: []Cap{{Key: "maxTiers", Default: 10}}, CapRules: []CapRule{{Kind: "rows", Cap: "maxTiers"}}}
+	got = EvaluateCaps(tier, CapsInput{RiskClass: 2, PercentFields: func(ChangeRow) []string { return []string{"price"} },
+		Rows: []ChangeRow{{AfterImage: map[string]any{"prices": []any{map[string]any{"price": 92.0}}}}}})
+	if got.Allowed || got.Violations[0] != percentFloor.Message {
+		t.Fatalf("a percent field with no ceiling rule passed 90: %+v", got)
 	}
 
 	root := filepath.Join(t.TempDir(), "magento")

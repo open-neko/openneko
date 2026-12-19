@@ -161,6 +161,8 @@ type CapsInput struct {
 	AutoActionsToday  int
 	CooldownBreaches  []string
 	Now               time.Time
+	// PercentFields names the fields of a row whose unit is percent.
+	PercentFields func(row ChangeRow) []string
 }
 
 type CapEvaluation struct {
@@ -179,11 +181,12 @@ func capText(template string, values map[string]string) string {
 	return template
 }
 
-// percentFloor stops a change that sets a capped percent to 90 or more,
-// whatever the pack declares.
+// percentFloor stops a change that sets a field of unit percent to 90 or
+// more, whatever cap rules the pack declares.
 var percentFloor = CapBlock{AtLeast: 90, Message: "A change of 90% or more cannot run. Make the change outside OpenNeko if you need it."}
 
-// percentCap reports a cap whose key names a percent, such as maxDiscountPercent.
+// percentCap reports a cap whose key names a percent, such as
+// maxDiscountPercent. Such a ceiling must declare a block.
 func percentCap(key string) bool { return strings.HasSuffix(key, "Percent") }
 
 func (r CapRule) applies(domain, operationID string) bool {
@@ -235,9 +238,6 @@ func EvaluateCaps(c *Controls, input CapsInput) CapEvaluation {
 				values = append(values, numbersForKeys(row.AfterImage, rule.Fields...)...)
 			}
 			block := rule.Block
-			if percentCap(rule.Cap) && (block == nil || block.AtLeast > percentFloor.AtLeast) {
-				block = &percentFloor
-			}
 			if block != nil && slices.ContainsFunc(values, func(v float64) bool { return v >= block.AtLeast }) {
 				violations = append(violations, block.Message)
 				riskClass = 0
@@ -269,6 +269,20 @@ func EvaluateCaps(c *Controls, input CapsInput) CapEvaluation {
 		case "exposure":
 			if v := input.ProjectedExposure; v != nil && !math.IsNaN(*v) && !math.IsInf(*v, 0) && *v > caps[rule.Cap] {
 				violations = append(violations, fmt.Sprintf("Projected exposure %s exceeds the %s ceiling", numberText(*v), limit))
+			}
+		}
+	}
+
+	if input.PercentFields != nil && riskClass != 0 {
+		for _, row := range input.Rows {
+			fields := input.PercentFields(row)
+			for i := range fields {
+				fields[i] = strings.ToLower(fields[i])
+			}
+			if len(fields) > 0 && slices.ContainsFunc(numbersForKeys(row.AfterImage, fields...), func(v float64) bool { return v >= percentFloor.AtLeast }) {
+				violations = append(violations, percentFloor.Message)
+				riskClass = 0
+				break
 			}
 		}
 	}
