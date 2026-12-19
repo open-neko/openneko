@@ -437,7 +437,7 @@ func TestMagentoChangesetRuntime(t *testing.T) {
 	}
 	latestPayload, _ := jsParse(latest.Payload)
 	if facts := buildApprovalFacts(latest.Kind, latestPayload, approvalEnv{}); facts.Headline != "Undo a product name change" || len(facts.Lines) != 1 ||
-		!strings.HasPrefix(facts.Lines[0], "Restore the name of SKU-1 to Old (changed today at ") {
+		facts.Lines[0] != "Restore the name of SKU-1 to Old." {
 		t.Fatalf("undo card: %+v", facts)
 	}
 	if _, _, err := create("magento.undo_changeset", "pending_approval", `{"entity_ref":"SKU-9"}`); err == nil ||
@@ -539,8 +539,8 @@ func TestMagentoChangesetRuntime(t *testing.T) {
 	}
 
 	if _, _, err := create("magento.undo_changeset", "pending_approval", `{}`); err == nil ||
-		!strings.HasPrefix(err.Error(), "Several Magento changes can be undone. Ask which one to undo, then give its record in entity_ref: The name of SKU-2 is now Two D (changed today at ") ||
-		!strings.Contains(err.Error(), "The name of SKU-1 is now New (changed today at ") {
+		!strings.HasPrefix(err.Error(), "Several Magento changes can be undone. Ask which one to undo, then give its record in entity_ref: The name of SKU-2 is now Two D (changed "+time.Now().UTC().Format("Jan 2, 2006 at ")) ||
+		!strings.Contains(err.Error(), "The name of SKU-1 is now New (changed ") || !strings.Contains(err.Error(), " UTC).") {
 		t.Fatalf("undo with no record: %v", err)
 	}
 	if _, _, err := create("magento.undo_changeset", "pending_approval", `{"changeset_id":"SKU-2"}`); err != nil {

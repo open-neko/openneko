@@ -1696,16 +1696,15 @@ func (a *API) prepareChangesetUndo(ctx context.Context, req *actionRequestRecord
 	var domain, summary, status, owner, reqKind, reqScope, reqRun string
 	var risk int
 	var scope []byte
-	var changedAt time.Time
 	var undoWaiting bool
 	err := a.DB.QueryRow(ctx, `
-		select c.domain, c.summary, c.status, c.risk_class, c.scope, coalesce(c.pack_id, ''), coalesce(c.executed_at, c.updated_at),
+		select c.domain, c.summary, c.status, c.risk_class, c.scope, coalesce(c.pack_id, ''),
 		       coalesce(r.kind, ''), coalesce(r.scope, ''), coalesce(r.workflow_run_id::text, ''),
 		       exists (select 1 from action_changeset u where u.inverse_of_id = c.id
 		                  and u.status in ('draft', 'previewed', 'pending_approval', 'approved', 'executing'))
 		  from action_changeset c left join action_request r on r.id = c.action_request_id
 		 where c.id::text = $1 and c.org_id = $2 limit 1`, originalID, req.OrgID).
-		Scan(&domain, &summary, &status, &risk, &scope, &owner, &changedAt, &reqKind, &reqScope, &reqRun, &undoWaiting)
+		Scan(&domain, &summary, &status, &risk, &scope, &owner, &reqKind, &reqScope, &reqRun, &undoWaiting)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return err
 	}
@@ -1867,8 +1866,6 @@ func (a *API) prepareChangesetUndo(ctx context.Context, req *actionRequestRecord
 		"effect", inverseRows[0].inverse.Effect,
 		"row_count", float64(len(inverseRows)),
 		"rows", previewRows,
-		"changed_at", isoMillis(changedAt),
-		"timezone", packTimezone(pack),
 	))
 	if units := changesetUnits(inverseRows[0].inverse, pack.inputs); units != nil && !minimize {
 		asJSObj(next.vals["preview"]).set("units", units)

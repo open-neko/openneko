@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 )
 
 type changeDiff struct {
@@ -231,7 +230,7 @@ func changeRowSentence(ref, effect string, entity string, diffs []changeDiff, f 
 	return "Change " + ref + ": " + strings.Join(parts, "; ") + "."
 }
 
-func changeRestoreSentence(ref string, diffs []changeDiff, f changeFormat, when string) string {
+func changeRestoreSentence(ref string, diffs []changeDiff, f changeFormat) string {
 	text := "Restore " + ref
 	if len(diffs) == 1 {
 		if to := f.value(diffs[0].key, diffs[0].after); to != "" {
@@ -246,9 +245,6 @@ func changeRestoreSentence(ref string, diffs []changeDiff, f changeFormat, when 
 			}
 		}
 		text += ": " + strings.Join(parts, "; ")
-	}
-	if when != "" {
-		text += " (changed " + when + ")"
 	}
 	return text + "."
 }
@@ -301,10 +297,6 @@ func changesetFacts(payload any) (approvalFacts, bool) {
 	effect := jsStringOrEmpty(preview.vals["effect"])
 	undo := jsGet(payload, "inverse_of") != nil
 	units := asJSObj(preview.vals["units"])
-	when := ""
-	if at, err := time.Parse(time.RFC3339, jsStringOrEmpty(preview.vals["changed_at"])); err == nil {
-		when = changeTime(at, jsStringOrEmpty(preview.vals["timezone"]), time.Now())
-	}
 	f := approvalFacts{Lines: []string{}, Flags: []string{}, Plain: true}
 	var first []changeDiff
 	for i, row := range rows {
@@ -319,7 +311,7 @@ func changesetFacts(payload any) (approvalFacts, bool) {
 		}
 		format := changeFormat{units, before, after}
 		if undo && effect == "" && after != nil {
-			f.Lines = append(f.Lines, changeRestoreSentence(ref, diffs, format, when))
+			f.Lines = append(f.Lines, changeRestoreSentence(ref, diffs, format))
 		} else {
 			f.Lines = append(f.Lines, changeRowSentence(ref, effect, entity, diffs, format))
 		}

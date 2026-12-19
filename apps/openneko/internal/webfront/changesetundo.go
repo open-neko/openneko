@@ -12,41 +12,9 @@ import (
 
 const undoChoicesMax = 5
 
-// packTimezone is the value of the pack's first timezone input, or UTC.
-func packTimezone(pack *installedPack) string {
-	for _, in := range pack.bundle.Manifest.Inputs {
-		if in.Type != "timezone" {
-			continue
-		}
-		if tz, ok := pack.inputs[in.Key].(string); ok && tz != "" {
-			if _, err := time.LoadLocation(tz); err == nil {
-				return tz
-			}
-		}
-	}
-	return "UTC"
-}
-
-// changeTime says when a change happened, such as "today at 3:12 PM EST".
-func changeTime(at time.Time, tz string, now time.Time) string {
-	loc, err := time.LoadLocation(tz)
-	if err != nil {
-		loc = time.UTC
-	}
-	at, now = at.In(loc), now.In(loc)
-	clock := at.Format("3:04 PM MST")
-	day := func(t time.Time) time.Time { return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, loc) }
-	switch day(now).Sub(day(at)).Hours() / 24 {
-	case 0:
-		return "today at " + clock
-	case 1:
-		return "yesterday at " + clock
-	}
-	if at.Year() == now.Year() {
-		return at.Format("Jan 2") + " at " + clock
-	}
-	return at.Format("Jan 2, 2006") + " at " + clock
-}
+// changeTime says when a change happened in UTC, such as "Dec 19, 2026 at
+// 3:12 PM UTC", so that it stays true for a reader in any time zone.
+func changeTime(at time.Time) string { return at.UTC().Format("Jan 2, 2006 at 3:04 PM") + " UTC" }
 
 type undoCandidate struct {
 	id, operation string
@@ -157,19 +125,17 @@ func (a *API) resolveUndoTarget(ctx context.Context, req *actionRequestRecord, p
 	if entityRef != "" || !slices.ContainsFunc(recent, func(c undoCandidate) bool { return !slices.Equal(c.refs, recent[0].refs) }) {
 		return found[0].id, nil
 	}
-	tz := packTimezone(pack)
-	now := time.Now()
 	lines := make([]string, len(recent))
 	for i, c := range recent {
-		lines[i] = a.undoChoice(ctx, req.OrgID, pack, c, tz, now)
+		lines[i] = a.undoChoice(ctx, req.OrgID, pack, c)
 	}
 	return "", fmt.Errorf("Several %s changes can be undone. Ask which one to undo, then give its record in entity_ref: %s",
 		pack.name, strings.Join(lines, " "))
 }
 
 // undoChoice names one change that can be undone in business words.
-func (a *API) undoChoice(ctx context.Context, orgID string, pack *installedPack, c undoCandidate, tz string, now time.Time) string {
-	when := " (changed " + changeTime(c.at, tz, now) + ")."
+func (a *API) undoChoice(ctx context.Context, orgID string, pack *installedPack, c undoCandidate) string {
+	when := " (changed " + changeTime(c.at) + ")."
 	rows, err := a.loadChangesetRows(ctx, c.id)
 	_, op, opErr := a.changesetOperationInPack(ctx, orgID, pack.id, pack.name, c.operation)
 	var applied []changesetStoredRow
