@@ -771,19 +771,12 @@ func (r *changesetRule) holds(got *jsObj, expected any) bool {
 		}
 		return true
 	}
-	if list, ok := expected.([]any); ok {
-		for _, item := range list {
-			if !jsDeepContains(got, item) {
-				return false
-			}
-		}
-		return true
-	}
 	return jsDeepContains(got, expected)
 }
 
 // changesetConfirmed reports whether the read after the write proves the
-// write, by the operation's declared confirm rules.
+// write, by the operation's declared confirm rules. For an operation with a
+// lookup, each item of a list body must hold.
 func changesetConfirmed(op *changesetOperation, reconciled *jsObj, expected any) bool {
 	if op.ReadPath == "" {
 		return true
@@ -814,9 +807,15 @@ func changesetConfirmed(op *changesetOperation, reconciled *jsObj, expected any)
 			rules = c.Rules
 		}
 	}
-	for i := range rules {
-		if !rules[i].holds(reconciled, expected) {
-			return false
+	wanted := []any{expected}
+	if list, ok := expected.([]any); ok && op.Lookup != nil {
+		wanted = list
+	}
+	for _, want := range wanted {
+		for i := range rules {
+			if !rules[i].holds(reconciled, want) {
+				return false
+			}
 		}
 	}
 	return true

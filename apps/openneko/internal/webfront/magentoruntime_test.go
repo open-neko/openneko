@@ -754,3 +754,21 @@ func TestChangesetReadFailureUsesPlainWords(t *testing.T) {
 		t.Fatalf("read failure: %v", err)
 	}
 }
+
+func TestListBodyConfirmsPerItemOnlyWithALookup(t *testing.T) {
+	reconciled := jsObjOf("sku", "A", "qty", float64(3))
+	body := []any{jsObjOf("sku", "A"), jsObjOf("qty", float64(3))}
+	plain := changesetOperation{ReadPath: "/V1/x", EntityType: "product"}
+	if changesetConfirmed(&plain, reconciled, body) {
+		t.Error("a list body confirmed item by item on an operation with no lookup")
+	}
+	looked := plain
+	looked.Lookup = &changesetLookup{}
+	if !changesetConfirmed(&looked, reconciled, body) {
+		t.Error("a list body did not confirm item by item on an operation with a lookup")
+	}
+	body = append(body, jsObjOf("qty", float64(4)))
+	if changesetConfirmed(&looked, reconciled, body) {
+		t.Error("an item that does not hold confirmed")
+	}
+}
