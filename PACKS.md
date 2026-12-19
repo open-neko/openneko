@@ -87,12 +87,13 @@ Copy a working `pack.yaml` and edit these sections:
 | `permissions.network` | Every host used by OAuth and the pack's API sources |
 | `permissions.review` | Optional lines for the review card, by key. A line replaces the line that OpenNeko writes for the same key |
 | `controls` | Optional path to a controls file: the change domains with their risk class and default state, the operations that a person must finish (patterns), and the reviewed attributes with their risk class and category |
+| `probes` | Optional path to a probes file: the checks that OpenNeko runs on the pack's sources before an install and in the doctor ([Probes, gates and canaries](#probes-gates-and-canaries)) |
 | `artifacts` | Source/relationship files, spec paths, query and YAML directories, and skill directories |
 | `health` | Required preflight checks, readiness groups, post-install steps, and post-write canaries |
 
-Custom inputs should have defaults or be supplied by the installer. Do not assume
-Magento's application-specific discovery runs for a new pack. Declaring a health
-check name also does not implement a new runtime check.
+Custom inputs should have defaults or be supplied by the installer. A probe can
+discover an input value ([Probes, gates and canaries](#probes-gates-and-canaries)).
+A health check name must name a built-in check or a check in the probes file.
 
 The [manifest schema](apps/openneko/internal/packs/manifest.go) is the authoritative field
 reference. Unknown manifest fields are rejected.
@@ -212,6 +213,116 @@ operations are never exposed as mutations. See the
 Database source references require an existing read-only source binding and an
 organization DeepORG data source. Run `openneko pack review --help` for the
 `--source-id`, `--bind` and `--secret-ref` options.
+
+### A database source with its own connection
+
+A database source can hold its own connection and a list of the tables that it
+may read:
+
+```yaml
+  - name: shop_reports
+    kind: database
+    type: "{{database.type}}"
+    host: "{{database.host}}"
+    port: "{{database.port}}"
+    dbname: "{{database.name}}"
+    table_prefix: "{{shop.table_prefix}}"
+    user: "{{secret.database.username}}"
+    password: "{{secret.database.password}}"
+    read_only: true
+    allowlist:
+      tables: [orders, order_items, customers]
+    blocklist:
+      tables: [admin_users]
+      columns: [orders.secret_code, password_hash]
+```
+
+- `allowlist.tables` lists the tables that people and agents can read. OpenNeko
+  reads the table list of the database at install. It exposes only the listed
+  tables that the database has, and blocks every other table.
+- `blocklist.tables` blocks a table, also when the allowlist names it.
+- `blocklist.columns` blocks columns. `orders.secret_code` blocks the column on
+  one table. A name without a table blocks the column on every table.
+- `table_prefix` is the prefix of every table name in the database. Use an input,
+  so that a probe can find the prefix.
+- Saved queries use the table names of the allowlist, without the prefix.
+
+A pack with an allowlist needs the DeepORG whose config folder OpenNeko manages.
+OpenNeko refuses a DeepORG that it reaches only through its API, because the
+table and column blocks go in the config folder. The table list and the probes
+work with MySQL and MariaDB sources only.
+
+### More API source fields
+
+- `extra_specs` adds more OpenAPI specs to the same source. Each entry names a
+  bundled spec in `openapi`. `hidden_operations` lists operations that DeepORG
+  must not expose.
+- `executor` names the roles that may run the source's write operations.
+  `roles` gives each role a `name` and a `comment`. A role with `classes` runs
+  only the operations whose `defaultClass` is in the list. A role without
+  `classes` runs every operation. `root_prefix` is the part that DeepORG adds
+  before each operation name; OpenNeko removes it from the exposed name.
+- An optional secret with no value turns off the source's authentication. The
+  source is then view only.
+
+## Probes, gates and canaries
+
+A probes file tells OpenNeko how to check the pack's sources. Name the file in
+`probes` in `pack.yaml`. OpenNeko runs the checks before each install, configure
+and upgrade, and again in the doctor. A failed check stops the install and shows
+its message. Write each message for an operations person: say what is wrong and
+what to do next.
+
+OpenNeko opens database sources read only. It refuses a check that writes. An
+HTTP check reaches only the address of a declared API source, or the "www." form
+of that address after a redirect. It does not reach link-local, multicast or
+unspecified addresses.
+
+### Probes
+
+Each probe names a `source` and does one of these things:
+
+| Field | What it does |
+|---|---|
+| `builtin: read_only_grants` | Reads the account's grants. It fails when the account can change data |
+| `builtin: database_version` | Reads the database version and checks it against `compatibility.databases`. `input` receives the database type |
+| `builtin: table_prefix` | Finds the one table prefix for which every table in `tables` exists. `detect` names the table that shows a prefix. `input` holds the configured prefix and receives the found prefix |
+| `sql` | Runs one plain `SELECT`. Write `{table:name}` for a table; OpenNeko adds the prefix. Each `?` takes the value of the input at the same place in `params` |
+| `http` | Sends a GET to `path` on the API source. Set `auth: true` to send the source's credentials |
+
+A probe can also:
+
+- `expect: rows`: fail when the statement finds no rows.
+- `expect: recent` with `withinSeconds`: fail when the first time value is older.
+  With `soft`, the probe does not stop the install. The doctor shows it as a
+  warning with the `ready` or `blocked` text.
+- `match`: fail when the HTTP reply does not match the pattern. `output` keeps the
+  match; `rename` changes a match to another text.
+- `outputs`: keep rows (`rows`) or one column (the column name) under a name.
+- `discover`: set inputs from key and value columns. An input with a value keeps it.
+- `remember: true`: save the output in the install record.
+- `messages`: the text for each failure. `{{name}}` inserts an input or an output.
+
+### Gates
+
+A gate checks access to the parts of an API source, one GET for each part. The
+HTTP status gives each part a reason: `readyStatus` means ready, `reasons` maps
+other statuses, `otherwise` covers the rest and `unreachable` covers no reply.
+`missingAuth` is the reason when the source has no credentials. A part with
+`enabledInput` is off when that input is false. `overall` lists the reasons that
+decide the source's own reason, first match first.
+
+An action whose `readiness.capability` names the gate takes the reason of the
+part in `readiness.domain`. The source and its specs take the overall reason. An
+artifact with a reason other than `ready` installs blocked. `messages` gives the
+doctor text for each reason, and `unknown` for no result.
+
+### Canaries
+
+A canary is a read through DeepORG after the install. `expect: rows` needs a list
+at `path`. `expect: refused` needs DeepORG to refuse the read; use it to prove that
+a blocked column stays blocked. A pack with canaries runs them in place of the
+query preflight. `doctor` and `canaryCheck` give the doctor lines for a pass.
 
 ## Installation and configuration experience
 
@@ -461,15 +572,11 @@ preflight and records a receipt for each artifact. An upgrade retires the artifa
 the new version drops. A failure puts the skills, DeepORG config, files and secrets
 back. `go test -run TestDeclarativeGraphjinUpdateMatchesNode ./internal/webfront` checks
 the DeepORG update against a Node fixture. The install of a built-in pack before its
-configuration also runs in Go. For the configured Magento pack, `openneko web` runs the
-Magento preflight first and saves the discovered database type, table prefix, currency
-and timezone. It then writes the read-only analytics source and the operator source to
-the DeepORG config file, runs the smoke queries, sets the store controls and the
-attribute classifications, and gives each Magento metric and watcher the store IDs.
-Operator artifacts stay blocked until the change-domain probe for their domain passes.
-The Magento pack needs the DeepORG whose config folder OpenNeko manages; a DeepORG
-reached only through its API is refused. `go test -run TestMagentoGraphjinUpdateMatchesNode
-./internal/webfront` checks the update and the classifications against a Node fixture.
+configuration also runs in Go. For a pack with a probes file, `openneko web` runs the probes
+first and saves the discovered inputs. It then writes the sources to the DeepORG config
+file and runs the canaries. The Magento pack uses this path. `go test -run
+TestMagentoGraphjinUpdateMatchesNode ./internal/webfront` checks its update and its
+classifications against a Node fixture.
 `openneko web` also runs the OAuth routes
 (client setup, connect and callback, status and disconnect) and the Magento
 store-management settings and activity route. On a deployment-scope connection,

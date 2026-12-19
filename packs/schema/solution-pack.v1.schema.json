@@ -39,6 +39,7 @@
       }
     },
     "controls": { "$ref": "#/$defs/path" },
+    "probes": { "$ref": "#/$defs/path" },
     "management": {
       "type": "object",
       "additionalProperties": false,

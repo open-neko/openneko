@@ -15,26 +15,6 @@ import (
 	"github.com/open-neko/neko/apps/openneko/internal/packs"
 )
 
-var magentoDomains = []string{"catalog", "inventory", "orders", "promotions", "content", "customers"}
-
-func operatorReadinessDetail(reason string) string {
-	switch reason {
-	case "integration_token_missing":
-		return "View only. Add a Magento API token if you later want to allow specific, approval-required changes; store insights and automations are fully available without it."
-	case "integration_token_invalid":
-		return "View only because Magento rejected the saved API token. Store insights and automations are unaffected."
-	case "acl_missing":
-		return "View only because the saved API token does not have the required Magento permissions. Store insights and automations are unaffected."
-	case "graphjin_version_unsupported":
-		return "View only in this version. Store insights and automations are fully available."
-	case "ready":
-		return "Approved Magento changes are available. Each area follows its configured approval and automation limits."
-	case "domain_disabled":
-		return "This change domain is disabled by the administrator."
-	}
-	return "View-only access could not be checked because the reporting connection is unavailable."
-}
-
 type packCheck struct{ id, status, detail string }
 
 func packDoctorResult(packID, status string, checks []packCheck) *jsObj {
@@ -46,7 +26,7 @@ func packDoctorResult(packID, status string, checks []packCheck) *jsObj {
 }
 
 // packServiceQuery is graphjinQuery() with a service token, as the pack
-// preflight and the Magento smoke queries send it.
+// preflight and the pack canaries send it.
 func (a *API) packServiceQuery(ctx context.Context, endpoint, orgID, userID, query string, variables *jsObj, xRole bool) (any, error) {
 	token, err := a.mintGraphjinToken(graphjinClaims{orgID: orgID, userID: userID, role: "service"}, 60*time.Second)
 	if err != nil {
@@ -177,41 +157,6 @@ func (a *API) packReadPreflight(ctx context.Context, bundle *packs.Bundle, bound
 	return nil
 }
 
-// magentoAnalyticsSmoke is runMagentoAnalyticsSmoke(): sales_order reads,
-// customer columns read, and the protect_code blocklist holds.
-func (a *API) magentoAnalyticsSmoke(ctx context.Context, endpoint, orgID string) error {
-	where := `(where: { created_at: { gte: "1970-01-01 00:00:00" } }, limit: 1)`
-	check := func(query, prefix string) error {
-		data, err := a.packServiceQuery(ctx, endpoint, orgID, "pack-health", query, nil, false)
-		var gqlErr graphqlErrors
-		if errors.As(err, &gqlErr) {
-			return fmt.Errorf("%s: %s", prefix, gqlErr)
-		}
-		if err != nil {
-			return err
-		}
-		if _, ok := jsGet(data, "sales_order").([]any); !ok {
-			return fmt.Errorf("%s: sales_order result unavailable", prefix)
-		}
-		return nil
-	}
-	if err := check(`query MagentoPackAnalyticsSmoke { sales_order`+where+` { entity_id } }`, "Magento analytics smoke query failed"); err != nil {
-		return err
-	}
-	if err := check(`query MagentoPackOperationalDataCanary { sales_order`+where+` { customer_id customer_email customer_firstname } }`, "Magento operational data check failed"); err != nil {
-		return err
-	}
-	_, err := a.packServiceQuery(ctx, endpoint, orgID, "pack-health", `query MagentoPackSecretColumnCanary { sales_order`+where+` { protect_code } }`, nil, false)
-	var gqlErr graphqlErrors
-	if errors.As(err, &gqlErr) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	return errors.New("Magento secret-data check failed: DeepORG did not enforce the sales_order protect_code blocklist")
-}
-
 // packDoctor is PackService.doctor().
 func (a *API) packDoctor(ctx context.Context, orgID, packID string) (*jsObj, error) {
 	existing, err := a.latestPackInstall(ctx, orgID, packID)
@@ -232,7 +177,7 @@ func (a *API) packDoctor(ctx context.Context, orgID, packID string) (*jsObj, err
 		}
 	}
 	prior, _ := existing.Config.vals["_runtime"].(*jsObj)
-	if packID != "magento" {
+	if bundle.Probes == nil {
 		check, err := a.packQueryDoctor(ctx, orgID, bundle, supplied, prior)
 		if err != nil {
 			log.Printf("[packs] doctor %s: %v", packID, err)
@@ -240,25 +185,35 @@ func (a *API) packDoctor(ctx context.Context, orgID, packID string) (*jsObj, err
 		}
 		return packDoctorResult(packID, "ready", []packCheck{check}), nil
 	}
+	return a.packProbeDoctor(ctx, orgID, packID, bundle, supplied, prior)
+}
 
+// packProbeDoctor runs the declared probes, the DeepORG canaries and the
+// gates. A failed probe or canary blocks the pack; a closed gate part or a
+// failed soft probe only degrades it.
+func (a *API) packProbeDoctor(ctx context.Context, orgID, packID string, bundle *packs.Bundle, supplied, prior *jsObj) (*jsObj, error) {
+	probes := bundle.Probes
 	var checks []packCheck
-	var preflight *magentoPreflightResult
+	soft := map[string]bool{}
+	var result *packProbeResult
 	inputs, err := resolvePackInputs(bundle, supplied)
 	if err == nil {
 		var secretValues map[string]string
 		if secretValues, err = a.resolvePackSecrets(bundle, &jsObj{vals: map[string]any{}}); err == nil {
-			var in magentoPreflightInput
-			if in, err = magentoInputFrom(bundle, inputs, secretValues); err == nil {
-				preflight, err = runMagentoPreflight(ctx, in, magentoHTTPClient)
-			}
+			result, err = runPackProbes(ctx, bundle, inputs, secretValues, packProbeClient)
 		}
 	}
 	if err != nil {
-		checks = append(checks, packCheck{"analytics", "blocked", err.Error()})
+		id := "preflight"
+		if len(probes.Doctor) > 0 {
+			id = probes.Doctor[0].ID
+		}
+		checks = append(checks, packCheck{id, "blocked", err.Error()})
 	} else {
-		checks = append(checks,
-			packCheck{"analytics", "ready", fmt.Sprintf("%s %s; SELECT-only grants verified", preflight.databaseType, preflight.databaseVersion)},
-			packCheck{"magento", "ready", fmt.Sprintf("%s; store IDs %s", preflight.magentoVersion, joinInts(preflight.storeIDs))})
+		plain, _ := plainJSON(inputs).(map[string]any)
+		for _, line := range probes.Doctor {
+			checks = append(checks, packCheck{line.ID, "ready", renderProbeText(line.Ready, result.outputs, plain)})
+		}
 	}
 
 	graphqlURL := ""
@@ -281,47 +236,61 @@ func (a *API) packDoctor(ctx context.Context, orgID, packID string) (*jsObj, err
 	stored, storeErr := a.graphjinDocument(ctx)
 	if graphqlURL == "" || graphjinFolder() == "" || storeErr != nil || stored == nil {
 		checks = append(checks, packCheck{"graphjin", "blocked", "customer DeepORG endpoint or stored configuration is unavailable"})
-	} else if revision, err := a.magentoGraphjinCheck(ctx, graphjinGraphQLEndpoint(graphqlURL), orgID); err != nil {
+	} else if revision, err := a.packGraphjinCheck(ctx, graphjinGraphQLEndpoint(graphqlURL), orgID, probes); err != nil {
 		checks = append(checks, packCheck{"graphjin", "blocked", err.Error()})
 	} else {
-		checks = append(checks,
-			packCheck{"graphjin", "ready", "catalog " + revision},
-			packCheck{"analytics-query", "ready", "Magento sales_order smoke query succeeded"})
+		checks = append(checks, packCheck{"graphjin", "ready", "catalog " + revision})
+		if probes.CanaryCheck != nil {
+			checks = append(checks, packCheck{probes.CanaryCheck.ID, "ready", probes.CanaryCheck.Ready})
+		}
 	}
 
-	if preflight != nil {
-		for _, domain := range magentoDomains {
-			reason := preflight.operatorDomains[domain]
+	for _, gate := range probes.Gates {
+		if gate.Check == "" {
+			continue
+		}
+		if result == nil {
+			checks = append(checks, packCheck{gate.Check, "optional", gate.Detail("")})
+			soft[gate.Check] = true
+			continue
+		}
+		for _, part := range gate.Parts {
+			reason := result.gates[gate.Name].parts[part.Name]
 			status := "blocked"
 			switch reason {
 			case "ready":
 				status = "ready"
-			case "domain_disabled":
+			case cmpOr(gate.Disabled, "disabled"):
 				status = "optional"
 			}
-			checks = append(checks, packCheck{"changes-" + domain, status, operatorReadinessDetail(reason)})
+			id := gate.Check + "-" + part.Name
+			checks = append(checks, packCheck{id, status, gate.Detail(reason)})
+			soft[id] = true
 		}
-		if preflight.bulkConsumerReadiness == "ready" {
-			checks = append(checks, packCheck{"bulk-consumers", "ready", "Magento async bulk consumers completed recently."})
-		} else {
-			checks = append(checks, packCheck{"bulk-consumers", "blocked", "Magento async bulk consumers are not reporting recent successful work."})
+	}
+	if result != nil {
+		for _, probe := range probes.Probes {
+			if probe.Soft == nil {
+				continue
+			}
+			if result.soft[probe.ID] == "ready" {
+				checks = append(checks, packCheck{probe.Soft.Check, "ready", probe.Soft.Ready})
+			} else {
+				checks = append(checks, packCheck{probe.Soft.Check, "blocked", probe.Soft.Blocked})
+			}
+			soft[probe.Soft.Check] = true
 		}
-	} else {
-		checks = append(checks, packCheck{"changes", "optional", operatorReadinessDetail("")})
 	}
 	status := "ready"
 	for _, c := range checks {
-		operator := strings.HasPrefix(c.id, "changes-") || c.id == "bulk-consumers"
 		if c.status != "blocked" {
 			continue
 		}
-		if !operator && !strings.HasPrefix(c.id, "changes") {
+		if !soft[c.id] {
 			status = "blocked"
 			break
 		}
-		if operator {
-			status = "degraded"
-		}
+		status = "degraded"
 	}
 	return packDoctorResult(packID, status, checks), nil
 }
@@ -361,7 +330,7 @@ func (a *API) packQueryDoctor(ctx context.Context, orgID string, bundle *packs.B
 	return packCheck{"queries", "ready", "Pack queries and response mappings passed."}, nil
 }
 
-func (a *API) magentoGraphjinCheck(ctx context.Context, endpoint, orgID string) (string, error) {
+func (a *API) packGraphjinCheck(ctx context.Context, endpoint, orgID string, probes *packs.Probes) (string, error) {
 	token, err := a.mintGraphjinToken(graphjinClaims{orgID: orgID, userID: "pack-doctor", role: "admin"}, 60*time.Second)
 	if err != nil {
 		return "", err
@@ -378,7 +347,7 @@ func (a *API) magentoGraphjinCheck(ctx context.Context, endpoint, orgID string) 
 	if !packTruthy(revision) {
 		return "", errors.New("catalog revision unavailable")
 	}
-	if err := a.magentoAnalyticsSmoke(ctx, endpoint, orgID); err != nil {
+	if err := a.runPackCanaries(ctx, probes, endpoint, orgID); err != nil {
 		return "", err
 	}
 	return jsValueString(revision), nil

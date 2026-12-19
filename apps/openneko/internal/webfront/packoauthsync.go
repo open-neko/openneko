@@ -141,7 +141,7 @@ func (a *API) syncPackOAuth(ctx context.Context, orgID, packID, connectionKey st
 				m, _ := q.(map[string]any)
 				in.ownedSavedQueries[packString(m["name"])] = true
 			}
-			if update, err = declarativeGraphjinUpdate(bundle, inputs, secretValues, nil, bindings, api, access); err != nil {
+			if update, err = declarativeGraphjinUpdate(bundle, inputs, secretValues, nil, bindings, api, access, nil); err != nil {
 				return err
 			}
 		}
@@ -149,7 +149,7 @@ func (a *API) syncPackOAuth(ctx context.Context, orgID, packID, connectionKey st
 		_, err = a.applyPackGraphjinConfigLive(ctx, graphjin.Endpoint, orgID, in)
 	} else {
 		if enabled {
-			if update, err = declarativeGraphjinUpdate(bundle, inputs, secretValues, nil, bindings, nil, access); err != nil {
+			if update, err = declarativeGraphjinUpdate(bundle, inputs, secretValues, nil, bindings, nil, access, nil); err != nil {
 				return err
 			}
 		}

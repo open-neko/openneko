@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -33,7 +34,28 @@ func magentoTestBundle(t *testing.T) *packs.Bundle {
 	return bundle
 }
 
-func magentoTestStore(t *testing.T) (magentoPreflightInput, func(string)) {
+type magentoTestDB struct {
+	host, database, username, password, baseURL string
+	port                                        float64
+}
+
+func magentoProbe(t *testing.T, bundle *packs.Bundle, id string) packs.Probe {
+	t.Helper()
+	for _, probe := range bundle.Probes.Probes {
+		if probe.ID == id {
+			return probe
+		}
+	}
+	t.Fatalf("the pack declares no probe %s", id)
+	return packs.Probe{}
+}
+
+func magentoRequiredTables(t *testing.T) []string {
+	t.Helper()
+	return magentoProbe(t, magentoTestBundle(t), "magento-table-prefix").Tables
+}
+
+func magentoTestStore(t *testing.T) (magentoTestDB, func(string)) {
 	t.Helper()
 	dsn := os.Getenv("OPENNEKO_TEST_MAGENTO_MYSQL")
 	if dsn == "" {
@@ -59,7 +81,7 @@ func magentoTestStore(t *testing.T) (magentoPreflightInput, func(string)) {
 		_, _ = root.Exec("DROP DATABASE " + name)
 		_, _ = root.Exec("DROP USER IF EXISTS '" + name + "'@'%'")
 	})
-	for _, table := range magentoRequiredTables {
+	for _, table := range magentoRequiredTables(t) {
 		exec(fmt.Sprintf("CREATE TABLE %s.m2_%s (id INT)", name, table))
 	}
 	exec(fmt.Sprintf("CREATE TABLE %s.m2_admin_user (id INT)", name))
@@ -71,12 +93,7 @@ func magentoTestStore(t *testing.T) (magentoPreflightInput, func(string)) {
 	host, port, _ := net.SplitHostPort(cfg.Addr)
 	var portNumber float64
 	_, _ = fmt.Sscan(port, &portNumber)
-	limits, err := packDatabaseSourceLimits(magentoTestBundle(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return magentoPreflightInput{host: host, port: portNumber, database: name, username: name, password: "pw", baseURL: "https://shop.test", storeCode: "all",
-		readTables: limits.tables}, exec
+	return magentoTestDB{host: host, port: portNumber, database: name, username: name, password: "pw", baseURL: "https://shop.test"}, exec
 }
 
 func magentoTestShop(status map[string]int) *http.Client {
@@ -148,9 +165,9 @@ func TestMagentoPackApplyRoute(t *testing.T) {
 	srv := gj.server(t)
 	seed(t, f.API.DB, `insert into data_source (org_id, kind, name, graphql_url, enabled, is_default, auth_mode)
 		values ('org', 'graphjin', 'GJ', $1, true, true, 'jwt')`, srv.URL)
-	old := magentoHTTPClient
-	magentoHTTPClient = magentoTestShop(map[string]int{"/cmsPage/": 403})
-	t.Cleanup(func() { magentoHTTPClient = old })
+	old := packProbeClient
+	packProbeClient = magentoTestShop(map[string]int{"/cmsPage/": 403})
+	t.Cleanup(func() { packProbeClient = old })
 
 	body, _ := json.Marshal(map[string]any{
 		"idempotencyKey": "m1",
@@ -279,9 +296,9 @@ func TestMagentoPackApplyRefusesAPIMode(t *testing.T) {
 	srv := gj.server(t, map[string]any{"name": "other"}, "")
 	seed(t, f.API.DB, `insert into data_source (org_id, kind, name, graphql_url, enabled, is_default, auth_mode)
 		values ('org', 'graphjin', 'GJ', $1, true, true, 'jwt')`, srv.URL)
-	old := magentoHTTPClient
-	magentoHTTPClient = magentoTestShop(nil)
-	t.Cleanup(func() { magentoHTTPClient = old })
+	old := packProbeClient
+	packProbeClient = magentoTestShop(nil)
+	t.Cleanup(func() { packProbeClient = old })
 	body, _ := json.Marshal(map[string]any{
 		"idempotencyKey": "a1",
 		"inputs":         map[string]any{"database.host": store.host, "database.port": store.port, "database.name": store.database, "magento.base_url": store.baseURL},
@@ -341,9 +358,17 @@ func TestMagentoGraphjinUpdateMatchesNode(t *testing.T) {
 	}
 	for _, c := range cases {
 		c.Inputs["magento.table_prefix"] = c.Preflight.TablePrefix
-		preflight := &magentoPreflightResult{databaseType: c.Preflight.DatabaseType, tablePrefix: c.Preflight.TablePrefix,
-			availableTables: c.Preflight.AvailableAnalyticsTables, blockedTables: c.Preflight.BlockedTables}
-		got, err := magentoGraphjinUpdate(c.Inputs, c.Secrets, preflight, bundle, c.Retired)
+		c.Inputs["database.type"] = c.Preflight.DatabaseType
+		inputs, err := resolvePackInputs(bundle, jsValueOf(c.Inputs).(*jsObj))
+		if err != nil {
+			t.Fatal(err)
+		}
+		listed := slices.Clone(c.Preflight.BlockedTables)
+		for _, name := range c.Preflight.AvailableAnalyticsTables {
+			listed = append(listed, c.Preflight.TablePrefix+name)
+		}
+		got, err := declarativeGraphjinUpdate(bundle, plainJSON(inputs).(map[string]any), c.Secrets, c.Retired, map[string]string{}, nil, "authenticated",
+			map[string][]string{"magento_analytics": listed})
 		if err != nil {
 			t.Fatalf("%s: %v", c.Name, err)
 		}

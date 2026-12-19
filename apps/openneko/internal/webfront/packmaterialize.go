@@ -10,6 +10,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/google/uuid"
@@ -63,11 +64,19 @@ func jsURLText(raw string) string {
 	return strings.TrimSuffix(u.String(), "/")
 }
 
+// declarativeGraphjinUpdate builds the DeepORG update for the pack's sources.
+// databaseTables lists the tables of each database source that declares its
+// allowed tables; only those tables are exposed, and every other table of
+// the database is blocked.
 func declarativeGraphjinUpdate(bundle *packs.Bundle, inputs map[string]any, secretValues map[string]string, retired []string,
-	bindings map[string]string, api *packAPIArtifacts, callerAccess string) (map[string]any, error) {
+	bindings map[string]string, api *packAPIArtifacts, callerAccess string, databaseTables map[string][]string) (map[string]any, error) {
 	if err := declarativePackChecks(bundle, inputs, secretValues, bindings); err != nil {
 		return nil, err
 	}
+	secretValues = packTemplateSecrets(bundle, secretValues)
+	tables := []any{}
+	available := map[string][]string{}
+	var executorRoles []any
 	exposures, err := packExposures(bundle)
 	if err != nil {
 		return nil, err
@@ -108,14 +117,38 @@ func declarativeGraphjinUpdate(bundle *packs.Bundle, inputs map[string]any, secr
 		source := resolved.(map[string]any)
 		if source["kind"] == "database" {
 			out := maps.Clone(source)
+			delete(out, "allowlist")
+			delete(out, "blocklist")
+			delete(out, "table_prefix")
 			out["default"], out["read_only"] = false, true
-			out["access"] = map[string]any{"read": "authenticated", "write": "blocked", "delete": "blocked"}
+			access := map[string]any{"read": "authenticated", "write": "blocked", "delete": "blocked"}
+			if limits := packSourceLimitsOf(source); limits != nil {
+				listed, ok := databaseTables[limits.source]
+				if !ok {
+					return nil, fmt.Errorf("the tables of source %s are not known; check the database connection", limits.source)
+				}
+				prefix := packString(source["table_prefix"])
+				open, blocked := limits.split(prefix, listed)
+				access["blocked_tables"] = blocked
+				available[limits.source] = open
+				tables = append(tables, limits.graphjinTables(prefix, open)...)
+			}
+			out["access"] = access
 			out["capabilities"] = map[string]any{"data.read": true, "data.write": false, "schema.read": true, "schema.write": false}
 			sources = append(sources, out)
 			continue
 		}
 		spec := findSpec(bundle, source["openapi"])
 		name := packString(source["name"])
+		authorized := true
+		if a, ok := source["auth"].(map[string]any); ok && a["type"] == "bearer" && a["token"] == "" || ok && a["type"] == "api_key" && a["key_value"] == "" {
+			delete(source, "auth")
+			authorized = false
+		}
+		executor, err := packSourceExecutor(source)
+		if err != nil {
+			return nil, err
+		}
 		specEntry := map[string]any{"base_url": jsURLText(packString(source["base_url"]))}
 		if api != nil {
 			specEntry["document"] = api.specDocuments[spec.Path]
@@ -133,14 +166,45 @@ func declarativeGraphjinUpdate(bundle *packs.Bundle, inputs map[string]any, secr
 				continue
 			}
 			operations[id] = e.value()
-			exposesSourceMutations = exposesSourceMutations || e.mutation != ""
+			if executor != nil && e.mutation != "" {
+				operations[id] = map[string]any{"expose_mutation": true, "allowed_roles": executor.rolesFor(e.class), "expose_as": e.as}
+			} else {
+				exposesSourceMutations = exposesSourceMutations || e.mutation != ""
+			}
 		}
 		if len(operations) > 0 {
 			specEntry["operations"] = operations
 		}
+		specs := map[string]any{strings.TrimSuffix(path.Base(spec.Path), path.Ext(spec.Path)): specEntry}
+		extra, _ := source["extra_specs"].([]any)
+		for _, item := range extra {
+			entry, _ := item.(map[string]any)
+			other := findSpec(bundle, entry["openapi"])
+			otherEntry := map[string]any{"base_url": specEntry["base_url"]}
+			if a, ok := specEntry["auth"]; ok {
+				otherEntry["auth"] = a
+			}
+			if api != nil {
+				otherEntry["document"] = api.specDocuments[other.Path]
+			}
+			hidden, _ := entry["hidden_operations"].([]any)
+			if len(hidden) > 0 {
+				ops := map[string]any{}
+				for _, h := range hidden {
+					ops[packString(h)] = map[string]any{"expose_mutation": false, "allowed_roles": []any{}}
+				}
+				otherEntry["operations"] = ops
+			}
+			specs[strings.TrimSuffix(path.Base(other.Path), path.Ext(other.Path))] = otherEntry
+		}
+		if executor != nil {
+			for _, r := range executor.roles {
+				executorRoles = append(executorRoles, map[string]any{"name": r.name, "comment": r.comment})
+			}
+		}
 		requested, _ := source["capabilities"].(map[string]any)
-		writeOn := requested["api.write"] == true && !anonymous
-		removeOn := requested["api.delete"] == true && !anonymous
+		writeOn := requested["api.write"] == true && !anonymous && authorized
+		removeOn := requested["api.delete"] == true && !anonymous && authorized
 		read, write, remove := callerAccess, "blocked", "blocked"
 		if requested["api.read"] == false {
 			read = "blocked"
@@ -160,7 +224,7 @@ func declarativeGraphjinUpdate(bundle *packs.Bundle, inputs map[string]any, secr
 		out := map[string]any{
 			"name": source["name"], "kind": source["kind"], "default": false, "read_only": !(writeOn || removeOn),
 			"access":       map[string]any{"read": read, "write": write, "delete": remove},
-			"specs":        map[string]any{strings.TrimSuffix(path.Base(spec.Path), path.Ext(spec.Path)): specEntry},
+			"specs":        specs,
 			"capabilities": capabilities,
 		}
 		if api == nil {
@@ -184,15 +248,27 @@ func declarativeGraphjinUpdate(bundle *packs.Bundle, inputs map[string]any, secr
 		if bound, ok := names[source]; ok {
 			source = bound
 		}
+		open, limited := available[source]
 		edges, _ := value["relationships"].([]any)
 		for _, edge := range edges {
 			e, _ := edge.(map[string]any)
-			relationships = append(relationships, map[string]any{"from": source + ":" + packString(e["left"]), "to": source + ":" + packString(e["right"])})
+			left, right := packString(e["left"]), packString(e["right"])
+			if limited && (!slices.Contains(open, strings.Split(left, ".")[0]) || !slices.Contains(open, strings.Split(right, ".")[0])) {
+				continue
+			}
+			relationships = append(relationships, map[string]any{"from": source + ":" + left, "to": source + ":" + right})
 		}
 	}
 	update := map[string]any{"update_sources": sources}
+	roles := executorRoles
 	if exposesMutations && exposesSourceMutations {
-		update["roles"] = []any{map[string]any{"name": "pack_api_executor", "comment": "Short-lived executor for approved pack API actions"}}
+		roles = append(roles, map[string]any{"name": "pack_api_executor", "comment": "Short-lived executor for approved pack API actions"})
+	}
+	if len(roles) > 0 {
+		update["roles"] = roles
+	}
+	if len(available) > 0 {
+		update["tables"] = tables
 	}
 	if len(relationships) > 0 {
 		update["relationships"] = relationships

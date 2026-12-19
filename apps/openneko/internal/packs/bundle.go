@@ -53,6 +53,7 @@ type Bundle struct {
 	BundleHash   string
 	Artifacts    []Artifact
 	Controls     *Controls
+	Probes       *Probes
 	Upload       *Upload
 }
 
@@ -543,9 +544,16 @@ func LoadBundle(rootInput string) (*Bundle, error) {
 		}
 		hashed["controls"] = controls.hash
 	}
+	var probes *Probes
+	if manifest.Probes != nil {
+		if probes, err = loadProbes(root, *manifest.Probes, manifest, artifacts); err != nil {
+			return nil, err
+		}
+		hashed["probes"] = probes.hash
+	}
 	bundleHash, err := CanonicalHash(hashed)
 	if err != nil {
 		return nil, err
 	}
-	return &Bundle{Root: root, Manifest: manifest, ManifestHash: manifestHash, BundleHash: bundleHash, Artifacts: artifacts, Controls: controls}, nil
+	return &Bundle{Root: root, Manifest: manifest, ManifestHash: manifestHash, BundleHash: bundleHash, Artifacts: artifacts, Controls: controls, Probes: probes}, nil
 }

@@ -25,8 +25,10 @@ var (
 	packHTTPToken      = regexp.MustCompile("^[!#$%&'*+.^_`|~0-9A-Za-z-]{1,128}$")
 	packSecretRef      = regexp.MustCompile(`^\{\{secret\.[a-z][a-z0-9_.-]+}}$`)
 	graphqlName        = regexp.MustCompile(`^[_A-Za-z][_0-9A-Za-z]*$`)
+	packTableName      = regexp.MustCompile(`^[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)?$`)
 	packReadinessKnown = []string{"db-connect", "db-read-only", "graphjin-reload", "analytics-smoke", "queries"}
-	packSourceAllowed  = []string{"name", "kind", "type", "host", "port", "dbname", "user", "password", "base_url", "openapi", "auth", "read_only", "capabilities", "operations"}
+	packSourceAllowed  = []string{"name", "kind", "type", "host", "port", "dbname", "user", "password", "base_url", "openapi", "auth", "read_only", "capabilities", "operations",
+		"analytics_mode", "table_prefix", "allowlist", "blocklist", "extra_specs", "executor"}
 )
 
 // ianaTimezone is new Intl.DateTimeFormat("en", { timeZone }) not throwing.
@@ -160,12 +162,17 @@ func hasArtifact(bundle *packs.Bundle, match func(packs.Artifact) bool) bool {
 	return slices.ContainsFunc(bundle.Artifacts, match)
 }
 
-type packExposure struct{ mutation, as string }
+type packExposure struct {
+	mutation, as string
+	class        float64
+}
 
 // declarativePackChecks runs the checks of declarativeGraphjinUpdate() with
 // no retired sources, no API documents and authenticated callers.
 func declarativePackChecks(bundle *packs.Bundle, inputs map[string]any, secrets map[string]string, bindings map[string]string) error {
+	secrets = packTemplateSecrets(bundle, secrets)
 	h := bundle.Manifest.Health
+	known := append(slices.Clone(packReadinessKnown), bundle.Probes.CheckIDs()...)
 	var checks []string
 	checks = append(checks, h.RequiredPreflight...)
 	checks = append(checks, h.PostInstall...)
@@ -181,7 +188,7 @@ func declarativePackChecks(bundle *packs.Bundle, inputs map[string]any, secrets 
 		if bundle.Manifest.Artifacts.GraphJin == nil {
 			return fmt.Errorf("%s requires DeepORG artifacts", check)
 		}
-		if !slices.Contains(packReadinessKnown, check) {
+		if !slices.Contains(known, check) {
 			return fmt.Errorf("unsupported pack readiness check %s", check)
 		}
 		if strings.HasPrefix(check, "db-") && !hasArtifact(bundle, func(a packs.Artifact) bool {
@@ -210,9 +217,13 @@ func declarativePackChecks(bundle *packs.Bundle, inputs map[string]any, secrets 
 			}
 		case packs.KindWorkflow:
 			if schedule, ok := value["schedule"].(map[string]any); ok {
-				timezone, ok := inputs[packString(schedule["timezoneInput"])]
-				if !ok || timezone == nil {
-					timezone = schedule["timezoneInput"]
+				key := packString(schedule["timezoneInput"])
+				timezone := inputs[key]
+				if timezone == nil && bundle.Manifest.InputDeclared(key) {
+					timezone = "UTC"
+				}
+				if timezone == nil {
+					timezone = key
 				}
 				if !ianaTimezone(packString(timezone)) {
 					return fmt.Errorf("workflow %s timezone must resolve to an IANA timezone", art.Key)
@@ -231,6 +242,13 @@ func declarativePackChecks(bundle *packs.Bundle, inputs map[string]any, secrets 
 
 	if _, err := packExposures(bundle); err != nil {
 		return err
+	}
+	if bundle.Probes != nil {
+		for _, c := range bundle.Probes.Canaries {
+			if _, err := readPackQuery(c.Query); err != nil {
+				return fmt.Errorf("canary %s: %w", c.ID, err)
+			}
+		}
 	}
 
 	for _, art := range bundle.Artifacts {
@@ -295,7 +313,16 @@ func declarativePackChecks(bundle *packs.Bundle, inputs map[string]any, secrets 
 			if !slices.Contains([]string{"postgres", "mysql", "mariadb"}, packString(source["type"])) {
 				return errors.New("unsupported database type")
 			}
+			if err := packTableLimitsCheck(source); err != nil {
+				return err
+			}
 			continue
+		}
+		if err := packExtraSpecsCheck(bundle, source); err != nil {
+			return err
+		}
+		if _, err := packSourceExecutor(source); err != nil {
+			return err
 		}
 		if findSpec(bundle, source["openapi"]) == nil {
 			return fmt.Errorf("API source %s must reference a bundled OpenAPI spec", packString(source["name"]))
@@ -376,9 +403,6 @@ func packExposures(bundle *packs.Bundle) (map[string]map[string]packExposure, er
 			continue
 		}
 		adapter, _ := art.Record()["adapter"].(map[string]any)
-		if adapter["kind"] != "graphjin_api_operation" {
-			continue
-		}
 		sourceName := packString(adapter["source"])
 		var source map[string]any
 		for _, s := range bundle.Artifacts {
@@ -387,8 +411,17 @@ func packExposures(bundle *packs.Bundle) (map[string]map[string]packExposure, er
 				break
 			}
 		}
+		if adapter["kind"] != "graphjin_api_operation" {
+			if _, listed := adapter["operations"].(map[string]any); !listed || source == nil || source["kind"] != "api" {
+				continue
+			}
+		}
 		if source == nil {
 			return nil, fmt.Errorf("action %s references missing API source %s", art.Key, sourceName)
+		}
+		executor, err := packSourceExecutor(source)
+		if err != nil {
+			return nil, err
 		}
 		openapi := packString(source["openapi"])
 		sourceSpec := strings.TrimSuffix(path.Base(openapi), path.Ext(openapi))
@@ -431,6 +464,13 @@ func packExposures(bundle *packs.Bundle) (map[string]map[string]packExposure, er
 				return nil, fmt.Errorf("action %s cannot expose read operation %s as a mutation", art.Key, id)
 			}
 			exposure := packExposure{mutation: "yes", as: root}
+			if executor != nil {
+				as, ok := strings.CutPrefix(root, executor.rootPrefix)
+				if !ok || as == "" {
+					return nil, fmt.Errorf("action %s has an invalid DeepORG API operation", art.Key)
+				}
+				exposure.as, exposure.class = as, jsValueNumber(op["defaultClass"])
+			}
 			if current, ok := own[id]; ok && current != exposure {
 				return nil, fmt.Errorf("API operation %s has conflicting action exposure", id)
 			}
@@ -439,6 +479,126 @@ func packExposures(bundle *packs.Bundle) (map[string]map[string]packExposure, er
 		exposures[sourceName] = own
 	}
 	return exposures, nil
+}
+
+func packTableLimitsCheck(source map[string]any) error {
+	for _, key := range []string{"allowlist", "blocklist"} {
+		raw, ok := source[key]
+		if !ok {
+			continue
+		}
+		block, _ := raw.(map[string]any)
+		if block == nil {
+			return fmt.Errorf("%s must hold tables and columns lists", key)
+		}
+		for k, v := range block {
+			list, isList := v.([]any)
+			if k != "tables" && (k != "columns" || key != "blocklist") || !isList {
+				return fmt.Errorf("unsupported %s property %s", key, k)
+			}
+			for _, item := range list {
+				if text, _ := item.(string); !packTableName.MatchString(text) {
+					return fmt.Errorf("%s holds an invalid name", key)
+				}
+			}
+		}
+	}
+	if _, has := source["blocklist"]; has && packSourceLimitsOf(source) == nil {
+		return errors.New("a database source with a blocklist must also declare its allowed tables")
+	}
+	if prefix, has := source["table_prefix"]; has && !tablePrefixText.MatchString(packString(prefix)) {
+		return errors.New("the table prefix may contain letters, numbers, and underscores only")
+	}
+	return nil
+}
+
+func packExtraSpecsCheck(bundle *packs.Bundle, source map[string]any) error {
+	raw, ok := source["extra_specs"]
+	if !ok {
+		return nil
+	}
+	list, _ := raw.([]any)
+	for _, item := range list {
+		entry, _ := item.(map[string]any)
+		spec := findSpec(bundle, entry["openapi"])
+		if spec == nil {
+			return fmt.Errorf("API source %s must reference bundled OpenAPI specs", packString(source["name"]))
+		}
+		methods := specMethods(spec)
+		hidden, _ := entry["hidden_operations"].([]any)
+		for k := range entry {
+			if k != "openapi" && k != "hidden_operations" {
+				return fmt.Errorf("unsupported extra spec property %s", k)
+			}
+		}
+		for _, h := range hidden {
+			if _, ok := methods[packString(h)]; !ok {
+				return fmt.Errorf("API source %s hides missing operation %s", packString(source["name"]), packString(h))
+			}
+		}
+	}
+	if list == nil {
+		return errors.New("extra_specs must be a list")
+	}
+	return nil
+}
+
+type packExecutorRole struct {
+	name, comment string
+	classes       []float64
+}
+
+// packExecutor is the executor block of an API source: the roles that may
+// run its operations, and the prefix that DeepORG puts on each operation root.
+type packExecutor struct {
+	rootPrefix string
+	roles      []packExecutorRole
+}
+
+func packSourceExecutor(source map[string]any) (*packExecutor, error) {
+	raw, ok := source["executor"]
+	if !ok {
+		return nil, nil
+	}
+	block, _ := raw.(map[string]any)
+	roles, _ := block["roles"].([]any)
+	prefix, _ := block["root_prefix"].(string)
+	if block == nil || len(roles) == 0 || prefix != "" && !graphqlName.MatchString(prefix) {
+		return nil, fmt.Errorf("API source %s executor needs roles and a valid root_prefix", packString(source["name"]))
+	}
+	out := &packExecutor{rootPrefix: prefix}
+	for k := range block {
+		if k != "roles" && k != "root_prefix" {
+			return nil, fmt.Errorf("unsupported executor property %s", k)
+		}
+	}
+	for _, r := range roles {
+		role, _ := r.(map[string]any)
+		name, _ := role["name"].(string)
+		comment, _ := role["comment"].(string)
+		if !graphqlName.MatchString(name) || comment == "" {
+			return nil, fmt.Errorf("API source %s executor roles need a name and a comment", packString(source["name"]))
+		}
+		entry := packExecutorRole{name: name, comment: comment}
+		classes, _ := role["classes"].([]any)
+		for _, c := range classes {
+			entry.classes = append(entry.classes, jsValueNumber(c))
+		}
+		out.roles = append(out.roles, entry)
+	}
+	return out, nil
+}
+
+// rolesFor lists the roles that may run an operation of the risk class. A
+// role with no classes may run every class.
+func (e *packExecutor) rolesFor(class float64) []any {
+	out := []any{}
+	for _, r := range e.roles {
+		if len(r.classes) == 0 || slices.Contains(r.classes, class) {
+			out = append(out, r.name)
+		}
+	}
+	return out
 }
 
 func hasPassword(u *url.Userinfo) bool {

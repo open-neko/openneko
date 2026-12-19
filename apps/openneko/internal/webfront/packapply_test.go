@@ -53,7 +53,7 @@ func TestDeclarativeGraphjinUpdateMatchesNode(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		got, err := declarativeGraphjinUpdate(bundle, c.Inputs, c.Secrets, retired, map[string]string{}, api, access)
+		got, err := declarativeGraphjinUpdate(bundle, c.Inputs, c.Secrets, retired, map[string]string{}, api, access, nil)
 		if err != nil {
 			t.Fatalf("%s %s: %v", c.Pack, c.Mode, err)
 		}

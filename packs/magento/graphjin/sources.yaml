@@ -2,7 +2,6 @@ sources:
   - key: source.magento_analytics
     name: magento_analytics
     kind: database
-    default: true
     type: "{{database.type}}"
     host: "{{database.host}}"
     port: "{{database.port}}"
@@ -17,10 +16,6 @@ sources:
       data.write: false
       schema.read: true
       schema.write: false
-    access:
-      read: authenticated
-      write: blocked
-      delete: blocked
     allowlist:
       tables:
         - sales_order
@@ -77,14 +72,14 @@ sources:
         - sales_order_payment.cc_debug_response_serialized
         - sales_order_payment.echeck_routing_number
 
-  # This source is installed unconditionally; runtime configuration blocks it
-  # unless pack readiness validates the Integration token and domain ACL.
   - key: source.magento_operator
     name: magento_operator
     kind: api
-    default: false
     base_url: "{{magento.base_url}}"
     openapi: graphjin/specs/magento-operator-v2.yaml
+    extra_specs:
+      - openapi: graphjin/specs/magento-operator-v1.yaml
+        hidden_operations: [magentoAddInternalOrderComment]
     auth:
       type: bearer
       token: "{{secret.magento.integration_token}}"
@@ -93,11 +88,11 @@ sources:
       api.read: true
       api.write: true
       api.delete: true
-    access:
-      read: authenticated
-      write: authenticated
-      delete: authenticated
-    readiness:
-      capability: operator
-      enable_when: [graphjin-mutations, magento-api-token, magento-api-acl]
-      write_roles: [magento_ops_executor, magento_sensitive_executor]
+    executor:
+      root_prefix: magento_operator_v2_
+      roles:
+        - name: magento_ops_executor
+          comment: Short-lived Magento executor for approved automations
+          classes: [2]
+        - name: magento_sensitive_executor
+          comment: Short-lived Magento executor minted after administrator approval

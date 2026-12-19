@@ -615,20 +615,23 @@ func (a *API) packReview(ctx context.Context, orgID, packID string, actorUserID 
 	if err != nil {
 		return nil, err
 	}
-	if packID != "magento" {
-		bindings := map[string]string{}
-		for k, v := range runtime.vals["bindings"].(*jsObj).vals {
-			bindings[k], _ = v.(string)
-		}
-		bound, err := packQueryTables(bundle, bindings)
-		if err != nil {
+	tableLimits := packHasTableLimits(bundle)
+	bindings := map[string]string{}
+	for k, v := range runtime.vals["bindings"].(*jsObj).vals {
+		bindings[k], _ = v.(string)
+	}
+	var bound []map[string]string
+	if !tableLimits {
+		if bound, err = packQueryTables(bundle, bindings); err != nil {
 			return nil, err
 		}
-		var prior *jsObj
-		if existing != nil {
-			prior, _ = existing.Config.vals["_runtime"].(*jsObj)
-		}
-		runtime.set("tables", mergePackTables(prior, bound))
+	}
+	var priorRuntime *jsObj
+	if existing != nil {
+		priorRuntime, _ = existing.Config.vals["_runtime"].(*jsObj)
+	}
+	runtime.set("tables", mergePackTables(priorRuntime, bound))
+	if !tableLimits {
 		plainInputs, _ := plainJSON(inputs).(map[string]any)
 		if err := declarativePackChecks(bundle, plainInputs, secretValues, bindings); err != nil {
 			return nil, err

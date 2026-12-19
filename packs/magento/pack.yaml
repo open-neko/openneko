@@ -100,6 +100,7 @@ secrets:
     required: false
 
 controls: controls.yaml
+probes: probes.yaml
 
 artifacts:
   graphjin:
@@ -126,14 +127,14 @@ artifacts:
     - skills/magento-security-advisories
 
 health:
-  requiredPreflight: [mariadb-connect, mariadb-read-only, magento-version, magento-scopes]
+  requiredPreflight: [mariadb-read-only, magento-table-prefix, magento-store-settings, magento-scopes, mariadb-version, magento-version]
   readiness:
-    analytics: [analytics-smoke]
-    catalog: [graphjin-mutations, magento-api-token, magento-catalog-acl]
-    inventory: [graphjin-mutations, magento-api-token, magento-inventory-acl, magento-bulk-consumers]
-    orders: [graphjin-mutations, magento-api-token, magento-orders-acl]
-    promotions: [graphjin-mutations, magento-api-token, magento-promotions-acl]
-    content: [graphjin-mutations, magento-api-token, magento-content-acl]
-    customers: [graphjin-mutations, magento-api-token, magento-customers-acl, magento-customers-enabled]
-  postInstall: [graphjin-restart-if-required, analytics-smoke, operator-catalog-smoke]
-  postWriteCanary: [domain-reconciled, indexer-state-recorded]
+    analytics: [analytics-smoke, operational-data, secret-columns]
+    catalog: [operator-catalog]
+    inventory: [operator-inventory, magento-bulk-consumers]
+    orders: [operator-orders]
+    promotions: [operator-promotions]
+    content: [operator-content]
+    customers: [operator-customers]
+  postInstall: [analytics-smoke, operational-data, secret-columns]
+  postWriteCanary: []

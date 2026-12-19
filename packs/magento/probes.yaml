@@ -1,0 +1,159 @@
+probes:
+  - id: mariadb-read-only
+    source: magento_analytics
+    builtin: read_only_grants
+
+  - id: magento-table-prefix
+    source: magento_analytics
+    builtin: table_prefix
+    input: magento.table_prefix
+    detect: sales_order
+    tables:
+      - sales_order
+      - sales_order_item
+      - sales_order_address
+      - sales_order_status_history
+      - sales_order_payment
+      - sales_invoice
+      - sales_invoice_item
+      - sales_creditmemo
+      - sales_creditmemo_item
+      - sales_shipment
+      - sales_shipment_item
+      - customer_entity
+      - customer_address_entity
+      - catalog_product_entity
+      - inventory_source_item
+      - store
+      - store_group
+      - store_website
+      - cron_schedule
+      - indexer_state
+    messages:
+      invalid: magento.table_prefix may contain letters, numbers, and underscores only
+      missing: Magento analytics tables are missing or the table prefix is incorrect
+      several: "multiple Magento table prefixes detected: {{prefixes}}"
+
+  - id: magento-store-settings
+    source: magento_analytics
+    sql: >-
+      SELECT path, value FROM {table:core_config_data}
+      WHERE scope = 'default' AND scope_id = 0 AND path IN ('currency/options/base', 'general/locale/timezone')
+    discover:
+      key: path
+      value: value
+      inputs:
+        currency/options/base: magento.base_currency
+        general/locale/timezone: magento.timezone
+
+  - id: magento-scopes
+    source: magento_analytics
+    sql: >-
+      SELECT store_id AS storeId, COALESCE(code, '') AS code, COALESCE(website_id, 0) AS websiteId,
+      COALESCE(group_id, 0) AS groupId, COALESCE(name, code, '') AS name
+      FROM {table:store}
+      WHERE is_active = 1 AND ((? = 'all' AND code <> 'admin') OR code = ?)
+      ORDER BY store_id
+    params: [magento.store_code, magento.store_code]
+    expect: rows
+    outputs:
+      scopes: rows
+      storeIds: storeId
+    messages:
+      empty: Magento store code "{{magento.store_code}}" is missing or inactive
+
+  - id: mariadb-version
+    source: magento_analytics
+    builtin: database_version
+    input: database.type
+
+  - id: magento-version
+    source: magento_operator
+    http:
+      path: /magento_version
+    match: '(?i)2\.4(?:\.\d+(?:-p\d+)?)?'
+    rename:
+      "2.4": 2.4.x
+    output: magentoVersion
+    remember: true
+    messages:
+      status: "Magento version preflight failed: HTTP {{status}}"
+      match: Magento version endpoint did not report a supported 2.4.x version
+
+  - id: magento-bulk-consumers
+    source: magento_analytics
+    sql: >-
+      SELECT executed_at FROM {table:cron_schedule}
+      WHERE job_code = 'consumers_runner' AND status = 'success' AND executed_at IS NOT NULL
+      ORDER BY executed_at DESC LIMIT 1
+    expect: recent
+    withinSeconds: 1800
+    soft:
+      check: bulk-consumers
+      reason: bulk_consumers_not_running
+      ready: Magento async bulk consumers completed recently.
+      blocked: Magento async bulk consumers are not reporting recent successful work.
+
+gates:
+  - name: operator
+    source: magento_operator
+    base: /rest/{{magento.store_code}}
+    parts:
+      - name: catalog
+        path: /V1/products?searchCriteria[pageSize]=1
+      - name: inventory
+        path: /V1/inventory/source-items?searchCriteria[pageSize]=1
+      - name: orders
+        path: /V1/orders?searchCriteria[pageSize]=1
+      - name: promotions
+        path: /V1/salesRules/search?searchCriteria[pageSize]=1
+      - name: content
+        path: /V1/cmsPage/search?searchCriteria[pageSize]=1
+      - name: customers
+        path: /V1/customers/search?searchCriteria[pageSize]=1
+        enabledInput: magento.customers_enabled
+    missingAuth: integration_token_missing
+    readyStatus: [2xx, "400", "404"]
+    reasons:
+      "401": integration_token_invalid
+      "403": acl_missing
+    otherwise: acl_missing
+    unreachable: integration_token_invalid
+    disabled: domain_disabled
+    overall: [integration_token_invalid, acl_missing]
+    check: changes
+    messages:
+      integration_token_missing: View only. Add a Magento API token if you later want to allow specific, approval-required changes; store insights and automations are fully available without it.
+      integration_token_invalid: View only because Magento rejected the saved API token. Store insights and automations are unaffected.
+      acl_missing: View only because the saved API token does not have the required Magento permissions. Store insights and automations are unaffected.
+      graphjin_version_unsupported: View only in this version. Store insights and automations are fully available.
+      ready: Approved Magento changes are available. Each area follows its configured approval and automation limits.
+      domain_disabled: This change domain is disabled by the administrator.
+      unknown: View-only access could not be checked because the reporting connection is unavailable.
+
+canaries:
+  - id: analytics-smoke
+    query: 'query MagentoPackAnalyticsSmoke { sales_order(where: { created_at: { gte: "1970-01-01 00:00:00" } }, limit: 1) { entity_id } }'
+    path: sales_order
+    expect: rows
+    fail: Magento analytics smoke query failed
+  - id: operational-data
+    query: 'query MagentoPackOperationalDataCanary { sales_order(where: { created_at: { gte: "1970-01-01 00:00:00" } }, limit: 1) { customer_id customer_email customer_firstname } }'
+    path: sales_order
+    expect: rows
+    fail: Magento operational data check failed
+  - id: secret-columns
+    query: 'query MagentoPackSecretColumnCanary { sales_order(where: { created_at: { gte: "1970-01-01 00:00:00" } }, limit: 1) { protect_code } }'
+    path: sales_order
+    expect: refused
+    fail: "Magento secret-data check failed: DeepORG did not enforce the sales_order protect_code blocklist"
+
+doctor:
+  - id: analytics
+    ready: "{{databaseType}} {{databaseVersion}}; SELECT-only grants verified"
+  - id: magento
+    ready: "{{magentoVersion}}; store IDs {{storeIds}}"
+
+canaryCheck:
+  id: analytics-query
+  ready: Magento sales_order smoke query succeeded

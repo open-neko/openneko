@@ -9,38 +9,57 @@ import (
 )
 
 // packSourceLimits is what a database source of a pack allows: its tables,
-// and the columns that stay blocked. A column entry "table.column" blocks the
-// column on that table; a bare "column" blocks it on every table.
+// and the tables and columns that stay blocked. A column entry
+// "table.column" blocks the column on that table; a bare "column" blocks it
+// on every table.
 type packSourceLimits struct {
 	source         string
 	tablePrefix    string
 	tables         []string
+	blockedTables  []string
 	blockedColumns []string
+}
+
+// packSourceLimitsOf is nil for a source that declares no allowed tables.
+func packSourceLimitsOf(v map[string]any) *packSourceLimits {
+	allow, _ := v["allowlist"].(map[string]any)
+	tables, _ := allow["tables"].([]any)
+	if v["kind"] != "database" || len(tables) == 0 {
+		return nil
+	}
+	out := &packSourceLimits{source: packString(v["name"]), tablePrefix: packStringOr(v["table_prefix"])}
+	for _, t := range tables {
+		out.tables = append(out.tables, packString(t))
+	}
+	block, _ := v["blocklist"].(map[string]any)
+	blockedTables, _ := block["tables"].([]any)
+	for _, t := range blockedTables {
+		out.blockedTables = append(out.blockedTables, packString(t))
+	}
+	columns, _ := block["columns"].([]any)
+	for _, c := range columns {
+		out.blockedColumns = append(out.blockedColumns, packString(c))
+	}
+	return out
 }
 
 func packDatabaseSourceLimits(bundle *packs.Bundle) (*packSourceLimits, error) {
 	for _, art := range bundle.Artifacts {
-		v := art.Record()
-		if art.Kind != packs.KindSource || v["kind"] != "database" {
+		if art.Kind != packs.KindSource {
 			continue
 		}
-		allow, _ := v["allowlist"].(map[string]any)
-		tables, _ := allow["tables"].([]any)
-		if len(tables) == 0 {
-			continue
+		if limits := packSourceLimitsOf(art.Record()); limits != nil {
+			return limits, nil
 		}
-		out := &packSourceLimits{source: packString(v["name"]), tablePrefix: packStringOr(v["table_prefix"])}
-		for _, t := range tables {
-			out.tables = append(out.tables, packString(t))
-		}
-		block, _ := v["blocklist"].(map[string]any)
-		columns, _ := block["columns"].([]any)
-		for _, c := range columns {
-			out.blockedColumns = append(out.blockedColumns, packString(c))
-		}
-		return out, nil
 	}
 	return nil, errors.New("the pack declares no database source with allowed tables")
+}
+
+// packHasTableLimits reports whether a database source of the pack declares
+// its allowed tables.
+func packHasTableLimits(bundle *packs.Bundle) bool {
+	_, err := packDatabaseSourceLimits(bundle)
+	return err == nil
 }
 
 func (l *packSourceLimits) prefix(inputs map[string]any) (string, error) {
@@ -56,6 +75,9 @@ func (l *packSourceLimits) split(prefix string, databaseTables []string) (availa
 	available, blocked = []string{}, []string{}
 	declared := map[string]bool{}
 	for _, name := range l.tables {
+		if slices.Contains(l.blockedTables, name) {
+			continue
+		}
 		declared[prefix+name] = true
 		if slices.Contains(databaseTables, prefix+name) {
 			available = append(available, name)
