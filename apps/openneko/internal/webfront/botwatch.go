@@ -86,17 +86,17 @@ func (a *API) waitingActions(ctx context.Context, act actor) ([]botWaitingAction
 		return nil, err
 	}
 	out := []botWaitingAction{}
-	var domains []string
-	var known func(string) bool
+	var env *approvalEnv
 	for _, q := range found {
 		if (q.Kind == "source_config_admin" && !act.Admin) || !visible(q.Kind, q.Scope, deref(q.WorkflowRunID)) {
 			continue
 		}
-		if known == nil {
-			domains, known = a.orgEmailDomains(ctx, act.OrgID), a.knownActionHost(ctx, act.OrgID)
+		if env == nil {
+			e := a.approvalEnv(ctx, act.OrgID)
+			env = &e
 		}
 		payload, _ := jsParse(q.Payload)
-		facts := buildApprovalFacts(q.Kind, payload, domains, known)
+		facts := buildApprovalFacts(q.Kind, payload, *env)
 		out = append(out, botWaitingAction{ID: q.ID, Request: facts.Headline, Summary: deref(q.Summary), Details: facts.Lines, Flags: facts.Flags})
 	}
 	return out, nil
@@ -179,7 +179,7 @@ func (a *API) showApproval(ctx context.Context, emit func(context.Context, any) 
 		return doorRefusal("no such waiting action")
 	}
 	payload, _ := jsParse(q.Payload)
-	facts := buildApprovalFacts(q.Kind, payload, a.orgEmailDomains(ctx, act.OrgID), a.knownActionHost(ctx, act.OrgID))
+	facts := buildApprovalFacts(q.Kind, payload, a.approvalEnv(ctx, act.OrgID))
 	return emit(ctx, jsObjOf("type", "action_request_emit", "action_request_id", q.ID, "kind", q.Kind, "scope", q.Scope,
 		"decision", "pending_approval", "summary", deref(q.Summary), "intent", deref(q.Summary), "facts", jsFromGo(facts)))
 }

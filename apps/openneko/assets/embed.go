@@ -6,7 +6,7 @@
 //	migrations/*.sql
 //	env/.env.example
 //	graphjin/customer.sources.yml, a copy of db/graphjin/customer.sources.example.yml
-//	packs/builtin.json, the ids and old adapter names of the built-in packs
+//	packs/builtin.json, the ids, old adapter names, action labels and body checks of the built-in packs
 package assets
 
 import "embed"

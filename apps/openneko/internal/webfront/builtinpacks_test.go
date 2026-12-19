@@ -27,7 +27,17 @@ func TestBuiltinPackIndexMatchesThePacksFolder(t *testing.T) {
 			t.Fatal(err)
 		}
 		legacy := map[string][]string{}
+		actions := map[string]any{}
 		for _, art := range bundle.Artifacts {
+			if record := art.Record(); art.Kind == packs.KindAction && (record["label"] != nil || record["bodyChecks"] != nil) {
+				words := map[string]any{}
+				for _, k := range []string{"label", "bodyChecks"} {
+					if v, has := record[k]; has {
+						words[k] = v
+					}
+				}
+				actions[packString(record["kind"])] = words
+			}
 			adapter, _ := art.Record()["adapter"].(map[string]any)
 			names, _ := adapter["legacyKinds"].([]any)
 			for _, name := range names {
@@ -38,7 +48,11 @@ func TestBuiltinPackIndexMatchesThePacksFolder(t *testing.T) {
 				}
 			}
 		}
-		want[id] = map[string]any{"legacyKinds": legacy}
+		entry := map[string]any{"legacyKinds": legacy}
+		if len(actions) > 0 {
+			entry["actions"] = actions
+		}
+		want[id] = entry
 	}
 	text, _ := json.MarshalIndent(map[string]any{"packs": want}, "", "  ")
 	text = append(text, '\n')

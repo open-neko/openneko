@@ -3,7 +3,7 @@ kind: SolutionPack
 metadata:
   id: google-workspace
   name: Google Workspace
-  version: 0.2.0
+  version: 0.2.1
   publisher: openneko
   category: productivity
 

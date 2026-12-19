@@ -1084,10 +1084,10 @@
   "packs": [
     {
       "dir": "google-workspace",
-      "manifest": "{\"apiVersion\":\"openneko.app/v1\",\"artifacts\":{\"actions\":\"actions\",\"graphjin\":{\"relationships\":\"graphjin/relationships.yaml\",\"savedQueries\":\"graphjin/saved-queries\",\"sources\":\"graphjin/sources.yaml\",\"specs\":[\"graphjin/specs/gmail.yaml\",\"graphjin/specs/drive.yaml\",\"graphjin/specs/calendar.yaml\",\"graphjin/specs/sheets.yaml\",\"graphjin/specs/docs.yaml\",\"graphjin/specs/slides.yaml\"]},\"policies\":\"policies\",\"skills\":[\"skills/google-workspace-read\",\"skills/google-workspace-cross-app-research\",\"skills/google-workspace-gmail\",\"skills/google-workspace-calendar\",\"skills/google-workspace-drive\",\"skills/google-workspace-sheets\"],\"workflows\":\"workflows\"},\"compatibility\":{\"applications\":[{\"editions\":[\"workspace\"],\"id\":\"google-workspace\",\"versions\":\">=1.0.0\"}],\"databases\":[],\"graphjin\":{\"analytics\":\">=3.20.77 <4.0.0\",\"operator\":\">=3.20.77 <4.0.0\"}},\"health\":{\"postInstall\":[],\"postWriteCanary\":[],\"readiness\":{\"workspace\":[]},\"requiredPreflight\":[]},\"inputs\":[{\"description\":\"OAuth client ID from the customer's Google Cloud project.\",\"key\":\"google-workspace.oauth_client_id\",\"required\":false,\"type\":\"string\"}],\"kind\":\"SolutionPack\",\"metadata\":{\"category\":\"productivity\",\"id\":\"google-workspace\",\"name\":\"Google Workspace\",\"publisher\":\"openneko\",\"version\":\"0.2.0\"},\"oauth\":[{\"accessToken\":\"google-workspace.access_token\",\"accountIdField\":\"sub\",\"accountLabelField\":\"email\",\"authorizationParams\":{\"access_type\":\"offline\",\"prompt\":\"select_account consent\"},\"authorizationUrl\":\"https://accounts.google.com/o/oauth2/v2/auth\",\"clientIdInput\":\"google-workspace.oauth_client_id\",\"clientSecret\":\"google-workspace.oauth_client_secret\",\"experience\":{\"description\":\"Connect Gmail, Drive, Calendar, Sheets, Docs, and Slides for your work and automations.\",\"helpUrl\":\"https://developers.google.com/identity/protocols/oauth2/web-server\",\"setupInstructions\":\"Create a Web application OAuth client in your Google Cloud project. Enable the APIs used by this pack and configure the consent screen. Add the redirect URI below, then save the client ID and client secret. Each user connects their own Google account on Integrations.\"},\"key\":\"workspace\",\"providerLabel\":\"Google Workspace\",\"refreshToken\":\"google-workspace.refresh_token\",\"scope\":\"user\",\"scopes\":[\"openid\",\"https://www.googleapis.com/auth/userinfo.email\",\"https://www.googleapis.com/auth/gmail.modify\",\"https://www.googleapis.com/auth/gmail.compose\",\"https://www.googleapis.com/auth/drive\",\"https://www.googleapis.com/auth/calendar.readonly\",\"https://www.googleapis.com/auth/calendar.events\",\"https://www.googleapis.com/auth/spreadsheets\",\"https://www.googleapis.com/auth/documents.readonly\",\"https://www.googleapis.com/auth/presentations.readonly\"],\"tokenUrl\":\"https://oauth2.googleapis.com/token\",\"userInfoUrl\":\"https://openidconnect.googleapis.com/v1/userinfo\"}],\"permissions\":{\"network\":[\"accounts.google.com\",\"oauth2.googleapis.com\",\"openidconnect.googleapis.com\",\"gmail.googleapis.com\",\"www.googleapis.com\",\"sheets.googleapis.com\",\"docs.googleapis.com\",\"slides.googleapis.com\"]},\"secrets\":[{\"key\":\"google-workspace.oauth_client_secret\",\"purpose\":\"pack_oauth_client\",\"required\":false},{\"key\":\"google-workspace.access_token\",\"purpose\":\"pack_oauth_token\",\"required\":false},{\"key\":\"google-workspace.refresh_token\",\"purpose\":\"pack_oauth_token\",\"required\":false}]}",
-      "manifestHash": "1be8cbbdb335eceddec9d000aabbb664e8cd404816e877b3f5f6cfd536e6ef76",
-      "bundleHash": "79e9293a359ed2e6b4995e91b5a0f20f482fd949fadee5dd49c334ed73f402e0",
-      "filesHash": "bfb35a683668f530683c20b0302307edd06595a83dcd0cabd812a93c13977b59",
+      "manifest": "{\"apiVersion\":\"openneko.app/v1\",\"artifacts\":{\"actions\":\"actions\",\"graphjin\":{\"relationships\":\"graphjin/relationships.yaml\",\"savedQueries\":\"graphjin/saved-queries\",\"sources\":\"graphjin/sources.yaml\",\"specs\":[\"graphjin/specs/gmail.yaml\",\"graphjin/specs/drive.yaml\",\"graphjin/specs/calendar.yaml\",\"graphjin/specs/sheets.yaml\",\"graphjin/specs/docs.yaml\",\"graphjin/specs/slides.yaml\"]},\"policies\":\"policies\",\"skills\":[\"skills/google-workspace-read\",\"skills/google-workspace-cross-app-research\",\"skills/google-workspace-gmail\",\"skills/google-workspace-calendar\",\"skills/google-workspace-drive\",\"skills/google-workspace-sheets\"],\"workflows\":\"workflows\"},\"compatibility\":{\"applications\":[{\"editions\":[\"workspace\"],\"id\":\"google-workspace\",\"versions\":\">=1.0.0\"}],\"databases\":[],\"graphjin\":{\"analytics\":\">=3.20.77 <4.0.0\",\"operator\":\">=3.20.77 <4.0.0\"}},\"health\":{\"postInstall\":[],\"postWriteCanary\":[],\"readiness\":{\"workspace\":[]},\"requiredPreflight\":[]},\"inputs\":[{\"description\":\"OAuth client ID from the customer's Google Cloud project.\",\"key\":\"google-workspace.oauth_client_id\",\"required\":false,\"type\":\"string\"}],\"kind\":\"SolutionPack\",\"metadata\":{\"category\":\"productivity\",\"id\":\"google-workspace\",\"name\":\"Google Workspace\",\"publisher\":\"openneko\",\"version\":\"0.2.1\"},\"oauth\":[{\"accessToken\":\"google-workspace.access_token\",\"accountIdField\":\"sub\",\"accountLabelField\":\"email\",\"authorizationParams\":{\"access_type\":\"offline\",\"prompt\":\"select_account consent\"},\"authorizationUrl\":\"https://accounts.google.com/o/oauth2/v2/auth\",\"clientIdInput\":\"google-workspace.oauth_client_id\",\"clientSecret\":\"google-workspace.oauth_client_secret\",\"experience\":{\"description\":\"Connect Gmail, Drive, Calendar, Sheets, Docs, and Slides for your work and automations.\",\"helpUrl\":\"https://developers.google.com/identity/protocols/oauth2/web-server\",\"setupInstructions\":\"Create a Web application OAuth client in your Google Cloud project. Enable the APIs used by this pack and configure the consent screen. Add the redirect URI below, then save the client ID and client secret. Each user connects their own Google account on Integrations.\"},\"key\":\"workspace\",\"providerLabel\":\"Google Workspace\",\"refreshToken\":\"google-workspace.refresh_token\",\"scope\":\"user\",\"scopes\":[\"openid\",\"https://www.googleapis.com/auth/userinfo.email\",\"https://www.googleapis.com/auth/gmail.modify\",\"https://www.googleapis.com/auth/gmail.compose\",\"https://www.googleapis.com/auth/drive\",\"https://www.googleapis.com/auth/calendar.readonly\",\"https://www.googleapis.com/auth/calendar.events\",\"https://www.googleapis.com/auth/spreadsheets\",\"https://www.googleapis.com/auth/documents.readonly\",\"https://www.googleapis.com/auth/presentations.readonly\"],\"tokenUrl\":\"https://oauth2.googleapis.com/token\",\"userInfoUrl\":\"https://openidconnect.googleapis.com/v1/userinfo\"}],\"permissions\":{\"network\":[\"accounts.google.com\",\"oauth2.googleapis.com\",\"openidconnect.googleapis.com\",\"gmail.googleapis.com\",\"www.googleapis.com\",\"sheets.googleapis.com\",\"docs.googleapis.com\",\"slides.googleapis.com\"]},\"secrets\":[{\"key\":\"google-workspace.oauth_client_secret\",\"purpose\":\"pack_oauth_client\",\"required\":false},{\"key\":\"google-workspace.access_token\",\"purpose\":\"pack_oauth_token\",\"required\":false},{\"key\":\"google-workspace.refresh_token\",\"purpose\":\"pack_oauth_token\",\"required\":false}]}",
+      "manifestHash": "e1c7702112337cdb5031cbcb0f4bee68de9028cd715ccefe17b3f55fc800e23e",
+      "bundleHash": "7295b143622ea9c1ed62174822121a51189742ec8784c4f173e81937e978c36b",
+      "filesHash": "cc60d98b34a8d2eb0818508f6661cbffcb9857261386b8d17546fe4a35c19e31",
       "artifacts": [
         {
           "kind": "action",
@@ -1108,7 +1108,7 @@
           "key": "action.google_workspace_gmail",
           "targetRef": "google_workspace.gmail",
           "path": "actions/gmail.yaml",
-          "hash": "32d6f93095c9c20a4123387bce40dfd9468951d925f622b58d9f7769525cc493"
+          "hash": "e31acccd17e11f1ea735eccdd162117349f85b9404f88e4fb14b3015dbdaf800"
         },
         {
           "kind": "action",
@@ -1774,17 +1774,17 @@
     },
     {
       "dir": "parallel-search",
-      "manifest": "{\"apiVersion\":\"openneko.app/v1\",\"artifacts\":{\"actions\":\"actions\",\"graphjin\":{\"relationships\":\"graphjin/relationships.yaml\",\"sources\":\"graphjin/sources.yaml\",\"specs\":[\"graphjin/specs/parallel.yaml\"]},\"policies\":\"policies\",\"skills\":[\"skills/parallel-web-search\"]},\"compatibility\":{\"applications\":[{\"editions\":[\"cloud\"],\"id\":\"parallel\",\"versions\":\"v1beta\"}],\"databases\":[],\"graphjin\":{\"analytics\":\">=3.21.0 <4.0.0\",\"operator\":\">=3.21.0 <4.0.0\"}},\"health\":{\"postInstall\":[],\"postWriteCanary\":[],\"readiness\":{\"search\":[]},\"requiredPreflight\":[]},\"inputs\":[{\"default\":\"ask\",\"description\":\"The search text leaves this install for Parallel (api.parallel.ai). Choose ask to approve each search, or auto to let searches run without approval.\",\"key\":\"parallel_search.approval\",\"required\":true,\"type\":\"enum\",\"values\":[\"ask\",\"auto\"]}],\"kind\":\"SolutionPack\",\"metadata\":{\"category\":\"research\",\"id\":\"parallel-search\",\"name\":\"Parallel web search\",\"publisher\":\"openneko\",\"version\":\"0.2.0\"},\"oauth\":[],\"permissions\":{\"network\":[\"api.parallel.ai\"]},\"secrets\":[{\"key\":\"parallel-search.api_key\",\"purpose\":\"graphjin_api_auth\",\"required\":true}]}",
-      "manifestHash": "bb91fd3aaddcbf7d23e7aa080265e52c55675fb675de326704117385a216bed3",
-      "bundleHash": "98b3fd042ec34ec7a462fc995cc067d66025158d8eaa3dbcc2c611bc9776f008",
-      "filesHash": "7506449d4aeeb303ca5c5f3d4b15fb6d89616c89cf393710cf1485b82fb79835",
+      "manifest": "{\"apiVersion\":\"openneko.app/v1\",\"artifacts\":{\"actions\":\"actions\",\"graphjin\":{\"relationships\":\"graphjin/relationships.yaml\",\"sources\":\"graphjin/sources.yaml\",\"specs\":[\"graphjin/specs/parallel.yaml\"]},\"policies\":\"policies\",\"skills\":[\"skills/parallel-web-search\"]},\"compatibility\":{\"applications\":[{\"editions\":[\"cloud\"],\"id\":\"parallel\",\"versions\":\"v1beta\"}],\"databases\":[],\"graphjin\":{\"analytics\":\">=3.21.0 <4.0.0\",\"operator\":\">=3.21.0 <4.0.0\"}},\"health\":{\"postInstall\":[],\"postWriteCanary\":[],\"readiness\":{\"search\":[]},\"requiredPreflight\":[]},\"inputs\":[{\"default\":\"ask\",\"description\":\"The search text leaves this install for Parallel (api.parallel.ai). Choose ask to approve each search, or auto to let searches run without approval.\",\"key\":\"parallel_search.approval\",\"required\":true,\"type\":\"enum\",\"upgradeChoice\":{\"line\":\"Each search sends its search text out of this install to Parallel. Choose whether a person approves each search.\",\"question\":\"Parallel web search runs each search with no approval.\"},\"values\":[\"ask\",\"auto\"]}],\"kind\":\"SolutionPack\",\"metadata\":{\"category\":\"research\",\"id\":\"parallel-search\",\"name\":\"Parallel web search\",\"publisher\":\"openneko\",\"version\":\"0.2.1\"},\"oauth\":[],\"permissions\":{\"network\":[\"api.parallel.ai\"]},\"secrets\":[{\"key\":\"parallel-search.api_key\",\"purpose\":\"graphjin_api_auth\",\"required\":true}]}",
+      "manifestHash": "18ac8d0beedf199d7ccf1f1d1e8cdfa12c81f157754e7783422ba5f7a72e314b",
+      "bundleHash": "d1748d328134fc53703d0f66d7475afce9f1ba33f37c4bf99d4b010be149c6d0",
+      "filesHash": "a8cc71656b65de59085f143a9792c5d042d9ef196e1504eda2d15ee886f5aa3b",
       "artifacts": [
         {
           "kind": "action",
           "key": "action.parallel_web_search",
           "targetRef": "parallel_search.web_search",
           "path": "actions/web-search.yaml",
-          "hash": "2a33bf89acf63d1d1fcddcbd6ddc29c27dd717dedbd495dd3c1a08c4748327e2"
+          "hash": "fc4ce8ceb9cc37ec46f8eb985385dc55bb8bef7edee108af4f46286c446c3e84"
         },
         {
           "kind": "policy",
@@ -1825,17 +1825,17 @@
     },
     {
       "dir": "resend",
-      "manifest": "{\"apiVersion\":\"openneko.app/v1\",\"artifacts\":{\"actions\":\"actions\",\"graphjin\":{\"relationships\":\"graphjin/relationships.yaml\",\"savedQueries\":\"graphjin/saved-queries\",\"sources\":\"graphjin/sources.yaml\",\"specs\":[\"graphjin/specs/resend.yaml\"]},\"policies\":\"policies\",\"skills\":[\"skills/resend-email\"]},\"compatibility\":{\"applications\":[{\"editions\":[\"cloud\"],\"id\":\"resend\",\"versions\":\">=1.0.0\"}],\"databases\":[],\"graphjin\":{\"analytics\":\">=3.21.0 <4.0.0\",\"operator\":\">=3.21.0 <4.0.0\"}},\"health\":{\"postInstall\":[],\"postWriteCanary\":[],\"readiness\":{\"email\":[]},\"requiredPreflight\":[]},\"inputs\":[{\"description\":\"Sender for every email, for example \\\"Acme Ops <ops@mail.acme.com>\\\". The domain must be verified in Resend. The agent cannot change it.\",\"key\":\"resend.from\",\"required\":true,\"type\":\"string\"}],\"kind\":\"SolutionPack\",\"metadata\":{\"category\":\"communication\",\"id\":\"resend\",\"name\":\"Resend\",\"publisher\":\"openneko\",\"version\":\"0.1.0\"},\"oauth\":[],\"permissions\":{\"network\":[\"api.resend.com\"]},\"secrets\":[{\"key\":\"resend.api_key\",\"purpose\":\"graphjin_api_auth\",\"required\":true}]}",
-      "manifestHash": "447f40f99d6c516348dfb3df88713167f2e9b45821982be555069a143c562171",
-      "bundleHash": "d99ce9397a9dfa8c07f0a85bc54fe97d1afaffd81b2c6da93660cc3a9dffc8cc",
-      "filesHash": "364bd0eee26f57b35777463b4cf93a15ed8534db8a555553a056a8d9c9b189e1",
+      "manifest": "{\"apiVersion\":\"openneko.app/v1\",\"artifacts\":{\"actions\":\"actions\",\"graphjin\":{\"relationships\":\"graphjin/relationships.yaml\",\"savedQueries\":\"graphjin/saved-queries\",\"sources\":\"graphjin/sources.yaml\",\"specs\":[\"graphjin/specs/resend.yaml\"]},\"policies\":\"policies\",\"skills\":[\"skills/resend-email\"]},\"compatibility\":{\"applications\":[{\"editions\":[\"cloud\"],\"id\":\"resend\",\"versions\":\">=1.0.0\"}],\"databases\":[],\"graphjin\":{\"analytics\":\">=3.21.0 <4.0.0\",\"operator\":\">=3.21.0 <4.0.0\"}},\"health\":{\"postInstall\":[],\"postWriteCanary\":[],\"readiness\":{\"email\":[]},\"requiredPreflight\":[]},\"inputs\":[{\"description\":\"Sender for every email, for example \\\"Acme Ops <ops@mail.acme.com>\\\". The domain must be verified in Resend. The agent cannot change it.\",\"key\":\"resend.from\",\"required\":true,\"type\":\"string\"}],\"kind\":\"SolutionPack\",\"metadata\":{\"category\":\"communication\",\"id\":\"resend\",\"name\":\"Resend\",\"publisher\":\"openneko\",\"version\":\"0.1.1\"},\"oauth\":[],\"permissions\":{\"network\":[\"api.resend.com\"]},\"secrets\":[{\"key\":\"resend.api_key\",\"purpose\":\"graphjin_api_auth\",\"required\":true}]}",
+      "manifestHash": "df8a15ec6b1f755e7c2d38320ccfab5d2558d3d78ba2f2ac88bb9568342b8398",
+      "bundleHash": "8d6eedb0c20f58a5b731cb6c58bb115c483fed2beea4463b85e89aa2eff4e87f",
+      "filesHash": "d5a45100fa567d20571a3b0218169483f3347dd4e87b175202f0cda64a7147df",
       "artifacts": [
         {
           "kind": "action",
           "key": "action.resend_email",
           "targetRef": "resend.email",
           "path": "actions/email.yaml",
-          "hash": "3c9b83d462685be9023155c0475ce7c1141fa52ef0533ed6f8bbcaef655a7344"
+          "hash": "7bd1f3ec756a4e44aa76374dd4dd9d03fc138b2a9275295d41d200e20a255f7a"
         },
         {
           "kind": "policy",
@@ -1948,17 +1948,17 @@
     },
     {
       "dir": "slack",
-      "manifest": "{\"apiVersion\":\"openneko.app/v1\",\"artifacts\":{\"actions\":\"actions\",\"graphjin\":{\"relationships\":\"graphjin/relationships.yaml\",\"savedQueries\":\"graphjin/saved-queries\",\"sources\":\"graphjin/sources.yaml\",\"specs\":[\"graphjin/specs/slack.yaml\"]},\"policies\":\"policies\",\"skills\":[\"skills/slack-messages\"]},\"compatibility\":{\"applications\":[{\"editions\":[\"cloud\"],\"id\":\"slack\",\"versions\":\">=1.0.0\"}],\"databases\":[],\"graphjin\":{\"analytics\":\">=3.21.0 <4.0.0\",\"operator\":\">=3.21.0 <4.0.0\"}},\"health\":{\"postInstall\":[],\"postWriteCanary\":[],\"readiness\":{\"messaging\":[]},\"requiredPreflight\":[]},\"inputs\":[],\"kind\":\"SolutionPack\",\"metadata\":{\"category\":\"communication\",\"id\":\"slack\",\"name\":\"Slack\",\"publisher\":\"openneko\",\"version\":\"0.1.0\"},\"oauth\":[],\"permissions\":{\"network\":[\"slack.com\"]},\"secrets\":[{\"key\":\"slack.bot_token\",\"purpose\":\"graphjin_api_auth\",\"required\":true}]}",
-      "manifestHash": "2974ea95b92c4e046d7821d3911f27792eca5df76b7974f619a89ee6962c61d9",
-      "bundleHash": "9fe2085b2ac6b6933e11ddde3f613f05721d28280cb1b41ab4af2a8b1000ae7b",
-      "filesHash": "ec9546578443bc47c509d229f394d32c161f45bad3618cc037ccd889284b8dd4",
+      "manifest": "{\"apiVersion\":\"openneko.app/v1\",\"artifacts\":{\"actions\":\"actions\",\"graphjin\":{\"relationships\":\"graphjin/relationships.yaml\",\"savedQueries\":\"graphjin/saved-queries\",\"sources\":\"graphjin/sources.yaml\",\"specs\":[\"graphjin/specs/slack.yaml\"]},\"policies\":\"policies\",\"skills\":[\"skills/slack-messages\"]},\"compatibility\":{\"applications\":[{\"editions\":[\"cloud\"],\"id\":\"slack\",\"versions\":\">=1.0.0\"}],\"databases\":[],\"graphjin\":{\"analytics\":\">=3.21.0 <4.0.0\",\"operator\":\">=3.21.0 <4.0.0\"}},\"health\":{\"postInstall\":[],\"postWriteCanary\":[],\"readiness\":{\"messaging\":[]},\"requiredPreflight\":[]},\"inputs\":[],\"kind\":\"SolutionPack\",\"metadata\":{\"category\":\"communication\",\"id\":\"slack\",\"name\":\"Slack\",\"publisher\":\"openneko\",\"version\":\"0.1.1\"},\"oauth\":[],\"permissions\":{\"network\":[\"slack.com\"]},\"secrets\":[{\"key\":\"slack.bot_token\",\"purpose\":\"graphjin_api_auth\",\"required\":true}]}",
+      "manifestHash": "9fb79de091c736112ebcccf801e7da4dab3822e197b17cfc2db82dc2f7ab8c84",
+      "bundleHash": "5eb810b9a71985d381e2df646c681b4d997102fb9950054ec6f68ab78e53bab5",
+      "filesHash": "e6a8cb73f8989b2e1456d95064c778ab806443eddeae7b6ac461ba687b577f88",
       "artifacts": [
         {
           "kind": "action",
           "key": "action.slack_message",
           "targetRef": "slack.message",
           "path": "actions/message.yaml",
-          "hash": "5bd16e75f45cb06fc09e9d058be12a0eb425151f9ecdab6bb41f6f88bb6ee693"
+          "hash": "f4d66d8d70c63a60b73a8c48632fc5c62e0089c58996180f06a6581bca5bcd58"
         },
         {
           "kind": "policy",

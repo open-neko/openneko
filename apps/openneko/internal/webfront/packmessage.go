@@ -2,7 +2,9 @@ package webfront
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -12,141 +14,257 @@ import (
 	"net/mail"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
+
+	"github.com/open-neko/neko/apps/openneko/internal/packs"
 )
 
+type bodyCheck struct {
+	Check         string          `json:"check"`
+	Fields        []string        `json:"fields"`
+	Field         string          `json:"field"`
+	BlockTypes    []string        `json:"blockTypes"`
+	Links         []bodyCheckLink `json:"links"`
+	When          string          `json:"when"`
+	Max           int             `json:"max"`
+	MaxItems      int             `json:"maxItems"`
+	MaxItemLength int             `json:"maxItemLength"`
+	Receiver      string          `json:"receiver"`
+	Noun          string          `json:"noun"`
+	Label         string          `json:"label"`
+	Owner         string          `json:"owner"`
+	Item          string          `json:"item"`
+	Items         string          `json:"items"`
+	Channel       string          `json:"channel"`
+}
+
+type bodyCheckLink struct {
+	Type          string `json:"type"`
+	TextShowsHost bool   `json:"textShowsHost"`
+}
+
+// packBodyChecks are the checks that the stored action declares, then the
+// checks that the built-in pack of the same kind declares in this version.
+// A declaration only adds checks: guardPackBody always runs the core checks.
+func packBodyChecks(kind string, definition any) ([]bodyCheck, error) {
+	var checks []bodyCheck
+	if declared := jsGet(definition, "bodyChecks"); declared != nil {
+		if err := json.Unmarshal([]byte(jsStringify(declared, false)), &checks); err != nil {
+			return nil, fmt.Errorf("pack action %s has body checks that OpenNeko cannot read. Update the pack to continue", kind)
+		}
+	}
+	checks = append(checks, builtinActionWords()[kind].BodyChecks...)
+	known := packs.BodyCheckNames()
+	for _, c := range checks {
+		if !slices.Contains(known, c.Check) {
+			return nil, fmt.Errorf("pack action %s names the body check %q, which this OpenNeko does not know. Update OpenNeko or the pack to continue", kind, c.Check)
+		}
+	}
+	return checks, nil
+}
+
+// checkPackBody runs the body checks of a pack action and the org's answer
+// rule for a channel that the action posts to.
+func (a *API) checkPackBody(ctx context.Context, orgID, kind string, definition, body any) (any, error) {
+	checks, err := packBodyChecks(kind, definition)
+	if err != nil {
+		return nil, err
+	}
+	guarded, err := guardPackBody(kind, checks, body)
+	if err != nil {
+		return nil, err
+	}
+	for _, c := range checks {
+		if c.Check == "channelReplyRule" {
+			if err := a.channelPlaceProblem(ctx, orgID, kind, c, guarded); err != nil {
+				return nil, err
+			}
+		}
+	}
+	return guarded, nil
+}
+
 // guardPackBody checks a pack action's body before it is proposed and
-// again before it runs: nothing in it may make the mail client, the chat
-// service or the browser of the receiver fetch a URL, and each link shows
-// its real host. HTML mail in a field (Resend html) is reduced to safe
-// HTML; a raw MIME message (Gmail raw) that is not safe is refused.
-func guardPackBody(kind string, body any) (any, error) {
+// again before it runs. The action's declared checks run first, then the
+// core checks, which no declaration can turn off: no field may hold a media
+// URL that the receiver fetches, a link must show its real host, a raw
+// MIME message must be safe, and HTML in any text must load no URL.
+func guardPackBody(kind string, checks []bodyCheck, body any) (any, error) {
 	obj, _ := body.(*jsObj)
 	if obj == nil {
 		return body, nil
 	}
-	refuse := func(why string) error {
-		return fmt.Errorf("pack action %s: %s", kind, why)
-	}
-	switch {
-	case strings.HasPrefix(kind, "slack."):
-		if found := slackFetchedField(obj); found != "" {
-			return nil, refuse("the message holds " + found + ", which Slack fetches. OpenNeko posts no image from a URL; put the link in the text")
-		}
-		if why := slackLinkProblem(obj); why != "" {
-			return nil, refuse(why)
-		}
-		for _, k := range []string{"blocks", "attachments"} {
-			if why := slackURLProblem(obj.vals[k], "", ""); why != "" {
-				return nil, refuse(why)
-			}
-		}
-		if _, hasChannel := obj.vals["channel"]; hasChannel {
-			obj.set("unfurl_links", false)
-			obj.set("unfurl_media", false)
-		}
-	case kind == "parallel_search.web_search":
-		if objective, ok := obj.vals["objective"].(string); ok && utf8.RuneCountInString(objective) > searchObjectiveMax {
-			return nil, refuse(fmt.Sprintf("the search objective has %d characters; a search needs at most %d", utf8.RuneCountInString(objective), searchObjectiveMax))
-		}
-		if why := searchQueriesProblem(obj.vals["search_queries"]); why != "" {
-			return nil, refuse(why)
-		}
-	case kind == "resend.email":
-		if _, has := obj.vals["attachments"]; has {
-			return nil, refuse("the email holds attachments. Resend fetches an attachment from its path; OpenNeko sends no attachment")
-		}
-		if h, ok := obj.vals["html"].(string); ok {
-			safe, err := safeEmailHTML(h)
-			if err != nil {
-				return nil, refuse(err.Error())
-			}
-			obj.set("html", safe)
+	for _, c := range checks {
+		if why := c.apply(obj); why != "" {
+			return nil, fmt.Errorf("pack action %s: %s", kind, why)
 		}
 	}
-	if why := rawMIMEProblem(obj); why != "" {
-		return nil, refuse(why)
-	}
-	if why := htmlFetchInStrings(obj); why != "" {
-		return nil, refuse(why)
+	if why := coreBodyProblem(obj); why != "" {
+		return nil, fmt.Errorf("pack action %s: %s", kind, why)
 	}
 	return obj, nil
 }
 
-const (
-	searchObjectiveMax = 500
-	searchQueriesMax   = 5
-	searchQueryMax     = 200
-)
+var mediaURLKey = regexp.MustCompile(`(?i)(?:^|_)(?:image|icon|thumb|thumbnail|video|avatar|logo|photo|picture)_?(?:url|uri|src)$`)
 
-func searchQueriesProblem(v any) string {
+func coreBodyProblem(obj *jsObj) string {
+	if found := fetchedField(obj, func(k string) bool { return mediaURLKey.MatchString(k) }, nil); found != "" {
+		return fetchedMessage(found, "")
+	}
+	if why := linkTextProblem(obj); why != "" {
+		return why
+	}
+	if why := rawMIMEProblem(obj, []string{"raw"}); why != "" {
+		return why
+	}
+	return htmlFetchInStrings(obj)
+}
+
+func (c bodyCheck) apply(obj *jsObj) string {
+	switch c.Check {
+	case "fetchedFields":
+		if found := fetchedField(obj, func(k string) bool { return slices.Contains(c.Fields, k) }, c.BlockTypes); found != "" {
+			return fetchedMessage(found, c.Receiver)
+		}
+	case "linkText":
+		return linkTextProblem(obj)
+	case "linksOnly":
+		where := "in its " + strings.Join(c.Fields, " or ")
+		for _, k := range c.Fields {
+			if why := urlOutsideLinks(obj.vals[k], "", "", c.Links, where); why != "" {
+				return why
+			}
+		}
+	case "switchOff":
+		if _, has := obj.vals[c.When]; c.When == "" || has {
+			for _, k := range c.Fields {
+				obj.set(k, false)
+			}
+		}
+	case "textLimit":
+		if s, ok := obj.vals[c.Field].(string); ok && utf8.RuneCountInString(s) > c.Max {
+			return fmt.Sprintf("the %s has %d characters; %s needs at most %d", or(c.Label, c.Field), utf8.RuneCountInString(s), withArticle(or(c.Owner, "message")), c.Max)
+		}
+	case "listLimit":
+		return c.listProblem(obj.vals[c.Field])
+	case "noAttachments":
+		for _, k := range c.Fields {
+			if _, has := obj.vals[k]; has {
+				return fmt.Sprintf("the %s holds %s. %s fetches an attachment from its path; OpenNeko sends no attachment",
+					or(c.Noun, "message"), k, capitalize(or(c.Receiver, "the receiver")))
+			}
+		}
+	case "safeHTML":
+		for _, k := range c.Fields {
+			if h, ok := obj.vals[k].(string); ok {
+				safe, err := safeEmailHTML(h)
+				if err != nil {
+					return fmt.Sprintf("the %s HTML does not parse", or(c.Noun, "message"))
+				}
+				obj.set(k, safe)
+			}
+		}
+	case "mimeMessage":
+		return rawMIMEProblem(obj, c.Fields)
+	}
+	return ""
+}
+
+func (c bodyCheck) listProblem(v any) string {
 	if v == nil {
 		return ""
 	}
+	owner, item := or(c.Owner, "message"), or(c.Item, "item")
+	items := or(c.Items, item+"s")
 	list, ok := v.([]any)
 	if !ok {
-		return "search_queries must be a list of search texts"
+		return fmt.Sprintf("%s must be a list of %s texts", c.Field, owner)
 	}
-	if len(list) > searchQueriesMax {
-		return fmt.Sprintf("the search has %d queries; a search takes at most %d", len(list), searchQueriesMax)
+	if len(list) > c.MaxItems {
+		return fmt.Sprintf("the %s has %d %s; %s takes at most %d", owner, len(list), items, withArticle(owner), c.MaxItems)
 	}
 	for _, q := range list {
 		s, ok := q.(string)
 		if !ok {
-			return "each search query must be text"
+			return "each " + item + " must be text"
 		}
-		if n := utf8.RuneCountInString(s); n > searchQueryMax {
-			return fmt.Sprintf("a search query has %d characters; a query needs at most %d", n, searchQueryMax)
+		if n := utf8.RuneCountInString(s); n > c.MaxItemLength {
+			words := strings.Fields(item)
+			return fmt.Sprintf("%s has %d characters; %s needs at most %d", withArticle(item), n, withArticle(words[len(words)-1]), c.MaxItemLength)
 		}
 	}
 	return ""
 }
 
-var slackFetchKeys = map[string]bool{"image_url": true, "thumb_url": true, "thumbnail_url": true, "video_url": true, "author_icon": true,
-	"footer_icon": true, "icon_url": true, "provider_icon_url": true}
+func or(s, otherwise string) string {
+	if s == "" {
+		return otherwise
+	}
+	return s
+}
+
+func capitalize(s string) string {
+	if s == "" {
+		return s
+	}
+	return strings.ToUpper(s[:1]) + s[1:]
+}
+
+func fetchedMessage(found, receiver string) string {
+	return "the message holds " + found + ", which " + or(receiver, "the receiver") + " fetches. OpenNeko posts no image from a URL; put the link in the text"
+}
 
 var urlShaped = regexp.MustCompile(`(?i)^\s*(?:[a-z][a-z0-9+.-]*://|//|data:|www\.)`)
 
-// slackURLProblem refuses every URL in blocks and attachments except the
-// url of a button, which the approval card shows with its host, and of a
-// link element whose text, if it has one, names its host.
-func slackURLProblem(v any, key, parentType string) string {
+// urlOutsideLinks refuses every URL in v except the url of an object whose
+// type is a declared link type. That url must be an http, https or mailto
+// link, and its text must name its host where the link type asks for it.
+func urlOutsideLinks(v any, key, parentType string, links []bodyCheckLink, where string) string {
+	linkType := func(t string) (bodyCheckLink, bool) {
+		for _, l := range links {
+			if l.Type == t {
+				return l, true
+			}
+		}
+		return bodyCheckLink{}, false
+	}
 	switch x := v.(type) {
 	case string:
 		lower, value := strings.ToLower(key), strings.TrimSpace(x)
 		wholeURL := urlShaped.MatchString(value) && !strings.ContainsAny(value, " \t\r\n")
-		if value == "" || !wholeURL && !strings.Contains(lower, "url") && !strings.Contains(lower, "link") && !slackFetchKeys[lower] {
+		if value == "" || !wholeURL && !strings.Contains(lower, "url") && !strings.Contains(lower, "link") {
 			return ""
 		}
-		if key == "url" && (parentType == "button" || parentType == "link") {
+		if _, ok := linkType(parentType); ok && key == "url" {
 			return ""
 		}
-		return fmt.Sprintf("the message holds the URL %s %q in its blocks or attachments. Put the link in the text", key, x)
+		return fmt.Sprintf("the message holds the URL %s %q %s. Put the link in the text", key, x, where)
 	case *jsObj:
 		t, _ := x.vals["type"].(string)
-		if t == "button" || t == "link" {
+		if l, ok := linkType(t); ok {
 			if u, ok := x.vals["url"].(string); ok {
 				host, valid := linkHost(u)
 				if !valid {
 					return fmt.Sprintf("the %s link %q is not an http, https or mailto link", t, u)
 				}
-				if shown := slackShownText(x.vals["text"]); t == "link" && shown != "" && !showsHost(shown, host) {
+				if shown := shownText(x.vals["text"]); l.TextShowsHost && shown != "" && !showsHost(shown, host) {
 					return fmt.Sprintf("the %s text %q hides its host %s; name the host in the text", t, shown, host)
 				}
 			}
 		}
 		for _, k := range x.ordered() {
-			if why := slackURLProblem(x.vals[k], k, t); why != "" {
+			if why := urlOutsideLinks(x.vals[k], k, t, links, where); why != "" {
 				return why
 			}
 		}
 	case []any:
 		for _, item := range x {
-			if why := slackURLProblem(item, key, parentType); why != "" {
+			if why := urlOutsideLinks(item, key, parentType, links, where); why != "" {
 				return why
 			}
 		}
@@ -154,7 +272,7 @@ func slackURLProblem(v any, key, parentType string) string {
 	return ""
 }
 
-func slackShownText(v any) string {
+func shownText(v any) string {
 	switch x := v.(type) {
 	case string:
 		return x
@@ -165,23 +283,23 @@ func slackShownText(v any) string {
 	return ""
 }
 
-func slackFetchedField(v any) string {
+func fetchedField(v any, fetched func(string) bool, blockTypes []string) string {
 	switch x := v.(type) {
 	case *jsObj:
-		if t, _ := x.vals["type"].(string); t == "image" {
-			return "an image block"
+		if t, _ := x.vals["type"].(string); t != "" && slices.Contains(blockTypes, t) {
+			return withArticle(t) + " block"
 		}
 		for _, k := range x.ordered() {
-			if s, ok := x.vals[k].(string); ok && slackFetchKeys[k] && strings.TrimSpace(s) != "" {
+			if s, ok := x.vals[k].(string); ok && fetched(k) && strings.TrimSpace(s) != "" {
 				return fmt.Sprintf("%s %q", k, s)
 			}
-			if found := slackFetchedField(x.vals[k]); found != "" {
+			if found := fetchedField(x.vals[k], fetched, blockTypes); found != "" {
 				return found
 			}
 		}
 	case []any:
 		for _, item := range x {
-			if found := slackFetchedField(item); found != "" {
+			if found := fetchedField(item, fetched, blockTypes); found != "" {
 				return found
 			}
 		}
@@ -189,25 +307,25 @@ func slackFetchedField(v any) string {
 	return ""
 }
 
-var slackLink = regexp.MustCompile(`<((?:https?|mailto):[^|>]+)\|([^>]*)>`)
+var markupLink = regexp.MustCompile(`<((?:https?|mailto):[^|>]+)\|([^>]*)>`)
 
-func slackLinkProblem(v any) string {
+func linkTextProblem(v any) string {
 	switch x := v.(type) {
 	case string:
-		for _, m := range slackLink.FindAllStringSubmatch(x, -1) {
+		for _, m := range markupLink.FindAllStringSubmatch(x, -1) {
 			if host, _ := linkHost(m[1]); !showsHost(m[2], host) {
 				return fmt.Sprintf("the link text %q hides its host %s; name the host in the text", m[2], host)
 			}
 		}
 	case *jsObj:
 		for _, k := range x.ordered() {
-			if why := slackLinkProblem(x.vals[k]); why != "" {
+			if why := linkTextProblem(x.vals[k]); why != "" {
 				return why
 			}
 		}
 	case []any:
 		for _, item := range x {
-			if why := slackLinkProblem(item); why != "" {
+			if why := linkTextProblem(item); why != "" {
 				return why
 			}
 		}
@@ -460,25 +578,25 @@ func safeEmailHTML(s string) (string, error) {
 	return out.String(), nil
 }
 
-// rawMIMEProblem checks every "raw" field, as Gmail takes a whole message
-// in base64url: each HTML part must be safe as it is.
-func rawMIMEProblem(v any) string {
+// rawMIMEProblem checks each named field, at any depth, as a whole email
+// message in base64url: each HTML part must be safe as it is.
+func rawMIMEProblem(v any, fields []string) string {
 	switch x := v.(type) {
 	case *jsObj:
 		for _, k := range x.ordered() {
-			if s, ok := x.vals[k].(string); ok && k == "raw" {
+			if s, ok := x.vals[k].(string); ok && slices.Contains(fields, k) {
 				if why := mimeMessageProblem(s); why != "" {
 					return why
 				}
 				continue
 			}
-			if why := rawMIMEProblem(x.vals[k]); why != "" {
+			if why := rawMIMEProblem(x.vals[k], fields); why != "" {
 				return why
 			}
 		}
 	case []any:
 		for _, item := range x {
-			if why := rawMIMEProblem(item); why != "" {
+			if why := rawMIMEProblem(item, fields); why != "" {
 				return why
 			}
 		}

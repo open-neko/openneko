@@ -16,32 +16,32 @@ func TestChangesetFactsUseBusinessWords(t *testing.T) {
 	}
 	price := parse(`{"operation":"product_update","idempotency_key":"k-12345678","preview":{"entity_type":"product","effect":"",
 		"caps":{"caps":{"maxCouponCount":500}},"rows":[{"entity_ref":"SKU-1","before":{"sku":"SKU-1","price":7700},"after":{"sku":"SKU-1","price":7854}}]}}`)
-	f := buildApprovalFacts("shop.manage_catalog", price, nil, nil)
+	f := buildApprovalFacts("shop.manage_catalog", price, approvalEnv{})
 	if f.Headline != "Change a product price" || !f.Plain || !slices.Equal(f.Lines, []string{"Change the price of SKU-1 from 7,700 to 7,854."}) {
 		t.Errorf("price %+v", f)
 	}
 	undo := parse(`{"inverse_of":"c1","preview":{"entity_type":"product","rows":[{"entity_ref":"SKU-1","before":{"sku":"SKU-1","price":7854},"after":{"sku":"SKU-1","price":7700}}]}}`)
-	if f = buildApprovalFacts("shop.undo_changeset", undo, nil, nil); f.Headline != "Undo a product price change" ||
+	if f = buildApprovalFacts("shop.undo_changeset", undo, approvalEnv{}); f.Headline != "Undo a product price change" ||
 		!slices.Equal(f.Lines, []string{"Restore the price of SKU-1 to 7,700."}) {
 		t.Errorf("undo %+v", f)
 	}
 	undoMoney := parse(`{"inverse_of":"c1","preview":{"entity_type":"product","changed_at":"2025-03-03T20:12:00.000Z","timezone":"America/New_York",
 		"units":{"price":{"unit":"money","currency":"EUR"}},"rows":[{"entity_ref":"SKU-1","before":{"price":7854,"name":"B"},"after":{"price":7700,"name":"A"}}]}}`)
-	if f = buildApprovalFacts("shop.undo_changeset", undoMoney, nil, nil); f.Headline != "Undo a product change" || !slices.Equal(f.Lines,
+	if f = buildApprovalFacts("shop.undo_changeset", undoMoney, approvalEnv{}); f.Headline != "Undo a product change" || !slices.Equal(f.Lines,
 		[]string{"Restore SKU-1: price to €7,700.00; name to A (changed Mar 3, 2025 at 3:12 PM EST)."}) {
 		t.Errorf("undo with money %+v", f)
 	}
 	many := parse(`{"preview":{"entity_type":"source_item","rows":[{"entity_ref":"A","before":{"quantity":1.5,"status":true},"after":{"quantity":3,"status":false}},
 		{"entity_ref":"B","attributes":["quantity"],"data_minimized":true}]}}`)
-	if f = buildApprovalFacts("shop.manage_inventory", many, nil, nil); f.Headline != "Change 2 source items" ||
+	if f = buildApprovalFacts("shop.manage_inventory", many, approvalEnv{}); f.Headline != "Change 2 source items" ||
 		!slices.Equal(f.Lines, []string{"Change A: quantity from 1.5 to 3; status from yes to no.", "Change the source item B."}) {
 		t.Errorf("many %+v", f)
 	}
 	create := parse(`{"preview":{"entity_type":"order","effect":"create","rows":[{"entity_ref":"O-1","after":{"name":"x"}}]}}`)
-	if f = buildApprovalFacts("shop.manage_orders", create, nil, nil); f.Headline != "Add an order" || f.Lines[0] != "Add the order O-1." {
+	if f = buildApprovalFacts("shop.manage_orders", create, approvalEnv{}); f.Headline != "Add an order" || f.Lines[0] != "Add the order O-1." {
 		t.Errorf("create %+v", f)
 	}
-	if f = buildApprovalFacts("shop.manage_catalog", parse(`{"preview":{"row_count":1}}`), nil, nil); f.Plain || f.Headline != "Shop manage catalog" {
+	if f = buildApprovalFacts("shop.manage_catalog", parse(`{"preview":{"row_count":1}}`), approvalEnv{}); f.Plain || f.Headline != "Shop manage catalog" {
 		t.Errorf("no rows %+v", f)
 	}
 
@@ -87,7 +87,7 @@ func TestChangesetFactsShowMoneyAsMoney(t *testing.T) {
 		parse(`{"entity_ref":"SKU-4","before":{"discount":10,"discount_type":"by_fixed"},"after":{"discount":20,"discount_type":"by_fixed"}}`),
 		parse(`{"entity_ref":"SKU-5","after":{"prices":[{"sku":"SKU-5","price":19215}]}}`),
 	}))
-	f := buildApprovalFacts("shop.manage_catalog", payload, nil, nil)
+	f := buildApprovalFacts("shop.manage_catalog", payload, approvalEnv{})
 	want := []string{
 		"Change the price of SKU-1 from €7,900.00 to €7,979.00.",
 		"Change SKU-2: cost from $12.50 to $13.00; markup from 12.5% to 15%; stock from 1,200 to 1,500.",
@@ -100,7 +100,7 @@ func TestChangesetFactsShowMoneyAsMoney(t *testing.T) {
 	}
 	plain := jsObjOf("preview", jsObjOf("entity_type", "product", "units", changesetUnits(op, nil), "rows", []any{
 		parse(`{"entity_ref":"SKU-1","before":{"price":7900},"after":{"price":7979}}`)}))
-	if f = buildApprovalFacts("shop.manage_catalog", plain, nil, nil); !slices.Equal(f.Lines, []string{"Change the price of SKU-1 from 7,900 to 7,979."}) {
+	if f = buildApprovalFacts("shop.manage_catalog", plain, approvalEnv{}); !slices.Equal(f.Lines, []string{"Change the price of SKU-1 from 7,900 to 7,979."}) {
 		t.Errorf("no currency %q", f.Lines)
 	}
 	row := changesetStoredRow{entityRef: "SKU-1", before: asJSObj(parse(`{"sku":"SKU-1","price":7700}`)),

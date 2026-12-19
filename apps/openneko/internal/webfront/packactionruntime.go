@@ -370,17 +370,15 @@ func (a *API) createActionRequestInGo(ctx context.Context, in *jsObj) (*jsObj, e
 		}
 	}
 
-	var packAction bool
-	if err := a.DB.QueryRow(ctx, `select exists (select 1 from pack_action_definition where org_id = $1 and kind = $2)`, orgID, kind).
-		Scan(&packAction); err != nil {
-		return nil, err
+	var rawDefinition []byte
+	defErr := a.DB.QueryRow(ctx, `select definition from pack_action_definition where org_id = $1 and kind = $2`, orgID, kind).Scan(&rawDefinition)
+	if defErr != nil && !errors.Is(defErr, pgx.ErrNoRows) {
+		return nil, defErr
 	}
-	if body, has := payloadObj.vals["body"]; packAction && has {
-		guarded, err := guardPackBody(kind, body)
+	if body, has := payloadObj.vals["body"]; defErr == nil && has {
+		definition, _ := jsParse(rawDefinition)
+		guarded, err := a.checkPackBody(ctx, orgID, kind, definition, body)
 		if err != nil {
-			return nil, err
-		}
-		if err := a.slackPlaceProblem(ctx, orgID, kind, guarded); err != nil {
 			return nil, err
 		}
 		payloadObj.set("body", guarded)
@@ -618,10 +616,7 @@ func (a *API) executeDeclarativePackAction(ctx context.Context, req *actionReque
 	if err != nil {
 		return nil, err
 	}
-	if bodyVal, err = guardPackBody(req.Kind, bodyVal); err != nil {
-		return nil, err
-	}
-	if err := a.slackPlaceProblem(ctx, req.OrgID, req.Kind, bodyVal); err != nil {
+	if bodyVal, err = a.checkPackBody(ctx, req.OrgID, req.Kind, action.Definition, bodyVal); err != nil {
 		return nil, err
 	}
 

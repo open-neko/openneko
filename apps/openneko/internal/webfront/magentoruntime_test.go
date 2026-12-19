@@ -436,7 +436,7 @@ func TestMagentoChangesetRuntime(t *testing.T) {
 		t.Fatal(err)
 	}
 	latestPayload, _ := jsParse(latest.Payload)
-	if facts := buildApprovalFacts(latest.Kind, latestPayload, nil, nil); facts.Headline != "Undo a product name change" || len(facts.Lines) != 1 ||
+	if facts := buildApprovalFacts(latest.Kind, latestPayload, approvalEnv{}); facts.Headline != "Undo a product name change" || len(facts.Lines) != 1 ||
 		!strings.HasPrefix(facts.Lines[0], "Restore the name of SKU-1 to Old (changed today at ") {
 		t.Fatalf("undo card: %+v", facts)
 	}

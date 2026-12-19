@@ -233,10 +233,10 @@ func (a *API) doorRunRow(ctx context.Context, orgID, runID string) (doorRun, err
 		return out, err
 	}
 	if len(list) > 0 {
-		domains, known := a.orgEmailDomains(ctx, orgID), a.knownActionHost(ctx, orgID)
+		env := a.approvalEnv(ctx, orgID)
 		for _, r := range list {
 			payload, _ := jsParse(r.payload)
-			facts := buildApprovalFacts(r.kind, payload, domains, known)
+			facts := buildApprovalFacts(r.kind, payload, env)
 			r.Request, r.Details, r.Flags = facts.Headline, facts.Lines, facts.Flags
 			out.Actions = append(out.Actions, r.doorAction)
 		}

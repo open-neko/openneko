@@ -3,7 +3,7 @@ kind: SolutionPack
 metadata:
   id: resend
   name: Resend
-  version: 0.1.0
+  version: 0.1.1
   publisher: openneko
   category: communication
 
