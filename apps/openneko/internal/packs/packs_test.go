@@ -439,3 +439,22 @@ func TestRetiredFieldsLoadButAnUploadRefusesThem(t *testing.T) {
 		t.Fatalf("an upload with retired fields: %v", err)
 	}
 }
+
+func TestWatcherActivationIsRetired(t *testing.T) {
+	stored := map[string]any{"key": "watcher.health", "targetRef": "service-health.watch", "name": "Health", "description": "", "workflow": "workflow.health",
+		"enabled": false, "activation": "admin_confirms_threshold", "query": "health", "valuePath": "health.0.ok", "operator": "eq", "threshold": 0.0,
+		"cadenceSeconds": 900.0, "debounceSeconds": 0.0, "cooldownSeconds": 0.0, "severity": "low", "dedupeKey": "health"}
+	if err := ValidateArtifactContent(KindWatcher, stored, "watchers/health.yaml"); err != nil {
+		t.Fatalf("a stored watcher with activation did not load: %v", err)
+	}
+	entries := serviceHealthEntries(t)
+	for i, e := range entries {
+		if e.name == "service-health/watchers/health.yaml" {
+			entries[i].data = append(slices.Clone(e.data), []byte("activation: admin_confirms_threshold\n")...)
+		}
+	}
+	_, _, err := StageArchive(context.Background(), buildZip(t, entries, false), t.TempDir(), nil)
+	if err == nil || !strings.Contains(err.Error(), "watchers/health.yaml activation") {
+		t.Fatalf("an upload with a watcher activation: %v", err)
+	}
+}

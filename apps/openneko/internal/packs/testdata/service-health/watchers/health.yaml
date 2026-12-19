@@ -4,7 +4,6 @@ name: Watch service health
 description: Watch for provider failures
 workflow: workflow.health
 enabled: true
-activation: always
 query: health
 valuePath: service_health_get_health_summary.healthy
 operator: lt

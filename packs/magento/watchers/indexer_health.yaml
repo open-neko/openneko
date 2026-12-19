@@ -4,7 +4,6 @@ name: Magento invalid or stale indexer
 description: Fires when an indexer is non-valid or older than the configured threshold.
 workflow: workflow.cron_indexer_health
 enabled: false
-activation: admin_confirms_threshold
 query: watch_indexer_health
 valuePath: indexer_state.0.count
 operator: gt

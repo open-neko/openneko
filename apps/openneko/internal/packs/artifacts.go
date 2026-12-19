@@ -35,7 +35,7 @@ var (
 	)...)
 
 	watcherRule = strictObj(append(baseFields,
-		req("name", str(1)), req("description", str(0)), req("workflow", artifactKey), req("enabled", boolean), req("activation", str(1)),
+		req("name", str(1)), req("description", str(0)), req("workflow", artifactKey), req("enabled", boolean),
 		req("query", str(1)), req("valuePath", str(1)), req("operator", enum("gt", "gte", "lt", "lte", "eq", "ne")),
 		req("threshold", nullable(scalar)), req("cadenceSeconds", integer(1)), req("debounceSeconds", integer(0)), req("cooldownSeconds", integer(0)),
 		req("severity", enum("low", "medium", "high", "critical")), req("dedupeKey", str(1)),
@@ -211,7 +211,7 @@ func ValidateArtifactContent(kind ArtifactKind, content any, path string) error 
 			return fmt.Errorf("invalid %s artifact %s: %w", kind, path, err)
 		}
 	}
-	if m, ok := content.(map[string]any); ok && kind == KindWorkflow {
+	if m, ok := content.(map[string]any); ok && (kind == KindWorkflow || kind == KindWatcher) {
 		if _, retired := m["activation"]; retired {
 			content = maps.Clone(m)
 			delete(content.(map[string]any), "activation")

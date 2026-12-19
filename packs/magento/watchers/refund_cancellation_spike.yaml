@@ -4,7 +4,6 @@ name: Magento cancellation threshold
 description: Fires when cancellations in the configured window exceed the administrator-confirmed threshold; the workflow also reviews refunds.
 workflow: workflow.refund_cancellation_spike
 enabled: false
-activation: admin_confirms_threshold
 query: watch_refund_cancellation
 valuePath: cancelled_orders.0.count
 operator: gt

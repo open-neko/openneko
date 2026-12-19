@@ -578,7 +578,6 @@ name: Open order backlog
 description: Starts the backlog review when more than 50 orders are open.
 workflow: workflow.order_backlog
 enabled: false
-activation: admin_confirms_threshold
 query: open_orders
 valuePath: orders.0.count_id
 operator: gt
@@ -810,7 +809,8 @@ The agent sends this request. Describe it in the action's `description` and
 - `scope` is a non-empty object that names the place of the change.
 - `idempotency_key` has 8 to 200 characters.
 - Each row has `entity_ref`, and optional `path`, `query` and `body`.
-- `projected_exposure` is an optional number for the `exposure` cap rule.
+- Core computes the money that a change moves from the fields whose unit is
+  `money`. A request does not send it.
 
 ### The action file
 
@@ -1081,7 +1081,7 @@ matches a `handoffOnly` pattern gets class 0.
 | `delta` | The percent change of each field. A larger change needs a person | `cap`, `fields`, `message`; optional `domains` |
 | `ceiling` | The largest new value of the fields. With `block`, a value at or above `atLeast` stops the change | `cap`, `fields`, `message`; optional `domains`, `block` |
 | `date_span` | The days from `from` to `to`, after the new values of `merge` go over the old record | `cap`, `from`, `to`, `message`; optional `domains`, `skipOperations`, `merge`, `required` |
-| `exposure` | The `projected_exposure` of the request | `cap` |
+| `exposure` | The money that the change moves: for each field of unit `money`, the difference from the record that core read, item by item. A delete counts the money it removes. A money value that is not a plain number, such as `1,000` or `1e3`, refuses the change | `cap` |
 | `daily_exposure` | The money that the applied and waiting changes of the domain moved in the last 24 hours, plus this change | `cap` |
 
 When a pack declares an `exposure` rule but no `daily_exposure` rule for a
@@ -1090,7 +1090,9 @@ domain, core sets the daily limit to three times the `exposure` cap.
 A message can hold `{cap}`. A `delta` message can also hold `{delta}`. A
 `ceiling` rule on a field that an operation of its domains declares as
 `percent` (directly or through `unitBy`) needs a `block` with `atLeast` at 90
-or less.
+or less. A `ceiling` rule on a field whose name holds `percent`, `pct` or
+`discount` needs a declared unit for that field in an operation of its
+domains. A cap whose key ends in `Percent` needs a `block` at 90 or less.
 
 ### Automatic rules
 
@@ -2057,7 +2059,7 @@ built-in change reaches people in the next OpenNeko release.
 | Relationships | `key`, `targetRef`, `source`, `relationships[]` | |
 | Metric | `key`, `targetRef`, `title`, `description`, `role`, `chartHint`, `unit`, `directionGood`, `cadence`, `calculationNote`, `execution` (`mode: saved_query`, `source`, `query`, `result`, `freshnessSeconds`) | `execution.variables` |
 | Workflow | `key`, `targetRef`, `name`, `description`, `enabled`, `status: active`, `goal`, `schedule`, `outputContract` (`kind`, `required[]`) | `networkHosts` |
-| Watcher | `key`, `targetRef`, `name`, `description`, `workflow`, `enabled`, `activation`, `query`, `valuePath`, `operator`, `threshold`, `cadenceSeconds`, `debounceSeconds`, `cooldownSeconds`, `severity`, `dedupeKey` | `readinessSignals`, `variables` |
+| Watcher | `key`, `targetRef`, `name`, `description`, `workflow`, `enabled`, `query`, `valuePath`, `operator`, `threshold`, `cadenceSeconds`, `debounceSeconds`, `cooldownSeconds`, `severity`, `dedupeKey` | `readinessSignals`, `variables` |
 | Policy | `key`, `targetRef`, `name`, `description`, `appliesToKinds`, `appliesToScopes`, `mode`, `priority`, `enabled`, `allowedTargets`, `limits` | `modeInput`, `approverRole` |
 | API action | `key`, `targetRef`, `kind`, `description`, `readiness` (`capability`, `unavailableReasons`), `inputSchema`, `adapter` (`kind`, `source`, `spec`, `operations`, `ambiguousOutcome`, `retry`) | `label`, `example`, `bodyChecks`, `targets`, `adapter.lockedBody` |
 | Change set action | `key`, `targetRef`, `kind`, `description`, `domain`, `readiness` (`capability`, `domain`, `unavailableReasons`), `inputSchema`, `adapter` | See [Change sets](#change-sets) |
@@ -2107,7 +2109,7 @@ common errors.
 | The check says | What it means | What to do |
 | --- | --- | --- |
 | `unrecognized key(s): <name>` | A field is not in the schema | Remove the field, or fix its spelling. See the [field reference](#field-reference) |
-| `OpenNeko no longer reads these fields: …` | A new pack holds `compatibility.openneko`, `compatibility.graphjin`, `compatibility.applications`, `health.requiredPreflight`, `health.postInstall`, `health.postWriteCanary` or a workflow `activation`. Nothing reads them | Remove the fields |
+| `OpenNeko no longer reads these fields: …` | A new pack holds `compatibility.openneko`, `compatibility.graphjin`, `compatibility.applications`, `health.requiredPreflight`, `health.postInstall`, `health.postWriteCanary`, or a workflow or watcher `activation`. Nothing reads them | Remove the fields |
 | `<field>: required` | A required field is missing | Add it. `inputs`, `secrets`, `artifacts.skills` and `health.readiness` are required, also when empty |
 | `The change operation '<name>' needs a record label.` | A change set operation has no `recordLabel` | Add a business noun, such as `recordLabel: day rate` |
 | `adapter.kind: expected one of …` | The action adapter kind is not a known kind. The check reads the adapter kind first and then checks the action against the form of that kind | Use `changeset`, `changeset_undo`, `handoff` or `graphjin_api_operation` |

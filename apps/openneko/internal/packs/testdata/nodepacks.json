@@ -1285,8 +1285,8 @@
       "dir": "magento",
       "manifest": "{\"apiVersion\":\"openneko.app/v1\",\"artifacts\":{\"actions\":\"actions\",\"graphjin\":{\"relationships\":\"graphjin/relationships.yaml\",\"savedQueries\":\"graphjin/saved-queries\",\"sources\":\"graphjin/sources.yaml\",\"specs\":[\"graphjin/specs/magento-operator-v1.yaml\",\"graphjin/specs/magento-operator-v2.yaml\"]},\"metrics\":\"metrics\",\"policies\":\"policies\",\"skills\":[\"skills/magento-review-performance\",\"skills/magento-investigate-order\",\"skills/magento-triage-fulfillment\",\"skills/magento-investigate-refunds\",\"skills/magento-check-inventory\",\"skills/magento-diagnose-platform-health\",\"skills/magento-manage-catalog\",\"skills/magento-run-promotions\",\"skills/magento-security-advisories\"],\"watchers\":\"watchers\",\"workflows\":\"workflows\"},\"compatibility\":{\"databases\":[{\"engine\":\"mariadb\",\"versions\":\">=10.6\"},{\"engine\":\"mysql\",\"versions\":\">=8.0\"}]},\"controls\":\"controls.yaml\",\"health\":{\"readiness\":{\"analytics\":[\"analytics-smoke\",\"operational-data\",\"secret-columns\"],\"catalog\":[\"operator-catalog\"],\"content\":[\"operator-content\"],\"customers\":[\"operator-customers\"],\"inventory\":[\"operator-inventory\",\"magento-bulk-consumers\"],\"orders\":[\"operator-orders\"],\"promotions\":[\"operator-promotions\"]}},\"inputs\":[{\"key\":\"magento.base_url\",\"required\":true,\"type\":\"url\"},{\"default\":\"all\",\"key\":\"magento.store_code\",\"type\":\"string\"},{\"default\":\"\",\"key\":\"magento.table_prefix\",\"type\":\"string\"},{\"discover\":true,\"key\":\"magento.base_currency\",\"type\":\"string\"},{\"discover\":true,\"key\":\"magento.timezone\",\"type\":\"timezone\"},{\"default\":\"external_network\",\"key\":\"database.connectivity_mode\",\"type\":\"enum\",\"values\":[\"external_network\",\"host_gateway\",\"remote\"]},{\"key\":\"database.host\",\"required\":true,\"type\":\"string\"},{\"default\":3306,\"key\":\"database.port\",\"type\":\"integer\"},{\"key\":\"database.name\",\"required\":true,\"type\":\"string\"},{\"discover\":true,\"key\":\"database.type\",\"type\":\"enum\",\"values\":[\"mariadb\",\"mysql\"]},{\"default\":500,\"key\":\"magento.max_rows_per_changeset\",\"type\":\"integer\"},{\"default\":10,\"key\":\"magento.max_price_delta_percent\",\"type\":\"integer\"},{\"default\":30,\"key\":\"magento.max_discount_percent\",\"type\":\"integer\"},{\"default\":500,\"key\":\"magento.max_coupon_count\",\"type\":\"integer\"},{\"default\":5000,\"key\":\"magento.max_projected_exposure\",\"type\":\"integer\"},{\"default\":15000,\"key\":\"magento.max_daily_exposure\",\"type\":\"integer\"},{\"default\":25,\"key\":\"magento.max_daily_auto_actions\",\"type\":\"integer\"},{\"default\":3600,\"key\":\"magento.sku_cooldown_seconds\",\"type\":\"integer\"},{\"default\":false,\"key\":\"magento.customers_enabled\",\"type\":\"boolean\"}],\"kind\":\"SolutionPack\",\"management\":{\"label\":\"Manage store operations\",\"page\":\"page.yaml\"},\"metadata\":{\"category\":\"commerce\",\"id\":\"magento\",\"name\":\"Magento\",\"publisher\":\"openneko\",\"version\":\"0.4.2\"},\"oauth\":[],\"permissions\":{\"network\":[],\"review\":{\"apiWrite\":\"specific Magento changes require approval and must be enabled individually\",\"customerPii\":\"available to authenticated read-only queries\",\"database\":\"view-only reporting\",\"paymentData\":\"operational fields available; credentials and raw gateway payloads blocked\"}},\"probes\":\"probes.yaml\",\"secrets\":[{\"key\":\"database.analytics_username\",\"purpose\":\"graphjin_source\",\"required\":true},{\"key\":\"database.analytics_password\",\"purpose\":\"graphjin_source\",\"required\":true},{\"key\":\"magento.integration_token\",\"purpose\":\"graphjin_api_auth\",\"required\":false}]}",
       "manifestHash": "bbfd4cab282ea68e2f96ff757b36423123d6f6e9ed977851276a84cb2e99c24b",
-      "bundleHash": "84ede21b19265bb9692d2c8fab291627af1b1dbb637ecc038f0bdcad6e054bc8",
-      "filesHash": "f4a0d8a64f1634b7772b4b76b4e944454c3a9df5b493eddb96b69555b347617f",
+      "bundleHash": "7e9dc33e6bed4ccf6553569b8142d28231c9835f453cd32c14ccaa77d5ac816d",
+      "filesHash": "f89f7cf2bcc8c64c2fc8961343750d0655a3a2e6415d5efdb196ebf145b053f7",
       "artifacts": [
         {
           "kind": "action",
@@ -1300,7 +1300,7 @@
           "key": "action.manage_catalog",
           "targetRef": "magento.manage_catalog",
           "path": "actions/manage_catalog.yaml",
-          "hash": "d04f66ad1f1b8671c7a11a20ce7890485f464dca143d2d1282ed45270e6c0794"
+          "hash": "e01af072bf7509e8a2e943e326eb41e888cb8bc24762ea7e8ae3b4cc42780412"
         },
         {
           "kind": "action",
@@ -1335,7 +1335,7 @@
           "key": "action.manage_promotions",
           "targetRef": "magento.manage_promotions",
           "path": "actions/manage_promotions.yaml",
-          "hash": "e86b668dd280382ca6ed6426df52685f6c1fccc91219d17f46691e4417efad88"
+          "hash": "7bf0d10521f38e83c47e19a2bc6b6b2326904fbde54392b34bf3c7e86852df88"
         },
         {
           "kind": "action",
@@ -1636,7 +1636,7 @@
           "key": "skill.magento-run-promotions",
           "targetRef": "magento-run-promotions",
           "path": "skills/magento-run-promotions/SKILL.md",
-          "hash": "3afc86c8bd27f1787da879e1f43ac1ffc933d4a837a251b467fa484fdae9e2a2"
+          "hash": "a24547ba0948ccbe6fa1cacb78caba6a82edada0506941582427eef1f16beca9"
         },
         {
           "kind": "skill",
@@ -1685,42 +1685,42 @@
           "key": "watcher.aged_fulfillment",
           "targetRef": "magento.watcher.aged_fulfillment",
           "path": "watchers/aged_fulfillment.yaml",
-          "hash": "088af9c027f11526e263b1bcd5b36a0b967168077aa618169f79784fe003e135"
+          "hash": "db39db05a9217a9e698e556cd2375a4dfd60604277f610a78fa930813adc5b47"
         },
         {
           "kind": "watcher",
           "key": "watcher.api_data_freshness",
           "targetRef": "magento.watcher.api_data_freshness",
           "path": "watchers/api_data_freshness.yaml",
-          "hash": "d983b0234c26524c83bf378249e2e656904e0c04ae26c2e684ced2f94a84f369"
+          "hash": "42194ddf9b0309d121b3856851dba8b7a88e6cb2caecbea62804224160d5d36a"
         },
         {
           "kind": "watcher",
           "key": "watcher.cron_health",
           "targetRef": "magento.watcher.cron_health",
           "path": "watchers/cron_health.yaml",
-          "hash": "05f400c43f5bce35d5198dfe43548d0e1977c8c1bbefe101e7cb392455933752"
+          "hash": "b07f12b687eb04cfca1a76f05ee1b24978e4881d2785552e0135b5ec7031732a"
         },
         {
           "kind": "watcher",
           "key": "watcher.indexer_health",
           "targetRef": "magento.watcher.indexer_health",
           "path": "watchers/indexer_health.yaml",
-          "hash": "21ef7354c6db2702bf21ffa38ec0bc6746db6692a66dfedf69399f74c841454e"
+          "hash": "eea1c41e86d7de4785701c1a3e653a03624440d868f80257030dd753d9cf5d7c"
         },
         {
           "kind": "watcher",
           "key": "watcher.refund_cancellation_spike",
           "targetRef": "magento.watcher.refund_cancellation_spike",
           "path": "watchers/refund_cancellation_spike.yaml",
-          "hash": "a5a5cbb597ac9be2d316bf57f6454eb5d52a7969e1292723cf250ac78bf07f8b"
+          "hash": "0abd3fd9da31db6952b380b342084a1e83d7d10134df5ab2dbd8a9656d2a9e43"
         },
         {
           "kind": "watcher",
           "key": "watcher.stock_threshold",
           "targetRef": "magento.watcher.stock_threshold",
           "path": "watchers/stock_threshold.yaml",
-          "hash": "5ce0dc970397b3abf922bfbdfdd836d8e421dc453fdb5a7f6f74554447afc14a"
+          "hash": "deaed09adeadb52a3f3caa7781a09e2cea49f4b66d08e677bdd0f1cdb2817e40"
         },
         {
           "kind": "workflow",
@@ -2015,8 +2015,8 @@
   ],
   "upload": {
     "id": "service-health",
-    "bundleHash": "2b0c456d3a68f66f961452a9f8104aee20865e4b1661d17c5867d992d9626f01",
-    "contentHash": "046b7dd0f0209f820b07227a2d02f4ed98ba20164fd4546b65164fb10a9337c8"
+    "bundleHash": "168ab990f49f6bb7bdd9c980abc660b165ce8e1a37a745489bfdebc074e810f4",
+    "contentHash": "3452ff0286d67fa4c51f0beb44a2c9f9beb770b99d205c243cc36aaf3ab65b11"
   },
   "plans": [
     {
@@ -2025,7 +2025,7 @@
       "plan": {
         "packId": "service-health",
         "version": "0.1.0",
-        "bundleHash": "2b0c456d3a68f66f961452a9f8104aee20865e4b1661d17c5867d992d9626f01",
+        "bundleHash": "168ab990f49f6bb7bdd9c980abc660b165ce8e1a37a745489bfdebc074e810f4",
         "entries": [
           {
             "action": "create",
@@ -2080,7 +2080,7 @@
             "kind": "watcher",
             "key": "watcher.health",
             "targetRef": "service-health.watch",
-            "desiredHash": "ec15f0e772df98be227032cf1be373809eda351291e633207918fc183a2d7f8f",
+            "desiredHash": "4298d5903c1008f1b5a1424774c1e651d18aeed2157abbd025d86b388dcda8a5",
             "currentHash": null
           },
           {
@@ -2092,7 +2092,7 @@
             "currentHash": null
           }
         ],
-        "hash": "98041fb66fc60a9efd2cf28383161f59f75babb8b230d1c4d32b3b85cf8c4784"
+        "hash": "d2086005673ce12d4a7702789ebddff010043151610ab81fcb86ba69deed5f83"
       }
     },
     {
@@ -2165,7 +2165,7 @@
       "plan": {
         "packId": "service-health",
         "version": "0.1.0",
-        "bundleHash": "2b0c456d3a68f66f961452a9f8104aee20865e4b1661d17c5867d992d9626f01",
+        "bundleHash": "168ab990f49f6bb7bdd9c980abc660b165ce8e1a37a745489bfdebc074e810f4",
         "entries": [
           {
             "action": "retire",
@@ -2240,7 +2240,7 @@
             "kind": "watcher",
             "key": "watcher.health",
             "targetRef": "service-health.watch",
-            "desiredHash": "ec15f0e772df98be227032cf1be373809eda351291e633207918fc183a2d7f8f",
+            "desiredHash": "4298d5903c1008f1b5a1424774c1e651d18aeed2157abbd025d86b388dcda8a5",
             "currentHash": null
           },
           {
@@ -2252,7 +2252,7 @@
             "currentHash": null
           }
         ],
-        "hash": "d35b47cd6c05e3e5a68298ffae00a871b5160a392fbe1913bddb46ef49400043"
+        "hash": "5e9b9a8ba4b260ec2a7d57c16ab6feba0d00d236dd1db504bb56eb6e2f250844"
       }
     },
     {
@@ -2289,7 +2289,7 @@
       "plan": {
         "packId": "service-health",
         "version": "0.1.0",
-        "bundleHash": "2b0c456d3a68f66f961452a9f8104aee20865e4b1661d17c5867d992d9626f01",
+        "bundleHash": "168ab990f49f6bb7bdd9c980abc660b165ce8e1a37a745489bfdebc074e810f4",
         "entries": [
           {
             "action": "conflict",
@@ -2346,7 +2346,7 @@
             "kind": "watcher",
             "key": "watcher.health",
             "targetRef": "service-health.watch",
-            "desiredHash": "ec15f0e772df98be227032cf1be373809eda351291e633207918fc183a2d7f8f",
+            "desiredHash": "4298d5903c1008f1b5a1424774c1e651d18aeed2157abbd025d86b388dcda8a5",
             "currentHash": null
           },
           {
@@ -2358,7 +2358,7 @@
             "currentHash": null
           }
         ],
-        "hash": "c0812af55915d01b87c08dad3d33777d38def729195c5aa8b3574be94acd958e"
+        "hash": "0efd813412bc1c05ac528a8ef3d1fb6888f60d5ffbceaecd05ce9980dbf03427"
       }
     }
   ]

@@ -972,7 +972,7 @@
           "key": "watcher.health",
           "targetRef": "service-health.watch",
           "path": "watchers/health.yaml",
-          "hash": "ec15f0e772df98be227032cf1be373809eda351291e633207918fc183a2d7f8f",
+          "hash": "4298d5903c1008f1b5a1424774c1e651d18aeed2157abbd025d86b388dcda8a5",
           "content": {
             "key": "watcher.health",
             "targetRef": "service-health.watch",
@@ -1221,7 +1221,7 @@
           "key": "watcher.health",
           "targetRef": "service-health.watch",
           "path": "watchers/health.yaml",
-          "hash": "ec15f0e772df98be227032cf1be373809eda351291e633207918fc183a2d7f8f",
+          "hash": "4298d5903c1008f1b5a1424774c1e651d18aeed2157abbd025d86b388dcda8a5",
           "content": {
             "key": "watcher.health",
             "targetRef": "service-health.watch",
@@ -1472,7 +1472,7 @@
           "key": "watcher.health",
           "targetRef": "service-health.watch",
           "path": "watchers/health.yaml",
-          "hash": "ec15f0e772df98be227032cf1be373809eda351291e633207918fc183a2d7f8f",
+          "hash": "4298d5903c1008f1b5a1424774c1e651d18aeed2157abbd025d86b388dcda8a5",
           "content": {
             "key": "watcher.health",
             "targetRef": "service-health.watch",
@@ -1723,7 +1723,7 @@
           "key": "watcher.health",
           "targetRef": "service-health.watch",
           "path": "watchers/health.yaml",
-          "hash": "ec15f0e772df98be227032cf1be373809eda351291e633207918fc183a2d7f8f",
+          "hash": "4298d5903c1008f1b5a1424774c1e651d18aeed2157abbd025d86b388dcda8a5",
           "content": {
             "key": "watcher.health",
             "targetRef": "service-health.watch",
@@ -1974,7 +1974,7 @@
           "key": "watcher.health",
           "targetRef": "service-health.watch",
           "path": "watchers/health.yaml",
-          "hash": "ec15f0e772df98be227032cf1be373809eda351291e633207918fc183a2d7f8f",
+          "hash": "4298d5903c1008f1b5a1424774c1e651d18aeed2157abbd025d86b388dcda8a5",
           "content": {
             "key": "watcher.health",
             "targetRef": "service-health.watch",
@@ -2225,7 +2225,7 @@
           "key": "watcher.health",
           "targetRef": "service-health.watch",
           "path": "watchers/health.yaml",
-          "hash": "ec15f0e772df98be227032cf1be373809eda351291e633207918fc183a2d7f8f",
+          "hash": "4298d5903c1008f1b5a1424774c1e651d18aeed2157abbd025d86b388dcda8a5",
           "content": {
             "key": "watcher.health",
             "targetRef": "service-health.watch",
@@ -2476,7 +2476,7 @@
           "key": "watcher.health",
           "targetRef": "service-health.watch",
           "path": "watchers/health.yaml",
-          "hash": "ec15f0e772df98be227032cf1be373809eda351291e633207918fc183a2d7f8f",
+          "hash": "4298d5903c1008f1b5a1424774c1e651d18aeed2157abbd025d86b388dcda8a5",
           "content": {
             "key": "watcher.health",
             "targetRef": "service-health.watch",
@@ -2727,7 +2727,7 @@
           "key": "watcher.health",
           "targetRef": "service-health.watch",
           "path": "watchers/health.yaml",
-          "hash": "ec15f0e772df98be227032cf1be373809eda351291e633207918fc183a2d7f8f",
+          "hash": "4298d5903c1008f1b5a1424774c1e651d18aeed2157abbd025d86b388dcda8a5",
           "content": {
             "key": "watcher.health",
             "targetRef": "service-health.watch",
@@ -2978,7 +2978,7 @@
           "key": "watcher.health",
           "targetRef": "service-health.watch",
           "path": "watchers/health.yaml",
-          "hash": "ec15f0e772df98be227032cf1be373809eda351291e633207918fc183a2d7f8f",
+          "hash": "4298d5903c1008f1b5a1424774c1e651d18aeed2157abbd025d86b388dcda8a5",
           "content": {
             "key": "watcher.health",
             "targetRef": "service-health.watch",
@@ -3230,7 +3230,7 @@
           "key": "watcher.health",
           "targetRef": "service-health.watch",
           "path": "watchers/health.yaml",
-          "hash": "ec15f0e772df98be227032cf1be373809eda351291e633207918fc183a2d7f8f",
+          "hash": "4298d5903c1008f1b5a1424774c1e651d18aeed2157abbd025d86b388dcda8a5",
           "content": {
             "key": "watcher.health",
             "targetRef": "service-health.watch",
@@ -3481,7 +3481,7 @@
           "key": "watcher.health",
           "targetRef": "service-health.watch",
           "path": "watchers/health.yaml",
-          "hash": "ec15f0e772df98be227032cf1be373809eda351291e633207918fc183a2d7f8f",
+          "hash": "4298d5903c1008f1b5a1424774c1e651d18aeed2157abbd025d86b388dcda8a5",
           "content": {
             "key": "watcher.health",
             "targetRef": "service-health.watch",
@@ -3733,7 +3733,7 @@
           "key": "watcher.health",
           "targetRef": "service-health.watch",
           "path": "watchers/health.yaml",
-          "hash": "ec15f0e772df98be227032cf1be373809eda351291e633207918fc183a2d7f8f",
+          "hash": "4298d5903c1008f1b5a1424774c1e651d18aeed2157abbd025d86b388dcda8a5",
           "content": {
             "key": "watcher.health",
             "targetRef": "service-health.watch",
@@ -3986,7 +3986,7 @@
           "key": "watcher.health",
           "targetRef": "service-health.watch",
           "path": "watchers/health.yaml",
-          "hash": "ec15f0e772df98be227032cf1be373809eda351291e633207918fc183a2d7f8f",
+          "hash": "4298d5903c1008f1b5a1424774c1e651d18aeed2157abbd025d86b388dcda8a5",
           "content": {
             "key": "watcher.health",
             "targetRef": "service-health.watch",
@@ -4236,7 +4236,7 @@
           "key": "watcher.health",
           "targetRef": "service-health.watch",
           "path": "watchers/health.yaml",
-          "hash": "ec15f0e772df98be227032cf1be373809eda351291e633207918fc183a2d7f8f",
+          "hash": "4298d5903c1008f1b5a1424774c1e651d18aeed2157abbd025d86b388dcda8a5",
           "content": {
             "key": "watcher.health",
             "targetRef": "service-health.watch",
@@ -4490,7 +4490,7 @@
           "key": "watcher.health",
           "targetRef": "service-health.watch",
           "path": "watchers/health.yaml",
-          "hash": "ec15f0e772df98be227032cf1be373809eda351291e633207918fc183a2d7f8f",
+          "hash": "4298d5903c1008f1b5a1424774c1e651d18aeed2157abbd025d86b388dcda8a5",
           "content": {
             "key": "watcher.health",
             "targetRef": "service-health.watch",
@@ -4742,7 +4742,7 @@
           "key": "watcher.health",
           "targetRef": "service-health.watch",
           "path": "watchers/health.yaml",
-          "hash": "ec15f0e772df98be227032cf1be373809eda351291e633207918fc183a2d7f8f",
+          "hash": "4298d5903c1008f1b5a1424774c1e651d18aeed2157abbd025d86b388dcda8a5",
           "content": {
             "key": "watcher.health",
             "targetRef": "service-health.watch",
@@ -4996,7 +4996,7 @@
           "key": "watcher.health",
           "targetRef": "service-health.watch",
           "path": "watchers/health.yaml",
-          "hash": "ec15f0e772df98be227032cf1be373809eda351291e633207918fc183a2d7f8f",
+          "hash": "4298d5903c1008f1b5a1424774c1e651d18aeed2157abbd025d86b388dcda8a5",
           "content": {
             "key": "watcher.health",
             "targetRef": "service-health.watch",
@@ -5251,7 +5251,7 @@
           "key": "watcher.health",
           "targetRef": "service-health.watch",
           "path": "watchers/health.yaml",
-          "hash": "ec15f0e772df98be227032cf1be373809eda351291e633207918fc183a2d7f8f",
+          "hash": "4298d5903c1008f1b5a1424774c1e651d18aeed2157abbd025d86b388dcda8a5",
           "content": {
             "key": "watcher.health",
             "targetRef": "service-health.watch",
@@ -5507,7 +5507,7 @@
           "key": "watcher.health",
           "targetRef": "service-health.watch",
           "path": "watchers/health.yaml",
-          "hash": "ec15f0e772df98be227032cf1be373809eda351291e633207918fc183a2d7f8f",
+          "hash": "4298d5903c1008f1b5a1424774c1e651d18aeed2157abbd025d86b388dcda8a5",
           "content": {
             "key": "watcher.health",
             "targetRef": "service-health.watch",
@@ -5764,7 +5764,7 @@
           "key": "watcher.health",
           "targetRef": "service-health.watch",
           "path": "watchers/health.yaml",
-          "hash": "ec15f0e772df98be227032cf1be373809eda351291e633207918fc183a2d7f8f",
+          "hash": "4298d5903c1008f1b5a1424774c1e651d18aeed2157abbd025d86b388dcda8a5",
           "content": {
             "key": "watcher.health",
             "targetRef": "service-health.watch",
@@ -6020,7 +6020,7 @@
           "key": "watcher.health",
           "targetRef": "service-health.watch",
           "path": "watchers/health.yaml",
-          "hash": "ec15f0e772df98be227032cf1be373809eda351291e633207918fc183a2d7f8f",
+          "hash": "4298d5903c1008f1b5a1424774c1e651d18aeed2157abbd025d86b388dcda8a5",
           "content": {
             "key": "watcher.health",
             "targetRef": "service-health.watch",
@@ -6271,7 +6271,7 @@
           "key": "watcher.health",
           "targetRef": "service-health.watch",
           "path": "watchers/health.yaml",
-          "hash": "ec15f0e772df98be227032cf1be373809eda351291e633207918fc183a2d7f8f",
+          "hash": "4298d5903c1008f1b5a1424774c1e651d18aeed2157abbd025d86b388dcda8a5",
           "content": {
             "key": "watcher.health",
             "targetRef": "service-health.watch",
@@ -6542,7 +6542,7 @@
           "key": "watcher.health",
           "targetRef": "service-health.watch",
           "path": "watchers/health.yaml",
-          "hash": "ec15f0e772df98be227032cf1be373809eda351291e633207918fc183a2d7f8f",
+          "hash": "4298d5903c1008f1b5a1424774c1e651d18aeed2157abbd025d86b388dcda8a5",
           "content": {
             "key": "watcher.health",
             "targetRef": "service-health.watch",
@@ -6813,7 +6813,7 @@
           "key": "watcher.health",
           "targetRef": "service-health.watch",
           "path": "watchers/health.yaml",
-          "hash": "ec15f0e772df98be227032cf1be373809eda351291e633207918fc183a2d7f8f",
+          "hash": "4298d5903c1008f1b5a1424774c1e651d18aeed2157abbd025d86b388dcda8a5",
           "content": {
             "key": "watcher.health",
             "targetRef": "service-health.watch",
@@ -7084,7 +7084,7 @@
           "key": "watcher.health",
           "targetRef": "service-health.watch",
           "path": "watchers/health.yaml",
-          "hash": "ec15f0e772df98be227032cf1be373809eda351291e633207918fc183a2d7f8f",
+          "hash": "4298d5903c1008f1b5a1424774c1e651d18aeed2157abbd025d86b388dcda8a5",
           "content": {
             "key": "watcher.health",
             "targetRef": "service-health.watch",
@@ -7355,7 +7355,7 @@
           "key": "watcher.health",
           "targetRef": "service-health.watch",
           "path": "watchers/health.yaml",
-          "hash": "ec15f0e772df98be227032cf1be373809eda351291e633207918fc183a2d7f8f",
+          "hash": "4298d5903c1008f1b5a1424774c1e651d18aeed2157abbd025d86b388dcda8a5",
           "content": {
             "key": "watcher.health",
             "targetRef": "service-health.watch",
@@ -7627,7 +7627,7 @@
           "key": "watcher.health",
           "targetRef": "service-health.watch",
           "path": "watchers/health.yaml",
-          "hash": "ec15f0e772df98be227032cf1be373809eda351291e633207918fc183a2d7f8f",
+          "hash": "4298d5903c1008f1b5a1424774c1e651d18aeed2157abbd025d86b388dcda8a5",
           "content": {
             "key": "watcher.health",
             "targetRef": "service-health.watch",
@@ -7903,7 +7903,7 @@
           "key": "watcher.health",
           "targetRef": "service-health.watch",
           "path": "watchers/health.yaml",
-          "hash": "ec15f0e772df98be227032cf1be373809eda351291e633207918fc183a2d7f8f",
+          "hash": "4298d5903c1008f1b5a1424774c1e651d18aeed2157abbd025d86b388dcda8a5",
           "content": {
             "key": "watcher.health",
             "targetRef": "service-health.watch",
@@ -8198,7 +8198,7 @@
           "key": "watcher.health",
           "targetRef": "service-health.watch",
           "path": "watchers/health.yaml",
-          "hash": "ec15f0e772df98be227032cf1be373809eda351291e633207918fc183a2d7f8f",
+          "hash": "4298d5903c1008f1b5a1424774c1e651d18aeed2157abbd025d86b388dcda8a5",
           "content": {
             "key": "watcher.health",
             "targetRef": "service-health.watch",
@@ -8454,7 +8454,7 @@
           "key": "watcher.health",
           "targetRef": "service-health.watch",
           "path": "watchers/health.yaml",
-          "hash": "ec15f0e772df98be227032cf1be373809eda351291e633207918fc183a2d7f8f",
+          "hash": "4298d5903c1008f1b5a1424774c1e651d18aeed2157abbd025d86b388dcda8a5",
           "content": {
             "key": "watcher.health",
             "targetRef": "service-health.watch",
@@ -8705,7 +8705,7 @@
           "key": "watcher.health",
           "targetRef": "service-health.watch",
           "path": "watchers/health.yaml",
-          "hash": "ec15f0e772df98be227032cf1be373809eda351291e633207918fc183a2d7f8f",
+          "hash": "4298d5903c1008f1b5a1424774c1e651d18aeed2157abbd025d86b388dcda8a5",
           "content": {
             "key": "watcher.health",
             "targetRef": "service-health.watch",
@@ -8956,7 +8956,7 @@
           "key": "watcher.health",
           "targetRef": "service-health.watch",
           "path": "watchers/health.yaml",
-          "hash": "ec15f0e772df98be227032cf1be373809eda351291e633207918fc183a2d7f8f",
+          "hash": "4298d5903c1008f1b5a1424774c1e651d18aeed2157abbd025d86b388dcda8a5",
           "content": {
             "key": "watcher.health",
             "targetRef": "service-health.watch",
@@ -9043,7 +9043,7 @@
       "plan": {
         "packId": "service-health",
         "version": "0.1.0",
-        "bundleHash": "2b0c456d3a68f66f961452a9f8104aee20865e4b1661d17c5867d992d9626f01",
+        "bundleHash": "168ab990f49f6bb7bdd9c980abc660b165ce8e1a37a745489bfdebc074e810f4",
         "entries": [
           {
             "action": "create",
@@ -9098,7 +9098,7 @@
             "kind": "watcher",
             "key": "watcher.health",
             "targetRef": "service-health.watch",
-            "desiredHash": "ec15f0e772df98be227032cf1be373809eda351291e633207918fc183a2d7f8f",
+            "desiredHash": "4298d5903c1008f1b5a1424774c1e651d18aeed2157abbd025d86b388dcda8a5",
             "currentHash": null
           },
           {
@@ -9110,9 +9110,9 @@
             "currentHash": null
           }
         ],
-        "hash": "98041fb66fc60a9efd2cf28383161f59f75babb8b230d1c4d32b3b85cf8c4784"
+        "hash": "d2086005673ce12d4a7702789ebddff010043151610ab81fcb86ba69deed5f83"
       },
-      "hash": "372994d95a3b2340a434f86505c00944bc1fafb87f882841d1f0a0520529fc0f"
+      "hash": "bb608bf42daaa304b3a0c9e871a93bce1170a6e39aca9bc47e1137a4406b9682"
     },
     {
       "operation": "upgrade",
@@ -9140,7 +9140,7 @@
       "plan": {
         "packId": "service-health",
         "version": "0.1.0",
-        "bundleHash": "2b0c456d3a68f66f961452a9f8104aee20865e4b1661d17c5867d992d9626f01",
+        "bundleHash": "168ab990f49f6bb7bdd9c980abc660b165ce8e1a37a745489bfdebc074e810f4",
         "entries": [
           {
             "action": "create",
@@ -9195,7 +9195,7 @@
             "kind": "watcher",
             "key": "watcher.health",
             "targetRef": "service-health.watch",
-            "desiredHash": "ec15f0e772df98be227032cf1be373809eda351291e633207918fc183a2d7f8f",
+            "desiredHash": "4298d5903c1008f1b5a1424774c1e651d18aeed2157abbd025d86b388dcda8a5",
             "currentHash": null
           },
           {
@@ -9207,9 +9207,9 @@
             "currentHash": null
           }
         ],
-        "hash": "98041fb66fc60a9efd2cf28383161f59f75babb8b230d1c4d32b3b85cf8c4784"
+        "hash": "d2086005673ce12d4a7702789ebddff010043151610ab81fcb86ba69deed5f83"
       },
-      "hash": "fcc3f059fca27668a61a1fdd9ad717e73e6ad81dc93f97d44f83dbbd7618aef8"
+      "hash": "dd27e97ceb3354412f16c6b771bec19356dba0efec2e6325b071dfacb50ce142"
     }
   ]
 }

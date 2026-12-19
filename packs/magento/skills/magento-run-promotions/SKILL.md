@@ -1,6 +1,6 @@
 ---
 name: magento-run-promotions
-description: Design, preview, and govern Magento sales rules and coupon batches with discount, duration, count, and projected-exposure caps. Use when a user asks to create, edit, end, delete, or generate coupons for a promotion.
+description: Design, preview, and govern Magento sales rules and coupon batches with discount, duration, count, and money caps. Use when a user asks to create, edit, end, delete, or generate coupons for a promotion.
 license: Apache-2.0
 ---
 
@@ -8,12 +8,13 @@ license: Apache-2.0
 
 Resolve the website/store scope, base currency, customer groups, active dates,
 discount type/value, coupon count, usage limits, conditions, and expected order
-volume. Calculate and state projected exposure before proposing the action.
+volume. OpenNeko computes the money that the change moves and checks it against
+the per-change and daily caps.
 
 Use only `magento.manage_promotions`. A human administrator must approve every
 promotion operation. Reject a free-cart outcome, discount above the
 stored ceiling, duration below the minimum, coupon count above its cap, or
-projected exposure above its cap. Do not weaken the rule to make it pass.
+money moved above its cap. Do not weaken the rule to make it pass.
 
 For an edit or delete, read the current sales rule and show the exact before
 image. After execution, read the rule back and report only `applied` when the

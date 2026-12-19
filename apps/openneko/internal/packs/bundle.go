@@ -487,7 +487,7 @@ func (b *Bundle) RetiredFields() []string {
 		out = append(out, "pack.yaml "+f)
 	}
 	for _, a := range b.Artifacts {
-		if _, has := a.Record()["activation"]; has && a.Kind == KindWorkflow {
+		if _, has := a.Record()["activation"]; has && (a.Kind == KindWorkflow || a.Kind == KindWatcher) {
 			out = append(out, a.Path+" activation")
 		}
 	}
