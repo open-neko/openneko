@@ -187,11 +187,15 @@ func (f *Folders) pull(ctx context.Context, fo Folder) (Moved, error) {
 			f.skip(fo.Name, r, &moved, &notes, errors.New("the path leaves the folder"))
 			continue
 		}
+		if err := parents(fo.Root, r.path, false); err != nil {
+			f.skip(fo.Name, r, &moved, &notes, err)
+			continue
+		}
 		before, need := f.settle(fo.Name, local, r, &moved, &notes)
 		if !need {
 			continue
 		}
-		tmp, err := f.fetch(ctx, local, r)
+		tmp, err := f.fetch(ctx, fo.Root, local, r)
 		if errors.Is(err, errBadRow) {
 			f.skip(fo.Name, r, &moved, &notes, err)
 			continue
@@ -309,7 +313,7 @@ func (f *Folders) place(folder, local, tmp string, before localStat, r fileRow) 
 
 // fetch writes the content of a row into a new file beside local and
 // returns its path.
-func (f *Folders) fetch(ctx context.Context, local string, r fileRow) (string, error) {
+func (f *Folders) fetch(ctx context.Context, root, local string, r fileRow) (string, error) {
 	body, _, err := f.Store.Get(ctx, blobKey(r.sum))
 	if errors.Is(err, fstable.ErrNotFound) {
 		return "", fmt.Errorf("%w: the bucket does not hold its content", errBadRow)
@@ -318,7 +322,7 @@ func (f *Folders) fetch(ctx context.Context, local string, r fileRow) (string, e
 		return "", err
 	}
 	defer body.Close()
-	if err := os.MkdirAll(filepath.Dir(local), 0o755); err != nil {
+	if err := parents(root, r.path, true); err != nil {
 		return "", fmt.Errorf("%w: %w", errBadRow, err)
 	}
 	tmp, err := os.CreateTemp(filepath.Dir(local), tempPrefix+"*")
@@ -337,7 +341,7 @@ func (f *Folders) fetch(ctx context.Context, local string, r fileRow) (string, e
 		_ = os.Remove(tmp.Name())
 		return "", err
 	}
-	_ = os.Chmod(tmp.Name(), fs.FileMode(r.mode)&fs.ModePerm)
+	_ = os.Chmod(tmp.Name(), fileMode(r.mode))
 	return tmp.Name(), nil
 }
 
@@ -562,7 +566,7 @@ func fileSum(p string) (string, error) {
 
 // localPath refuses a path that leaves the folder.
 func localPath(root, rel string) (string, bool) {
-	if rel == "" || strings.HasPrefix(rel, "/") || strings.Contains(rel, "\\") || strings.Contains(rel, "\x00") {
+	if rel == "" || strings.HasPrefix(rel, "/") || strings.ContainsAny(rel, "\\:\x00") {
 		return "", false
 	}
 	for _, seg := range strings.Split(rel, "/") {
@@ -570,5 +574,42 @@ func localPath(root, rel string) (string, bool) {
 			return "", false
 		}
 	}
-	return filepath.Join(root, filepath.FromSlash(rel)), true
+	native := filepath.FromSlash(rel)
+	if filepath.IsAbs(native) || filepath.VolumeName(native) != "" {
+		return "", false
+	}
+	return filepath.Join(root, native), true
+}
+
+// parents refuses a path whose folders below root hold a link or a file,
+// and makes the missing folders when create is true.
+func parents(root, rel string, create bool) error {
+	segs := strings.Split(rel, "/")
+	dir := root
+	for _, seg := range segs[:len(segs)-1] {
+		dir = filepath.Join(dir, seg)
+		info, err := os.Lstat(dir)
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+			if !create {
+				return nil
+			}
+			if err := os.Mkdir(dir, 0o755); err != nil && !errors.Is(err, fs.ErrExist) {
+				return err
+			}
+		case err != nil:
+			return err
+		case !info.IsDir():
+			return fmt.Errorf("the path %s passes through a link or a file", rel)
+		}
+	}
+	return nil
+}
+
+// fileMode keeps only the run bit of a mode from the database.
+func fileMode(mode int32) fs.FileMode {
+	if fs.FileMode(mode)&0o111 != 0 {
+		return 0o755
+	}
+	return 0o644
 }
