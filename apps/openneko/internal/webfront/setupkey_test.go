@@ -554,6 +554,52 @@ func TestSetupCookieEndsWhenSignInStopsForAnyReason(t *testing.T) {
 	}
 }
 
+func TestSetupCookieEndsWhenTheSignInChangeCannotBeSaved(t *testing.T) {
+	f := setupKeyFront(t, liveScalekit, true)
+	w := enterSetupKey(f, testSetupKey, "192.0.2.1")
+	if len(w.Result().Cookies()) != 1 {
+		t.Fatalf("the setup key while sign-in is live: %q", w.Header().Get("Location"))
+	}
+	withKey := map[string]string{"Cookie": SetupCookie + "=" + w.Result().Cookies()[0].Value}
+	before := f.Gate.Status(t.Context()).SignInStamp
+	if err := secrets.Change(f.Gate.SecretsDir, func(s secrets.Store) (secrets.Store, error) {
+		next, _ := secrets.Unset(s, signInProviderSection(scalekitPlugin), "SCALEKIT_CLIENT_SECRET")
+		return next, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(f.Gate.SecretsDir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(f.Gate.SecretsDir, 0o700) })
+	f.Gate.Reset()
+	status := f.Gate.Status(t.Context())
+	if status.Live() || status.SignInStamp == before {
+		t.Fatalf("an unsaved change keeps the stamp: live %v, stamp %q", status.Live(), status.SignInStamp)
+	}
+	if w := call(f, "GET", "/api/v1/auth/session", "", withKey); w.Code != http.StatusUnauthorized {
+		t.Fatalf("the setup cookie after an unsaved change: %d", w.Code)
+	}
+	if err := os.Chmod(f.Gate.SecretsDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	f.Gate.Reset()
+	if again := f.Gate.Status(t.Context()).SignInStamp; again != status.SignInStamp {
+		t.Fatalf("a second answer changes the stamp: %q %q", again, status.SignInStamp)
+	}
+	store, err := secrets.Read(f.Gate.SecretsDir)
+	if err != nil || store[signInSectionName][signInLiveKey] != "on" {
+		t.Fatalf("a second answer wrote the change again: %v", err)
+	}
+	fresh := enterSetupKey(f, testSetupKey, "192.0.2.1")
+	if len(fresh.Result().Cookies()) != 1 {
+		t.Fatalf("a new setup key entry: %q", fresh.Header().Get("Location"))
+	}
+	if w := call(f, "GET", "/api/v1/auth/session", "", map[string]string{"Cookie": SetupCookie + "=" + fresh.Result().Cookies()[0].Value}); w.Code != http.StatusOK {
+		t.Fatalf("a new setup cookie: %d", w.Code)
+	}
+}
+
 func TestPersonFreeRoutes(t *testing.T) {
 	for target, want := range map[string]bool{
 		"/api/v1/hooks/wf-1":                          true,

@@ -77,11 +77,19 @@ type Gate struct {
 
 	setupFails setupFails
 
+	liveMu sync.Mutex
+	live   liveRecord
+
 	mu       sync.Mutex
 	provider *providerProbe
 	marker   *markerState
 	admins   map[string]adminProbe
 	secret   string
+}
+
+type liveRecord struct {
+	tried, to   bool
+	from, stamp string
 }
 
 type providerProbe struct {

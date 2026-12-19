@@ -219,21 +219,42 @@ func (g *Gate) fetchProvider(ctx context.Context) (AuthStatus, error) {
 	return g.recordLive(store, status), nil
 }
 
-// recordLive stamps a sign-in change when sign-in went live or stopped since
-// the last answer, for any reason. A store that OpenNeko cannot write keeps
-// the earlier stamp.
+// recordLive stamps a sign-in change when sign-in went live or stopped
+// against the stored value, for any reason. It tries one write for each
+// change. When the write fails, this process uses a stamp of its own, so the
+// setup cookies from before the change end.
 func (g *Gate) recordLive(store secrets.Store, status AuthStatus) AuthStatus {
-	if (store[signInSectionName][signInLiveKey] == "on") == status.Live() {
-		return status
+	g.liveMu.Lock()
+	defer g.liveMu.Unlock()
+	changed := (store[signInSectionName][signInLiveKey] == "on") != status.Live()
+	switch {
+	case !changed:
+		g.live.tried = false
+	case !g.live.tried || g.live.to != status.Live():
+		g.live.tried, g.live.to = true, status.Live()
+		stamp, err := g.writeLive(status.Live())
+		if err == nil {
+			status.SignInStamp = stamp
+			break
+		}
+		log.Printf("the sign-in change cannot be saved: %v", err)
+		g.live.from, g.live.stamp = status.SignInStamp, "unsaved "+g.now().UTC().Format(time.RFC3339Nano)
 	}
-	stamp := status.SignInStamp
+	if g.live.stamp != "" && status.SignInStamp == g.live.from {
+		status.SignInStamp = g.live.stamp
+	}
+	return status
+}
+
+func (g *Gate) writeLive(live bool) (string, error) {
+	var stamp string
 	err := secrets.Change(g.SecretsDir, func(current secrets.Store) (secrets.Store, error) {
-		if (current[signInSectionName][signInLiveKey] == "on") == status.Live() {
+		if (current[signInSectionName][signInLiveKey] == "on") == live {
 			stamp = current[signInSectionName][signInChangedKey]
 			return nil, nil
 		}
 		next := current
-		if status.Live() {
+		if live {
 			var err error
 			if next, err = secrets.Set(current, signInSectionName, signInLiveKey, "on"); err != nil {
 				return nil, err
@@ -248,10 +269,7 @@ func (g *Gate) recordLive(store secrets.Store, status AuthStatus) AuthStatus {
 		stamp = next[signInSectionName][signInChangedKey]
 		return next, nil
 	})
-	if err == nil {
-		status.SignInStamp = stamp
-	}
-	return status
+	return stamp, err
 }
 
 func (g *Gate) providerStatus(ctx context.Context, store secrets.Store) (AuthStatus, error) {
