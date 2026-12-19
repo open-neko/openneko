@@ -80,6 +80,8 @@ func TestApplyPackGraphjinConfigOwnership(t *testing.T) {
 	}{
 		{packGraphjinUpdate{update: jsObjOf("update_sources", []any{jsObjOf("name", "shop")})}, "DeepORG source shop already exists and is not owned by this pack"},
 		{packGraphjinUpdate{update: jsObjOf("tables", []any{jsObjOf("name", "orders")}), ownedTables: map[string]bool{}}, "DeepORG table orders already exists and is not owned by this pack"},
+		{packGraphjinUpdate{update: jsObjOf("tables", []any{jsObjOf("name", "orders", "source", "store")}), ownedTables: map[string]bool{},
+			ownedSources: map[string]bool{"store": true}}, "DeepORG table orders already exists and is not owned by this pack"},
 	} {
 		if _, err := a.applyPackGraphjinConfig(context.Background(), c.in); err == nil || err.Error() != c.want {
 			t.Errorf("got %v, want %s", err, c.want)
@@ -87,6 +89,11 @@ func TestApplyPackGraphjinConfigOwnership(t *testing.T) {
 	}
 	if got := gjstoretest.Document(t, store); got != original {
 		t.Errorf("a refused update changed the document:\n%s", got)
+	}
+	storeDocument(t, a, "sources:\n  - name: store\n    kind: database\ntables:\n  - name: orders\n    source: store\n")
+	if _, err := a.applyPackGraphjinConfig(context.Background(), packGraphjinUpdate{update: jsObjOf("tables", []any{jsObjOf("name", "orders", "source", "store")}),
+		ownedTables: map[string]bool{}, ownedSources: map[string]bool{"store": true}}); err != nil {
+		t.Errorf("a table of an owned source: %v", err)
 	}
 	if err := unsupportedGraphjinConfigAPI([]string{`Cannot query field "preview_id" on type`}); err == nil || !strings.Contains(err.Error(), "needs DeepORG 3.18.35 or later") {
 		t.Errorf("old DeepORG: %v", err)

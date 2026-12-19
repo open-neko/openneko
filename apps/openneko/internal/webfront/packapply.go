@@ -577,13 +577,6 @@ func (p *packApplyRun) run(ctx context.Context) (*jsObj, error) {
 			ownedTables[jsValueString(jsObjOrEmpty(t).vals["name"])] = true
 		}
 	}
-	for _, art := range bundle.Artifacts {
-		if limits := packSourceLimitsOf(art.Record()); art.Kind == packs.KindSource && limits != nil && ownedSources[art.TargetRef] {
-			for _, name := range limits.tables {
-				ownedTables[name] = true
-			}
-		}
-	}
 	if usesGraphjin {
 		access := "authenticated"
 		if graphjin.Mode == "api" && graphjin.Anonymous {

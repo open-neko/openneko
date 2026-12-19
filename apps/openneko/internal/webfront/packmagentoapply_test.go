@@ -21,6 +21,7 @@ import (
 	"github.com/go-sql-driver/mysql"
 	"gopkg.in/yaml.v3"
 
+	"github.com/open-neko/neko/apps/openneko/internal/gjstore"
 	"github.com/open-neko/neko/apps/openneko/internal/gjstore/gjstoretest"
 	"github.com/open-neko/neko/apps/openneko/internal/packs"
 )
@@ -282,6 +283,22 @@ func TestMagentoPackApplyRoute(t *testing.T) {
 	}
 	if got := scalar(`select string_agg(operation_type || '=' || status, ',' order by created_at) from pack_operation`); got != "install=succeeded,configure=succeeded" {
 		t.Errorf("operations %s", got)
+	}
+	if _, err := f.API.changeGraphjin(context.Background(), gjstore.Change{Actor: "admin", Reason: "another source",
+		Edit: func(doc []byte) ([]byte, error) {
+			var plain map[string]any
+			if err := yaml.Unmarshal(doc, &plain); err != nil {
+				return nil, err
+			}
+			plain["tables"] = append(plain["tables"].([]any), map[string]any{"name": "sales_order", "table": "orders", "source": "ledger"})
+			return yaml.Marshal(plain)
+		}}); err != nil {
+		t.Fatal(err)
+	}
+	taken, _ := json.Marshal(map[string]any{"idempotencyKey": "m3", "inputs": map[string]any{"magento.customers_enabled": false}})
+	if w := call(f, "POST", "/api/v1/admin/packs/magento/configure", string(taken), admin); w.Code == 200 ||
+		!strings.Contains(w.Body.String(), "DeepORG table sales_order already exists and is not owned by this pack") {
+		t.Errorf("a table name of another source: %d %s", w.Code, w.Body.String())
 	}
 }
 

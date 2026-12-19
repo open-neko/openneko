@@ -155,14 +155,23 @@ func assertPackOwnsSources(requested []any, current map[string]bool, owned map[s
 	return nil
 }
 
-func assertPackOwnsTables(requested []any, existing map[string]bool, owned map[string]bool) error {
+// assertPackOwnsTables refuses a requested table name that an existing table
+// holds, unless the pack's earlier install made that table: its name is in
+// owned, or it reads from a source the pack owns.
+func assertPackOwnsTables(requested, existing []any, owned, ownedSources map[string]bool) error {
 	if owned == nil {
 		return nil
 	}
 	for _, item := range requested {
 		name := jsStr(item.(*jsObj).vals["name"])
-		if existing[name] && !owned[name] {
-			return fmt.Errorf("DeepORG table %s already exists and is not owned by this pack", name)
+		for _, e := range existing {
+			table := e.(*jsObj)
+			if jsStr(table.vals["name"]) != name || owned[name] {
+				continue
+			}
+			if source := jsStr(table.vals["source"]); source == "" || !ownedSources[source] {
+				return fmt.Errorf("DeepORG table %s already exists and is not owned by this pack", name)
+			}
 		}
 	}
 	return nil
@@ -298,7 +307,7 @@ func (a *API) applyPackGraphjinConfigLive(ctx context.Context, endpoint, orgID s
 		if err := assertPackOwnsSources(requestedSources, objectNames(live.sources), in.ownedSources); err != nil {
 			return nil, err
 		}
-		if err := assertPackOwnsTables(requestedTables, objectNames(live.tables), in.ownedTables); err != nil {
+		if err := assertPackOwnsTables(requestedTables, live.tables, in.ownedTables, in.ownedSources); err != nil {
 			return nil, err
 		}
 		out := &jsObj{}
@@ -417,7 +426,7 @@ func packDocument(doc []byte, in packGraphjinUpdate) ([]byte, error) {
 	if err := assertPackOwnsSources(configObjects(in.update.vals["update_sources"]), objectNames(configObjects(durable.vals["sources"])), in.ownedSources); err != nil {
 		return nil, err
 	}
-	if err := assertPackOwnsTables(requestedTables, objectNames(configObjects(durable.vals["tables"])), in.ownedTables); err != nil {
+	if err := assertPackOwnsTables(requestedTables, configObjects(durable.vals["tables"]), in.ownedTables, in.ownedSources); err != nil {
 		return nil, err
 	}
 	update := &jsObj{}
