@@ -452,7 +452,7 @@ func writePackReadiness(out io.Writer, readiness map[string]packReadinessEntry, 
 			status = "optional"
 		}
 		reason := ""
-		if value.Reason != nil && *value.Reason != "" {
+		if value.Reason != nil && *value.Reason != "" && *value.Reason != value.Status {
 			reason = " — " + packReadinessReason(*value.Reason, hints)
 		}
 		label := key

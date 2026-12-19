@@ -444,3 +444,16 @@ func TestPackDoctorNamesTheAreaOfAnOptionalCheck(t *testing.T) {
 		t.Fatalf("output %q", output)
 	}
 }
+
+func TestPackStatusSaysReadyOnce(t *testing.T) {
+	output, err := runPackCommand(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"packId":"magento","version":"0.4.0","status":"installed","readiness":{"orders":{"status":"ready","reason":"ready"},"customers":{"status":"blocked","reason":"domain_disabled"}},"lastError":null}`)
+	}), "status", "magento")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(output, "  orders: ready\n") || !strings.Contains(output, "customers: blocked — domain disabled") {
+		t.Fatalf("output %q", output)
+	}
+}
