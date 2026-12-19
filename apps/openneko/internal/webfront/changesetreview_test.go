@@ -3,7 +3,11 @@ package webfront
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -279,6 +283,66 @@ func TestPackTableOwnershipIgnoresLetterCase(t *testing.T) {
 	}
 	if err := assertPackOwnsSources([]any{jsObjOf("name", "SHOP_DB")}, map[string]bool{"shop_db": true}, map[string]bool{}); err == nil {
 		t.Error("a pack took a source that differs only in case")
+	}
+}
+
+func TestPackTableOwnershipCountsDiscoveredTables(t *testing.T) {
+	pages := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		if !strings.Contains(string(body), `kind: { eq: \"table\" }`) || r.Header.Get("Authorization") == "" {
+			http.Error(w, "unexpected", 400)
+			return
+		}
+		pages++
+		rows := []catalogRow{}
+		if strings.Contains(string(body), "offset: 0,") {
+			for i := range packCatalogPage {
+				rows = append(rows, catalogRow{ID: fmt.Sprintf("t%d", i), DatabaseName: ptr("main"), TableName: ptr(fmt.Sprintf("t%d", i))})
+			}
+			rows[7].TableName = ptr("Customers")
+		} else {
+			rows = append(rows, catalogRow{ID: "x", DatabaseName: ptr("shop_db"), TableName: ptr("items")})
+		}
+		out, _ := json.Marshal(map[string]any{"data": map[string]any{"gj_catalog": rows}})
+		_, _ = w.Write(out)
+	}))
+	defer srv.Close()
+	a := &API{SecretsDir: t.TempDir()}
+	if err := os.WriteFile(filepath.Join(a.SecretsDir, "secret-key"), []byte("tables-test-key\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	discovered, err := a.packDiscoveredTables(context.Background(), srv.URL+"/api/v1/graphql", "org")
+	if err != nil || len(discovered) != packCatalogPage+1 || pages != 2 {
+		t.Fatalf("discovered %d in %d pages: %v", len(discovered), pages, err)
+	}
+	refused := []any{jsObjOf("name", "customers", "source", "pack_api"), jsObjOf("name", "ITEMS", "database", "pack_api")}
+	for _, table := range refused {
+		if err := assertPackShadowsNoTable([]any{table}, discovered, map[string]bool{}, map[string]bool{}); err == nil {
+			t.Errorf("a pack table shadowed a found table: %v", table.(*jsObj).vals)
+		}
+	}
+	for _, c := range []struct {
+		table              *jsObj
+		owned, ownedSource map[string]bool
+	}{
+		{jsObjOf("name", "customers", "source", "MAIN"), map[string]bool{}, map[string]bool{}},
+		{jsObjOf("name", "customers", "source", "pack_api"), map[string]bool{"Customers": true}, map[string]bool{}},
+		{jsObjOf("name", "items", "source", "pack_api"), map[string]bool{}, map[string]bool{"shop_db": true}},
+		{jsObjOf("name", "orders", "source", "pack_api"), map[string]bool{}, map[string]bool{}},
+	} {
+		if err := assertPackShadowsNoTable([]any{c.table}, discovered, c.owned, c.ownedSource); err != nil {
+			t.Errorf("%v: %v", c.table.vals, err)
+		}
+	}
+	doc := []byte("tables: []\n")
+	in := packGraphjinUpdate{update: jsObjOf("tables", []any{jsObjOf("name", "customers", "source", "pack_api")}), ownedTables: map[string]bool{}, discovered: discovered}
+	if _, err := packDocument(doc, in); err == nil || !strings.Contains(err.Error(), "already exists in source main") {
+		t.Errorf("stored config: %v", err)
+	}
+	srv.Close()
+	if _, err := a.packDiscoveredTables(context.Background(), srv.URL+"/api/v1/graphql", "org"); err == nil {
+		t.Error("an install went on with no list of tables")
 	}
 }
 

@@ -33,6 +33,7 @@ type packGraphjinUpdate struct {
 	ownedSources      map[string]bool
 	ownedTables       map[string]bool
 	ownedSavedQueries map[string]bool
+	discovered        []any
 	replaceSections   bool
 	// actor and reason go in the history of the stored configuration.
 	actor, reason string
@@ -186,6 +187,55 @@ func assertPackOwnsTables(requested, existing []any, owned, ownedSources map[str
 	return nil
 }
 
+// assertPackShadowsNoTable refuses a requested table name that DeepORG
+// already found in another source, unless the pack's earlier install made it.
+func assertPackShadowsNoTable(requested, discovered []any, owned, ownedSources map[string]bool) error {
+	for _, item := range requested {
+		entry := item.(*jsObj)
+		name, own := jsStr(entry.vals["name"]), jsStr(entry.vals["source"])
+		if own == "" {
+			own = jsStr(entry.vals["database"])
+		}
+		if name == "" || foldedHas(owned, name) {
+			continue
+		}
+		for _, d := range discovered {
+			table := d.(*jsObj)
+			source := jsStr(table.vals["source"])
+			if strings.EqualFold(jsStr(table.vals["name"]), name) && !strings.EqualFold(source, own) && !foldedHas(ownedSources, source) {
+				return fmt.Errorf("DeepORG table %s already exists in source %s and is not owned by this pack", name, source)
+			}
+		}
+	}
+	return nil
+}
+
+const packCatalogPage = 1000
+
+// packDiscoveredTables lists every table that DeepORG knows, also the
+// tables that it found in a database and that have no config entry.
+func (a *API) packDiscoveredTables(ctx context.Context, endpoint, orgID string) ([]any, error) {
+	token, err := a.graphjinAdminToken(orgID, 120*time.Second)
+	if err != nil {
+		return nil, err
+	}
+	var tables []any
+	for offset := 0; offset < 200_000; offset += packCatalogPage {
+		page, ok := catalogPage(ctx, endpoint, token, fmt.Sprintf(`query PackTables { gj_catalog(where: { kind: { eq: "table" } }, limit: %d, offset: %d, order_by: { id: asc }) { id database_name table_name } }`,
+			packCatalogPage, offset))
+		if !ok {
+			return nil, errors.New("DeepORG did not list its tables, so the pack cannot check its table names; try again")
+		}
+		for _, row := range page {
+			tables = append(tables, jsObjOf("name", deref(row.TableName), "source", deref(row.DatabaseName)))
+		}
+		if len(page) < packCatalogPage {
+			break
+		}
+	}
+	return tables, nil
+}
+
 func (a *API) packGraphjinMutation(ctx context.Context, endpoint, orgID, query string, variables *jsObj) (any, []string, error) {
 	token, err := a.mintGraphjinToken(graphjinClaims{orgID: orgID, userID: "pack-installer", role: "admin"}, 120*time.Second)
 	if err != nil {
@@ -319,6 +369,9 @@ func (a *API) applyPackGraphjinConfigLive(ctx context.Context, endpoint, orgID s
 		if err := assertPackOwnsTables(requestedTables, live.tables, in.ownedTables, in.ownedSources); err != nil {
 			return nil, err
 		}
+		if err := assertPackShadowsNoTable(requestedTables, in.discovered, in.ownedTables, in.ownedSources); err != nil {
+			return nil, err
+		}
 		out := &jsObj{}
 		for _, k := range in.update.ordered() {
 			if k != "relationships" {
@@ -436,6 +489,9 @@ func packDocument(doc []byte, in packGraphjinUpdate) ([]byte, error) {
 		return nil, err
 	}
 	if err := assertPackOwnsTables(requestedTables, configObjects(durable.vals["tables"]), in.ownedTables, in.ownedSources); err != nil {
+		return nil, err
+	}
+	if err := assertPackShadowsNoTable(requestedTables, in.discovered, in.ownedTables, in.ownedSources); err != nil {
 		return nil, err
 	}
 	update := &jsObj{}

@@ -598,6 +598,11 @@ func (p *packApplyRun) run(ctx context.Context) (*jsObj, error) {
 		}
 		update["tables"] = append([]any{}, tables...)
 		in := packGraphjinUpdate{ownedSources: ownedSources, ownedTables: ownedTables}
+		if len(tables) > 0 {
+			if in.discovered, err = a.packDiscoveredTables(ctx, graphjinGraphQLEndpoint(graphqlURL), orgID); err != nil {
+				return nil, err
+			}
+		}
 		var applied *appliedPackGraphjin
 		if graphjin.Mode == "api" {
 			if len(retiredQueries) > 0 {
