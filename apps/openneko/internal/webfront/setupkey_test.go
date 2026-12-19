@@ -267,3 +267,21 @@ func TestRefusedSetupKeysWriteOneAuditRowForEachWindow(t *testing.T) {
 		t.Fatalf("the next window: %v", got)
 	}
 }
+
+func TestSetupKeyReturnsOnlyToThisSite(t *testing.T) {
+	for raw, want := range map[string]string{
+		"/admin/settings?tab=1": "/admin/settings?tab=1",
+		"/\t/evil.com":          "/",
+		"/\r\n/evil.com":        "/",
+		"/\\evil.com":           "/",
+		"\\\\evil.com":          "/",
+		"//evil.com":            "/",
+		"https://evil.com/":     "/",
+		"evil.com":              "/",
+		SetupKeyPage + "?x=1":   "/",
+	} {
+		if got := localReturnPath(raw); got != want {
+			t.Errorf("%q: got %q, want %q", raw, got, want)
+		}
+	}
+}

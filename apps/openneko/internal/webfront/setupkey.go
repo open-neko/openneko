@@ -246,11 +246,24 @@ func (g *Gate) InSetupWindow(r *http.Request) bool {
 	return reachable && !status.Unknown && !status.Live()
 }
 
+// localReturnPath keeps a path of this site only. A browser drops tab, CR
+// and LF from a URL and reads a backslash as a slash, so the check does too.
 func localReturnPath(raw string) string {
-	if !strings.HasPrefix(raw, "/") || strings.HasPrefix(raw, "//") || strings.HasPrefix(raw, "/\\") || strings.HasPrefix(raw, SetupKeyPage) {
+	cleaned := strings.Map(func(r rune) rune {
+		switch r {
+		case '\t', '\r', '\n':
+			return -1
+		case '\\':
+			return '/'
+		}
+		return r
+	}, raw)
+	u, err := url.Parse(cleaned)
+	if err != nil || u.Scheme != "" || u.Host != "" || u.User != nil || u.Opaque != "" ||
+		!strings.HasPrefix(cleaned, "/") || strings.HasPrefix(cleaned, "//") || strings.HasPrefix(u.Path, SetupKeyPage) {
 		return "/"
 	}
-	return raw
+	return cleaned
 }
 
 func setupKeyPageURL(message, returnTo string) string {
