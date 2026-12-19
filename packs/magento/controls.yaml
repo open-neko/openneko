@@ -291,5 +291,5 @@ activity:
     magento_version_unsupported: View-only access is active because the Magento version could not be verified for safe changes.
     graphjin_source_unavailable: View-only access is active because the Magento change connection is unavailable.
     async_bulk_consumer_stalled: Bulk updates are paused because Magento has unfinished background work.
-    domain_disabled: This change domain is disabled by the administrator.
+    domain_disabled: An administrator turned this area off.
     unknown: View-only access could not be checked because the reporting connection is unavailable.

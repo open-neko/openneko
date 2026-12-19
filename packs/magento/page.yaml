@@ -12,7 +12,7 @@ shortcuts:
 
 cards:
   - title: Store change access
-    description: Choose which areas can prepare changes. Sensitive changes always require administrator approval, and every write is reconciled against Magento.
+    description: Choose which areas can prepare changes. Sensitive changes always require administrator approval, and OpenNeko checks each change against Magento after it runs.
     sections:
       - kind: domainControls
         eligible: Routine changes in this area can be automated. Higher-risk changes still wait for administrator approval.

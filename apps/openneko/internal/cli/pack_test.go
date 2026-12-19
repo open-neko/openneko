@@ -435,7 +435,7 @@ func TestPackStatusUsesDeclaredReadinessHints(t *testing.T) {
 func TestPackDoctorNamesTheAreaOfAnOptionalCheck(t *testing.T) {
 	output, err := runPackCommand(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = io.WriteString(w, `{"packId":"magento","status":"ready","checks":[{"id":"changes-catalog","status":"ready","detail":"ok"},{"id":"changes-customers","status":"optional","detail":"This change domain is disabled by the administrator."}]}`)
+		_, _ = io.WriteString(w, `{"packId":"magento","status":"ready","checks":[{"id":"changes-catalog","status":"ready","detail":"ok"},{"id":"changes-customers","status":"optional","detail":"An administrator turned this area off."}]}`)
 	}), "doctor", "magento")
 	if err != nil {
 		t.Fatal(err)

@@ -128,7 +128,7 @@ gates:
       acl_missing: View only because the saved API token does not have the required Magento permissions. Store insights and automations are unaffected.
       graphjin_version_unsupported: View only in this version. Store insights and automations are fully available.
       ready: Approved Magento changes are available. Each area follows its configured approval and automation limits.
-      domain_disabled: This change domain is disabled by the administrator.
+      domain_disabled: An administrator turned this area off.
       unknown: View-only access could not be checked because the reporting connection is unavailable.
 
 canaries:
