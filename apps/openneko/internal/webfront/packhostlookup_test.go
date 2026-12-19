@@ -82,3 +82,16 @@ func TestPackDatabaseHostChecked(t *testing.T) {
 		t.Errorf("a private host that an admin typed: %v", err)
 	}
 }
+
+func TestPackSourceHostCheckTakesAnOptionalSecretAsEmpty(t *testing.T) {
+	source := map[string]any{"name": "shop_api", "kind": "api", "base_url": "https://shop.example.com", "auth": map[string]any{"type": "bearer", "token": "{{secret.shop.token}}"}}
+	bundle := &packs.Bundle{Manifest: &packs.Manifest{Secrets: []packs.Secret{{Key: "shop.token"}}},
+		Artifacts: []packs.Artifact{{Kind: packs.KindSource, Key: "source.shop_api", Content: source}}}
+	if err := packSourceHostsResolved(context.Background(), bundle, map[string]any{}, nil, nil); err != nil {
+		t.Errorf("an install with no optional token: %v", err)
+	}
+	bundle.Manifest.Secrets[0].Required = true
+	if err := packSourceHostsResolved(context.Background(), bundle, map[string]any{}, nil, nil); err == nil {
+		t.Error("an install with no required token passed")
+	}
+}

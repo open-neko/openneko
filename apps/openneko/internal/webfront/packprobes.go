@@ -91,6 +91,7 @@ var packHostLookup = net.DefaultResolver.LookupNetIP
 // of a pack and refuses it when any address breaks the rule of
 // packAddressRefused. A host that does not resolve passes.
 func packSourceHostsResolved(ctx context.Context, bundle *packs.Bundle, inputs map[string]any, secrets map[string]string, bindings map[string]string) error {
+	secrets = packTemplateSecrets(bundle, secrets)
 	for _, art := range bundle.Artifacts {
 		if art.Kind != packs.KindSource || bindings[art.Key] != "" {
 			continue
