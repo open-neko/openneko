@@ -59,7 +59,7 @@ You can place the runner and the data role in two ways:
 | `PORT` | The port of web. The image sets 8080. |
 | `OPENNEKO_PUBLIC_URL` | The https address of web. Chat apps and outside services use it. |
 | `OPENNEKO_DATABASE_URL`, or `NEKO_PG_HOST`, `NEKO_PG_PORT`, `NEKO_PG_USER`, `NEKO_PG_PASSWORD`, `NEKO_PG_DATABASE`, `NEKO_PG_SSLMODE` | The OpenNeko database. Also for the setup jobs. Secret. |
-| `OPENNEKO_SETUP_KEY` | The key of the first setup. At least 32 characters. While sign-in is off, web lets in only a person who enters this key on the setup key page, and web does not start without it. When sign-in is on, the key gives no access. Secret. |
+| `OPENNEKO_SETUP_KEY` | The key of the first setup. At least 32 characters. Until the first administrator signs in, web lets in only a person who enters this key on the setup key page, and web does not start without it. Routes that check their own caller need no key: see [INSTALL.md](INSTALL.md). Secret. |
 | `OPENNEKO_SECRET_KEY` | The install's secret key. It seals the saved settings. Use the same value at each start. Also for the setup jobs. Secret. |
 | `OPENNEKO_STATE_STORE` | `shared` keeps the saved settings in Postgres and the agent and DeepORG folders in `OPENNEKO_STATE_BUCKET`. Empty or `local` keeps them on the local disk. |
 | `OPENNEKO_STATE_STORE_ALLOW_LOCAL` | `true` lets web start with the local store on a database that a shared install used. Without it, web refuses that start. |
@@ -196,15 +196,16 @@ With `OPENNEKO_STATE_STORE=shared`:
   install keeps everyone out until sign-in is on. The person who installs
   reads the setup key from the secret store, opens the address and enters
   the key. Web then sets a signed cookie for 2 hours. The first setup asks
-  for sign-in before anything else. When sign-in is on, the setup key gives
-  no access, and the person signs in as the administrator. Web answers a
-  wrong key after one second, and never locks out the correct key. At most
-  64 wrong keys wait at once; web refuses the others at once. The audit log
+  for sign-in before anything else. The setup key works until the first
+  administrator signs in through the provider. Web answers a wrong key
+  after one second, and never locks out the correct key. When 64 wrong keys
+  already wait, web refuses the next wrong key at once. The audit log
   records each correct key, and the wrong keys of each address once in 10
   minutes. A laptop install that listens on 127.0.0.1 needs no setup
-  key for requests from the same computer. A Docker install that
-  `openneko start` runs publishes web on 127.0.0.1 until sign-in is on, so
-  the same rule applies.
+  key for local requests. It makes its own key for the other requests, and
+  `openneko setup-key` shows it. A Docker install that `openneko start`
+  runs publishes web on 127.0.0.1 until sign-in is on, so the same rule
+  applies.
 - **Sign-in when the settings cannot be read**: when web cannot read the
   saved settings at run time, each page and API call that needs sign-in
   gets the answer 503. The sign-in check never opens on an error.
