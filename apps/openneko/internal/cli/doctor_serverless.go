@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/open-neko/neko/apps/openneko/internal/config"
+	"github.com/open-neko/neko/apps/openneko/internal/statestore"
 	"github.com/open-neko/neko/apps/openneko/internal/webfront"
 )
 
@@ -33,8 +34,8 @@ func schedulerDoctor(out io.Writer, getenv func(string) string) bool {
 	if !set(config.DatabaseURLEnv) && !set("NEKO_PG_HOST") {
 		missing = append(missing, "no database is named: set "+config.DatabaseURLEnv+" or NEKO_PG_HOST")
 	}
-	if !set("NEKO_SECRET_KEY") {
-		missing = append(missing, "NEKO_SECRET_KEY is not set, so a new container makes a new key and cannot read the saved settings")
+	if !set("NEKO_SECRET_KEY") && !set(config.SecretKeyEnv) {
+		missing = append(missing, config.SecretKeyEnv+" is not set, so a new container makes a new key and cannot read the saved settings")
 	}
 	if !set("OPENNEKO_FILES_BUCKET") {
 		missing = append(missing, "OPENNEKO_FILES_BUCKET is not set, so user files stay on the container disk and are lost when the container stops")
@@ -50,11 +51,18 @@ func schedulerDoctor(out io.Writer, getenv func(string) string) bool {
 	} else {
 		fmt.Fprintln(out, "serverless: jobs run between requests; keep the processor on (Cloud Run: CPU always allocated) or set OPENNEKO_WEB_JOBS=false")
 	}
-	folders := []string{config.Dir(""), webfront.OrgFoldersRoot()}
-	if dir := webfront.GraphjinFolder(); dir != "" {
-		folders = append(folders, dir)
+	if state, err := statestore.FromEnv(getenv); err != nil {
+		fmt.Fprintf(out, "serverless: missing — %v\n", err)
+		missing = append(missing, err.Error())
+	} else if state.Shared {
+		fmt.Fprintf(out, "serverless: the saved settings are in the database, and skills, memory and uploads are in %s\n", state.Bucket.Bucket)
+	} else {
+		folders := []string{config.Dir(""), webfront.OrgFoldersRoot()}
+		if dir := webfront.GraphjinFolder(); dir != "" {
+			folders = append(folders, dir)
+		}
+		fmt.Fprintf(out, "serverless: set %s=shared, or keep these folders on one shared volume, or saved settings, skills, memory and uploads are lost: %s\n", statestore.ModeEnv, strings.Join(folders, ", "))
 	}
-	fmt.Fprintf(out, "serverless: keep these folders on one shared volume, or saved settings, skills, memory and uploads are lost: %s\n", strings.Join(folders, ", "))
 	if len(missing) == 0 {
 		fmt.Fprintln(out, "serverless: ready")
 	}
