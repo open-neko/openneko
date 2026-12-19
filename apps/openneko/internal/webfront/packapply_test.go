@@ -73,6 +73,7 @@ type applyFixture struct {
 
 func newApplyFixture(t *testing.T) *applyFixture {
 	f, wk, admin := packCatalogFront(t)
+	f.API.LookupHost = fakePackHosts(map[string]string{"slack.com": "93.184.216.36"})
 	t.Setenv("HOME", t.TempDir())
 	if err := os.WriteFile(filepath.Join(f.API.SecretsDir, "secret-key"), []byte("apply-test-key\n"), 0o600); err != nil {
 		t.Fatal(err)

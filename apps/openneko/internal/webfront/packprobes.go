@@ -9,6 +9,7 @@ import (
 	"maps"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"regexp"
 	"slices"
@@ -84,13 +85,18 @@ func packHostRefused(host string, allowPrivate bool) error {
 	return nil
 }
 
-// packHostLookup resolves the host of a pack source at install.
-var packHostLookup = net.DefaultResolver.LookupNetIP
+func (a *API) lookupHost() func(context.Context, string, string) ([]netip.Addr, error) {
+	if a.LookupHost != nil {
+		return a.LookupHost
+	}
+	return net.DefaultResolver.LookupNetIP
+}
 
 // packSourceHostsResolved resolves the host of each API and database source
 // of a pack and refuses it when any address breaks the rule of
-// packAddressRefused. A host that does not resolve passes.
-func packSourceHostsResolved(ctx context.Context, bundle *packs.Bundle, inputs map[string]any, secrets map[string]string, bindings map[string]string) error {
+// packAddressRefused. A host that does not resolve passes only when an
+// admin typed the whole host.
+func packSourceHostsResolved(ctx context.Context, lookup func(context.Context, string, string) ([]netip.Addr, error), bundle *packs.Bundle, inputs map[string]any, secrets map[string]string, bindings map[string]string) error {
 	secrets = packTemplateSecrets(bundle, secrets)
 	for _, art := range bundle.Artifacts {
 		if art.Kind != packs.KindSource || bindings[art.Key] != "" {
@@ -117,9 +123,12 @@ func packSourceHostsResolved(ctx context.Context, bundle *packs.Bundle, inputs m
 		if host == "" || net.ParseIP(host) != nil {
 			continue
 		}
-		addrs, err := packHostLookup(ctx, "ip", host)
+		addrs, err := lookup(ctx, "ip", host)
 		if err != nil {
-			continue
+			if allowPrivate {
+				continue
+			}
+			return fmt.Errorf("OpenNeko cannot find the address %s of the pack source %s. Check the address in the pack settings, then install again.", host, packString(source["name"]))
 		}
 		for _, addr := range addrs {
 			if err := packAddressRefused(net.IP(addr.Unmap().AsSlice()), allowPrivate); err != nil {

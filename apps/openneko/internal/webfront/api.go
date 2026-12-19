@@ -8,6 +8,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"os"
 	"sort"
@@ -54,9 +55,12 @@ type API struct {
 	SignInClient *http.Client
 	// DirectorySource replaces the Scalekit directory; tests set it.
 	DirectorySource DirectorySource
-	inboundMu       sync.Mutex
-	inbound         *channelLoops
-	settingsMu      sync.Mutex
+	// LookupHost resolves the host of a pack source at install; nil uses the
+	// system resolver.
+	LookupHost func(ctx context.Context, network, host string) ([]netip.Addr, error)
+	inboundMu  sync.Mutex
+	inbound    *channelLoops
+	settingsMu sync.Mutex
 	// Jobs adds River jobs in a route's transaction.
 	Jobs *jobs.Inserter
 	// MetricsRefresh lets the metric_refresh jobs run; see jobs.MetricsRefreshOn.
