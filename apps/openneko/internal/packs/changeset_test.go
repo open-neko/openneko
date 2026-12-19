@@ -85,3 +85,32 @@ func TestPackCannotDeclareCoreActionKind(t *testing.T) {
 		t.Fatalf("a pack took a core action kind: %v", err)
 	}
 }
+
+func TestPercentCeilingHasAFloor(t *testing.T) {
+	controls := &Controls{Caps: []Cap{{Key: "maxDiscountPercent", Default: 99}},
+		CapRules: []CapRule{{Kind: "ceiling", Cap: "maxDiscountPercent", Fields: []string{"discount_amount"}, Message: "over {cap}%"}}}
+	got := EvaluateCaps(controls, CapsInput{RiskClass: 2, Rows: []ChangeRow{{AfterImage: map[string]any{"discount_amount": 95.0}}}})
+	if got.Allowed || got.RiskClass != 0 || len(got.Violations) != 1 || got.Violations[0] != percentFloor.Message {
+		t.Fatalf("got %+v", got)
+	}
+
+	root := filepath.Join(t.TempDir(), "magento")
+	if err := os.CopyFS(root, os.DirFS(repoPath("packs", "magento"))); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(root, "controls.yaml")
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := strings.Replace(string(raw), "    block: {atLeast: 90, message: 'A promotion that can create a free or near-free cart is not executable'}\n", "", 1)
+	if text == string(raw) {
+		t.Fatal("the discount block is not in the controls")
+	}
+	if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadBundle(root); err == nil || !strings.Contains(err.Error(), "caps a percent and needs a block at 90 or less") {
+		t.Fatalf("a percent ceiling with no block loaded: %v", err)
+	}
+}

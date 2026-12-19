@@ -206,7 +206,9 @@ Each operation can declare:
 
 A `confirm` block has `ignore` (fields to skip), `map` (a value that the source
 shows under another name) and `rules`. Every rule must pass. With no rules, the
-record must contain every expected value.
+record must contain every expected value. When the body is a list, the record
+must contain each item only for an operation with a `lookup`. For any other
+operation, a list body does not confirm.
 
 | Rule | Passes when |
 |---|---|
@@ -283,6 +285,10 @@ missing, OpenNeko refuses to prepare the change.
 | `ceiling` | The largest new value of `fields`. With `block`, a value at or above `atLeast` stops the change (risk class 0) |
 | `date_span` | The days from `from` to `to`, after the new values of `merge` go over the old record. `required` is the text when `to` is empty |
 | `exposure` | The projected exposure that the request gives |
+
+A `ceiling` rule on a cap whose key ends in `Percent` must have a `block` with
+`atLeast` at 90 or less. OpenNeko also stops a change at 90 or more on such a
+cap, whatever the pack declares.
 
 A message can hold `{cap}`, and a `delta` message also `{delta}`. An automatic
 rule stops itself when it reaches its daily cap, and an administrator must turn

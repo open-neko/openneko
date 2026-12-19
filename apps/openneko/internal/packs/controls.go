@@ -189,6 +189,9 @@ func loadControls(root, rel string, m *Manifest) (*Controls, error) {
 		if !caps[rule.Cap] {
 			return nil, fmt.Errorf("invalid pack controls: capRules[%d].cap must name a declared cap", i)
 		}
+		if rule.Kind == "ceiling" && percentCap(rule.Cap) && (rule.Block == nil || rule.Block.AtLeast > percentFloor.AtLeast) {
+			return nil, fmt.Errorf("invalid pack controls: capRules[%d] caps a percent and needs a block at %s or less", i, numberText(percentFloor.AtLeast))
+		}
 	}
 	if c.AutoRules != nil && !caps[c.AutoRules.DailyCap] {
 		return nil, errors.New("invalid pack controls: autoRules.dailyCap must name a declared cap")

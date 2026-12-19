@@ -179,6 +179,13 @@ func capText(template string, values map[string]string) string {
 	return template
 }
 
+// percentFloor stops a change that sets a capped percent to 90 or more,
+// whatever the pack declares.
+var percentFloor = CapBlock{AtLeast: 90, Message: "A change of 90% or more cannot run. Make the change outside OpenNeko if you need it."}
+
+// percentCap reports a cap whose key names a percent, such as maxDiscountPercent.
+func percentCap(key string) bool { return strings.HasSuffix(key, "Percent") }
+
 func (r CapRule) applies(domain, operationID string) bool {
 	return (len(r.Domains) == 0 || slices.Contains(r.Domains, domain)) && !slices.Contains(r.SkipOperations, operationID)
 }
@@ -227,8 +234,12 @@ func EvaluateCaps(c *Controls, input CapsInput) CapEvaluation {
 			for _, row := range input.Rows {
 				values = append(values, numbersForKeys(row.AfterImage, rule.Fields...)...)
 			}
-			if rule.Block != nil && slices.ContainsFunc(values, func(v float64) bool { return v >= rule.Block.AtLeast }) {
-				violations = append(violations, rule.Block.Message)
+			block := rule.Block
+			if percentCap(rule.Cap) && (block == nil || block.AtLeast > percentFloor.AtLeast) {
+				block = &percentFloor
+			}
+			if block != nil && slices.ContainsFunc(values, func(v float64) bool { return v >= block.AtLeast }) {
+				violations = append(violations, block.Message)
 				riskClass = 0
 			} else if slices.ContainsFunc(values, func(v float64) bool { return v > caps[rule.Cap] }) {
 				violations = append(violations, capText(rule.Message, map[string]string{"cap": limit}))
