@@ -25,6 +25,7 @@ func newDoctorCmd() *cobra.Command {
 			out := cmd.OutOrStdout()
 			schedulerFailed := schedulerDoctor(out, os.Getenv)
 			if mode, _ := webfront.SchedulerMode(); mode == "external" {
+				stateSyncDoctor(cmd.Context(), out, os.Getenv)
 				if schedulerFailed {
 					return WithExit(1, nil)
 				}

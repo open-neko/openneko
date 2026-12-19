@@ -52,3 +52,11 @@ func TestSchedulerDoctor(t *testing.T) {
 		t.Fatal("the report prints the runner login")
 	}
 }
+
+func TestDoctorCountsTheSharedFilesPassedOver(t *testing.T) {
+	var out bytes.Buffer
+	writeSkippedLine(&out, map[string]string{"agents/org/a.md": "x", "deeporg/b.yml": "y"})
+	if !strings.Contains(out.String(), "2 shared file(s)") || !strings.Contains(out.String(), "agents/org/a.md") {
+		t.Fatalf("got %q", out.String())
+	}
+}

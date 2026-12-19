@@ -158,6 +158,11 @@ With `OPENNEKO_STATE_STORE=shared`:
   the saved settings. In shared mode web records the mode in the database.
   A later start without `OPENNEKO_STATE_STORE=shared` then stops with a
   plain message.
+- **A file that cannot be written**: when a copy cannot write a shared file
+  (the bucket lost its content, the content does not match, or a folder
+  stands at its path), the copy passes over that file and goes on. It
+  still sends its own changes. `openneko doctor` and the diagnosis report
+  give the count.
 - **Sign-in when the settings cannot be read**: when web cannot read the
   saved settings at run time, each page and API call that needs sign-in
   gets the answer 503. The sign-in check never opens on an error.

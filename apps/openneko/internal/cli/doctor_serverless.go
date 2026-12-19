@@ -1,13 +1,17 @@
 package cli
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"net/url"
+	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/open-neko/neko/apps/openneko/internal/config"
+	"github.com/open-neko/neko/apps/openneko/internal/db"
 	"github.com/open-neko/neko/apps/openneko/internal/runnerlink"
 	"github.com/open-neko/neko/apps/openneko/internal/statestore"
 	"github.com/open-neko/neko/apps/openneko/internal/webfront"
@@ -79,4 +83,46 @@ func schedulerDoctor(out io.Writer, getenv func(string) string) bool {
 		fmt.Fprintln(out, "serverless: ready")
 	}
 	return len(missing) > 0
+}
+
+// stateSyncDoctor reports the shared files that a copy of web could not
+// write and passed over.
+func stateSyncDoctor(ctx context.Context, out io.Writer, getenv func(string) string) {
+	if state, err := statestore.FromEnv(getenv); err != nil || !state.Shared {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	conn, err := defaultConn()
+	if err != nil {
+		return
+	}
+	pool, err := db.Open(ctx, conn, "openneko doctor", nil)
+	if err != nil {
+		fmt.Fprintf(out, "serverless: the shared files cannot be checked: %v\n", err)
+		return
+	}
+	defer pool.Close()
+	skipped, err := statestore.SkippedFiles(ctx, pool)
+	if err != nil {
+		fmt.Fprintf(out, "serverless: the shared files cannot be checked: %v\n", err)
+		return
+	}
+	writeSkippedLine(out, skipped)
+}
+
+func writeSkippedLine(out io.Writer, skipped map[string]string) {
+	if len(skipped) == 0 {
+		fmt.Fprintln(out, "serverless: every shared file is in step")
+		return
+	}
+	names := make([]string, 0, len(skipped))
+	for name := range skipped {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	if len(names) > 5 {
+		names = names[:5]
+	}
+	fmt.Fprintf(out, "serverless: %d shared file(s) could not be written on a copy of web and were passed over, for example %s\n", len(skipped), strings.Join(names, ", "))
 }

@@ -22,6 +22,7 @@ import (
 	"github.com/open-neko/neko/apps/openneko/internal/jobs"
 	"github.com/open-neko/neko/apps/openneko/internal/llm"
 	"github.com/open-neko/neko/apps/openneko/internal/releasefeed"
+	"github.com/open-neko/neko/apps/openneko/internal/statestore"
 )
 
 const diagnosisProbeTimeout = 3 * time.Second
@@ -43,6 +44,7 @@ func (a *API) Diagnosis(ctx context.Context, orgID string, salt []byte, now time
 	a.diagnosisDatabase(ctx, rep)
 	a.diagnosisRoles(ctx, rep, orgID)
 	a.diagnosisScheduler(ctx, rep, now)
+	a.diagnosisSharedFolders(ctx, rep)
 	a.diagnosisPacks(ctx, rep, orgID)
 	a.diagnosisJobs(ctx, rep, now)
 	a.diagnosisProviders(ctx, rep, orgID)
@@ -162,6 +164,18 @@ func (a *API) diagnosisScheduler(ctx context.Context, rep *diagreport.Report, no
 	} else if schedulerExternal() {
 		rep.Add(s, "last tick", "no tick yet")
 	}
+}
+
+func (a *API) diagnosisSharedFolders(ctx context.Context, rep *diagreport.Report) {
+	if a.Shared == nil {
+		return
+	}
+	skipped, err := statestore.SkippedFiles(ctx, a.DB)
+	if err != nil {
+		rep.Add("OpenNeko", "shared files passed over", "cannot read")
+		return
+	}
+	rep.Addf("OpenNeko", "shared files passed over", "%d", len(skipped))
 }
 
 func (a *API) diagnosisPacks(ctx context.Context, rep *diagreport.Report, orgID string) {

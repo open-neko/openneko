@@ -47,8 +47,9 @@ type Folders struct {
 	Store fstable.Backend
 	List  []Folder
 
-	mu    sync.Mutex
-	state map[string]*folderState
+	mu      sync.Mutex
+	state   map[string]*folderState
+	skipped map[string]bool
 }
 
 type folderState struct {
@@ -62,16 +63,20 @@ type mark struct {
 	sum  string
 }
 
-// Moved counts what one pass got or sent.
+// Moved counts what one pass got or sent. Skipped counts the files that a
+// pull could not write and passed over.
 type Moved struct {
 	Files   int
 	Removed int
+	Skipped int
 	Bytes   int64
 }
 
 func (m *Moved) add(o Moved) {
-	m.Files, m.Removed, m.Bytes = m.Files+o.Files, m.Removed+o.Removed, m.Bytes+o.Bytes
+	m.Files, m.Removed, m.Skipped, m.Bytes = m.Files+o.Files, m.Removed+o.Removed, m.Skipped+o.Skipped, m.Bytes+o.Bytes
 }
+
+var errBadRow = errors.New("the file cannot be written here")
 
 func (f *Folders) folder(name string) *folderState {
 	if f.state == nil {
@@ -86,13 +91,11 @@ func (f *Folders) folder(name string) *folderState {
 }
 
 // Sync gets the changes of the other copies, then sends the local changes.
+// A failed pull does not stop the send.
 func (f *Folders) Sync(ctx context.Context) (got, sent Moved, err error) {
-	got, err = f.Pull(ctx)
-	if err != nil {
-		return got, sent, err
-	}
-	sent, err = f.Push(ctx)
-	return got, sent, err
+	got, pullErr := f.Pull(ctx)
+	sent, pushErr := f.Push(ctx)
+	return got, sent, errors.Join(pullErr, pushErr)
 }
 
 // Pull writes into the local folders each change that another copy sent
@@ -135,10 +138,15 @@ func (f *Folders) pull(ctx context.Context, fo Folder) (Moved, error) {
 		return Moved{}, err
 	}
 	var moved Moved
+	skip := func(r fileRow, err error) {
+		moved.Skipped++
+		st.seen = r.seq
+		f.noteSkipped(ctx, fo.Name, r.path, err)
+	}
 	for _, r := range list {
 		local, ok := localPath(fo.Root, r.path)
 		if !ok {
-			st.seen = r.seq
+			skip(r, errors.New("the path leaves the folder"))
 			continue
 		}
 		known, had := st.files[r.path]
@@ -147,7 +155,8 @@ func (f *Folders) pull(ctx context.Context, fo Folder) (Moved, error) {
 		if exists && (!had || info.Size() != known.size || !info.ModTime().Equal(known.mod)) {
 			sum, err := fileSum(local)
 			if err != nil {
-				return moved, err
+				skip(r, err)
+				continue
 			}
 			st.seen = r.seq
 			if sum == r.sum {
@@ -162,7 +171,8 @@ func (f *Folders) pull(ctx context.Context, fo Folder) (Moved, error) {
 		if r.deleted {
 			if exists {
 				if err := os.Remove(local); err != nil && !errors.Is(err, fs.ErrNotExist) {
-					return moved, err
+					skip(r, err)
+					continue
 				}
 				moved.Removed++
 			}
@@ -175,9 +185,14 @@ func (f *Folders) pull(ctx context.Context, fo Folder) (Moved, error) {
 			continue
 		}
 		m, err := f.fetch(ctx, local, r)
+		if errors.Is(err, errBadRow) {
+			skip(r, err)
+			continue
+		}
 		if err != nil {
 			return moved, fmt.Errorf("%s: %w", r.path, err)
 		}
+		f.clearSkipped(ctx, fo.Name, r.path)
 		st.files[r.path] = m
 		moved.Files++
 		moved.Bytes += r.size
@@ -188,16 +203,19 @@ func (f *Folders) pull(ctx context.Context, fo Folder) (Moved, error) {
 
 func (f *Folders) fetch(ctx context.Context, local string, r fileRow) (mark, error) {
 	body, _, err := f.Store.Get(ctx, blobKey(r.sum))
+	if errors.Is(err, fstable.ErrNotFound) {
+		return mark{}, fmt.Errorf("%w: the bucket does not hold its content", errBadRow)
+	}
 	if err != nil {
 		return mark{}, err
 	}
 	defer body.Close()
 	if err := os.MkdirAll(filepath.Dir(local), 0o755); err != nil {
-		return mark{}, err
+		return mark{}, fmt.Errorf("%w: %w", errBadRow, err)
 	}
 	tmp, err := os.CreateTemp(filepath.Dir(local), tempPrefix+"*")
 	if err != nil {
-		return mark{}, err
+		return mark{}, fmt.Errorf("%w: %w", errBadRow, err)
 	}
 	defer os.Remove(tmp.Name())
 	h := sha256.New()
@@ -209,11 +227,11 @@ func (f *Folders) fetch(ctx context.Context, local string, r fileRow) (mark, err
 		return mark{}, err
 	}
 	if hex.EncodeToString(h.Sum(nil)) != r.sum {
-		return mark{}, errors.New("the bucket holds other content than the database names")
+		return mark{}, fmt.Errorf("%w: the bucket holds other content than the database names", errBadRow)
 	}
 	_ = os.Chmod(tmp.Name(), fs.FileMode(r.mode)&fs.ModePerm)
 	if err := os.Rename(tmp.Name(), local); err != nil {
-		return mark{}, err
+		return mark{}, fmt.Errorf("%w: %w", errBadRow, err)
 	}
 	info, err := os.Stat(local)
 	if err != nil {
@@ -382,7 +400,11 @@ func (f *Folders) Run(ctx context.Context, every time.Duration, kick <-chan stru
 		case <-tick.C:
 		case <-kick:
 		}
-		if _, _, err := f.Sync(ctx); err != nil && ctx.Err() == nil {
+		got, _, err := f.Sync(ctx)
+		if got.Skipped > 0 {
+			logf("openneko web: %d shared file(s) could not be written here and were passed over; see the diagnosis report", got.Skipped)
+		}
+		if err != nil && ctx.Err() == nil {
 			if msg := err.Error(); msg != lastErr {
 				logf("openneko web: the shared folders are not in step: %v", err)
 				lastErr = msg

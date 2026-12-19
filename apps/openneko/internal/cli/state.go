@@ -75,6 +75,9 @@ func startSharedState(ctx context.Context, pool *pgxpool.Pool, out io.Writer) (*
 		return nil, err
 	}
 	fmt.Fprintf(out, "openneko web: the saved settings are in the database; got %d shared file(s), %s, from the bucket\n", got.Files, sizeText(got.Bytes))
+	if got.Skipped > 0 {
+		fmt.Fprintf(out, "openneko web: %d shared file(s) could not be written here and were passed over; openneko doctor lists them\n", got.Skipped)
+	}
 	s := &sharedState{store: store, kick: make(chan struct{}, 1), done: make(chan struct{})}
 	go func() {
 		defer close(s.done)
