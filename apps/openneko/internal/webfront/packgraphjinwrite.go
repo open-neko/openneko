@@ -203,7 +203,7 @@ func assertPackShadowsNoTable(requested, discovered []any, owned, ownedSources m
 			table := d.(*jsObj)
 			source := jsStr(table.vals["source"])
 			if strings.EqualFold(jsStr(table.vals["name"]), name) && !strings.EqualFold(source, own) && !foldedHas(ownedSources, source) {
-				return fmt.Errorf("DeepORG table %s already exists in source %s and is not owned by this pack", name, source)
+				return fmt.Errorf("the data source %s already reads the table %s. This pack needs its own data source for that table. Remove the data source %s in Data, then install the pack again", source, name, source)
 			}
 		}
 	}

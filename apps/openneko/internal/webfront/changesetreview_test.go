@@ -340,7 +340,7 @@ func TestPackTableOwnershipCountsDiscoveredTables(t *testing.T) {
 	}
 	doc := []byte("tables: []\n")
 	in := packGraphjinUpdate{update: jsObjOf("tables", []any{jsObjOf("name", "customers", "source", "pack_api")}), ownedTables: map[string]bool{}, discovered: discovered}
-	if _, err := packDocument(doc, in); err == nil || !strings.Contains(err.Error(), "already exists in source main") {
+	if _, err := packDocument(doc, in); err == nil || !strings.Contains(err.Error(), "the data source main already reads the table") {
 		t.Errorf("stored config: %v", err)
 	}
 	srv.Close()

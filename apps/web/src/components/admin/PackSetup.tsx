@@ -215,7 +215,7 @@ export default function PackSetup({ packId, variant = "settings", onChanged, onD
       setOperation("configure");
     } catch (error) {
       setReview(null);
-      fail(error, "The pack could not be applied. Share the error details with the pack author, then review the corrected pack again.");
+      fail(error, "The pack could not be applied. Read the reason below, correct it, then review the pack again.");
       const response = await fetch(`/api/v1/admin/packs/${encodeURIComponent(packId)}/status`, { cache: "no-store" }).catch(() => null);
       if (response?.ok) setStatus(await response.json() as Status);
       await onChanged?.();
