@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/open-neko/neko/apps/openneko/internal/config"
+	"github.com/open-neko/neko/apps/openneko/internal/runnerlink"
 	"github.com/open-neko/neko/apps/openneko/internal/statestore"
 	"github.com/open-neko/neko/apps/openneko/internal/webfront"
 )
@@ -50,6 +51,17 @@ func schedulerDoctor(out io.Writer, getenv func(string) string) bool {
 		fmt.Fprintln(out, "serverless: jobs run inside each scheduler call; give the call a time limit above the longest agent run")
 	} else {
 		fmt.Fprintln(out, "serverless: jobs run between requests; keep the processor on (Cloud Run: CPU always allocated) or set OPENNEKO_WEB_JOBS=false")
+	}
+	if runner := strings.TrimSpace(getenv(runnerlink.URLEnv)); runner == "" {
+		fmt.Fprintf(out, "serverless: agent turns run beside web; set %s to use a runner service\n", runnerlink.URLEnv)
+	} else if u, err := url.Parse(runner); err != nil || u.Host == "" {
+		missing = append(missing, runnerlink.URLEnv+" is not an address, so agent turns fail")
+		fmt.Fprintf(out, "serverless: missing — %s\n", missing[len(missing)-1])
+	} else if !set(runnerlink.SecretEnv) && !set(runnerlink.SecretEnv+"_FILE") {
+		missing = append(missing, runnerlink.SecretEnv+" is not set, so the runner service refuses the agent turns")
+		fmt.Fprintf(out, "serverless: missing — %s\n", missing[len(missing)-1])
+	} else {
+		fmt.Fprintf(out, "serverless: agent turns run in the runner service at %s://%s\n", u.Scheme, u.Host)
 	}
 	if state, err := statestore.FromEnv(getenv); err != nil {
 		fmt.Fprintf(out, "serverless: missing — %v\n", err)

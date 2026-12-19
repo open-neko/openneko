@@ -34,4 +34,21 @@ func TestSchedulerDoctor(t *testing.T) {
 	if strings.Contains(out.String(), "postgres://") {
 		t.Fatal("the report prints the database address")
 	}
+	if !strings.Contains(out.String(), "agent turns run beside web") {
+		t.Errorf("the report names no runner mode: %q", out.String())
+	}
+
+	env["OPENNEKO_RUNNER_URL"] = "https://user:pw@runner.internal/path"
+	out.Reset()
+	if !schedulerDoctor(&out, func(name string) string { return env[name] }) || !strings.Contains(out.String(), "OPENNEKO_RUNNER_SECRET is not set") {
+		t.Fatalf("a runner service with no secret passed: %q", out.String())
+	}
+	env["OPENNEKO_RUNNER_SECRET"] = "s"
+	out.Reset()
+	if schedulerDoctor(&out, func(name string) string { return env[name] }) || !strings.Contains(out.String(), "agent turns run in the runner service at https://runner.internal\n") {
+		t.Fatalf("a runner service failed: %q", out.String())
+	}
+	if strings.Contains(out.String(), "pw") {
+		t.Fatal("the report prints the runner login")
+	}
 }
