@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/open-neko/neko/apps/openneko/internal/packs"
+	"github.com/open-neko/neko/apps/openneko/internal/releasefeed"
 )
 
 func servicePackZip(t *testing.T, mutate func(name string, data []byte) []byte) string {
@@ -254,9 +255,13 @@ func TestPackStatus(t *testing.T) {
 	}
 	seed(t, f.API.DB, `insert into pack_install (org_id, pack_id, version, status, manifest_hash, config)
 		values ('org', 'resend', '0.1.0', 'planning', 'h', '{"_definitionOnly":true,"_runtime":{"readiness":["email"]}}')`)
+	bundled, err := packBundle("org", "resend", "")
+	if err != nil || !releasefeed.NewerThan(bundled.Manifest.Metadata.Version, "0.1.0") {
+		t.Fatalf("the bundled resend pack must be newer than 0.1.0: %v", err)
+	}
 	w = call(f, "GET", "/api/v1/admin/packs/resend/status", "", admin)
 	want = `{"packId":"resend","version":"0.1.0","status":"planning","readiness":{"setup":{"status":"blocked","reason":"configuration_required"},` +
-		`"email":{"status":"blocked","reason":"pack_not_active"}},"installedAt":null,"lastError":null,"configuration":{"required":true,"inputs":{},"sourceBindings":{}}}`
+		`"email":{"status":"blocked","reason":"pack_not_active"}},"availableVersion":"` + bundled.Manifest.Metadata.Version + `","installedAt":null,"lastError":null,"configuration":{"required":true,"inputs":{},"sourceBindings":{}}}`
 	if w.Code != 200 || w.Body.String() != want {
 		t.Errorf("definition only:\n got %d %s\nwant %s", w.Code, w.Body.String(), want)
 	}

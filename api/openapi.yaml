@@ -3474,6 +3474,7 @@ paths:
                   version: {}
                   status: {}
                   readiness: {}
+                  availableVersion: {}
                   installedAt: {}
                   lastError: {}
                   configuration: {}

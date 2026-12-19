@@ -16,6 +16,7 @@ import (
 
 	"github.com/open-neko/neko/apps/openneko/internal/config"
 	"github.com/open-neko/neko/apps/openneko/internal/packs"
+	"github.com/open-neko/neko/apps/openneko/internal/releasefeed"
 )
 
 var packFailureNextStep = map[string]string{
@@ -394,6 +395,9 @@ func (a *API) packStatus(ctx context.Context, orgID, packID string) (*jsObj, err
 	out.set("version", version)
 	out.set("status", status)
 	out.set("readiness", readiness)
+	if bundle, err := packBundle(orgID, packID, ""); err == nil && bundle.Upload == nil && releasefeed.NewerThan(bundle.Manifest.Metadata.Version, version) {
+		out.set("availableVersion", bundle.Manifest.Metadata.Version)
+	}
 	if bundle, err := packBundle(orgID, packID, ""); err == nil && bundle.Controls != nil {
 		hints := &jsObj{vals: map[string]any{}}
 		for _, capability := range readiness.ordered() {
