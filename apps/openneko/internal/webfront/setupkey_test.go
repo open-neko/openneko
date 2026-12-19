@@ -46,7 +46,7 @@ func TestReachableInstallWithoutSignInNeedsTheSetupKey(t *testing.T) {
 	if w := call(f, "GET", "/admin/settings", "", nil); w.Code != http.StatusFound || !strings.HasPrefix(w.Header().Get("Location"), SetupKeyPage+"?returnTo=") {
 		t.Fatalf("page with no key: %d %q", w.Code, w.Header().Get("Location"))
 	}
-	for _, p := range []string{"/api/v1/auth/session", "/api/v1/admin/signin/status", "/api/v1/sso/setup/status", "/api/v1/hooks/x"} {
+	for _, p := range []string{"/api/v1/auth/session", "/api/v1/admin/signin/status", "/api/v1/sso/setup/status", "/api/v1/integrations/connect/x/start", "/api/v1/pack-accounts/p/k", "/api/v1/mcp"} {
 		if w := call(f, "GET", p, "", nil); w.Code != http.StatusUnauthorized || !strings.Contains(w.Body.String(), "setup key") {
 			t.Errorf("%s with no key: %d %s", p, w.Code, w.Body.String())
 		}
@@ -495,5 +495,40 @@ func TestSetupCookieEndsWhenSignInStopsForAnyReason(t *testing.T) {
 	f.Gate.Reset()
 	if again := f.Gate.Status(t.Context()).SignInStamp; again != status.SignInStamp {
 		t.Fatalf("a second answer stamps again: %q %q", again, status.SignInStamp)
+	}
+}
+
+func TestPersonFreeRoutes(t *testing.T) {
+	for target, want := range map[string]bool{
+		"/api/v1/hooks/wf-1":                         true,
+		"/api/v1/hooks/wf-1/result/run-1":            true,
+		"/api/v1/hooks/packs/shop":                   true,
+		"/api/v1/channels/telegram/inbound":          true,
+		"/api/channels/slack/inbound":                true,
+		"/api/v1/workflows/wf-1/runs":                true,
+		"/api/v1/workflows/wf-1/runs/run-1/artifact": true,
+		"/api/v1/integrations/connect/x/callback":    true,
+		"/api/v1/pack-accounts/p/k/callback":         true,
+		"/api/v1/auth/callback":                      true,
+		"/.well-known/oauth-authorization-server":    true,
+		"/api/v1/auth/session":                       false,
+		"/api/v1/auth/device/approve":                false,
+		"/api/v1/sso/setup/status":                   false,
+		"/api/v1/integrations/connect/x/start":       false,
+		"/api/v1/pack-accounts/p/k":                  false,
+		"/api/v1/pack-accounts/p/k/start":            false,
+		"/api/v1/workflows/wf-1/manual-runs":         false,
+		"/api/v1/channels/telegram":                  false,
+		"/api/v1/mcp":                                false,
+		"/signin":                                    false,
+	} {
+		if got := personFreeRoute(httptest.NewRequest("GET", target, nil)); got != want {
+			t.Errorf("%s: got %v", target, got)
+		}
+	}
+	door := httptest.NewRequest("POST", "/api/v1/mcp", nil)
+	door.Header.Set("Authorization", "Bearer onk_pak_0123456789ab_"+strings.Repeat("x", 43))
+	if !personFreeRoute(door) {
+		t.Error("the door with a pack access key")
 	}
 }

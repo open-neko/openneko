@@ -86,7 +86,8 @@ or OPENNEKO_APP_URL, and sign-in is off, web lets in only a person who enters
 OPENNEKO_SETUP_KEY (at least 32 characters) on the setup key page, and refuses
 to start when the key is not set. On a loopback address, a request from this
 computer to a loopback host with no proxy header passes; every other request
-needs the key. Once sign-in is on, the key grants nothing. In a container,
+needs the key. A webhook, a pack event, the pack door with an access key and
+an account connection callback check their own caller and need no key. Once sign-in is on, the key grants nothing. In a container,
 OPENNEKO_WEB_PUBLISHED_ADDRESS names the host address that Docker publishes
 web on. The demo (OPENNEKO_STACK_MODE=demo) on a loopback address stays open
 to every request.

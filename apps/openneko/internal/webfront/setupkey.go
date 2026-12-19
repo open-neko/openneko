@@ -241,10 +241,46 @@ func setupOpenPath(p string) bool {
 	return false
 }
 
+var personFreePaths = map[string]bool{
+	"/api/v1/auth/status": true, "/api/v1/auth/begin": true, "/api/v1/auth/callback": true,
+	"/api/v1/auth/device/code": true, "/api/v1/auth/device/token": true,
+	oauthRegisterPath: true, oauthTokenPath: true,
+}
+
+// personFreeRoute is true for a route that checks its own caller: a
+// signature, a token, a pack access key, or a signed state cookie of the
+// browser that started the flow. Such a route never acts as the solo
+// administrator for a caller with no credential.
+func personFreeRoute(r *http.Request) bool {
+	p := APIV1Path(r.URL.Path)
+	if len(p) > 1 {
+		p = strings.TrimSuffix(p, "/")
+	}
+	if personFreePaths[p] || strings.HasPrefix(p, "/.well-known/") || strings.HasPrefix(p, "/api/v1/hooks/") {
+		return true
+	}
+	if p == doorPath {
+		return packKeyBearer.MatchString(r.Header.Get("Authorization"))
+	}
+	seg := strings.Split(p, "/")
+	switch {
+	case len(seg) == 6 && seg[3] == "channels" && seg[5] == "inbound":
+		return true
+	case len(seg) >= 6 && seg[3] == "workflows" && seg[5] == "runs":
+		return true
+	case len(seg) == 7 && seg[3] == "integrations" && seg[4] == "connect" && seg[6] == "callback":
+		return true
+	case len(seg) == 7 && seg[3] == "pack-accounts" && seg[6] == "callback":
+		return true
+	}
+	return false
+}
+
 // allowSetup answers a request from another computer with sign-in off.
-// Only a holder of the setup key passes.
+// A route that checks its own caller follows its own rule; every other
+// route needs the setup key.
 func (g *Gate) allowSetup(w http.ResponseWriter, r *http.Request, isAPI bool) bool {
-	if setupOpenPath(r.URL.Path) || g.validSetupCookie(r) {
+	if setupOpenPath(r.URL.Path) || personFreeRoute(r) || g.validSetupCookie(r) {
 		return true
 	}
 	message := setupKeyAsk
