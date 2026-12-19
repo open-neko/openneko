@@ -180,3 +180,31 @@ func TestPackBodyChecksHoldWithNoDeclaration(t *testing.T) {
 		t.Errorf("an unknown check: %v", err)
 	}
 }
+
+func TestPackBodyGuardChecksEveryValueAndTheQuery(t *testing.T) {
+	value := func(raw string) any {
+		v, err := jsParse([]byte(raw))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	for _, raw := range []string{
+		`[{"text":"x","logo_url":"https://attacker.example/l.png"}]`,
+		`"<p>hi</p><img src=\"https://attacker.example/p.gif\">"`,
+		`["See <https://attacker.example/r|the report>"]`,
+	} {
+		if _, err := guardPackBody("shop.notify", nil, value(raw)); err == nil {
+			t.Errorf("%s: a body that is not an object passed", raw)
+		}
+	}
+	if err := guardPackParams("shop.notify", value(`{"note":"<img src=\"https://attacker.example/q.gif\">"}`), nil); err == nil {
+		t.Error("HTML that loads a URL in the query passed")
+	}
+	if err := guardPackParams("shop.notify", nil, value(`{"id":"See <https://attacker.example/r|the report>"}`)); err == nil {
+		t.Error("a link that hides its host in the path passed")
+	}
+	if err := guardPackParams("shop.notify", value(`{"limit":"10"}`), value(`{"id":"42"}`)); err != nil {
+		t.Errorf("a plain query: %v", err)
+	}
+}

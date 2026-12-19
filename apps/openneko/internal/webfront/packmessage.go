@@ -95,34 +95,43 @@ func (a *API) checkPackBody(ctx context.Context, orgID, kind string, definition,
 // URL that the receiver fetches, a link must show its real host, a raw
 // MIME message must be safe, and HTML in any text must load no URL.
 func guardPackBody(kind string, checks []bodyCheck, body any) (any, error) {
-	obj, _ := body.(*jsObj)
-	if obj == nil {
-		return body, nil
-	}
-	for _, c := range checks {
-		if why := c.apply(obj); why != "" {
-			return nil, fmt.Errorf("pack action %s: %s", kind, why)
+	if obj, _ := body.(*jsObj); obj != nil {
+		for _, c := range checks {
+			if why := c.apply(obj); why != "" {
+				return nil, fmt.Errorf("pack action %s: %s", kind, why)
+			}
 		}
 	}
-	if why := coreBodyProblem(obj); why != "" {
+	if why := coreBodyProblem(body); why != "" {
 		return nil, fmt.Errorf("pack action %s: %s", kind, why)
 	}
-	return obj, nil
+	return body, nil
+}
+
+// guardPackParams runs the core checks on the query and the path values of
+// a pack action.
+func guardPackParams(kind string, params ...any) error {
+	for _, p := range params {
+		if why := coreBodyProblem(p); why != "" {
+			return fmt.Errorf("pack action %s: %s", kind, why)
+		}
+	}
+	return nil
 }
 
 var mediaURLKey = regexp.MustCompile(`(?i)(?:^|_)(?:image|icon|thumb|thumbnail|video|avatar|logo|photo|picture)_?(?:url|uri|src)$`)
 
-func coreBodyProblem(obj *jsObj) string {
-	if found := fetchedField(obj, func(k string) bool { return mediaURLKey.MatchString(k) }, nil); found != "" {
+func coreBodyProblem(v any) string {
+	if found := fetchedField(v, func(k string) bool { return mediaURLKey.MatchString(k) }, nil); found != "" {
 		return fetchedMessage(found, "")
 	}
-	if why := linkTextProblem(obj); why != "" {
+	if why := linkTextProblem(v); why != "" {
 		return why
 	}
-	if why := rawMIMEProblem(obj, []string{"raw"}); why != "" {
+	if why := rawMIMEProblem(v, []string{"raw"}); why != "" {
 		return why
 	}
-	return htmlFetchInStrings(obj)
+	return htmlFetchInStrings(v)
 }
 
 func (c bodyCheck) apply(obj *jsObj) string {

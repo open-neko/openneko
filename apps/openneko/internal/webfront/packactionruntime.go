@@ -383,6 +383,11 @@ func (a *API) createActionRequestInGo(ctx context.Context, in *jsObj) (*jsObj, e
 		}
 		payloadObj.set("body", guarded)
 	}
+	if defErr == nil {
+		if err := guardPackParams(kind, payloadObj.vals["query"], payloadObj.vals["path"]); err != nil {
+			return nil, err
+		}
+	}
 
 	var minutesSaved *int
 	if v, ok := in.vals["minutesSaved"].(float64); ok {
@@ -617,6 +622,9 @@ func (a *API) executeDeclarativePackAction(ctx context.Context, req *actionReque
 		return nil, err
 	}
 	if bodyVal, err = a.checkPackBody(ctx, req.OrgID, req.Kind, action.Definition, bodyVal); err != nil {
+		return nil, err
+	}
+	if err := guardPackParams(req.Kind, queryObj, pathObj); err != nil {
 		return nil, err
 	}
 
