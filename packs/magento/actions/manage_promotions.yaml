@@ -56,7 +56,8 @@ adapter:
           unitBy: { field: simple_action, values: { by_percent: percent, buy_x_get_y: count } }
         discount_qty: { unit: count }
         discount_step: { unit: count }
-      bodyFields: &ruleFields [rule_id, name, store_labels, description, website_ids, customer_group_ids, from_date, to_date, uses_per_customer, is_active, condition, action_condition, stop_rules_processing, is_advanced, product_ids, sort_order, simple_action, discount_amount, discount_qty, discount_step, apply_to_shipping, times_used, is_rss, coupon_type, use_auto_generation, uses_per_coupon, simple_free_shipping, extension_attributes]
+      bodyFields: &ruleFields [rule_id, name, store_labels.store_id, store_labels.store_label, description, website_ids, customer_group_ids, from_date, to_date, uses_per_customer, is_active, stop_rules_processing, is_advanced, product_ids, sort_order, simple_action, discount_amount, discount_qty, discount_step, apply_to_shipping, times_used, is_rss, coupon_type, use_auto_generation, uses_per_coupon, simple_free_shipping]
+      noMoney: &ruleNoMoney [condition, action_condition, extension_attributes]
     sales_rule_update:
       operationId: magentoUpdateSalesRule
       confirm: *couponTypes
@@ -71,6 +72,7 @@ adapter:
       numericPathParams: [ruleId]
       units: *ruleAmounts
       bodyFields: *ruleFields
+      noMoney: *ruleNoMoney
     sales_rule_delete:
       operationId: magentoDeleteSalesRule
       effect: delete
@@ -85,6 +87,7 @@ adapter:
       numericPathParams: [ruleId]
       units: *ruleAmounts
       bodyFields: *ruleFields
+      noMoney: *ruleNoMoney
     coupons_generate:
       operationId: magentoGenerateCoupons
       mutationRoot: magento_operator_v2_magento_generate_coupons

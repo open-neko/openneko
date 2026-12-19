@@ -126,6 +126,7 @@ type changesetOperation struct {
 	Async             *changesetAsync          `json:"async"`
 	Units             map[string]changesetUnit `json:"units"`
 	BodyFields        []string                 `json:"bodyFields"`
+	NoMoney           []string                 `json:"noMoney"`
 }
 
 type changesetReceipt struct {
@@ -990,10 +991,13 @@ func jsFieldValues(v any, name string) []string {
 	return out
 }
 
-// changesetBodyShape refuses a body field that the operation does not list,
-// so that no money can travel in a field that core does not count.
+// changesetBodyShape refuses a body field that the operation does not
+// declare, so that no money can travel in a field that core does not count.
+// The shape covers the whole body: beside bodyKey, no field may travel. A
+// field that holds fields passes only when the operation declares its inner
+// fields, or names it in noMoney.
 func changesetBodyShape(op *changesetOperation, packName string, body any) error {
-	if len(op.BodyFields) == 0 {
+	if len(op.BodyFields) == 0 && len(op.NoMoney) == 0 {
 		return nil
 	}
 	if list, ok := body.([]any); ok {
@@ -1004,6 +1008,15 @@ func changesetBodyShape(op *changesetOperation, packName string, body any) error
 		}
 		return nil
 	}
+	if op.BodyKey != "" {
+		if o := asJSObj(body); o != nil {
+			for _, k := range o.ordered() {
+				if k != op.BodyKey {
+					return bodyFieldRefused(packName, k)
+				}
+			}
+		}
+	}
 	o := asJSObj(changesetExpectedAfterImage(op, body))
 	if o == nil {
 		return nil
@@ -1011,9 +1024,84 @@ func changesetBodyShape(op *changesetOperation, packName string, body any) error
 	if items, ok := o.vals["items"].([]any); ok && len(o.vals) == 1 {
 		return changesetBodyShape(op, packName, items)
 	}
+	return bodyShape{op: op, packName: packName}.check(o, "", "")
+}
+
+func bodyFieldRefused(packName, path string) error {
+	return fmt.Errorf("The %s change cannot carry the field %s. Leave it out and retry.", packName, path)
+}
+
+type bodyShape struct {
+	op       *changesetOperation
+	packName string
+}
+
+func (s bodyShape) declared(path string) bool {
+	return slices.Contains(s.op.BodyFields, path) || s.inner(path)
+}
+
+func (s bodyShape) inner(path string) bool {
+	return slices.ContainsFunc(s.op.BodyFields, func(f string) bool { return strings.HasPrefix(f, path+".") })
+}
+
+// listedMoney is false for a money field that counts only in named lists,
+// when it is not in one of them.
+func (s bodyShape) listedMoney(field, list string) bool {
+	u, ok := s.op.Units[field]
+	if !ok || len(u.In) == 0 {
+		return true
+	}
+	return slices.ContainsFunc(u.In, func(l changesetMoneyList) bool { return l.List == list })
+}
+
+func bodyScalar(v any) bool {
+	switch v.(type) {
+	case []any:
+		return false
+	}
+	return asJSObj(v) == nil
+}
+
+func (s bodyShape) check(o *jsObj, prefix, list string) error {
 	for _, k := range o.ordered() {
-		if !slices.Contains(op.BodyFields, k) {
-			return fmt.Errorf("The %s change cannot carry the field %s. Leave it out and retry.", packName, k)
+		path := k
+		if prefix != "" {
+			path = prefix + "." + k
+		}
+		if slices.Contains(s.op.NoMoney, path) {
+			continue
+		}
+		if !s.declared(path) || !s.listedMoney(k, list) {
+			return bodyFieldRefused(s.packName, path)
+		}
+		v := o.vals[k]
+		if inner := asJSObj(v); inner != nil {
+			if !s.inner(path) {
+				return bodyFieldRefused(s.packName, path)
+			}
+			if err := s.check(inner, path, ""); err != nil {
+				return err
+			}
+			continue
+		}
+		items, isList := v.([]any)
+		if !isList || !slices.ContainsFunc(items, func(item any) bool { return !bodyScalar(item) }) {
+			continue
+		}
+		if !s.inner(path) {
+			return bodyFieldRefused(s.packName, path)
+		}
+		for _, item := range items {
+			inner := asJSObj(item)
+			if inner == nil {
+				if !bodyScalar(item) {
+					return bodyFieldRefused(s.packName, path)
+				}
+				continue
+			}
+			if err := s.check(inner, path, k); err != nil {
+				return err
+			}
 		}
 	}
 	return nil

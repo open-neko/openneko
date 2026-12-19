@@ -56,7 +56,48 @@ adapter:
           in:
             - { list: custom_attributes, key: attribute_code, codes: [price, special_price, cost, msrp] }
             - { list: tier_prices }
-      bodyFields: &productFields [id, sku, name, attribute_set_id, price, status, visibility, type_id, created_at, updated_at, weight, extension_attributes, product_links, options, media_gallery_entries, tier_prices, custom_attributes]
+      bodyFields: &productFields
+        - id
+        - sku
+        - name
+        - attribute_set_id
+        - price
+        - status
+        - visibility
+        - type_id
+        - created_at
+        - updated_at
+        - weight
+        - extension_attributes.website_ids
+        - extension_attributes.category_links.position
+        - extension_attributes.category_links.category_id
+        - options.product_sku
+        - options.option_id
+        - options.title
+        - options.type
+        - options.sort_order
+        - options.is_require
+        - options.price
+        - options.price_type
+        - options.sku
+        - options.max_characters
+        - options.file_extension
+        - options.image_size_x
+        - options.image_size_y
+        - options.values.title
+        - options.values.sort_order
+        - options.values.price
+        - options.values.price_type
+        - options.values.sku
+        - options.values.option_type_id
+        - tier_prices.customer_group_id
+        - tier_prices.qty
+        - tier_prices.value
+        - tier_prices.extension_attributes.percentage_value
+        - tier_prices.extension_attributes.website_id
+        - custom_attributes.attribute_code
+        - custom_attributes.value
+      noMoney: &productNoMoney [extension_attributes.stock_item, product_links, media_gallery_entries]
     product_update:
       operationId: magentoUpdateProduct
       mutationRoot: magento_operator_v2_magento_update_product
@@ -70,6 +111,7 @@ adapter:
       entityIdField: sku
       units: *productMoney
       bodyFields: *productFields
+      noMoney: *productNoMoney
     product_bulk_update:
       operationId: magentoBulkUpdateProducts
       async:
@@ -92,6 +134,7 @@ adapter:
       resultMode: async_bulk
       units: *productMoney
       bodyFields: *productFields
+      noMoney: *productNoMoney
     product_delete:
       operationId: magentoDeleteProduct
       effect: delete
@@ -113,7 +156,7 @@ adapter:
       reversible: false
       units: &price
         price: { unit: money, currencyInput: magento.base_currency }
-      bodyFields: &prices [prices]
+      bodyFields: &prices [prices.sku, prices.price, prices.store_id, prices.price_from, prices.price_to, prices.price_type, prices.website_id, prices.customer_group, prices.quantity]
     special_prices_set:
       operationId: magentoSetSpecialPrices
       mutationRoot: magento_operator_v2_magento_set_special_prices

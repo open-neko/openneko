@@ -107,6 +107,7 @@ var (
 			opt("unitBy", strictObj(req("field", str(1)), req("values", record(str(1), changeUnit)))),
 			opt("in", array(strictObj(req("list", str(1)), opt("key", str(1)), opt("codes", array(str(1), 1))), 1))))),
 		opt("bodyFields", array(str(1), 1)),
+		opt("noMoney", array(str(1), 1)),
 	)
 	legacyKinds         = array(matches(regexp.MustCompile(`^[a-z][a-z0-9_]*$`), "must be a lowercase adapter name"), 1)
 	changesetActionRule = strictObj(append(baseFields,

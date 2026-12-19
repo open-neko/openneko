@@ -113,3 +113,35 @@ func TestChangesetBodyShapeRefusesAnUnlistedField(t *testing.T) {
 		t.Fatalf("got %v", err)
 	}
 }
+
+func TestChangesetBodyShapeCoversTheWholeBody(t *testing.T) {
+	op := &changesetOperation{
+		BodyKey:    "product",
+		BodyFields: []string{"sku", "extension_attributes.website_ids", "custom_attributes.attribute_code", "custom_attributes.value", "links.sku", "links.value", "group"},
+		NoMoney:    []string{"media_gallery_entries"},
+		Units: map[string]changesetUnit{"value": {Unit: "money", In: []changesetMoneyList{
+			{List: "custom_attributes", Key: "attribute_code", Codes: []string{"special_price"}},
+		}}},
+	}
+	for body, refused := range map[string]string{
+		`{"product":{"sku":"MB01","extension_attributes":{"website_ids":[1]},"custom_attributes":[{"attribute_code":"special_price","value":"5"}],"media_gallery_entries":[{"price":1,"x":{"y":2}}]}}`: "",
+		`{"product":{"sku":"MB01"},"extra":{"price":9999}}`:                                     "field extra",
+		`{"product":{"extension_attributes":{"bundle_product_options":[{"price":9}]}}}`:         "field extension_attributes.bundle_product_options",
+		`{"product":{"links":[{"sku":"a","value":"9999"}]}}`:                                    "field links.value",
+		`{"product":{"group":{"price":9999}}}`:                                                  "field group",
+		`{"product":{"group":[{"price":9999}]}}`:                                                "field group",
+		`{"product":{"custom_attributes":[{"attribute_code":"cost","value":"5","extra":"1"}]}}`: "field custom_attributes.extra",
+	} {
+		v, err := jsParse([]byte(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = changesetBodyShape(op, "Shop", v)
+		if refused == "" && err != nil {
+			t.Errorf("%s: %v", body, err)
+		}
+		if refused != "" && (err == nil || !strings.Contains(err.Error(), "cannot carry the "+refused+".")) {
+			t.Errorf("%s: got %v, want the %s refused", body, err, refused)
+		}
+	}
+}

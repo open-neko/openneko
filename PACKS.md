@@ -969,10 +969,23 @@ units:
   A keyed list pairs the items of the body and of the record by the key. An
   item that the body leaves out does not count.
 - An operation with a money unit must list `bodyFields`: the fields that its
-  body may hold, under `bodyKey` when the operation has one. OpenNeko refuses
-  a body with any other field, so no money can travel in a field that the
-  exposure and the daily limit do not count. Declare every money field that
-  these fields can hold.
+  body may hold, under `bodyKey` when the operation has one. Beside `bodyKey`,
+  the body holds no field. OpenNeko refuses a body with any other field, so no
+  money can travel in a field that the exposure and the daily limit do not
+  count. Declare every money field that these fields can hold.
+- A field that holds other fields, or a list of them, passes only when
+  `bodyFields` names its inner fields with a dot, such as
+  `tier_prices.qty` (a list counts as each of its items). A list of plain
+  values, such as `website_ids`, needs no inner fields.
+- `noMoney` names fields that carry no money, such as image lists. OpenNeko
+  does not check what is inside them, so name a field there only when no
+  amount can travel in it.
+- A money field with `in` passes only inside one of its lists.
+
+  ```yaml
+  bodyFields: [sku, price, tier_prices.qty, tier_prices.value]
+  noMoney: [media_gallery_entries]
+  ```
 - With no known currency, the card shows the plain number.
 
 A field with `unit: percent` and a new value of 90 or more stops the change,
@@ -2121,6 +2134,7 @@ The check also accepts an older form of an API action with one operation and
 | `async` | no | `idFields[]`, `statusPath`, `listFields[]`, `statusFields[]`, `terminal[]`, `success[]`; optional `timeoutSeconds` |
 | `units` | no | map of field to `{unit, currencyInput, currencyField, unitBy, in[]}`; `in` items are `{list, key, codes[]}` |
 | `bodyFields` | with a money unit | the only fields that the body may hold |
+| `noMoney` | no | fields that carry no money; OpenNeko does not check inside them |
 
 ### Probes file fields
 
