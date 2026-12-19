@@ -21,16 +21,60 @@ import (
 	"github.com/open-neko/neko/apps/openneko/internal/packs"
 )
 
-// packProbeClient reaches only the hosts of the pack's API sources. It
-// refuses link-local, multicast and unspecified addresses, so a probe cannot
-// read a cloud metadata service.
-var packProbeClient = guardedClient(func(ip net.IP) error {
+// packProbeClient checks each address after DNS, at connect time. It
+// always refuses link-local (cloud metadata), multicast and unspecified
+// addresses. It refuses loopback and private addresses unless the request's
+// context allows them; see withPackPrivateHosts.
+var packProbeClient = guardedContextClient(func(ctx context.Context, ip net.IP) error {
+	return packAddressRefused(ip, packPrivateHostsAllowed(ctx))
+})
+
+var cloudMetadataV6 = net.ParseIP("fd00:ec2::254")
+
+func packAddressRefused(ip net.IP, allowPrivate bool) error {
 	if v4 := ip.To4(); v4 != nil && v4[0] == 0 || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() ||
-		ip.IsInterfaceLocalMulticast() || ip.IsMulticast() || ip.IsUnspecified() {
+		ip.IsInterfaceLocalMulticast() || ip.IsMulticast() || ip.IsUnspecified() || ip.Equal(cloudMetadataV6) {
 		return errors.New("OpenNeko does not check a link-local, multicast or unspecified address " + ip.String())
 	}
+	if !allowPrivate && (ip.IsLoopback() || ip.IsPrivate() || sharedAddressSpace.Contains(ip)) {
+		return errors.New("OpenNeko does not reach the local or private address " + ip.String() + " that the pack sets. An admin can type a local address in the pack settings.")
+	}
 	return nil
-})
+}
+
+type packPrivateHostsKey struct{}
+
+// withPackPrivateHosts lets the requests of ctx reach a loopback or private
+// address. Allow it only for an address that an admin typed.
+func withPackPrivateHosts(ctx context.Context, allowed bool) context.Context {
+	return context.WithValue(ctx, packPrivateHostsKey{}, allowed)
+}
+
+func packPrivateHostsAllowed(ctx context.Context) bool {
+	allowed, _ := ctx.Value(packPrivateHostsKey{}).(bool)
+	return allowed
+}
+
+// packHostFromAdmin reports whether the base_url of an API source starts
+// with an input that the pack gives no default, so the host is the one that
+// an admin typed at install.
+func packHostFromAdmin(bundle *packs.Bundle, source map[string]any) bool {
+	raw := strings.TrimSpace(packString(source["base_url"]))
+	if !strings.HasPrefix(raw, "{{") {
+		return false
+	}
+	end := strings.Index(raw, "}}")
+	if end < 0 {
+		return false
+	}
+	key := strings.TrimSpace(raw[2:end])
+	for _, in := range bundle.Manifest.Inputs {
+		if in.Key == key {
+			return in.Default == nil
+		}
+	}
+	return false
+}
 
 type packProbeResult struct {
 	outputs  map[string]any
@@ -397,6 +441,7 @@ func (r *packProbeRun) httpProbe(ctx context.Context, probe packs.Probe) error {
 	if !probe.HTTP.Auth {
 		header = http.Header{}
 	}
+	ctx = withPackPrivateHosts(ctx, packHostFromAdmin(r.bundle, r.source(probe.Source)))
 	status, body, err := probeGet(ctx, r.client, base.String()+r.path(probe.HTTP.Path), header)
 	if err != nil {
 		return err
@@ -407,7 +452,7 @@ func (r *packProbeRun) httpProbe(ctx context.Context, probe packs.Probe) error {
 	value := any(status)
 	if probe.Match != "" {
 		match := regexp.MustCompile(probe.Match).FindString(string(body))
-		if match == "" {
+		if match == "" || len(match) > probeMatchLimit {
 			return r.message(probe, "match", "The check "+probe.ID+" got an unexpected reply.", nil)
 		}
 		if renamed, ok := probe.Rename[match]; ok {
@@ -492,6 +537,7 @@ func (r *packProbeRun) gate(ctx context.Context, gate packs.Gate) (*packGateResu
 	}
 	out := &packGateResult{parts: map[string]string{}}
 	authorized := len(header) > 0
+	ctx = withPackPrivateHosts(ctx, packHostFromAdmin(r.bundle, r.source(gate.Source)))
 	for _, part := range gate.Parts {
 		switch {
 		case part.EnabledInput != "" && !packTruthy(r.inputs.vals[part.EnabledInput]):
@@ -690,8 +736,9 @@ func sqlColumn(ctx context.Context, conn *sql.Conn, query string, args ...any) (
 // sqlRows reads rows as maps by column name. Integer and decimal columns
 // become numbers; other byte values become text.
 const (
-	probeRowLimit  = 1000
-	probeByteLimit = 1 << 20
+	probeRowLimit   = 1000
+	probeByteLimit  = 1 << 20
+	probeMatchLimit = 200
 )
 
 func sqlRows(ctx context.Context, conn *sql.Conn, query string, args ...any) ([]map[string]any, error) {

@@ -122,6 +122,10 @@ func TestMagentoReadBoundaries(t *testing.T) {
 	inventory := magentoPackOperation(t, "magentoSaveSourceItems")
 	body, _ := jsParse([]byte(`{"sourceItems":[{"sku":"sku-a","source_code":"warehouse","quantity":21,"status":1}]}`))
 	legacy := jsObjOf("searchCriteria[filter_groups][0][filters][0][value]", "wrong-sku")
+	if _, err := readChangesetEntity(ctx, rt, inventory, emptyJSObj(), legacy, body); err == nil || !strings.Contains(err.Error(), "does not reach the local or private address") {
+		t.Fatalf("a fixed local address: %v", err)
+	}
+	rt.privateHosts = true
 
 	got, err := readChangesetEntity(ctx, rt, inventory, emptyJSObj(), legacy, body)
 	if err != nil || jsGet(got, "quantity") != float64(21) {

@@ -333,6 +333,12 @@ purpose `graphjin_api_auth`. The installer supplies configuration and resolves
 secret references through the encrypted secret store. Keep credentials out of
 Git, archives, skills, and example payloads.
 
+Probes and change reads check the address of `base_url` after DNS, when they
+connect. They never reach a link-local address, such as a cloud metadata
+service. They reach a loopback or private address only when `base_url` starts
+with an input that has no `default`, so that an admin typed the address. A
+probe `match` keeps at most 200 characters.
+
 For OAuth, declare the connection and its credential references as described
 below. Packs do not implement callback handlers, token storage, or refresh code.
 

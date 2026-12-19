@@ -3,6 +3,7 @@ package webfront
 import (
 	"context"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -31,6 +32,32 @@ func TestPackProbeStaysOnTheDeclaredHost(t *testing.T) {
 	err := run.probe(context.Background(), magentoProbe(t, bundle, "magento-version"))
 	if err == nil || !strings.Contains(err.Error(), "sent the check to another address") || len(hosts) != 1 {
 		t.Errorf("redirect to another host: %v %v", err, hosts)
+	}
+
+	local := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, "Magento/2.4.7 "+strings.Repeat("x", 300))
+	}))
+	t.Cleanup(local.Close)
+	run = magentoProbeRun(t, bundle, map[string]any{"magento.base_url": local.URL}, nil, packProbeClient)
+	if err := run.probe(context.Background(), magentoProbe(t, bundle, "magento-version")); err != nil {
+		t.Errorf("a local address that an admin typed: %v", err)
+	}
+	long := magentoProbe(t, bundle, "magento-version")
+	long.Match, long.Rename, long.Messages = `Magento/.*`, nil, nil
+	if err := run.probe(context.Background(), long); err == nil || !strings.Contains(err.Error(), "unexpected reply") {
+		t.Errorf("a long match was kept: %v", err)
+	}
+	fixed := magentoTestBundle(t)
+	for i, art := range fixed.Artifacts {
+		if art.Record()["name"] == "magento_operator" {
+			source := maps.Clone(art.Record())
+			source["base_url"] = local.URL
+			fixed.Artifacts[i].Content = source
+		}
+	}
+	run = magentoProbeRun(t, fixed, map[string]any{}, nil, packProbeClient)
+	if err := run.probe(context.Background(), magentoProbe(t, fixed, "magento-version")); err == nil || !strings.Contains(err.Error(), "does not reach the local or private address") {
+		t.Errorf("a local address that the pack sets: %v", err)
 	}
 
 	for _, address := range []string{"169.254.169.254", "0.0.0.0", "224.0.0.1"} {

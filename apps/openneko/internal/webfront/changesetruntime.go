@@ -236,6 +236,7 @@ type changesetRuntime struct {
 	roles            map[string]string
 	receipt          *changesetReceipt
 	controls         *packs.Controls
+	privateHosts     bool
 }
 
 type changesetChangeRow struct {
@@ -513,6 +514,7 @@ func (a *API) loadChangesetRuntime(ctx context.Context, orgID string, pack *inst
 		roles:            def.Adapter.Roles,
 		receipt:          def.Adapter.Receipt,
 		controls:         pack.bundle.Controls,
+		privateHosts:     packHostFromAdmin(pack.bundle, source),
 	}, nil
 }
 
@@ -569,7 +571,7 @@ func changesetGet(ctx context.Context, rt *changesetRuntime, target string, time
 	if errBase != nil || errRead != nil || read.Scheme != base.Scheme || read.Host != base.Host || read.User != nil {
 		return 0, nil, fmt.Errorf("%s reads only from the address of its API source", rt.packName)
 	}
-	ctx, cancel := context.WithTimeout(ctx, timeout)
+	ctx, cancel := context.WithTimeout(withPackPrivateHosts(ctx, rt.privateHosts), timeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
 	if err != nil {
