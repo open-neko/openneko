@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/open-neko/neko/apps/openneko/internal/config"
@@ -101,4 +102,44 @@ func CheckKey(dir string) error {
 		return err
 	}
 	return errors.New("the shared state store needs the install's secret key at each start: set OPENNEKO_SECRET_KEY from the platform's secret store")
+}
+
+// AllowLocalEnv lets an install that the database marks as shared start
+// with the local store.
+const AllowLocalEnv = "OPENNEKO_STATE_STORE_ALLOW_LOCAL"
+
+const modeRow = "state_store"
+
+// MarkShared records in the database that this install keeps its state in
+// the shared stores.
+func MarkShared(ctx context.Context, pool *pgxpool.Pool) error {
+	_, err := pool.Exec(ctx, `insert into install_state (name, value) values ($1, '{"mode":"shared"}')
+		on conflict (name) do update set value = excluded.value, updated_at = now()`, modeRow)
+	return err
+}
+
+// CheckLocal refuses a start with the local store when the database marks
+// the install as shared, unless AllowLocalEnv is true.
+func CheckLocal(ctx context.Context, pool *pgxpool.Pool, getenv func(string) string) error {
+	var mode string
+	err := pool.QueryRow(ctx, `select coalesce(value->>'mode', '') from install_state where name = $1`, modeRow).Scan(&mode)
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && mode != "shared") {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("read the state store mode of this install: %w", err)
+	}
+	if strings.EqualFold(strings.TrimSpace(getenv(AllowLocalEnv)), "true") {
+		return nil
+	}
+	return fmt.Errorf("this install keeps its saved settings and folders in the shared stores, but %s is not shared: set %s=shared and %s; to start with the local store anyway, set %s=true", ModeEnv, ModeEnv, BucketEnv, AllowLocalEnv)
+}
+
+// Check reads and unseals the saved settings, so that a start with a key
+// that cannot open them stops at once.
+func (p *PGSecrets) Check() error {
+	if _, err := p.Load(""); err != nil {
+		return fmt.Errorf("the saved settings in the database cannot be opened, so OpenNeko does not start: check that OPENNEKO_SECRET_KEY is the key that sealed them: %w", err)
+	}
+	return nil
 }

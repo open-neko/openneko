@@ -242,8 +242,28 @@ func TestGateMarker(t *testing.T) {
 
 	fresh := newGate(t)
 	corruptSignInSecrets(t, fresh.SecretsDir)
-	if _, ok := run(fresh, "GET", "/chat", nil); !ok {
-		t.Error("secrets unreadable on an install that never had sign-in: the gate must stay open")
+	if w, ok := run(fresh, "GET", "/chat", nil); ok || w.Code != 503 {
+		t.Errorf("secrets unreadable and no marker: the gate must refuse, got %d", w.Code)
+	}
+	if w, ok := run(fresh, "GET", "/api/v1/work", nil); ok || w.Code != 503 || !strings.Contains(w.Body.String(), "cannot read its saved settings") {
+		t.Errorf("secrets unreadable, API: %d %q", w.Code, w.Body.String())
+	}
+	if !fresh.Status(context.Background()).Unknown {
+		t.Error("secrets unreadable: the status must be unknown")
+	}
+
+	off := newGate(t)
+	corruptSignInSecrets(t, off.SecretsDir)
+	if err := os.WriteFile(off.MarkerPath, []byte(`{"provider":null}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := run(off, "GET", "/admin/settings", nil); ok {
+		t.Error("secrets unreadable after sign-in was off: the gate must refuse")
+	}
+
+	newInstall := newGate(t)
+	if _, ok := run(newInstall, "GET", "/admin/settings", nil); !ok {
+		t.Error("a new install with no saved settings must reach the setup pages")
 	}
 
 	seedSignInSecrets(t, g.SecretsDir, `{"provider":null}`)
@@ -308,7 +328,7 @@ func TestGateDatabase(t *testing.T) {
 	g := newGate(t)
 	seedSignInSecrets(t, g.SecretsDir, liveScalekit)
 	g.DB = pool
-	if got := g.deviceUserID(ctx, "Bearer "+token("aaaaaaaaaaaa")); got != "member" {
+	if _, got, _ := g.Device(ctx, "Bearer "+token("aaaaaaaaaaaa")); got != "member" {
 		t.Errorf("valid device: %q", got)
 	}
 	var fresh bool
@@ -323,7 +343,7 @@ func TestGateDatabase(t *testing.T) {
 		"Bearer onk_dev_aaaaaaaaaaaa_" + strings.Repeat("B", 43),
 		"Basic " + token("aaaaaaaaaaaa"),
 	} {
-		if got := g.deviceUserID(ctx, auth); got != "" {
+		if _, got, _ := g.Device(ctx, auth); got != "" {
 			t.Errorf("%s: got %q", auth, got)
 		}
 	}
@@ -335,8 +355,40 @@ func TestGateDatabase(t *testing.T) {
 	if ok || w.Code != 403 {
 		t.Errorf("member device on an admin route: %d", w.Code)
 	}
-	if !g.isAdministrator(ctx, "admin") || g.isAdministrator(ctx, "member") || g.isAdministrator(ctx, "gone") {
+	isAdmin := func(id string) bool {
+		ok, err := g.isAdministrator(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ok
+	}
+	if !isAdmin("admin") || isAdmin("member") || isAdmin("gone") {
 		t.Error("administrator check")
+	}
+}
+
+func TestGateRefusesWhenTheDatabaseFails(t *testing.T) {
+	broken := testpg.Pool(t)
+	broken.Close()
+	g := newGate(t)
+	seedSignInSecrets(t, g.SecretsDir, liveScalekit)
+	g.DB = broken
+	if err := os.WriteFile(g.MarkerPath, []byte(`{"provider":{"pluginName":"scalekit"}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if !g.Status(context.Background()).Live() {
+		t.Fatal("the marker must keep sign-in on")
+	}
+	cookie := map[string]string{"Cookie": SessionCookie + "=" + nodeCookie}
+	if w, ok := run(g, "GET", "/api/v1/settings/models", cookie); ok || w.Code != 503 {
+		t.Errorf("administrator check failed: the gate must refuse with 503, got %d", w.Code)
+	}
+	if w, ok := run(g, "GET", "/admin/settings", cookie); ok || w.Code != 503 {
+		t.Errorf("administrator check failed on a page: got %d", w.Code)
+	}
+	bearer := map[string]string{"Authorization": "Bearer onk_dev_aaaaaaaaaaaa_" + strings.Repeat("A", 43)}
+	if w, ok := run(g, "GET", "/api/v1/work", bearer); ok || w.Code != 503 {
+		t.Errorf("device check failed: the gate must refuse with 503, got %d", w.Code)
 	}
 }
 

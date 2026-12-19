@@ -1,0 +1,55 @@
+package statestore
+
+import (
+	"context"
+	"strings"
+	"testing"
+
+	"github.com/open-neko/neko/apps/openneko/internal/config"
+	"github.com/open-neko/neko/apps/openneko/internal/testpg"
+)
+
+func TestALocalStartRefusesAnInstallThatTheDatabaseMarksShared(t *testing.T) {
+	pool := testpg.Pool(t, migration, "0185_install_state.sql")
+	ctx := context.Background()
+	env := map[string]string{}
+	getenv := func(k string) string { return env[k] }
+	if err := CheckLocal(ctx, pool, getenv); err != nil {
+		t.Fatalf("a laptop database with no mark: %v", err)
+	}
+	if err := MarkShared(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	err := CheckLocal(ctx, pool, getenv)
+	if err == nil || !strings.Contains(err.Error(), ModeEnv+"=shared") {
+		t.Fatalf("the switch went away: got %v", err)
+	}
+	env[AllowLocalEnv] = "true"
+	if err := CheckLocal(ctx, pool, getenv); err != nil {
+		t.Fatalf("the override: %v", err)
+	}
+}
+
+func TestSharedStartRefusesSettingsThatTheKeyCannotOpen(t *testing.T) {
+	pool := testpg.Pool(t, migration)
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv(config.SecretKeyEnv, "first-key")
+	p := &PGSecrets{Pool: pool}
+	if err := p.Check(); err != nil {
+		t.Fatalf("no saved settings yet: %v", err)
+	}
+	if err := setValue(p, "", "channel.slack", "SLACK_BOT_TOKEN", "planted-token"); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.Check(); err != nil {
+		t.Fatalf("the right key: %v", err)
+	}
+	t.Setenv(config.SecretKeyEnv, "other-key")
+	err := p.Check()
+	if err == nil || !strings.Contains(err.Error(), "does not start") {
+		t.Fatalf("a wrong key: got %v", err)
+	}
+	if strings.Contains(err.Error(), "planted-token") {
+		t.Fatal("the error names a secret")
+	}
+}

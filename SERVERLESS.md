@@ -59,6 +59,7 @@ You can place the runner and the data role in two ways:
 | `OPENNEKO_DATABASE_URL`, or `NEKO_PG_HOST`, `NEKO_PG_PORT`, `NEKO_PG_USER`, `NEKO_PG_PASSWORD`, `NEKO_PG_DATABASE`, `NEKO_PG_SSLMODE` | The OpenNeko database. Also for the setup jobs. Secret. |
 | `OPENNEKO_SECRET_KEY` | The install's secret key. It seals the saved settings. Use the same value at each start. Also for the setup jobs. Secret. |
 | `OPENNEKO_STATE_STORE` | `shared` keeps the saved settings in Postgres and the agent and DeepORG folders in `OPENNEKO_STATE_BUCKET`. Empty or `local` keeps them on the local disk. |
+| `OPENNEKO_STATE_STORE_ALLOW_LOCAL` | `true` lets web start with the local store on a database that a shared install used. Without it, web refuses that start. |
 | `OPENNEKO_STATE_BUCKET` | The bucket for the shared folders: `s3://bucket/prefix` or `az://container/prefix`. |
 | `OPENNEKO_STATE_BUCKET_ENDPOINT`, `OPENNEKO_STATE_BUCKET_REGION`, `OPENNEKO_STATE_BUCKET_KEY_ID`, `OPENNEKO_STATE_BUCKET_SECRET` | The endpoint, region and key of that bucket (see "The buckets"). Key id and secret are secrets. |
 | `OPENNEKO_RUNNER_URL` | The address of the runner service, for example `https://runner.internal`. Empty keeps the runner beside web. |
@@ -153,7 +154,13 @@ With `OPENNEKO_STATE_STORE=shared`:
   A turn gets the changes of the other copies before it starts, and sends
   its own changes when it ends. When two copies change one file in the same
   5 seconds, the later send wins. Web refuses to start in shared mode
-  without the secret key or the bucket.
+  without the secret key or the bucket, or when the secret key cannot open
+  the saved settings. In shared mode web records the mode in the database.
+  A later start without `OPENNEKO_STATE_STORE=shared` then stops with a
+  plain message.
+- **Sign-in when the settings cannot be read**: when web cannot read the
+  saved settings at run time, each page and API call that needs sign-in
+  gets the answer 503. The sign-in check never opens on an error.
 - **Clean-up**: the tick removes content under `blobs/` that no file names
   and that is older than 24 hours, at most 1000 items in one pass. A send
   holds a shared database lock and checks its content in the bucket under

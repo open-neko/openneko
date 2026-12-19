@@ -53,11 +53,20 @@ type sharedState struct {
 // in step until ctx ends.
 func startSharedState(ctx context.Context, pool *pgxpool.Pool, out io.Writer) (*sharedState, error) {
 	c, err := statestore.FromEnv(os.Getenv)
-	if err != nil || !c.Shared {
+	if err != nil {
 		return nil, err
+	}
+	if !c.Shared {
+		return nil, statestore.CheckLocal(ctx, pool, os.Getenv)
 	}
 	store, err := statestore.Open(ctx, c, pool, stateFolders(webfront.OrgFoldersRoot(), webfront.GraphjinFolder()))
 	if err != nil {
+		return nil, err
+	}
+	if err := store.Secrets.Check(); err != nil {
+		return nil, err
+	}
+	if err := statestore.MarkShared(ctx, pool); err != nil {
 		return nil, err
 	}
 	store.UseSecrets()
@@ -189,6 +198,9 @@ key as this install.`,
 			}
 			copied, err := store.CopyLocal(ctx, "", replace)
 			if err != nil {
+				return err
+			}
+			if err := statestore.MarkShared(ctx, pool); err != nil {
 				return err
 			}
 			fmt.Fprintf(out, "Copied %d saved setting(s) in %d section(s) into the database.\n", copied.Values, copied.Sections)
