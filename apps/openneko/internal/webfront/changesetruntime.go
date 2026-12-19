@@ -697,18 +697,9 @@ func changesetPercentFields(op *changesetOperation, before, body any) []string {
 
 // changesetExposure is the money that a change moves: for each row and each
 // field whose unit is money, the change from the record that core read to
-// the body.
-func changesetExposure(op *changesetOperation, rows []packs.ChangeRow) float64 {
+// the body, item by item. A delete moves the money of the record it removes.
+func changesetExposure(op *changesetOperation, rows []packs.ChangeRow) (float64, error) {
 	total := 0.0
-	sum := func(v any, field string) (float64, bool) {
-		n, found := 0.0, false
-		for _, text := range jsFieldValues(v, field) {
-			if f, err := strconv.ParseFloat(text, 64); err == nil && !math.IsNaN(f) && !math.IsInf(f, 0) {
-				n, found = n+f, true
-			}
-		}
-		return n, found
-	}
 	for _, row := range rows {
 		for _, field := range slices.Sorted(maps.Keys(op.Units)) {
 			u := op.Units[field]
@@ -719,16 +710,181 @@ func changesetExposure(op *changesetOperation, rows []packs.ChangeRow) float64 {
 					picked, money = picked || ok, money || unit == "money"
 				}
 			}
-			money = money || !picked && u.Unit == "money"
-			after, changed := sum(row.AfterImage, field)
-			if !money || !changed {
+			if !money && (picked || u.Unit != "money") {
 				continue
 			}
-			before, _ := sum(row.BeforeImage, field)
-			total += math.Abs(after - before)
+			w := moneyWalk{field: field, key: op.EntityIDField}
+			var moved float64
+			var err error
+			if op.Effect == "delete" {
+				var found bool
+				if moved, found, err = w.sum(row.BeforeImage); err == nil && !found {
+					moved, _, err = w.sum(row.AfterImage)
+				}
+			} else {
+				moved, err = w.diff(row.BeforeImage, row.AfterImage)
+			}
+			if err != nil {
+				return 0, err
+			}
+			total += moved
 		}
 	}
-	return total
+	return total, nil
+}
+
+var plainDecimal = regexp.MustCompile(`^-?[0-9]+(\.[0-9]+)?$`)
+
+type moneyWalk struct{ field, key string }
+
+func (w moneyWalk) value(v any) (float64, error) {
+	if v == nil {
+		return 0, nil
+	}
+	text := jsValueString(v)
+	if !plainDecimal.MatchString(text) {
+		return 0, fmt.Errorf("OpenNeko cannot read the %s value %q as a plain number. Write money with digits and one dot only, such as 1250.50, and retry.", w.field, cutUTF16(text, 40))
+	}
+	return strconv.ParseFloat(text, 64)
+}
+
+func (w moneyWalk) sum(v any) (float64, bool, error) {
+	total, found := 0.0, false
+	if list, ok := v.([]any); ok {
+		for _, item := range list {
+			n, f, err := w.sum(item)
+			if err != nil {
+				return 0, false, err
+			}
+			total, found = total+n, found || f
+		}
+		return total, found, nil
+	}
+	o := asJSObj(v)
+	if o == nil {
+		return 0, false, nil
+	}
+	for _, k := range o.ordered() {
+		if k == w.field {
+			n, err := w.value(o.vals[k])
+			if err != nil {
+				return 0, false, err
+			}
+			total, found = total+math.Abs(n), true
+			continue
+		}
+		n, f, err := w.sum(o.vals[k])
+		if err != nil {
+			return 0, false, err
+		}
+		total, found = total+n, found || f
+	}
+	return total, found, nil
+}
+
+func (w moneyWalk) diff(before, after any) (float64, error) {
+	bl, bIsList := before.([]any)
+	al, aIsList := after.([]any)
+	if bIsList || aIsList {
+		if before != nil && after != nil && bIsList != aIsList {
+			b, _, err := w.sum(before)
+			if err != nil {
+				return 0, err
+			}
+			a, _, err := w.sum(after)
+			return a + b, err
+		}
+		return w.diffList(bl, al)
+	}
+	ao := asJSObj(after)
+	if ao == nil {
+		return 0, nil
+	}
+	bo := asJSObj(before)
+	total := 0.0
+	for _, k := range ao.ordered() {
+		var prior any
+		var had bool
+		if bo != nil {
+			prior, had = bo.vals[k]
+		}
+		if k != w.field {
+			n, err := w.diff(prior, ao.vals[k])
+			if err != nil {
+				return 0, err
+			}
+			total += n
+			continue
+		}
+		a, err := w.value(ao.vals[k])
+		if err != nil {
+			return 0, err
+		}
+		b := 0.0
+		if had {
+			if b, err = w.value(prior); err != nil {
+				return 0, err
+			}
+		}
+		total += math.Abs(a - b)
+	}
+	return total, nil
+}
+
+func (w moneyWalk) diffList(before, after []any) (float64, error) {
+	keys := func(list []any) []string {
+		if w.key == "" {
+			return nil
+		}
+		out := make([]string, len(list))
+		for i, item := range list {
+			o := asJSObj(item)
+			if o == nil || o.vals[w.key] == nil || slices.Contains(out[:i], jsValueString(o.vals[w.key])) {
+				return nil
+			}
+			out[i] = jsValueString(o.vals[w.key])
+		}
+		return out
+	}
+	pairs := map[int]int{}
+	bk, ak := keys(before), keys(after)
+	if bk != nil && ak != nil {
+		for i, k := range ak {
+			if j := slices.Index(bk, k); j >= 0 {
+				pairs[i] = j
+			}
+		}
+	} else {
+		for i := range min(len(before), len(after)) {
+			pairs[i] = i
+		}
+	}
+	total, matched := 0.0, map[int]bool{}
+	for i, item := range after {
+		var n float64
+		var err error
+		if j, ok := pairs[i]; ok {
+			matched[j] = true
+			n, err = w.diff(before[j], item)
+		} else {
+			n, _, err = w.sum(item)
+		}
+		if err != nil {
+			return 0, err
+		}
+		total += n
+	}
+	for j, item := range before {
+		if matched[j] {
+			continue
+		}
+		n, _, err := w.sum(item)
+		if err != nil {
+			return 0, err
+		}
+		total += n
+	}
+	return total, nil
 }
 
 // jsFieldValues is the text of each value of the field name at any depth.
@@ -1533,7 +1689,10 @@ func (a *API) prepareChangeset(ctx context.Context, req *actionRequestRecord, pa
 	for i, row := range prepared {
 		capRows[i] = packs.ChangeRow{BeforeImage: row.before, AfterImage: row.input.body}
 	}
-	moved := changesetExposure(&op, capRows)
+	moved, err := changesetExposure(&op, capRows)
+	if err != nil {
+		return err
+	}
 	caps := packs.EvaluateCaps(rt.controls, packs.CapsInput{
 		PercentFields: func(row packs.ChangeRow) []string {
 			return changesetPercentFields(&op, row.BeforeImage, row.AfterImage)
