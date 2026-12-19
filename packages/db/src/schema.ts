@@ -1109,6 +1109,7 @@ export const pack_service_key = pgTable(
       .notNull()
       .references(() => organization.id, { onDelete: "cascade" }),
     pack_id: text("pack_id").notNull(),
+    pack_install_id: uuid("pack_install_id").references(() => pack_install.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
     token_prefix: text("token_prefix").notNull().unique(),
     token_verifier: text("token_verifier").notNull(),
@@ -1127,6 +1128,7 @@ export const pack_service_key = pgTable(
   },
   (t) => ({
     org_pack_idx: index("pack_service_key_org_pack_idx").on(t.org_id, t.pack_id),
+    install_idx: index("pack_service_key_install_idx").on(t.pack_install_id),
   }),
 );
 
@@ -1143,6 +1145,7 @@ export const pack_service_key_person = pgTable(
   },
   (t) => ({
     pk: primaryKey({ columns: [t.key_id, t.user_id] }),
+    user_idx: index("pack_service_key_person_user_idx").on(t.user_id),
   }),
 );
 

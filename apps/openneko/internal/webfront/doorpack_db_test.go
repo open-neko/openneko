@@ -357,3 +357,21 @@ func TestPackServiceDoorRefusesWhenThePackDoesNotLoad(t *testing.T) {
 		t.Fatalf("audit %s", row)
 	}
 }
+
+func TestPackServiceKeyOfAnEarlierInstallStaysClosed(t *testing.T) {
+	f, db, _, _ := packDoorFront(t)
+	minted := mintPackKey(t, f, "service-door", `{"op":"create","people":["m@example.com"]}`)
+	token, _ := minted["token"].(string)
+	tools := func() int {
+		header := map[string]string{"Authorization": "Bearer " + token, "Content-Type": "application/json", "Accept": "application/json, text/event-stream"}
+		return call(f, "POST", doorPath, `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`, header).Code
+	}
+	if code := tools(); code != 200 {
+		t.Fatalf("first install: %d", code)
+	}
+	seed(t, db, `update pack_install set status = 'removed', removed_at = now() where id = $1`, doorPackA)
+	seed(t, db, `insert into pack_install (org_id, pack_id, version, status, manifest_hash, config) values ('org', 'service-door', '0.1.0', 'installed', 'h', '{}')`)
+	if code := tools(); code != http.StatusUnauthorized {
+		t.Fatalf("a key of the earlier install: %d", code)
+	}
+}

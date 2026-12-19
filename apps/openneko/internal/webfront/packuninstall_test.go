@@ -175,9 +175,14 @@ func (x *uninstallFixture) scalar(t *testing.T, query string, args ...any) strin
 
 func TestPackUninstallRoute(t *testing.T) {
 	x := newUninstallFixture(t)
+	seed(t, x.f.API.DB, `insert into pack_service_key (org_id, pack_id, pack_install_id, name, token_prefix, token_verifier)
+		values ('org', 'slack', $1, 'Bridge', 'onk_pak_000000000001', 'v')`, x.install)
 	w := call(x.f, "POST", "/api/v1/admin/packs/slack/uninstall", `{"idempotencyKey":"k1"}`, x.admin)
 	if w.Code != 200 {
 		t.Fatalf("uninstall: %d %s", w.Code, w.Body.String())
+	}
+	if got := x.scalar(t, `select count(*)::text from pack_service_key where pack_id = 'slack' and revoked_at is null`); got != "0" {
+		t.Errorf("live keys after uninstall: %s", got)
 	}
 	if got := decode(t, w); got["status"] != "removed" || got["packId"] != "slack" {
 		t.Errorf("status %v", got)

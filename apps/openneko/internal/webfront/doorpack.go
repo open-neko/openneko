@@ -96,7 +96,7 @@ func (a *API) packKeyFrom(ctx context.Context, authorization string) (*packKey, 
 	err = a.DB.QueryRow(ctx, `select k.id::text, k.pack_id, k.token_verifier, k.rights,
 		coalesce(k.last_used_at < now() - interval '1 minute', true)
 		from pack_service_key k
-		join pack_install i on i.org_id = k.org_id and i.pack_id = k.pack_id and i.status <> 'removed'
+		join pack_install i on i.id = k.pack_install_id and i.org_id = k.org_id and i.pack_id = k.pack_id and i.status <> 'removed'
 		where k.org_id = $1 and k.token_prefix = $2 and k.revoked_at is null and (k.expires_at is null or k.expires_at > now())`,
 		orgID, "onk_pak_"+strings.ToLower(m[2])).Scan(&k.ID, &k.PackID, &k.verifier, &rights, &stale)
 	if errors.Is(err, pgx.ErrNoRows) {

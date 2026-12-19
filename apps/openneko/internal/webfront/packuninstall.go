@@ -514,6 +514,10 @@ func (u *packUninstallRun) retire(ctx context.Context, tx pgx.Tx, provenance []p
 	if _, err := tx.Exec(ctx, `delete from pack_user_connection where org_id = $1 and pack_install_id = $2`, u.orgID, u.installation.ID); err != nil {
 		return err
 	}
+	if _, err := tx.Exec(ctx, `update pack_service_key set revoked_at = now() where org_id = $1 and pack_id = $2 and revoked_at is null`,
+		u.orgID, u.packID); err != nil {
+		return err
+	}
 	if _, err := tx.Exec(ctx, `update pack_install set status = 'removed', removed_at = now(), updated_at = now() where id = $1`, u.installation.ID); err != nil {
 		return err
 	}

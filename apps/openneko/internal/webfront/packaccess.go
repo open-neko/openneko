@@ -404,8 +404,9 @@ func (a *API) createPackKey(ctx context.Context, act actor, packID string, servi
 	}
 	*rights = held
 	return pgx.BeginFunc(ctx, a.DB, func(tx pgx.Tx) error {
-		if err := tx.QueryRow(ctx, `insert into pack_service_key (org_id, pack_id, name, token_prefix, token_verifier, rights, expires_at, created_by_user_id)
-			values ($1, $2, $3, $4, $5, $6, $7, $8) returning id::text`,
+		if err := tx.QueryRow(ctx, `insert into pack_service_key (org_id, pack_id, pack_install_id, name, token_prefix, token_verifier, rights, expires_at, created_by_user_id)
+			select $1, $2, i.id, $3, $4, $5, $6, $7, $8 from pack_install i where i.org_id = $1 and i.pack_id = $2 and i.status <> 'removed'
+			returning id::text`,
 			act.OrgID, packID, name, prefix, verifier, held, expires, nullable(act.UserID)).Scan(keyID); err != nil {
 			return err
 		}
