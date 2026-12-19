@@ -25,3 +25,10 @@ func TestChangesetWritesOnlyToAPISources(t *testing.T) {
 		t.Fatalf("a changeset on a database source loaded: %v", err)
 	}
 }
+
+func TestAutomaticChangesNeedDeclaredLimits(t *testing.T) {
+	got := EvaluateCaps(&Controls{}, CapsInput{RiskClass: 2, AutoExecution: true})
+	if got.Allowed || len(got.Violations) != 1 || got.Violations[0] != "This pack declares no limits for automatic changes" {
+		t.Fatalf("got %+v", got)
+	}
+}

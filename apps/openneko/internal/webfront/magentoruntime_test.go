@@ -513,6 +513,29 @@ func TestMagentoChangesetRuntime(t *testing.T) {
 		t.Fatalf("rejected request became %s", got)
 	}
 
+	bare := t.TempDir()
+	if err := os.CopyFS(filepath.Join(bare, "magento"), os.DirFS(filepath.Join(packsDir, "magento"))); err != nil {
+		t.Fatal(err)
+	}
+	manifest := filepath.Join(bare, "magento", "pack.yaml")
+	rawManifest, err := os.ReadFile(manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(manifest, []byte(strings.Replace(string(rawManifest), "controls: controls.yaml\n", "", 1)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("OPENNEKO_PACKS_DIR", bare)
+	if _, _, err := create("magento.manage_catalog", "pending_approval",
+		`{"operation":"product_update","scope":{"store":"default"},"idempotency_key":"no-controls-sku-2","rows":[{"entity_ref":"SKU-2","path":{"sku":"SKU-2"},"body":{"product":{"name":"Two F"}}}]}`); err == nil ||
+		!strings.Contains(err.Error(), "cannot check this change") {
+		t.Fatalf("a change ran without the pack controls: %v", err)
+	}
+	if got := text(`select count(*)::text from action_changeset where idempotency_key = 'no-controls-sku-2'`); got != "0" {
+		t.Fatalf("a change-set was stored without the pack controls")
+	}
+	t.Setenv("OPENNEKO_PACKS_DIR", packsDir)
+
 	shop.mu.Lock()
 	reads := slices.Compact(slices.Clone(shop.readAuth))
 	shop.mu.Unlock()

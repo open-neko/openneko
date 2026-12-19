@@ -2,6 +2,7 @@ package packs
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"regexp"
@@ -23,12 +24,57 @@ type AttributeClassification struct {
 	Rationale  string `json:"rationale"`
 }
 
+type Cap struct {
+	Key     string  `json:"key"`
+	Default float64 `json:"default"`
+	Input   string  `json:"input,omitempty"`
+}
+
+type CapBlock struct {
+	AtLeast float64 `json:"atLeast"`
+	Message string  `json:"message"`
+}
+
+// CapRule is one check of a change against a cap. Kind is rows, delta,
+// ceiling, date_span or exposure.
+type CapRule struct {
+	Kind           string    `json:"kind"`
+	Cap            string    `json:"cap"`
+	Domains        []string  `json:"domains,omitempty"`
+	SkipOperations []string  `json:"skipOperations,omitempty"`
+	Fields         []string  `json:"fields,omitempty"`
+	Message        string    `json:"message,omitempty"`
+	Block          *CapBlock `json:"block,omitempty"`
+	Merge          string    `json:"merge,omitempty"`
+	From           string    `json:"from,omitempty"`
+	To             string    `json:"to,omitempty"`
+	Required       string    `json:"required,omitempty"`
+}
+
+type AutoRules struct {
+	DailyCap string `json:"dailyCap"`
+}
+
+type AttributePairs struct {
+	Name  string `json:"name"`
+	Value string `json:"value"`
+}
+
 // Controls is the controls file of a pack: the domains an administrator
-// turns on, the operations a person must finish, and the reviewed attributes.
+// turns on, the operations a person must finish, the reviewed attributes,
+// the caps and their rules, and the runtime values of metrics and watchers.
 type Controls struct {
-	Domains         []DomainControl           `json:"domains"`
-	HandoffOnly     []string                  `json:"handoffOnly"`
-	Classifications []AttributeClassification `json:"classifications"`
+	Domains          []DomainControl           `json:"domains"`
+	HandoffOnly      []string                  `json:"handoffOnly"`
+	CompleteIn       string                    `json:"completeIn"`
+	Classifications  []AttributeClassification `json:"classifications"`
+	StructuralKeys   []string                  `json:"structuralKeys"`
+	AttributePairs   *AttributePairs           `json:"attributePairs"`
+	Caps             []Cap                     `json:"caps"`
+	CapRules         []CapRule                 `json:"capRules"`
+	AutoRules        *AutoRules                `json:"autoRules"`
+	MetricRuntime    map[string]any            `json:"metricRuntime"`
+	WatcherVariables map[string]any            `json:"watcherVariables"`
 
 	handoff []*regexp.Regexp
 	hash    string
@@ -45,10 +91,26 @@ var controlsRule = strictObj(
 		}
 		return nil
 	}, 0)),
+	opt("completeIn", str(1)),
 	opt("classifications", array(strictObj(
 		req("domain", str(1)), req("entityType", str(1)), req("attribute", str(1)), req("riskClass", integer(0)),
 		req("category", enum("financial", "pii", "content", "operational")), req("rationale", str(0)),
 	), 0)),
+	opt("structuralKeys", array(str(1), 0)),
+	opt("attributePairs", strictObj(req("name", str(1)), req("value", str(1)))),
+	opt("caps", array(strictObj(req("key", str(1)), req("default", number), opt("input", inputKey)), 0)),
+	opt("capRules", array(union(
+		strictObj(req("kind", enum("rows", "exposure")), req("cap", str(1))),
+		strictObj(req("kind", literal("delta")), req("cap", str(1)), req("fields", array(str(1), 1)), req("message", str(1)),
+			opt("domains", array(str(1), 1))),
+		strictObj(req("kind", literal("ceiling")), req("cap", str(1)), req("fields", array(str(1), 1)), req("message", str(1)),
+			opt("domains", array(str(1), 1)), opt("block", strictObj(req("atLeast", number), req("message", str(1))))),
+		strictObj(req("kind", literal("date_span")), req("cap", str(1)), req("from", str(1)), req("to", str(1)), req("message", str(1)),
+			opt("domains", array(str(1), 1)), opt("skipOperations", array(str(1), 1)), opt("merge", str(1)), opt("required", str(1))),
+	), 0)),
+	opt("autoRules", strictObj(req("dailyCap", str(1)))),
+	opt("metricRuntime", anyRecord),
+	opt("watcherVariables", anyRecord),
 )
 
 var enum12 = func(v any, path string) error {
@@ -86,6 +148,21 @@ func loadControls(root, rel string, m *Manifest) (*Controls, error) {
 		if d.EnabledInput != "" && !m.InputDeclared(d.EnabledInput) {
 			return nil, fmt.Errorf("invalid pack controls: domains[%d].enabledInput must reference a declared input", i)
 		}
+	}
+	caps := map[string]bool{}
+	for i, cap := range c.Caps {
+		if cap.Input != "" && !m.InputDeclared(cap.Input) {
+			return nil, fmt.Errorf("invalid pack controls: caps[%d].input must reference a declared input", i)
+		}
+		caps[cap.Key] = true
+	}
+	for i, rule := range c.CapRules {
+		if !caps[rule.Cap] {
+			return nil, fmt.Errorf("invalid pack controls: capRules[%d].cap must name a declared cap", i)
+		}
+	}
+	if c.AutoRules != nil && !caps[c.AutoRules.DailyCap] {
+		return nil, errors.New("invalid pack controls: autoRules.dailyCap must name a declared cap")
 	}
 	for _, p := range c.HandoffOnly {
 		c.handoff = append(c.handoff, regexp.MustCompile(p))

@@ -960,8 +960,8 @@ func (p *packApplyRun) writeNative(ctx context.Context, tx pgx.Tx, bundle *packs
 			return err
 		}
 		execution["document"], execution["runtime"] = document, map[string]any{}
-		if p.packID == magentoPackID {
-			execution["runtime"] = magentoMetricRuntime(inputs, p.probes)
+		if bundle.Controls != nil && bundle.Controls.MetricRuntime != nil {
+			execution["runtime"] = packRuntimeValue(bundle.Controls.MetricRuntime, inputs, p.probes)
 		} else if execution["variables"], err = packVariables(execution["variables"], inputs); err != nil {
 			return err
 		}
@@ -1001,8 +1001,8 @@ func (p *packApplyRun) writeNative(ctx context.Context, tx pgx.Tx, bundle *packs
 			return err
 		}
 		var variables any
-		if p.packID == magentoPackID {
-			variables = magentoWatcherVariables(p.probes)
+		if bundle.Controls != nil && bundle.Controls.WatcherVariables != nil {
+			variables = packRuntimeValue(bundle.Controls.WatcherVariables, inputs, p.probes)
 		} else if variables, err = packVariables(value["variables"], inputs); err != nil {
 			return err
 		}

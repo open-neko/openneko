@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -159,6 +160,7 @@ func TestAdminPackWrites(t *testing.T) {
 }
 
 func TestMagentoStoreManagement(t *testing.T) {
+	t.Setenv("OPENNEKO_PACKS_DIR", filepath.Join("..", "..", "..", "..", "packs"))
 	f, wk := packFront(t)
 	admin := sessionCookie("admin")
 	ctx := context.Background()

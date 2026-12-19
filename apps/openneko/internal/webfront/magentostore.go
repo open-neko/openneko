@@ -16,18 +16,6 @@ import (
 
 const magentoPackID = "magento"
 
-var allowedMagentoCapKeys = map[string]bool{
-	"maxRowsPerChangeset":  true,
-	"maxPriceDeltaPercent": true,
-	"maxDiscountPercent":   true,
-	"maxCouponCount":       true,
-	"maxProjectedExposure": true,
-	"maxDailyAutoActions":  true,
-	"maxStoreCredit":       true,
-	"minPromotionDays":     true,
-	"skuCooldownSeconds":   true,
-}
-
 func (a *API) readMagentoStoreManagement(ctx context.Context, orgID string) (*jsObj, error) {
 	type controlRow struct {
 		domain      string
@@ -267,7 +255,7 @@ func (a *API) readMagentoStoreManagement(ctx context.Context, orgID string) (*js
 			if !ok {
 				continue
 			}
-			defClass := packs.MagentoRiskClass(jsLooseNumber(op.vals["defaultClass"]))
+			defClass := int(jsLooseNumber(op.vals["defaultClass"]))
 			resultMode := "sync"
 			if op.vals["resultMode"] != nil {
 				resultMode = jsStringOf(op.vals["resultMode"])
@@ -276,7 +264,7 @@ func (a *API) readMagentoStoreManagement(ctx context.Context, orgID string) (*js
 				"name", name,
 				"domain", domain,
 				"operationId", jsStringOrEmpty(op.vals["operationId"]),
-				"executionMode", string(packs.MagentoExecutionModeFor(defClass)),
+				"executionMode", string(packs.ExecutionModeFor(defClass)),
 				"reversible", packTruthy(op.vals["reversible"]),
 				"resultMode", resultMode,
 			))
@@ -337,7 +325,7 @@ func (a *API) readMagentoStoreManagement(ctx context.Context, orgID string) (*js
 	changesetsOut := make([]any, 0, len(changesets))
 	activityChangesets := make([]packs.MagentoActivityChangeset, 0, len(changesets))
 	for _, cs := range changesets {
-		mode := string(packs.MagentoExecutionModeFor(packs.MagentoRiskClass(cs.riskClass)))
+		mode := string(packs.ExecutionModeFor(cs.riskClass))
 		createdISO := isoMillis(cs.createdAt)
 		var reconciledISO *string
 		if cs.reconciledAt != nil {
@@ -444,6 +432,12 @@ func (a *API) updateMagentoStoreManagement(ctx context.Context, orgID string, in
 		actorUserID = &s
 	}
 
+	bundle, err := packBundle(orgID, magentoPackID, "")
+	if err != nil {
+		return nil, err
+	}
+	controls := bundle.Controls
+	declaredCaps := controls.DefaultCaps()
 	switch action {
 	case "update_domain":
 		domain := jsStringOrEmpty(input.vals["domain"])
@@ -479,7 +473,7 @@ func (a *API) updateMagentoStoreManagement(ctx context.Context, orgID string, in
 				return nil, errors.New("Magento caps must be an object")
 			}
 			for _, key := range inCapsObj.ordered() {
-				if !allowedMagentoCapKeys[key] {
+				if _, ok := declaredCaps[key]; !ok {
 					return nil, fmt.Errorf("unknown Magento cap %s", key)
 				}
 				num := jsLooseNumber(inCapsObj.vals[key])
@@ -552,8 +546,10 @@ func (a *API) updateMagentoStoreManagement(ctx context.Context, orgID string, in
 		}
 		capsVal, _ := jsParse(rawCaps)
 		var controlDailyCap float64
-		if capsObj, ok := capsVal.(*jsObj); ok && capsObj.vals["maxDailyAutoActions"] != nil {
-			controlDailyCap = jsLooseNumber(capsObj.vals["maxDailyAutoActions"])
+		if capsObj, ok := capsVal.(*jsObj); ok && controls != nil && controls.AutoRules != nil {
+			if v := capsObj.vals[controls.AutoRules.DailyCap]; v != nil {
+				controlDailyCap = jsLooseNumber(v)
+			}
 		}
 		if controlDailyCap > 0 && dailyCap > controlDailyCap {
 			return nil, fmt.Errorf("Rule daily cap exceeds the domain ceiling of %s", jsNumberText(controlDailyCap))

@@ -6,6 +6,8 @@ domains:
   - {domain: content, riskClass: 2, enabled: true}
   - {domain: customers, riskClass: 1, enabled: false, enabledInput: magento.customers_enabled}
 
+completeIn: Magento Admin
+
 handoffOnly:
   - '(?i)refund'
   - '(?i)return.*approve|approve.*return|rma.*approve'
@@ -108,3 +110,64 @@ classifications:
   - {domain: customers, entityType: customer, attribute: addresses, riskClass: 1, category: pii, rationale: 'Customer personal data; domain is off by default'}
   - {domain: customers, entityType: customer, attribute: default_billing, riskClass: 1, category: pii, rationale: 'Customer personal data; domain is off by default'}
   - {domain: customers, entityType: customer, attribute: default_shipping, riskClass: 1, category: pii, rationale: 'Customer personal data; domain is off by default'}
+
+structuralKeys: [product, category, sourceitems, source_items, statushistory, salesrule, rule, coupon, page, block, customer, entity, extension_attributes, custom_attributes, items]
+attributePairs: {name: attribute_code, value: value}
+
+caps:
+  - {key: maxRowsPerChangeset, default: 500, input: magento.max_rows_per_changeset}
+  - {key: maxPriceDeltaPercent, default: 10, input: magento.max_price_delta_percent}
+  - {key: maxDiscountPercent, default: 30, input: magento.max_discount_percent}
+  - {key: maxCouponCount, default: 500, input: magento.max_coupon_count}
+  - {key: maxProjectedExposure, default: 5000, input: magento.max_projected_exposure}
+  - {key: maxDailyAutoActions, default: 25, input: magento.max_daily_auto_actions}
+  - {key: maxStoreCredit, default: 50}
+  - {key: minPromotionDays, default: 1}
+  - {key: skuCooldownSeconds, default: 3600, input: magento.sku_cooldown_seconds}
+
+capRules:
+  - {kind: rows, cap: maxRowsPerChangeset}
+  - kind: delta
+    cap: maxPriceDeltaPercent
+    fields: [price, special_price, value]
+    message: 'Price delta {delta}% exceeds the {cap}% automatic-execution limit and requires administrator approval'
+  - kind: ceiling
+    domains: [promotions]
+    cap: maxDiscountPercent
+    fields: [discount_amount]
+    message: 'Promotion discount exceeds the {cap}% ceiling'
+    block: {atLeast: 90, message: 'A promotion that can create a free or near-free cart is not executable'}
+  - kind: ceiling
+    domains: [promotions]
+    cap: maxCouponCount
+    fields: [quantity, qty, coupon_count]
+    message: 'Coupon count exceeds the {cap} ceiling'
+  - kind: date_span
+    domains: [promotions]
+    skipOperations: [magentoDeleteSalesRule, magentoGenerateCoupons]
+    cap: minPromotionDays
+    merge: rule
+    from: from_date
+    to: to_date
+    required: 'Promotion expiry is required'
+    message: 'Promotion duration must be at least {cap} day(s)'
+  - {kind: exposure, cap: maxProjectedExposure}
+
+autoRules: {dailyCap: maxDailyAutoActions}
+
+metricRuntime:
+  storeIds: {$probe: storeIds, default: []}
+  windowDays: 30
+  staleAfterSeconds: 7200
+  agedAfterSeconds: 172800
+  stockThreshold: 5
+  currency: {$input: magento.base_currency, default: USD}
+  timezone: {$input: magento.timezone, default: UTC}
+
+watcherVariables:
+  from: {kind: seconds_ago, seconds: 2592000}
+  to: {kind: now}
+  staleBefore: {kind: seconds_ago, seconds: 7200}
+  olderThan: {kind: seconds_ago, seconds: 172800}
+  storeIds: {kind: literal, value: {$probe: storeIds, default: []}}
+  threshold: {kind: literal, value: 5}

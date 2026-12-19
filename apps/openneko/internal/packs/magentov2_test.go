@@ -103,15 +103,20 @@ func TestMagentoV2MatchesNode(t *testing.T) {
 		return decodeOrdered(t, dec)
 	}
 
+	bundle, err := LoadBundle(repoPath("packs", "magento"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	controls := bundle.Controls
 	for _, c := range fixture.Caps {
 		t.Run("caps/"+c.Name, func(t *testing.T) {
 			in := parse(c.Input)
-			input := EvaluateMagentoCapsInput{Now: now}
-			input.Domain = MagentoDomain(orderedField(in, "domain").(string))
+			input := CapsInput{Now: now}
+			input.Domain = orderedField(in, "domain").(string)
 			input.OperationID, _ = orderedField(in, "operationId").(string)
-			input.RiskClass = MagentoRiskClass(orderedField(in, "riskClass").(float64))
+			input.RiskClass = int(orderedField(in, "riskClass").(float64))
 			for _, row := range orderedField(in, "rows").([]any) {
-				input.Rows = append(input.Rows, MagentoChangeRow{BeforeImage: orderedField(row, "beforeImage"), AfterImage: orderedField(row, "afterImage")})
+				input.Rows = append(input.Rows, ChangeRow{BeforeImage: orderedField(row, "beforeImage"), AfterImage: orderedField(row, "afterImage")})
 			}
 			if caps, ok := orderedField(in, "caps").(*orderedTestObject); ok {
 				input.Caps = map[string]float64{}
@@ -131,38 +136,33 @@ func TestMagentoV2MatchesNode(t *testing.T) {
 					input.CooldownBreaches = append(input.CooldownBreaches, item.(string))
 				}
 			}
-			got := roundTrip(t, EvaluateMagentoCaps(input))
+			got := roundTrip(t, EvaluateCaps(controls, input))
 			if !reflect.DeepEqual(got, roundTrip(t, c.Output)) {
 				t.Fatalf("Go result differs from Node\n got: %v\nwant: %v", got, c.Output)
 			}
 		})
 	}
 
-	bundle, err := LoadBundle(repoPath("packs", "magento"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	controls := bundle.Controls
 	for _, c := range fixture.Classify {
 		t.Run("classify/"+c.Name, func(t *testing.T) {
 			in := parse(c.Input)
-			var stored []MagentoAttributeClassification
+			var stored []AttributeClassification
 			if list, ok := orderedField(in, "classifications").([]any); ok {
-				stored = []MagentoAttributeClassification{}
+				stored = []AttributeClassification{}
 				for _, item := range list {
 					raw, _ := json.Marshal(roundTrip(t, item.(*orderedTestObject).vals))
-					var entry MagentoAttributeClassification
+					var entry AttributeClassification
 					if err := json.Unmarshal(raw, &entry); err != nil {
 						t.Fatal(err)
 					}
 					stored = append(stored, entry)
 				}
 			}
-			got := roundTrip(t, ClassifyMagentoChange(ClassifyMagentoInput{
-				Domain:          MagentoDomain(orderedField(in, "domain").(string)),
+			got := roundTrip(t, ClassifyChange(ClassifyInput{
+				Domain:          orderedField(in, "domain").(string),
 				EntityType:      orderedField(in, "entityType").(string),
 				OperationID:     orderedField(in, "operationId").(string),
-				DefaultClass:    MagentoRiskClass(orderedField(in, "defaultClass").(float64)),
+				DefaultClass:    int(orderedField(in, "defaultClass").(float64)),
 				Body:            orderedField(in, "body"),
 				Classifications: stored,
 				Controls:        controls,
@@ -181,10 +181,14 @@ func TestMagentoV2MatchesNode(t *testing.T) {
 }
 
 func TestMagentoCapsReadPlainMaps(t *testing.T) {
-	result := EvaluateMagentoCaps(EvaluateMagentoCapsInput{
-		Domain:    MagentoCatalog,
+	bundle, err := LoadBundle(repoPath("packs", "magento"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	result := EvaluateCaps(bundle.Controls, CapsInput{
+		Domain:    "catalog",
 		RiskClass: 2,
-		Rows:      []MagentoChangeRow{{BeforeImage: map[string]any{"price": 100.0}, AfterImage: map[string]any{"product": map[string]any{"price": 125.0}}}},
+		Rows:      []ChangeRow{{BeforeImage: map[string]any{"price": 100.0}, AfterImage: map[string]any{"product": map[string]any{"price": 125.0}}}},
 	})
 	if !result.Allowed || result.RiskClass != 1 || len(result.Escalations) != 1 {
 		t.Fatalf("got %+v", result)

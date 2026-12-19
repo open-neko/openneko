@@ -86,7 +86,7 @@ Copy a working `pack.yaml` and edit these sections:
 | `management` | Optional label and local path to an existing application management page |
 | `permissions.network` | Every host used by OAuth and the pack's API sources |
 | `permissions.review` | Optional lines for the review card, by key. A line replaces the line that OpenNeko writes for the same key |
-| `controls` | Optional path to a controls file: the change domains with their risk class and default state, the operations that a person must finish (patterns), and the reviewed attributes with their risk class and category |
+| `controls` | Optional path to a controls file: the change domains, the operations that a person must finish, the reviewed attributes, the caps and their rules, and the runtime values of metrics and watchers. See [Controls, caps and automatic rules](#controls-caps-and-automatic-rules) |
 | `probes` | Optional path to a probes file: the checks that OpenNeko runs on the pack's sources before an install and in the doctor ([Probes, gates and canaries](#probes-gates-and-canaries)) |
 | `artifacts` | Source/relationship files, spec paths, query and YAML directories, and skill directories |
 | `health` | Required preflight checks, readiness groups, post-install steps, and post-write canaries |
@@ -219,6 +219,36 @@ record must contain every expected value.
 
 A `changeset_undo` action takes `changeset_id` and `idempotency_key`. It finds
 the inverse operation in the pack's other changeset actions.
+
+### Controls, caps and automatic rules
+
+A changeset needs the pack's controls file. When the file or its `capRules` is
+missing, OpenNeko refuses to prepare the change.
+
+| Controls field | What it does |
+|---|---|
+| `domains` | The change domains, each with a risk class and a default state |
+| `handoffOnly` | Patterns of operations that a person must finish outside OpenNeko |
+| `completeIn` | The place where a person finishes such an operation, such as `Store Admin` |
+| `classifications` | The reviewed attributes, each with a risk class and a category. An attribute that nobody reviewed needs a person |
+| `structuralKeys` | Body keys that only hold other attributes |
+| `attributePairs` | A `name` and `value` field pair that sets one attribute, such as `{attribute_code, value}` |
+| `caps` | Each cap with its `key`, `default` and optional `input`. The administrator can change the values later |
+| `capRules` | The checks in order. Each names a `cap` and can limit itself to `domains` or skip `skipOperations` |
+| `autoRules.dailyCap` | The cap that limits automatic changes in one day. Without it, no change runs automatically |
+| `metricRuntime`, `watcherVariables` | Values for the pack's metrics and watchers. `{$probe: name, default}` takes a probe output, `{$input: key, default}` an input |
+
+| Rule kind | What it checks |
+|---|---|
+| `rows` | The number of rows in the change |
+| `delta` | The percent change of each `fields` value. A larger change needs a person (risk class 1) |
+| `ceiling` | The largest new value of `fields`. With `block`, a value at or above `atLeast` stops the change (risk class 0) |
+| `date_span` | The days from `from` to `to`, after the new values of `merge` go over the old record. `required` is the text when `to` is empty |
+| `exposure` | The projected exposure that the request gives |
+
+A message can hold `{cap}`, and a `delta` message also `{delta}`. An automatic
+rule stops itself when it reaches its daily cap, and an administrator must turn
+it on again.
 
 ## Connectors and credentials
 

@@ -1180,7 +1180,7 @@ func (a *API) assertPackAutoRule(ctx context.Context, req *actionRequestRecord, 
 	return check, nil
 }
 
-func (a *API) packClassifications(ctx context.Context, orgID, packID, domain, entityType string, controls *packs.Controls) ([]packs.MagentoAttributeClassification, error) {
+func (a *API) packClassifications(ctx context.Context, orgID, packID, domain, entityType string, controls *packs.Controls) ([]packs.AttributeClassification, error) {
 	rows, err := a.DB.Query(ctx, `
 		select domain, entity_type, attribute, risk_class, category, rationale
 		  from pack_attribute_classification
@@ -1188,19 +1188,16 @@ func (a *API) packClassifications(ctx context.Context, orgID, packID, domain, en
 	if err != nil {
 		return nil, err
 	}
-	stored, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (packs.MagentoAttributeClassification, error) {
-		var c packs.MagentoAttributeClassification
-		var d, cat string
-		var risk int
-		err := row.Scan(&d, &c.EntityType, &c.Attribute, &risk, &cat, &c.Rationale)
-		c.Domain, c.Category, c.RiskClass = packs.MagentoDomain(d), packs.MagentoAttributeCategory(cat), packs.MagentoRiskClass(risk)
+	stored, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (packs.AttributeClassification, error) {
+		var c packs.AttributeClassification
+		err := row.Scan(&c.Domain, &c.EntityType, &c.Attribute, &c.RiskClass, &c.Category, &c.Rationale)
 		return c, err
 	})
 	if err != nil {
 		return nil, err
 	}
 	if len(stored) == 0 {
-		return packs.MagentoClassifications(controls), nil
+		return controls.Classifications, nil
 	}
 	return stored, nil
 }
@@ -1236,8 +1233,8 @@ func (a *API) prepareChangeset(ctx context.Context, req *actionRequestRecord, pa
 	if err != nil {
 		return err
 	}
-	if rt.controls == nil {
-		return fmt.Errorf("The %s pack declares no controls, so OpenNeko cannot check this change. Update the pack, then retry.", rt.packName)
+	if rt.controls == nil || len(rt.controls.CapRules) == 0 {
+		return fmt.Errorf("The %s pack declares no change limits, so OpenNeko cannot check this change. Update the pack, then retry.", rt.packName)
 	}
 	classifications, err := a.packClassifications(ctx, req.OrgID, packID, def.Domain, op.EntityType, rt.controls)
 	if err != nil {
@@ -1246,7 +1243,7 @@ func (a *API) prepareChangeset(ctx context.Context, req *actionRequestRecord, pa
 	type preparedRow struct {
 		input          changesetChangeRow
 		before         *jsObj
-		classification packs.MagentoChangeClassification
+		classification packs.ChangeClassification
 	}
 	prepared := make([]preparedRow, 0, len(payload.rows))
 	for _, row := range payload.rows {
@@ -1260,21 +1257,21 @@ func (a *API) prepareChangeset(ctx context.Context, req *actionRequestRecord, pa
 				before = read
 			}
 		}
-		classification := packs.ClassifyMagentoChange(packs.ClassifyMagentoInput{
-			Domain:          packs.MagentoDomain(def.Domain),
+		classification := packs.ClassifyChange(packs.ClassifyInput{
+			Domain:          def.Domain,
 			EntityType:      op.EntityType,
 			OperationID:     op.OperationID,
-			DefaultClass:    packs.MagentoRiskClass(op.DefaultClass),
+			DefaultClass:    op.DefaultClass,
 			Body:            row.body,
 			Classifications: classifications,
 			Controls:        rt.controls,
 		})
 		if classification.RiskClass == 0 {
-			return fmt.Errorf("%s %s cannot be performed by OpenNeko; complete it in Magento Admin", rt.packName, op.OperationID)
+			return fmt.Errorf("%s %s cannot be performed by OpenNeko; complete it in %s", rt.packName, op.OperationID, rt.controls.CompleteIn)
 		}
 		prepared = append(prepared, preparedRow{input: row, before: before, classification: classification})
 	}
-	classifiedRisk := packs.MagentoRiskClass(op.DefaultClass)
+	classifiedRisk := op.DefaultClass
 	for _, row := range prepared {
 		classifiedRisk = min(classifiedRisk, row.classification.RiskClass)
 	}
@@ -1282,12 +1279,12 @@ func (a *API) prepareChangeset(ctx context.Context, req *actionRequestRecord, pa
 	if err != nil {
 		return err
 	}
-	capRows := make([]packs.MagentoChangeRow, len(prepared))
+	capRows := make([]packs.ChangeRow, len(prepared))
 	for i, row := range prepared {
-		capRows[i] = packs.MagentoChangeRow{BeforeImage: row.before, AfterImage: row.input.body}
+		capRows[i] = packs.ChangeRow{BeforeImage: row.before, AfterImage: row.input.body}
 	}
-	caps := packs.EvaluateMagentoCaps(packs.EvaluateMagentoCapsInput{
-		Domain:            packs.MagentoDomain(def.Domain),
+	caps := packs.EvaluateCaps(rt.controls, packs.CapsInput{
+		Domain:            def.Domain,
 		OperationID:       op.OperationID,
 		RiskClass:         classifiedRisk,
 		Rows:              capRows,
@@ -1375,7 +1372,7 @@ func (a *API) prepareChangeset(ctx context.Context, req *actionRequestRecord, pa
 	if err != nil {
 		return err
 	}
-	mode := string(packs.MagentoExecutionModeFor(caps.RiskClass))
+	mode := string(packs.ExecutionModeFor(caps.RiskClass))
 	a.recordAudit(ctx, auditEvent{
 		OrgID:      req.OrgID,
 		EntityKind: "action_changeset",
@@ -1413,9 +1410,9 @@ func (a *API) prepareChangeset(ctx context.Context, req *actionRequestRecord, pa
 		for j, attr := range row.classification.Attributes {
 			requirements[j] = jsObjOf(
 				"attribute", attr.Attribute,
-				"category", string(attr.Category),
+				"category", attr.Category,
 				"reviewed", attr.Reviewed,
-				"execution_mode", string(packs.MagentoExecutionModeFor(attr.RiskClass)),
+				"execution_mode", string(packs.ExecutionModeFor(attr.RiskClass)),
 			)
 		}
 		previewRows[i] = jsObjOf(
@@ -1614,7 +1611,7 @@ func (a *API) prepareChangesetUndo(ctx context.Context, req *actionRequestRecord
 	next.set("inverse_of", originalID)
 	next.set("operation", operationName)
 	next.set("preview", jsObjOf(
-		"execution_mode", string(packs.MagentoExecutionModeFor(packs.MagentoRiskClass(risk))),
+		"execution_mode", string(packs.ExecutionModeFor(risk)),
 		"row_count", float64(len(inverseRows)),
 	))
 	return a.setActionRequestPayload(ctx, req, next)
