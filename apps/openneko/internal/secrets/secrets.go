@@ -3,6 +3,7 @@ package secrets
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"path/filepath"
@@ -111,14 +112,17 @@ func ChangeVia(b Backend, overrideDir string, change func(Store) (Store, error))
 	})
 }
 
+// ErrInvalidDocument is the error of ChangeRaw on a document that is not
+// valid JSON. ChangeRaw then saves nothing.
+var ErrInvalidDocument = errors.New("the saved settings are not valid JSON")
+
 // ChangeRaw runs change on the top sections of the whole document, with the
-// operator sections, and saves the result when change reports a change. A
-// document that is not valid JSON is left as it is.
+// operator sections, and saves the result when change reports a change.
 func ChangeRaw(overrideDir string, change func(full map[string]json.RawMessage) (bool, error)) error {
 	return Current().Update(overrideDir, func(current []byte) ([]byte, error) {
 		full := map[string]json.RawMessage{}
 		if len(current) > 0 && json.Unmarshal(current, &full) != nil {
-			return nil, nil
+			return nil, fmt.Errorf("%w: %s", ErrInvalidDocument, Path(overrideDir))
 		}
 		changed, err := change(full)
 		if err != nil || !changed {

@@ -526,6 +526,9 @@ func migrateLegacyScalekitOperatorCredential(overrideDir string) (bool, error) {
 		moved = true
 		return true, nil
 	})
+	if errors.Is(err, secrets.ErrInvalidDocument) {
+		return false, nil
+	}
 	return moved && err == nil, err
 }
 

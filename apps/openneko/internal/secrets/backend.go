@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sync"
 
 	"github.com/open-neko/neko/apps/openneko/internal/ownonly"
@@ -73,10 +74,51 @@ func (f FileBackend) Update(dir string, change func([]byte) ([]byte, error)) err
 	if err := ownonly.Mkdir(filepath.Dir(file)); err != nil {
 		return err
 	}
-	if err := os.WriteFile(file, next, 0o600); err != nil {
+	return replaceFile(file, next)
+}
+
+// replaceFile writes body to a new file in the same folder and renames it
+// over file, so a reader sees the old or the new document, never a part.
+func replaceFile(file string, body []byte) (err error) {
+	if target, lerr := filepath.EvalSymlinks(file); lerr == nil {
+		file = target
+	}
+	dir := filepath.Dir(file)
+	tmp, err := os.CreateTemp(dir, "."+StoreFilename+".*.tmp")
+	if err != nil {
 		return err
 	}
-	_ = os.Chmod(file, 0o600)
+	name := tmp.Name()
+	defer func() {
+		if err != nil {
+			_ = tmp.Close()
+			_ = os.Remove(name)
+		}
+	}()
+	if err = tmp.Chmod(0o600); err != nil && runtime.GOOS != "windows" {
+		return err
+	}
+	if _, err = tmp.Write(body); err != nil {
+		return err
+	}
+	if err = tmp.Sync(); err != nil {
+		return err
+	}
+	if err = tmp.Close(); err != nil {
+		return err
+	}
+	if err = ownonly.Set(name); err != nil {
+		return err
+	}
+	if err = os.Rename(name, file); err != nil {
+		return err
+	}
+	if runtime.GOOS != "windows" {
+		if d, derr := os.Open(dir); derr == nil {
+			_ = d.Sync()
+			_ = d.Close()
+		}
+	}
 	return nil
 }
 

@@ -234,6 +234,9 @@ func removeDeploymentCredential(overrideDir, name string) (bool, error) {
 		removed = true
 		return true, nil
 	})
+	if errors.Is(err, secrets.ErrInvalidDocument) {
+		return false, nil
+	}
 	return removed && err == nil, err
 }
 
