@@ -1696,14 +1696,9 @@ func (a *API) prepareChangeset(ctx context.Context, req *actionRequestRecord, pa
 	if err != nil {
 		return err
 	}
-	var exposureToday float64
-	if err := a.DB.QueryRow(ctx, `
-		select coalesce(sum(abs(projected_exposure)), 0)::float8 from action_changeset
-		 where org_id = $1 and pack_id = $2 and domain = $3
-		   and status in ('previewed', 'pending_approval', 'approved', 'executing', 'applied', 'partially_applied', 'reconcile_required')
-		   and created_at >= now() - interval '24 hours'
-		   and action_request_id is distinct from $4::uuid and idempotency_key <> $5`,
-		req.OrgID, packID, def.Domain, req.ID, payload.idempotencyKey).Scan(&exposureToday); err != nil {
+	day := exposureDay{orgID: req.OrgID, packID: packID, domain: def.Domain, requestID: req.ID, key: payload.idempotencyKey}
+	exposureToday, err := day.sum(ctx, a.DB)
+	if err != nil {
 		return err
 	}
 	caps := packs.EvaluateCaps(rt.controls, packs.CapsInput{
@@ -1767,8 +1762,14 @@ func (a *API) prepareChangeset(ctx context.Context, req *actionRequestRecord, pa
 	if req.Summary != nil {
 		summary = *req.Summary
 	}
+	dayLimit, hasDayLimit := packs.DailyExposureLimit(rt.controls, control.caps, def.Domain, op.OperationID)
 	var changesetID string
 	err = pgx.BeginFunc(ctx, a.DB, func(tx pgx.Tx) error {
+		if hasDayLimit && caps.ProjectedExposure != nil {
+			if err := day.reserve(ctx, tx, *caps.ProjectedExposure, dayLimit, rt.packName); err != nil {
+				return err
+			}
+		}
 		if err := tx.QueryRow(ctx, `
 			insert into action_changeset (
 				org_id, action_request_id, domain, scope, operation_id, risk_class, status,
@@ -2210,7 +2211,8 @@ func (a *API) executeChangeset(ctx context.Context, req *actionRequestRecord) (*
 	if err != nil {
 		return nil, err
 	}
-	if _, err := a.packDomainControl(ctx, req.OrgID, packID, pack.name, def.Domain); err != nil {
+	control, err := a.packDomainControl(ctx, req.OrgID, packID, pack.name, def.Domain)
+	if err != nil {
 		return nil, err
 	}
 	rt, err := a.loadChangesetRuntime(ctx, req.OrgID, pack, def)
@@ -2256,10 +2258,24 @@ func (a *API) executeChangeset(ctx context.Context, req *actionRequestRecord) (*
 		log.Printf("[packs] %s has no executor role for risk class %d", rt.packID, risk)
 		return nil, fmt.Errorf("The %s pack gives no one the right to run a change at this approval level. Ask an admin to update the pack.", rt.packName)
 	}
-	if _, err := a.DB.Exec(ctx, `
-		update action_changeset
-		   set status = 'executing', approved_by_user_id = $2, approved_at = coalesce($3, now()), updated_at = now()
-		 where id::text = $1`, changesetID, nullableStringPtr(req.ApprovedBy), req.ApprovedAt); err != nil {
+	dayLimit, hasDayLimit := packs.DailyExposureLimit(rt.controls, control.caps, def.Domain, op.OperationID)
+	day := exposureDay{orgID: req.OrgID, packID: packID, domain: def.Domain, changesetID: changesetID}
+	if err := pgx.BeginFunc(ctx, a.DB, func(tx pgx.Tx) error {
+		var moved *float64
+		if err := tx.QueryRow(ctx, `select projected_exposure::float8 from action_changeset where id::text = $1 for update`, changesetID).Scan(&moved); err != nil {
+			return err
+		}
+		if hasDayLimit && moved != nil {
+			if err := day.reserve(ctx, tx, *moved, dayLimit, rt.packName); err != nil {
+				return err
+			}
+		}
+		_, err := tx.Exec(ctx, `
+			update action_changeset
+			   set status = 'executing', approved_by_user_id = $2, approved_at = coalesce($3, now()), updated_at = now()
+			 where id::text = $1`, changesetID, nullableStringPtr(req.ApprovedBy), req.ApprovedAt)
+		return err
+	}); err != nil {
 		return nil, err
 	}
 

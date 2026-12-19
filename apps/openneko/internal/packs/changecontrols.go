@@ -196,6 +196,53 @@ func (r CapRule) applies(domain, operationID string) bool {
 	return (len(r.Domains) == 0 || slices.Contains(r.Domains, domain)) && !slices.Contains(r.SkipOperations, operationID)
 }
 
+// DailyExposureLimit returns the lowest daily money limit that applies to an
+// operation of a domain. A domain with an exposure ceiling and no daily
+// limit gets dailyExposureFactor times the ceiling.
+func DailyExposureLimit(c *Controls, stored map[string]float64, domain, operationID string) (float64, bool) {
+	if c == nil {
+		return 0, false
+	}
+	caps := c.DefaultCaps()
+	maps.Copy(caps, stored)
+	limit, declared, fallback := math.Inf(1), false, math.NaN()
+	for _, rule := range c.CapRules {
+		if !rule.applies(domain, operationID) {
+			continue
+		}
+		switch rule.Kind {
+		case "daily_exposure":
+			declared = true
+			limit = min(limit, caps[rule.Cap])
+		case "exposure":
+			if math.IsNaN(fallback) {
+				fallback = caps[rule.Cap] * dailyExposureFactor
+			}
+		}
+	}
+	if declared {
+		return limit, true
+	}
+	if !math.IsNaN(fallback) {
+		return fallback, true
+	}
+	return 0, false
+}
+
+// DailyExposureViolation returns the refusal of a change that takes the
+// money of the last 24 hours above the limit, or "".
+func DailyExposureViolation(today, moved, limit float64) string {
+	if math.IsNaN(moved) || math.IsInf(moved, 0) {
+		return ""
+	}
+	total := today + moved
+	if total <= limit {
+		return ""
+	}
+	return fmt.Sprintf("The changes of the last 24 hours in this area move %s; with this change the total is %s, above the daily limit of %s. Wait, or ask an administrator to raise the limit",
+		numberText(today), numberText(total), numberText(limit))
+}
+
 // EvaluateCaps checks a change against the declared cap rules of the pack and
 // the stored cap values. A rule can raise the risk class; risk class 0 stops
 // the change.
@@ -209,27 +256,13 @@ func EvaluateCaps(c *Controls, input CapsInput) CapEvaluation {
 	if c != nil {
 		rules = c.CapRules
 	}
-	dailyDeclared, dailyDefault := false, math.NaN()
-	for _, rule := range rules {
-		if rule.applies(input.Domain, input.OperationID) && rule.Kind == "daily_exposure" {
-			dailyDeclared = true
-		}
-		if rule.applies(input.Domain, input.OperationID) && rule.Kind == "exposure" && math.IsNaN(dailyDefault) {
-			dailyDefault = caps[rule.Cap] * dailyExposureFactor
-		}
-	}
-	dailyCheck := func(limit float64) {
+	if limit, ok := DailyExposureLimit(c, input.Caps, input.Domain, input.OperationID); ok {
 		today, moved := input.ExposureToday, input.ProjectedExposure
-		if today == nil || moved == nil || math.IsNaN(*moved) || math.IsInf(*moved, 0) {
-			return
+		if today != nil && moved != nil {
+			if v := DailyExposureViolation(*today, *moved, limit); v != "" {
+				violations = append(violations, v)
+			}
 		}
-		if total := *today + *moved; total > limit {
-			violations = append(violations, fmt.Sprintf("The changes of the last 24 hours in this area move %s; with this change the total is %s, above the daily limit of %s. Wait, or ask an administrator to raise the limit",
-				numberText(*today), numberText(total), numberText(limit)))
-		}
-	}
-	if !dailyDeclared && !math.IsNaN(dailyDefault) {
-		dailyCheck(dailyDefault)
 	}
 	for _, rule := range rules {
 		if !rule.applies(input.Domain, input.OperationID) {
@@ -295,8 +328,6 @@ func EvaluateCaps(c *Controls, input CapsInput) CapEvaluation {
 			if v := input.ProjectedExposure; v != nil && !math.IsNaN(*v) && !math.IsInf(*v, 0) && *v > caps[rule.Cap] {
 				violations = append(violations, fmt.Sprintf("Projected exposure %s exceeds the %s ceiling", numberText(*v), limit))
 			}
-		case "daily_exposure":
-			dailyCheck(caps[rule.Cap])
 		}
 	}
 
