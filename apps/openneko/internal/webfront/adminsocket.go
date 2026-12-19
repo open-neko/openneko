@@ -28,6 +28,7 @@ func (a *API) OperatorHandler() http.Handler {
 	mux.Handle("GET /admin/packs/{packId}/{action}", operator(a.packRead))
 	mux.Handle("POST /admin/packs/{packId}/{action}", operator(a.packWrite))
 	mux.Handle("POST /admin/sources/check", operator(a.serveSourceCheck))
+	mux.Handle("GET /admin/diagnosis", operator(a.serveDiagnosisSections))
 	mux.Handle("POST /admin/graphjin/import", operator(a.serveGraphjinImport))
 	mux.Handle("GET /admin/graphjin/document", operator(a.serveGraphjinDocument))
 	mux.Handle("PUT /admin/graphjin/document", operator(a.serveGraphjinDocumentPut))

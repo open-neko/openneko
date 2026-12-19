@@ -4923,6 +4923,95 @@ paths:
                 properties:
                   error:
                     type: string
+  /admin/release-notice:
+    get:
+      operationId: getAdminReleaseNotice
+      tags:
+      - admin
+      summary: Get the notice of a newer OpenNeko release
+      x-access: admin
+      security:
+      - session: []
+      - deviceToken: []
+      responses:
+        '200':
+          description: The running version, the newer release when one exists, and the update steps for this install kind
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - checkOn
+                - current
+                - update
+                - install
+                properties:
+                  checkOn:
+                    type: boolean
+                  current:
+                    type: string
+                  update:
+                    type:
+                    - object
+                    - 'null'
+                  install:
+                    type: object
+  /admin/release-notice/dismiss:
+    post:
+      operationId: postAdminReleaseNoticeDismiss
+      tags:
+      - admin
+      summary: Hide the notice until the next release
+      x-access: admin
+      security:
+      - session: []
+      - deviceToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - version
+              properties:
+                version:
+                  type: string
+      responses:
+        '200':
+          description: The notice is hidden
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+  /admin/diagnosis:
+    post:
+      operationId: postAdminDiagnosis
+      tags:
+      - admin
+      summary: Create a diagnosis report with no secrets
+      x-access: admin
+      security:
+      - session: []
+      - deviceToken: []
+      responses:
+        '200':
+          description: The report as plain text and a file name
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - report
+                - fileName
+                properties:
+                  report:
+                    type: string
+                  fileName:
+                    type: string
   /admin/spend:
     get:
       operationId: getAdminSpend
