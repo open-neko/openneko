@@ -199,11 +199,11 @@ func (a *API) completeConnect(ctx context.Context, name string, p connectComplet
 	return writeScalekitOperatorCredential(a.secretsDir(), cred)
 }
 
-func (a *API) disconnectConnector(name string) (bool, error) {
+func (a *API) disconnectConnector(ctx context.Context, name string) (bool, error) {
 	if name != scalekitPlugin {
 		return false, nil
 	}
-	unlock, err := a.lockScalekitCredential(context.Background())
+	unlock, err := a.lockScalekitCredential(ctx)
 	if err != nil {
 		return false, err
 	}

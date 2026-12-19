@@ -14,7 +14,6 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -658,25 +657,32 @@ func resolveScalekitMCPURL(values map[string]string) string {
 	return strings.TrimRight(raw, "/")
 }
 
-// scalekitCredentialMu covers each read-change-write of the deployment
+// scalekitCredentialSlot covers each read-change-write of the deployment
 // credential: a refresh token that the server rotates works only once.
-var scalekitCredentialMu sync.Mutex
+var scalekitCredentialSlot = make(chan struct{}, 1)
 
 // lockScalekitCredential also holds a database lock, so that two copies of
-// web do not both spend the refresh token.
+// web do not both spend the refresh token. It waits at most lockWaitLimit.
 func (a *API) lockScalekitCredential(ctx context.Context) (func(), error) {
-	scalekitCredentialMu.Lock()
+	wait, cancel := context.WithTimeout(ctx, lockWaitLimit)
+	defer cancel()
+	select {
+	case scalekitCredentialSlot <- struct{}{}:
+	case <-wait.Done():
+		return nil, errLockBusy
+	}
+	release := func() { <-scalekitCredentialSlot }
 	if a.DB == nil {
-		return scalekitCredentialMu.Unlock, nil
+		return release, nil
 	}
 	unlock, err := a.holdLock(ctx, "scalekit-credential")
 	if err != nil {
-		scalekitCredentialMu.Unlock()
+		release()
 		return nil, err
 	}
 	return func() {
 		unlock()
-		scalekitCredentialMu.Unlock()
+		release()
 	}, nil
 }
 

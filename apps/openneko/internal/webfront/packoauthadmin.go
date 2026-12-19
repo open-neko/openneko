@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -364,27 +365,38 @@ func (a *API) lockPackOAuth(ctx context.Context, orgID, packID, key string) (fun
 }
 
 // holdLock holds a database lock on lockKey until the returned function
-// runs, so that two copies of web do not do the same work at once.
+// runs, so that two copies of web do not do the same work at once. It waits
+// at most lockWaitLimit.
 func (a *API) holdLock(ctx context.Context, lockKey string) (func(), error) {
-	conn, err := a.DB.Acquire(ctx)
+	wait, cancel := context.WithTimeout(ctx, lockWaitLimit)
+	defer cancel()
+	tx, err := a.DB.Begin(wait)
 	if err != nil {
-		return nil, err
+		return nil, lockWaitError(wait, err)
 	}
-	if _, err := conn.Exec(ctx, `select pg_advisory_lock(hashtextextended($1, 0))`, lockKey); err != nil {
-		conn.Release()
-		return nil, err
+	if _, err := tx.Exec(wait, `select pg_advisory_xact_lock(hashtextextended($1, 0))`, lockKey); err != nil {
+		end, done := context.WithTimeout(context.WithoutCancel(ctx), lockWaitLimit)
+		_ = tx.Rollback(end)
+		done()
+		return nil, lockWaitError(wait, err)
 	}
 	return func() {
-		ctx := context.WithoutCancel(ctx)
-		var unlocked bool
-		if err := conn.QueryRow(ctx, packOAuthUnlockSQL, lockKey).Scan(&unlocked); err != nil || !unlocked {
-			_ = conn.Conn().Close(ctx)
-		}
-		conn.Release()
+		end, done := context.WithTimeout(context.WithoutCancel(ctx), lockWaitLimit)
+		defer done()
+		_ = tx.Rollback(end)
 	}, nil
 }
 
-var packOAuthUnlockSQL = `select pg_advisory_unlock(hashtextextended($1, 0))`
+const lockWaitLimit = 15 * time.Second
+
+var errLockBusy = errors.New("another change of this connection is still running; try again in a minute")
+
+func lockWaitError(wait context.Context, err error) error {
+	if wait.Err() != nil {
+		return errLockBusy
+	}
+	return err
+}
 
 func (p *packOAuth) sync(ctx context.Context, enabled bool) error {
 	if !p.graphjin {

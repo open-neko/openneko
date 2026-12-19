@@ -9,16 +9,10 @@ import (
 	"github.com/open-neko/neko/apps/openneko/internal/testpg"
 )
 
-func TestAFailedPackOAuthUnlockDoesNotKeepTheLock(t *testing.T) {
+func TestAReleasedPackOAuthLockIsFree(t *testing.T) {
 	db := testpg.Migrated(t)
 	a := &API{DB: db}
-	saved := packOAuthUnlockSQL
-	t.Cleanup(func() { packOAuthUnlockSQL = saved })
-	for _, broken := range []string{
-		`select pg_advisory_unlock(hashtextextended($1, 1))`,
-		`select pg_advisory_unlock(hashtextextended($1::int::text, 0))`,
-	} {
-		packOAuthUnlockSQL = broken
+	for range 2 {
 		release, err := a.lockPackOAuth(t.Context(), "org", "pack", "key")
 		if err != nil {
 			t.Fatal(err)
@@ -29,13 +23,13 @@ func TestAFailedPackOAuthUnlockDoesNotKeepTheLock(t *testing.T) {
 			t.Fatal(err)
 		}
 		var free bool
-		err = other.QueryRow(t.Context(), `select pg_try_advisory_lock(hashtextextended('pack-oauth:org:pack:key', 0))`).Scan(&free)
+		err = other.QueryRow(t.Context(), `select pg_try_advisory_xact_lock(hashtextextended('pack-oauth:org:pack:key', 0))`).Scan(&free)
 		_ = other.Close(t.Context())
 		if err != nil {
 			t.Fatal(err)
 		}
 		if !free {
-			t.Fatalf("after %q the lock is still held by a pooled connection", broken)
+			t.Fatal("the lock is still held after the release")
 		}
 	}
 }
