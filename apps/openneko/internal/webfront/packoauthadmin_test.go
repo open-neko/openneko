@@ -318,3 +318,28 @@ func TestPackAuthorizationURLMatchesNode(t *testing.T) {
 		}
 	}
 }
+
+func TestPackConnectorsComeFromPacks(t *testing.T) {
+	root := t.TempDir()
+	if err := os.CopyFS(filepath.Join(root, "google-workspace"), os.DirFS(filepath.Join("..", "..", "..", "..", "packs", "google-workspace"))); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.CopyFS(filepath.Join(root, "service-door"), os.DirFS(filepath.Join("..", "packs", "testdata", "service-door"))); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("OPENNEKO_PACKS_DIR", root)
+	got, err := packConnectors("org")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].PackID != "google-workspace" || got[0].Key != "workspace" || got[0].Label != "Google Workspace" ||
+		!strings.HasPrefix(got[0].Description, "Connect Gmail") || got[0].Needs != "An admin installs the Google Workspace pack and enters the sign-in details of its Google Workspace app." {
+		t.Fatalf("connectors %+v", got)
+	}
+	if err := os.RemoveAll(filepath.Join(root, "google-workspace")); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := packConnectors("org"); err != nil || len(got) != 0 {
+		t.Fatalf("no pack declares a connector: %+v %v", got, err)
+	}
+}

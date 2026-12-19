@@ -177,32 +177,12 @@ type packListEntry struct {
 	LastError *string `json:"lastError"`
 }
 
-func (a *API) packList(ctx context.Context, orgID string) ([]packListEntry, error) {
+// packCatalogBundles reads every pack that the org can install: the packs
+// that ship with OpenNeko and the packs that an admin uploaded.
+func packCatalogBundles(orgID string) ([]*packs.Bundle, error) {
 	root := packsEmbeddedRoot()
 	dirs, err := embeddedPackDirs(root)
 	if err != nil {
-		return nil, err
-	}
-	type install struct {
-		status    string
-		lastError *string
-	}
-	installs := map[string]install{}
-	rows, err := a.DB.Query(ctx, `select pack_id, status, last_error from pack_install where org_id = $1`, orgID)
-	if err != nil {
-		return nil, err
-	}
-	for rows.Next() {
-		var id string
-		var row install
-		if err := rows.Scan(&id, &row.status, &row.lastError); err != nil {
-			rows.Close()
-			return nil, err
-		}
-		installs[id] = row
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
 		return nil, err
 	}
 	var bundles []*packs.Bundle
@@ -227,7 +207,36 @@ func (a *API) packList(ctx context.Context, orgID string) ([]packListEntry, erro
 	if err != nil {
 		return nil, err
 	}
-	bundles = append(bundles, uploaded...)
+	return append(bundles, uploaded...), nil
+}
+
+func (a *API) packList(ctx context.Context, orgID string) ([]packListEntry, error) {
+	type install struct {
+		status    string
+		lastError *string
+	}
+	installs := map[string]install{}
+	rows, err := a.DB.Query(ctx, `select pack_id, status, last_error from pack_install where org_id = $1`, orgID)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var id string
+		var row install
+		if err := rows.Scan(&id, &row.status, &row.lastError); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		installs[id] = row
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	bundles, err := packCatalogBundles(orgID)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]packListEntry, 0, len(bundles))
 	for _, b := range bundles {
 		meta := b.Manifest.Metadata

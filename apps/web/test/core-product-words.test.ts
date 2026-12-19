@@ -15,8 +15,11 @@ describe("core product word check", () => {
         "apps/openneko/internal/webfront/b.go": `PackID: "parallel-search"`,
         "apps/openneko/internal/webfront/c.go": `"google_workspace.gmail": "Send"`,
         "apps/openneko/internal/webfront/d.go": `"slack.message": "Post"`,
+        "apps/web/src/app/integrations/e.ts": `packId: "google-workspace"`,
+        "apps/web/src/app/integrations/f.ts": "Connect Gmail and Drive",
+        "apps/web/src/app/integrations/g.ts": "Google Workspace",
       }),
-    ).toHaveLength(8);
+    ).toHaveLength(11);
   });
 
   it("keeps the Slack channel and the sign-in email service", () => {

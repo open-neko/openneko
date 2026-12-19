@@ -175,7 +175,44 @@ func (a *API) personalPackAccounts(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, r, err)
 		return
 	}
-	sendJSON(w, http.StatusOK, map[string]any{"connections": connections})
+	available, err := packConnectors(act.OrgID)
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	sendJSON(w, http.StatusOK, map[string]any{"connections": connections, "available": available})
+}
+
+type packConnector struct {
+	PackID      string `json:"packId"`
+	Key         string `json:"key"`
+	Label       string `json:"label"`
+	Description string `json:"description"`
+	Needs       string `json:"needs"`
+}
+
+// packConnectors lists the personal account connections that the packs of
+// the catalog declare, installed or not.
+func packConnectors(orgID string) ([]packConnector, error) {
+	bundles, err := packCatalogBundles(orgID)
+	if err != nil {
+		return nil, err
+	}
+	out := []packConnector{}
+	for _, b := range bundles {
+		for _, c := range b.Manifest.OAuth {
+			if c.Scope != "user" {
+				continue
+			}
+			description := ""
+			if c.Experience != nil {
+				description = c.Experience.Description
+			}
+			out = append(out, packConnector{PackID: b.Manifest.Metadata.ID, Key: c.Key, Label: c.ProviderLabel, Description: description,
+				Needs: "An admin installs the " + b.Manifest.Metadata.Name + " pack and enters the sign-in details of its " + c.ProviderLabel + " app."})
+		}
+	}
+	return out, nil
 }
 
 type wizardInitial struct {

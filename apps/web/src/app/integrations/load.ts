@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import type { PackUserConnectionStatus } from "@neko/llm/graphjin/pack-user-connections";
 import { useSession } from "@/lib/session-client";
+import type { PackConnector } from "./connector-catalog";
 
 export type IntegrationRow = {
   pluginId: string;
@@ -20,6 +21,7 @@ export type LoadedIntegrations = {
   workspace: IntegrationRow[];
   connectors: IntegrationRow[];
   personal: PackUserConnectionStatus[];
+  available: PackConnector[];
 };
 
 export function useIntegrationsData(): LoadedIntegrations | null {
@@ -28,6 +30,7 @@ export function useIntegrationsData(): LoadedIntegrations | null {
     workspace: IntegrationRow[];
     connectors: IntegrationRow[];
     personal: PackUserConnectionStatus[];
+    available: PackConnector[];
   } | null>(null);
 
   useEffect(() => {
@@ -46,18 +49,19 @@ export function useIntegrationsData(): LoadedIntegrations | null {
         : Promise.resolve({ workspace: [] as IntegrationRow[], connectors: [] as IntegrationRow[] }),
       session.user
         ? fetch("/api/v1/my/pack-accounts", { cache: "no-store" })
-            .then((res) => (res.ok ? res.json() : { connections: [] }))
-            .catch(() => ({ connections: [] }))
-        : Promise.resolve({ connections: [] as PackUserConnectionStatus[] }),
+            .then((res) => (res.ok ? res.json() : { connections: [], available: [] }))
+            .catch(() => ({ connections: [], available: [] }))
+        : Promise.resolve({ connections: [] as PackUserConnectionStatus[], available: [] as PackConnector[] }),
     ]).then(([listBody, personalBody]: [
       { workspace?: IntegrationRow[]; connectors?: IntegrationRow[] },
-      { connections?: PackUserConnectionStatus[] },
+      { connections?: PackUserConnectionStatus[]; available?: PackConnector[] },
     ]) => {
       if (!cancelled) {
         setData({
           workspace: listBody.workspace ?? [],
           connectors: listBody.connectors ?? [],
           personal: personalBody.connections ?? [],
+          available: personalBody.available ?? [],
         });
       }
     });
@@ -72,5 +76,6 @@ export function useIntegrationsData(): LoadedIntegrations | null {
     workspace: data.workspace,
     connectors: data.connectors,
     personal: data.personal,
+    available: data.available,
   };
 }

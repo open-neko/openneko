@@ -6,7 +6,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
-const productWords = [/magento/i, /shopify/i, /parallel[-_]search/i, /google_workspace/i, /slack\.message/i, /resend\.email/i];
+const productWords = [/magento/i, /shopify/i, /parallel[-_]search/i, /google[-_ ]?workspace/i, /gmail/i, /slack\.message/i, /resend\.email/i];
 
 const roots = ["apps/openneko", "apps/web/src", "packages/llm/assets", ...packageSources()];
 

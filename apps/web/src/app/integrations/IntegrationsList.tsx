@@ -19,8 +19,7 @@ import { EmptyState } from "@/components/ui/empty";
 import { SectionHeader } from "@/components/ui/section";
 import { SearchInput } from "@/components/ui/search-input";
 import { matchesListSearch } from "@/lib/list-search";
-import Image from "next/image";
-import { SUPPORTED_CONNECTORS, connectorIcon } from "./connector-catalog";
+import { connectorsToSetUp, type PackConnector } from "./connector-catalog";
 
 type Row = {
   pluginId: string;
@@ -33,12 +32,11 @@ type Row = {
   connectedAt: string | null;
 };
 
-type InitialState = { workspace: Row[]; connectors: Row[]; personal?: PackUserConnectionStatus[] };
+type InitialState = { workspace: Row[]; connectors: Row[]; personal?: PackUserConnectionStatus[]; available?: PackConnector[] };
 
-function ConnectorTitle({ label, icon }: { label: string; icon: string | null }) {
+function ConnectorTitle({ label }: { label: string }) {
   return (
     <span className="flex min-w-0 items-center gap-3">
-      {icon ? <Image src={icon} alt="" width={28} height={28} className="size-7 shrink-0 object-contain" /> : null}
       <h3 className="font-display text-ui-subsection font-bold text-text break-words">{label}</h3>
     </span>
   );
@@ -136,17 +134,17 @@ export default function IntegrationsList({ initial, isAdmin = true, variant = "p
     finally { setBusy(null); }
   }
 
-  async function explainSetup(label: string) {
+  async function explainSetup(connector: PackConnector) {
     await confirmDialog({
-      title: `${label} needs setup`,
-      description: `An admin sets up ${label} for your workspace first. Ask an admin to install and configure it, then connect your account here.`,
+      title: `${connector.label} needs setup`,
+      description: `${connector.needs} Then you can connect your account here.`,
       confirmLabel: "OK",
       cancelLabel: "Close",
     });
   }
 
   const notSetUp = variant === "chat"
-    ? SUPPORTED_CONNECTORS.filter((connector) => !personal.some((row) => row.packId === connector.packId))
+    ? connectorsToSetUp(initial.available ?? [], personal)
     : [];
 
   function renderPluginConnection(row: Row, isDeployment: boolean) {
@@ -233,7 +231,7 @@ export default function IntegrationsList({ initial, isAdmin = true, variant = "p
         <ul className="flex flex-col gap-3">{visiblePersonal.map(row => <Card as="li" key={`${row.packId}:${row.key}`} className="grid gap-4" aria-busy={busy === `${row.packId}:${row.key}`}>
           <CardHeader>
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <ConnectorTitle label={row.providerLabel} icon={connectorIcon(row.packId)} />
+              <ConnectorTitle label={row.providerLabel} />
               <Badge variant={row.connected ? "success" : "muted"}>{row.connected ? "Connected" : "Not connected"}</Badge>
             </div>
             <p className="text-ui-body-sm text-text2 break-words">{row.accountLabel ?? (row.configured ? "Connect your account to get started." : "An admin needs to finish setup first.")}</p>
@@ -254,20 +252,21 @@ export default function IntegrationsList({ initial, isAdmin = true, variant = "p
           <h3 id="available-connectors" className="mt-2 mb-2 text-ui-body font-semibold text-text">Available</h3>
           <ul className="flex flex-col gap-3">
             {notSetUp.map((connector) => (
-              <Card as="li" key={connector.packId} className="grid gap-4">
+              <Card as="li" key={`${connector.packId}:${connector.key}`} className="grid gap-4">
                 <CardHeader>
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <ConnectorTitle label={connector.label} icon={connector.icon} />
+                    <ConnectorTitle label={connector.label} />
                     <Badge variant="muted">Needs setup</Badge>
                   </div>
-                  <p className="text-ui-body-sm text-text2">{connector.description}</p>
+                  {connector.description && <p className="text-ui-body-sm text-text2">{connector.description}</p>}
+                  <p className="text-ui-caption text-text3">{connector.needs}</p>
                 </CardHeader>
                 <CardFooter>
                   <ActionGroup align="start">
                     {canSetUp ? (
                       <ButtonLink href="/admin/settings/packs">Set up in Admin</ButtonLink>
                     ) : (
-                      <Button onClick={() => void explainSetup(connector.label)}>Connect account</Button>
+                      <Button onClick={() => void explainSetup(connector)}>Connect account</Button>
                     )}
                   </ActionGroup>
                 </CardFooter>

@@ -9398,6 +9398,24 @@ paths:
                     type: array
                     items:
                       type: object
+                  available:
+                    type: array
+                    description: The personal account connections that the packs of the catalog declare.
+                    items:
+                      type: object
+                      required: [packId, key, label, description, needs]
+                      additionalProperties: false
+                      properties:
+                        packId:
+                          type: string
+                        key:
+                          type: string
+                        label:
+                          type: string
+                        description:
+                          type: string
+                        needs:
+                          type: string
         '401':
           description: The session or device token is not valid
           content:
