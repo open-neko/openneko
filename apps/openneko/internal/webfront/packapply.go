@@ -394,7 +394,7 @@ func (p *packApplyRun) run(ctx context.Context) (*jsObj, error) {
 		sourceName = "uploaded"
 		config["_bundle"] = plainJSON(jsValueOf(authored.Upload))
 	}
-	if prior != nil {
+	if prior != nil && prior.Status != "removed" {
 		p.installID = prior.ID
 		status := "installing"
 		if p.operation == "upgrade" {
@@ -1217,6 +1217,11 @@ func (p *packApplyRun) fail(ctx context.Context, cause error) {
 		return
 	}
 	prior := p.prior
+	if prior != nil && prior.Status == "removed" && p.installID != prior.ID && !compensationFailed {
+		_, _ = a.DB.Exec(ctx, `update pack_install set status = 'removed', removed_at = now(), last_error = $1, updated_at = now() where id = $2`,
+			message, p.installID)
+		return
+	}
 	if prior != nil && (prior.Status == "installed" || prior.Status == "removed") && !compensationFailed {
 		_, _ = a.DB.Exec(ctx, `update pack_install set status = $1, version = $2, source = $3, manifest_hash = $4, config = $5::jsonb,
 			operation_id = $6::uuid, installed_at = $7, removed_at = $8, last_error = $9, updated_at = now() where id = $10`,

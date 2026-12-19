@@ -217,7 +217,7 @@ func (a *API) packList(ctx context.Context, orgID string) ([]packListEntry, erro
 		lastError *string
 	}
 	installs := map[string]install{}
-	rows, err := a.DB.Query(ctx, `select pack_id, status, last_error from pack_install where org_id = $1`, orgID)
+	rows, err := a.DB.Query(ctx, `select pack_id, status, last_error from pack_install where org_id = $1 order by created_at`, orgID)
 	if err != nil {
 		return nil, err
 	}

@@ -23,6 +23,7 @@ type fakePackGraphjin struct {
 	failApply bool
 	dropLater bool
 	dropped   bool
+	noQuery   bool
 	onApply   func(mutation string)
 }
 
@@ -55,7 +56,13 @@ func (g *fakePackGraphjin) server(t *testing.T, liveSource map[string]any, query
 			g.mu.Unlock()
 			reply(map[string]any{"catalog_revision": "r1", "sources": sources, "tables": []any{}, "relationships": []any{}})
 		case strings.Contains(body.Query, "PackSavedQuery_"):
-			_ = json.NewEncoder(w).Encode(map[string]any{"data": map[string]any{"gj_catalog": map[string]any{"graphql_query": query}}})
+			g.mu.Lock()
+			catalog := any(map[string]any{"graphql_query": query})
+			if g.noQuery {
+				catalog = nil
+			}
+			g.mu.Unlock()
+			_ = json.NewEncoder(w).Encode(map[string]any{"data": map[string]any{"gj_catalog": catalog}})
 		case strings.HasPrefix(body.Query, "mutation"):
 			g.mu.Lock()
 			g.mutations = append(g.mutations, string(raw))
