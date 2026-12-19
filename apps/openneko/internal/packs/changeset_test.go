@@ -254,3 +254,28 @@ func TestChangeActionErrorNamesTheRealField(t *testing.T) {
 		}
 	}
 }
+
+func TestPercentCeilingNameRules(t *testing.T) {
+	action := []Artifact{{Kind: KindAction, Content: map[string]any{"domain": "rates", "adapter": map[string]any{
+		"operations": map[string]any{"rate_update": map[string]any{"units": map[string]any{"price": map[string]any{"unit": "money"}}}}}}}}
+	for _, c := range []struct{ name, cap, field, block, want string }{
+		{"a Percent cap with no block", "maxRatePercent", "price", "", "caps a percent and needs a block at 90 or less"},
+		{"a discount field with no unit", "maxCut", "discount_value", ", block: {atLeast: 90, message: stop}", "looks like a percent or a discount"},
+		{"a pct field with no unit", "maxCut", "rate_pct", "", "looks like a percent or a discount"},
+		{"a money field with a unit", "maxCut", "price", "", ""},
+		{"a Percent cap with a block", "maxRatePercent", "price", ", block: {atLeast: 90, message: stop}", ""},
+	} {
+		root, err := filepath.EvalSymlinks(t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		controls := "caps:\n  - {key: " + c.cap + ", default: 50}\ncapRules:\n  - {kind: ceiling, cap: " + c.cap + ", domains: [rates], fields: [" + c.field + "], message: over" + c.block + "}\n"
+		if err := os.WriteFile(filepath.Join(root, "controls.yaml"), []byte(controls), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		_, err = loadControls(root, "controls.yaml", &Manifest{}, action)
+		if c.want == "" && err != nil || c.want != "" && (err == nil || !strings.Contains(err.Error(), c.want)) {
+			t.Errorf("%s: %v", c.name, err)
+		}
+	}
+}

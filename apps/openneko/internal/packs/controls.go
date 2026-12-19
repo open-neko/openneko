@@ -190,11 +190,23 @@ func loadControls(root, rel string, m *Manifest, artifacts []Artifact) (*Control
 		caps[cap.Key] = true
 	}
 	percent := percentFieldsByDomain(artifacts)
+	declared := unitFieldsByDomain(artifacts)
 	for i, rule := range c.CapRules {
 		if !caps[rule.Cap] {
 			return nil, fmt.Errorf("invalid pack controls: capRules[%d].cap must name a declared cap", i)
 		}
-		if rule.Kind != "ceiling" || (rule.Block != nil && rule.Block.AtLeast <= percentFloor.AtLeast) {
+		if rule.Kind != "ceiling" {
+			continue
+		}
+		for _, field := range rule.Fields {
+			if !percentLikeField.MatchString(field) || slices.ContainsFunc(slices.Collect(maps.Keys(declared)), func(domain string) bool {
+				return rule.applies(domain, "") && declared[domain][strings.ToLower(field)]
+			}) {
+				continue
+			}
+			return nil, fmt.Errorf("invalid pack controls: capRules[%d] caps the field %s, which looks like a percent or a discount; declare the unit of %s in the operation", i, field, field)
+		}
+		if rule.Block != nil && rule.Block.AtLeast <= percentFloor.AtLeast {
 			continue
 		}
 		for _, field := range rule.Fields {
@@ -203,6 +215,9 @@ func loadControls(root, rel string, m *Manifest, artifacts []Artifact) (*Control
 					return nil, fmt.Errorf("invalid pack controls: capRules[%d] caps the percent field %s and needs a block at %s or less", i, field, numberText(percentFloor.AtLeast))
 				}
 			}
+		}
+		if strings.HasSuffix(rule.Cap, "Percent") {
+			return nil, fmt.Errorf("invalid pack controls: capRules[%d] caps a percent and needs a block at %s or less", i, numberText(percentFloor.AtLeast))
 		}
 	}
 	if c.AutoRules != nil && !caps[c.AutoRules.DailyCap] {
@@ -215,6 +230,34 @@ func loadControls(root, rel string, m *Manifest, artifacts []Artifact) (*Control
 		return nil, err
 	}
 	return &c, nil
+}
+
+var percentLikeField = regexp.MustCompile(`(?i)percent|pct|discount`)
+
+// unitFieldsByDomain lists, for each change domain, the fields that an
+// operation declares a unit for.
+func unitFieldsByDomain(artifacts []Artifact) map[string]map[string]bool {
+	out := map[string]map[string]bool{}
+	for _, a := range artifacts {
+		if a.Kind != KindAction {
+			continue
+		}
+		record := a.Record()
+		domain, _ := record["domain"].(string)
+		adapter, _ := record["adapter"].(map[string]any)
+		operations, _ := adapter["operations"].(map[string]any)
+		for _, o := range operations {
+			op, _ := o.(map[string]any)
+			units, _ := op["units"].(map[string]any)
+			for field := range units {
+				if out[domain] == nil {
+					out[domain] = map[string]bool{}
+				}
+				out[domain][strings.ToLower(field)] = true
+			}
+		}
+	}
+	return out
 }
 
 // percentFieldsByDomain lists, for each change domain, the fields that an
