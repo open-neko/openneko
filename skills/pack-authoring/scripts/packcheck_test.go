@@ -27,6 +27,9 @@ func TestPackCheckFolder(t *testing.T) {
 		if bundle, err = packs.LoadBundle(dir); err != nil {
 			t.Fatalf("PACK CHECK FAILED (load): %v", err)
 		}
+		if retired := bundle.RetiredFields(); len(retired) > 0 {
+			t.Fatalf("PACK CHECK FAILED (load): OpenNeko no longer reads these fields: %v", retired)
+		}
 	} else {
 		archive, err := zipFolder(dir)
 		if err != nil {

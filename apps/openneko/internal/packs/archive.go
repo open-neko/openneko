@@ -190,6 +190,9 @@ func extractArchive(ctx context.Context, reader *zip.Reader, temporary string, r
 	if bundle.Manifest.Metadata.ID != root {
 		return nil, errors.New("pack directory and metadata.id must match")
 	}
+	if retired := bundle.RetiredFields(); len(retired) > 0 {
+		return nil, fmt.Errorf("OpenNeko no longer reads these fields: %s. Remove them, then upload the pack again.", strings.Join(retired, ", "))
+	}
 	return bundle, nil
 }
 

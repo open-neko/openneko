@@ -3,19 +3,9 @@ kind: SolutionPack
 metadata:
   id: resend
   name: Resend
-  version: 0.1.1
+  version: 0.1.2
   publisher: openneko
   category: communication
-
-compatibility:
-  graphjin:
-    analytics: ">=3.21.0 <4.0.0"
-    operator: ">=3.21.0 <4.0.0"
-  applications:
-    - id: resend
-      editions: [cloud]
-      versions: ">=1.0.0"
-  databases: []
 
 inputs:
   - key: resend.from
@@ -45,8 +35,5 @@ artifacts:
     - skills/resend-email
 
 health:
-  requiredPreflight: []
   readiness:
     email: []
-  postInstall: []
-  postWriteCanary: []

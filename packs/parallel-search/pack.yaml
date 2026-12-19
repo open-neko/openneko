@@ -3,19 +3,9 @@ kind: SolutionPack
 metadata:
   id: parallel-search
   name: Parallel web search
-  version: 0.2.1
+  version: 0.2.2
   publisher: openneko
   category: research
-
-compatibility:
-  graphjin:
-    analytics: ">=3.21.0 <4.0.0"
-    operator: ">=3.21.0 <4.0.0"
-  applications:
-    - id: parallel
-      editions: [cloud]
-      versions: v1beta
-  databases: []
 
 inputs:
   - key: parallel_search.approval
@@ -50,8 +40,5 @@ artifacts:
     - skills/parallel-web-search
 
 health:
-  requiredPreflight: []
   readiness:
     search: []
-  postInstall: []
-  postWriteCanary: []

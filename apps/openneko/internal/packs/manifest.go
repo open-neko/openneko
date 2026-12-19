@@ -23,16 +23,6 @@ type Management struct {
 }
 
 type Compatibility struct {
-	OpenNeko string `json:"openneko,omitempty"`
-	GraphJin *struct {
-		Analytics string `json:"analytics"`
-		Operator  string `json:"operator"`
-	} `json:"graphjin,omitempty"`
-	Applications []struct {
-		ID       string   `json:"id"`
-		Editions []string `json:"editions"`
-		Versions string   `json:"versions"`
-	} `json:"applications"`
 	Databases []struct {
 		Engine   string `json:"engine"`
 		Versions string `json:"versions"`
@@ -119,11 +109,8 @@ type Artifacts struct {
 }
 
 type Health struct {
-	RequiredPreflight []string            `json:"requiredPreflight"`
-	Readiness         map[string][]string `json:"readiness"`
-	PostInstall       []string            `json:"postInstall"`
-	PostWriteCanary   []string            `json:"postWriteCanary"`
-	ReadinessKeys     []string            `json:"-"`
+	Readiness     map[string][]string `json:"readiness"`
+	ReadinessKeys []string            `json:"-"`
 }
 
 // Manifest is the parsed pack.yaml with the schema defaults applied.
@@ -147,7 +134,35 @@ type Manifest struct {
 	Probes    *string   `json:"probes,omitempty"`
 	Health    Health    `json:"health"`
 
+	// Retired names the fields of an older pack that core no longer reads.
+	Retired []string `json:"-"`
+
 	normalized map[string]any
+}
+
+var retiredManifestFields = [][2]string{
+	{"compatibility", "openneko"}, {"compatibility", "graphjin"}, {"compatibility", "applications"},
+	{"health", "requiredPreflight"}, {"health", "postInstall"}, {"health", "postWriteCanary"},
+}
+
+// withoutRetired is the manifest with no retired field, and the names of the
+// retired fields that it held.
+func withoutRetired(input any) (any, []string) {
+	m, ok := input.(map[string]any)
+	if !ok {
+		return input, nil
+	}
+	out := cloneJSON(m).(map[string]any)
+	var names []string
+	for _, f := range retiredManifestFields {
+		if parent, ok := out[f[0]].(map[string]any); ok {
+			if _, has := parent[f[1]]; has {
+				delete(parent, f[1])
+				names = append(names, f[0]+"."+f[1])
+			}
+		}
+	}
+	return out, names
 }
 
 // Normalized is the manifest as JSON values, the input of the manifest hash.
@@ -196,11 +211,8 @@ var (
 		req("kind", literal("SolutionPack")),
 		req("metadata", strictObj(req("id", slug), req("name", str(1)), req("version", semver), req("publisher", slug), req("category", slug))),
 		opt("management", strictObj(req("label", str(1)), req("page", relativePath))),
-		req("compatibility", strictObj(
-			opt("openneko", str(1)),
-			opt("graphjin", strictObj(req("analytics", str(1)), req("operator", str(1)))),
-			req("applications", array(strictObj(req("id", slug), req("editions", array(slug, 1)), req("versions", str(1))), 0)),
-			req("databases", array(strictObj(req("engine", enum("mariadb", "mysql", "postgres")), req("versions", str(1))), 0)),
+		opt("compatibility", strictObj(
+			opt("databases", array(strictObj(req("engine", enum("mariadb", "mysql", "postgres")), req("versions", str(1))), 0)),
 		)),
 		req("inputs", array(func(v any, path string) error {
 			if err := strictObj(
@@ -289,10 +301,7 @@ var (
 			req("skills", array(relativePath, 0)),
 		)),
 		req("health", strictObj(
-			req("requiredPreflight", array(slug, 0)),
 			req("readiness", record(slug, array(slug, 0))),
-			req("postInstall", array(slug, 0)),
-			req("postWriteCanary", array(slug, 0)),
 		)),
 	)
 )
@@ -345,7 +354,8 @@ func containsPart(path, part string) bool {
 // ParseManifest is parseManifest(): the schema check, the cross checks and
 // the defaults.
 func ParseManifest(input any) (*Manifest, error) {
-	if err := manifestRule(input, ""); err != nil {
+	checked, retired := withoutRetired(input)
+	if err := manifestRule(checked, ""); err != nil {
 		return nil, fmt.Errorf("invalid pack manifest: %w", err)
 	}
 	normalized := cloneJSON(input).(map[string]any)
@@ -383,6 +393,7 @@ func ParseManifest(input any) (*Manifest, error) {
 		return nil, fmt.Errorf("invalid pack manifest: %w", err)
 	}
 	m.normalized = normalized
+	m.Retired = retired
 	if err := m.crossCheck(); err != nil {
 		return nil, fmt.Errorf("invalid pack manifest: %w", err)
 	}
@@ -391,9 +402,6 @@ func ParseManifest(input any) (*Manifest, error) {
 
 func (m *Manifest) crossCheck() error {
 	var problems []string
-	if m.Artifacts.GraphJin != nil && m.Compatibility.GraphJin == nil {
-		problems = append(problems, "compatibility.graphjin: DeepORG artifacts require DeepORG compatibility")
-	}
 	inputs, secrets := map[string]bool{}, map[string]bool{}
 	for i, in := range m.Inputs {
 		if inputs[in.Key] {

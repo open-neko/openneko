@@ -172,7 +172,7 @@ does not know.
 | `apiVersion` | yes | `openneko.app/v1` |
 | `kind` | yes | `SolutionPack` |
 | `metadata` | yes | `id`, `name`, `version`, `publisher`, `category` |
-| `compatibility` | yes | Versions of DeepORG, the application and the database |
+| `compatibility` | no | The database engines and versions that the pack supports |
 | `inputs` | yes | Settings that the admin gives. Use `[]` for none |
 | `secrets` | yes | Credentials that the admin gives. Use `[]` for none |
 | `oauth` | no | Account connections. See [Connectors](#connectors) |
@@ -197,23 +197,20 @@ does not know.
 
 ```yaml
 compatibility:
-  graphjin:
-    analytics: ">=3.21.0 <4.0.0"
-    operator: ">=3.21.0 <4.0.0"
-  applications:
-    - id: rentals-desk
-      editions: [cloud]
-      versions: ">=1.0.0"
-  databases: []
+  databases:
+    - engine: mysql
+      versions: ">=8.0"
 ```
 
-- `graphjin` is required when the pack has DeepORG artifacts
-  (`artifacts.graphjin`). Leave it out for a pack without them.
 - `databases` lists the database engines: `mariadb`, `mysql` or `postgres`.
   OpenNeko checks a bound database against this list. The `database_version`
-  probe checks the version.
-- OpenNeko does not check `openneko`, `graphjin` or `applications` versions
-  today. Declare them for the people who read the pack.
+  probe checks the version. Leave out `compatibility` for a pack with no
+  database source.
+- To check the version of the application, write a probe. See
+  [Probes](#probes).
+- Older packs also hold `compatibility.openneko`, `compatibility.graphjin` and
+  `compatibility.applications`. OpenNeko never read them. An installed pack
+  with them keeps working; the check of a new pack refuses them.
 
 ### Permissions
 
@@ -233,14 +230,11 @@ permissions:
 
 ```yaml
 health:
-  requiredPreflight: [rentals-reachable]
   readiness:
     rentals: [rentals-reachable]
-  postInstall: []
-  postWriteCanary: []
 ```
 
-Each list holds check names. A name is a built-in check (`db-connect`,
+Each readiness group lists check names. A name is a built-in check (`db-connect`,
 `db-read-only`, `graphjin-reload`, `analytics-smoke`, `queries`) or an id from
 the probes file. Each key of `readiness` is a readiness group. A watcher names
 a group in `readinessSignals`. A pack with no DeepORG artifacts must keep all
@@ -1644,16 +1638,6 @@ management:
   label: Manage bike rentals
   page: page.yaml
 
-compatibility:
-  graphjin:
-    analytics: ">=3.21.0 <4.0.0"
-    operator: ">=3.21.0 <4.0.0"
-  applications:
-    - id: rentals-desk
-      editions: [cloud]
-      versions: ">=1.0.0"
-  databases: []
-
 inputs:
   - key: rentals.base_url
     type: url
@@ -1700,11 +1684,8 @@ artifacts:
     - skills/bike-rentals-desk
 
 health:
-  requiredPreflight: [rentals-reachable]
   readiness:
     rentals: [rentals-reachable]
-  postInstall: []
-  postWriteCanary: []
 ```
 
 ### Step 2: the source, the spec and the relationships
@@ -2035,9 +2016,6 @@ built-in change reaches people in the next OpenNeko release.
 | `metadata.version` | semantic version | Such as `1.2.0` |
 | `metadata.publisher`, `metadata.category` | slug | |
 | `management.label`, `management.page` | text, path | Both required in `management` |
-| `compatibility.openneko` | text | Not checked |
-| `compatibility.graphjin.analytics`, `.operator` | text | Required with DeepORG artifacts. Not checked |
-| `compatibility.applications[]` | `id`, `editions[]`, `versions` | Not checked |
 | `compatibility.databases[]` | `engine`, `versions` | `engine`: `mariadb`, `mysql`, `postgres` |
 | `inputs[]` | object | `key`, `type`; optional `required`, `default`, `values`, `discover`, `description`, `upgradeChoice` |
 | `secrets[]` | object | `key`, `purpose`; optional `required` (default `true`) |
@@ -2050,7 +2028,6 @@ built-in change reaches people in the next OpenNeko release.
 | `artifacts.graphjin` | object | `sources`, `relationships`, `specs[]`; optional `savedQueries` |
 | `artifacts.metrics`, `.workflows`, `.watchers`, `.actions`, `.policies` | path | Folders |
 | `artifacts.skills` | path list | Required. Use `[]` for none |
-| `health.requiredPreflight`, `.postInstall`, `.postWriteCanary` | name list | Required |
 | `health.readiness` | map of name lists | Required. Use `{}` for none |
 
 ### OAuth connection fields
@@ -2075,7 +2052,7 @@ built-in change reaches people in the next OpenNeko release.
 | Source file | `sources[]` with `name`, `kind` | See [Sources](#sources) |
 | Relationships | `key`, `targetRef`, `source`, `relationships[]` | |
 | Metric | `key`, `targetRef`, `title`, `description`, `role`, `chartHint`, `unit`, `directionGood`, `cadence`, `calculationNote`, `execution` (`mode: saved_query`, `source`, `query`, `result`, `freshnessSeconds`) | `execution.variables` |
-| Workflow | `key`, `targetRef`, `name`, `description`, `enabled`, `status: active`, `goal`, `schedule`, `outputContract` (`kind`, `required[]`) | `networkHosts`, `activation` |
+| Workflow | `key`, `targetRef`, `name`, `description`, `enabled`, `status: active`, `goal`, `schedule`, `outputContract` (`kind`, `required[]`) | `networkHosts` |
 | Watcher | `key`, `targetRef`, `name`, `description`, `workflow`, `enabled`, `activation`, `query`, `valuePath`, `operator`, `threshold`, `cadenceSeconds`, `debounceSeconds`, `cooldownSeconds`, `severity`, `dedupeKey` | `readinessSignals`, `variables` |
 | Policy | `key`, `targetRef`, `name`, `description`, `appliesToKinds`, `appliesToScopes`, `mode`, `priority`, `enabled`, `allowedTargets`, `limits` | `modeInput`, `approverRole` |
 | API action | `key`, `targetRef`, `kind`, `description`, `readiness` (`capability`, `unavailableReasons`), `inputSchema`, `adapter` (`kind`, `source`, `spec`, `operations`, `ambiguousOutcome`, `retry`) | `label`, `example`, `bodyChecks`, `targets`, `adapter.lockedBody` |
@@ -2126,7 +2103,8 @@ common errors.
 | The check says | What it means | What to do |
 | --- | --- | --- |
 | `unrecognized key(s): <name>` | A field is not in the schema | Remove the field, or fix its spelling. See the [field reference](#field-reference) |
-| `<field>: required` | A required field is missing | Add it. `inputs`, `secrets`, `artifacts.skills` and the four `health` fields are required, also when empty |
+| `OpenNeko no longer reads these fields: …` | A new pack holds `compatibility.openneko`, `compatibility.graphjin`, `compatibility.applications`, `health.requiredPreflight`, `health.postInstall`, `health.postWriteCanary` or a workflow `activation`. Nothing reads them | Remove the fields |
+| `<field>: required` | A required field is missing | Add it. `inputs`, `secrets`, `artifacts.skills` and `health.readiness` are required, also when empty |
 | `The change operation '<name>' needs a record label.` | A change set operation has no `recordLabel` | Add a business noun, such as `recordLabel: day rate` |
 | `adapter.kind: expected one of …` | The action adapter kind is not a known kind. The check reads the adapter kind first and then checks the action against the form of that kind | Use `changeset`, `changeset_undo`, `handoff` or `graphjin_api_operation` |
 | `pack directory and metadata.id must match` | The top folder of the archive has another name than `metadata.id` | Rename the folder to the pack id |

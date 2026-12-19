@@ -512,7 +512,8 @@
           "postWriteCanary": []
         }
       },
-      "ok": false
+      "ok": true,
+      "normalized": "{\"apiVersion\":\"openneko.app/v1\",\"artifacts\":{\"graphjin\":{\"relationships\":\"r.yaml\",\"sources\":\"s.yaml\",\"specs\":[]},\"skills\":[\"skills/review\"]},\"compatibility\":{\"applications\":[],\"databases\":[],\"openneko\":\">=2.40.0\"},\"health\":{\"postInstall\":[],\"postWriteCanary\":[],\"readiness\":{},\"requiredPreflight\":[]},\"inputs\":[],\"kind\":\"SolutionPack\",\"metadata\":{\"category\":\"operations\",\"id\":\"skills-only\",\"name\":\"Skills only\",\"publisher\":\"fixture\",\"version\":\"1.0.0\"},\"oauth\":[],\"permissions\":{\"network\":[]},\"secrets\":[]}"
     },
     {
       "input": {
@@ -1084,10 +1085,10 @@
   "packs": [
     {
       "dir": "google-workspace",
-      "manifest": "{\"apiVersion\":\"openneko.app/v1\",\"artifacts\":{\"actions\":\"actions\",\"graphjin\":{\"relationships\":\"graphjin/relationships.yaml\",\"savedQueries\":\"graphjin/saved-queries\",\"sources\":\"graphjin/sources.yaml\",\"specs\":[\"graphjin/specs/gmail.yaml\",\"graphjin/specs/drive.yaml\",\"graphjin/specs/calendar.yaml\",\"graphjin/specs/sheets.yaml\",\"graphjin/specs/docs.yaml\",\"graphjin/specs/slides.yaml\"]},\"policies\":\"policies\",\"skills\":[\"skills/google-workspace-read\",\"skills/google-workspace-cross-app-research\",\"skills/google-workspace-gmail\",\"skills/google-workspace-calendar\",\"skills/google-workspace-drive\",\"skills/google-workspace-sheets\"],\"workflows\":\"workflows\"},\"compatibility\":{\"applications\":[{\"editions\":[\"workspace\"],\"id\":\"google-workspace\",\"versions\":\">=1.0.0\"}],\"databases\":[],\"graphjin\":{\"analytics\":\">=3.20.77 <4.0.0\",\"operator\":\">=3.20.77 <4.0.0\"}},\"health\":{\"postInstall\":[],\"postWriteCanary\":[],\"readiness\":{\"workspace\":[]},\"requiredPreflight\":[]},\"inputs\":[{\"description\":\"OAuth client ID from the customer's Google Cloud project.\",\"key\":\"google-workspace.oauth_client_id\",\"required\":false,\"type\":\"string\"}],\"kind\":\"SolutionPack\",\"metadata\":{\"category\":\"productivity\",\"id\":\"google-workspace\",\"name\":\"Google Workspace\",\"publisher\":\"openneko\",\"version\":\"0.2.1\"},\"oauth\":[{\"accessToken\":\"google-workspace.access_token\",\"accountIdField\":\"sub\",\"accountLabelField\":\"email\",\"authorizationParams\":{\"access_type\":\"offline\",\"prompt\":\"select_account consent\"},\"authorizationUrl\":\"https://accounts.google.com/o/oauth2/v2/auth\",\"clientIdInput\":\"google-workspace.oauth_client_id\",\"clientSecret\":\"google-workspace.oauth_client_secret\",\"experience\":{\"description\":\"Connect Gmail, Drive, Calendar, Sheets, Docs, and Slides for your work and automations.\",\"helpUrl\":\"https://developers.google.com/identity/protocols/oauth2/web-server\",\"setupInstructions\":\"Create a Web application OAuth client in your Google Cloud project. Enable the APIs used by this pack and configure the consent screen. Add the redirect URI below, then save the client ID and client secret. Each user connects their own Google account on Integrations.\"},\"key\":\"workspace\",\"providerLabel\":\"Google Workspace\",\"refreshToken\":\"google-workspace.refresh_token\",\"scope\":\"user\",\"scopes\":[\"openid\",\"https://www.googleapis.com/auth/userinfo.email\",\"https://www.googleapis.com/auth/gmail.modify\",\"https://www.googleapis.com/auth/gmail.compose\",\"https://www.googleapis.com/auth/drive\",\"https://www.googleapis.com/auth/calendar.readonly\",\"https://www.googleapis.com/auth/calendar.events\",\"https://www.googleapis.com/auth/spreadsheets\",\"https://www.googleapis.com/auth/documents.readonly\",\"https://www.googleapis.com/auth/presentations.readonly\"],\"tokenUrl\":\"https://oauth2.googleapis.com/token\",\"userInfoUrl\":\"https://openidconnect.googleapis.com/v1/userinfo\"}],\"permissions\":{\"network\":[\"accounts.google.com\",\"oauth2.googleapis.com\",\"openidconnect.googleapis.com\",\"gmail.googleapis.com\",\"www.googleapis.com\",\"sheets.googleapis.com\",\"docs.googleapis.com\",\"slides.googleapis.com\"]},\"secrets\":[{\"key\":\"google-workspace.oauth_client_secret\",\"purpose\":\"pack_oauth_client\",\"required\":false},{\"key\":\"google-workspace.access_token\",\"purpose\":\"pack_oauth_token\",\"required\":false},{\"key\":\"google-workspace.refresh_token\",\"purpose\":\"pack_oauth_token\",\"required\":false}]}",
-      "manifestHash": "e1c7702112337cdb5031cbcb0f4bee68de9028cd715ccefe17b3f55fc800e23e",
-      "bundleHash": "7295b143622ea9c1ed62174822121a51189742ec8784c4f173e81937e978c36b",
-      "filesHash": "cc60d98b34a8d2eb0818508f6661cbffcb9857261386b8d17546fe4a35c19e31",
+      "manifest": "{\"apiVersion\":\"openneko.app/v1\",\"artifacts\":{\"actions\":\"actions\",\"graphjin\":{\"relationships\":\"graphjin/relationships.yaml\",\"savedQueries\":\"graphjin/saved-queries\",\"sources\":\"graphjin/sources.yaml\",\"specs\":[\"graphjin/specs/gmail.yaml\",\"graphjin/specs/drive.yaml\",\"graphjin/specs/calendar.yaml\",\"graphjin/specs/sheets.yaml\",\"graphjin/specs/docs.yaml\",\"graphjin/specs/slides.yaml\"]},\"policies\":\"policies\",\"skills\":[\"skills/google-workspace-read\",\"skills/google-workspace-cross-app-research\",\"skills/google-workspace-gmail\",\"skills/google-workspace-calendar\",\"skills/google-workspace-drive\",\"skills/google-workspace-sheets\"],\"workflows\":\"workflows\"},\"health\":{\"readiness\":{\"workspace\":[]}},\"inputs\":[{\"description\":\"OAuth client ID from the customer's Google Cloud project.\",\"key\":\"google-workspace.oauth_client_id\",\"required\":false,\"type\":\"string\"}],\"kind\":\"SolutionPack\",\"metadata\":{\"category\":\"productivity\",\"id\":\"google-workspace\",\"name\":\"Google Workspace\",\"publisher\":\"openneko\",\"version\":\"0.2.2\"},\"oauth\":[{\"accessToken\":\"google-workspace.access_token\",\"accountIdField\":\"sub\",\"accountLabelField\":\"email\",\"authorizationParams\":{\"access_type\":\"offline\",\"prompt\":\"select_account consent\"},\"authorizationUrl\":\"https://accounts.google.com/o/oauth2/v2/auth\",\"clientIdInput\":\"google-workspace.oauth_client_id\",\"clientSecret\":\"google-workspace.oauth_client_secret\",\"experience\":{\"description\":\"Connect Gmail, Drive, Calendar, Sheets, Docs, and Slides for your work and automations.\",\"helpUrl\":\"https://developers.google.com/identity/protocols/oauth2/web-server\",\"setupInstructions\":\"Create a Web application OAuth client in your Google Cloud project. Enable the APIs used by this pack and configure the consent screen. Add the redirect URI below, then save the client ID and client secret. Each user connects their own Google account on Integrations.\"},\"key\":\"workspace\",\"providerLabel\":\"Google Workspace\",\"refreshToken\":\"google-workspace.refresh_token\",\"scope\":\"user\",\"scopes\":[\"openid\",\"https://www.googleapis.com/auth/userinfo.email\",\"https://www.googleapis.com/auth/gmail.modify\",\"https://www.googleapis.com/auth/gmail.compose\",\"https://www.googleapis.com/auth/drive\",\"https://www.googleapis.com/auth/calendar.readonly\",\"https://www.googleapis.com/auth/calendar.events\",\"https://www.googleapis.com/auth/spreadsheets\",\"https://www.googleapis.com/auth/documents.readonly\",\"https://www.googleapis.com/auth/presentations.readonly\"],\"tokenUrl\":\"https://oauth2.googleapis.com/token\",\"userInfoUrl\":\"https://openidconnect.googleapis.com/v1/userinfo\"}],\"permissions\":{\"network\":[\"accounts.google.com\",\"oauth2.googleapis.com\",\"openidconnect.googleapis.com\",\"gmail.googleapis.com\",\"www.googleapis.com\",\"sheets.googleapis.com\",\"docs.googleapis.com\",\"slides.googleapis.com\"]},\"secrets\":[{\"key\":\"google-workspace.oauth_client_secret\",\"purpose\":\"pack_oauth_client\",\"required\":false},{\"key\":\"google-workspace.access_token\",\"purpose\":\"pack_oauth_token\",\"required\":false},{\"key\":\"google-workspace.refresh_token\",\"purpose\":\"pack_oauth_token\",\"required\":false}]}",
+      "manifestHash": "255e690b80aa28730d31c79d1e10b51fbf9f2a2f4b6d77b97146d95e156e6651",
+      "bundleHash": "de296d2abd5f518a7dd6625feba0744726c7893a507284cff8719b228dd986a3",
+      "filesHash": "8ac9934bd2d1e5d57d273cf706fdfc8d6ef4c718a3d16847e098ee0a1dbe45c4",
       "artifacts": [
         {
           "kind": "action",
@@ -1282,10 +1283,10 @@
     },
     {
       "dir": "magento",
-      "manifest": "{\"apiVersion\":\"openneko.app/v1\",\"artifacts\":{\"actions\":\"actions\",\"graphjin\":{\"relationships\":\"graphjin/relationships.yaml\",\"savedQueries\":\"graphjin/saved-queries\",\"sources\":\"graphjin/sources.yaml\",\"specs\":[\"graphjin/specs/magento-operator-v1.yaml\",\"graphjin/specs/magento-operator-v2.yaml\"]},\"metrics\":\"metrics\",\"policies\":\"policies\",\"skills\":[\"skills/magento-review-performance\",\"skills/magento-investigate-order\",\"skills/magento-triage-fulfillment\",\"skills/magento-investigate-refunds\",\"skills/magento-check-inventory\",\"skills/magento-diagnose-platform-health\",\"skills/magento-manage-catalog\",\"skills/magento-run-promotions\",\"skills/magento-security-advisories\"],\"watchers\":\"watchers\",\"workflows\":\"workflows\"},\"compatibility\":{\"applications\":[{\"editions\":[\"open-source\",\"adobe-commerce\"],\"id\":\"magento\",\"versions\":\">=2.4.6 <2.5.0\"}],\"databases\":[{\"engine\":\"mariadb\",\"versions\":\">=10.6\"},{\"engine\":\"mysql\",\"versions\":\">=8.0\"}],\"graphjin\":{\"analytics\":\">=3.18.42 <4.0.0\",\"operator\":\">=3.20.77 <4.0.0\"}},\"controls\":\"controls.yaml\",\"health\":{\"postInstall\":[\"analytics-smoke\",\"operational-data\",\"secret-columns\"],\"postWriteCanary\":[],\"readiness\":{\"analytics\":[\"analytics-smoke\",\"operational-data\",\"secret-columns\"],\"catalog\":[\"operator-catalog\"],\"content\":[\"operator-content\"],\"customers\":[\"operator-customers\"],\"inventory\":[\"operator-inventory\",\"magento-bulk-consumers\"],\"orders\":[\"operator-orders\"],\"promotions\":[\"operator-promotions\"]},\"requiredPreflight\":[\"mariadb-read-only\",\"magento-table-prefix\",\"magento-store-settings\",\"magento-scopes\",\"mariadb-version\",\"magento-version\"]},\"inputs\":[{\"key\":\"magento.base_url\",\"required\":true,\"type\":\"url\"},{\"default\":\"all\",\"key\":\"magento.store_code\",\"type\":\"string\"},{\"default\":\"\",\"key\":\"magento.table_prefix\",\"type\":\"string\"},{\"discover\":true,\"key\":\"magento.base_currency\",\"type\":\"string\"},{\"discover\":true,\"key\":\"magento.timezone\",\"type\":\"timezone\"},{\"default\":\"external_network\",\"key\":\"database.connectivity_mode\",\"type\":\"enum\",\"values\":[\"external_network\",\"host_gateway\",\"remote\"]},{\"key\":\"database.host\",\"required\":true,\"type\":\"string\"},{\"default\":3306,\"key\":\"database.port\",\"type\":\"integer\"},{\"key\":\"database.name\",\"required\":true,\"type\":\"string\"},{\"discover\":true,\"key\":\"database.type\",\"type\":\"enum\",\"values\":[\"mariadb\",\"mysql\"]},{\"default\":500,\"key\":\"magento.max_rows_per_changeset\",\"type\":\"integer\"},{\"default\":10,\"key\":\"magento.max_price_delta_percent\",\"type\":\"integer\"},{\"default\":30,\"key\":\"magento.max_discount_percent\",\"type\":\"integer\"},{\"default\":500,\"key\":\"magento.max_coupon_count\",\"type\":\"integer\"},{\"default\":5000,\"key\":\"magento.max_projected_exposure\",\"type\":\"integer\"},{\"default\":25,\"key\":\"magento.max_daily_auto_actions\",\"type\":\"integer\"},{\"default\":3600,\"key\":\"magento.sku_cooldown_seconds\",\"type\":\"integer\"},{\"default\":false,\"key\":\"magento.customers_enabled\",\"type\":\"boolean\"}],\"kind\":\"SolutionPack\",\"management\":{\"label\":\"Manage store operations\",\"page\":\"page.yaml\"},\"metadata\":{\"category\":\"commerce\",\"id\":\"magento\",\"name\":\"Magento\",\"publisher\":\"openneko\",\"version\":\"0.4.0\"},\"oauth\":[],\"permissions\":{\"network\":[],\"review\":{\"apiWrite\":\"specific Magento changes require approval and must be enabled individually\",\"customerPii\":\"available to authenticated read-only queries\",\"database\":\"view-only reporting\",\"paymentData\":\"operational fields available; credentials and raw gateway payloads blocked\"}},\"probes\":\"probes.yaml\",\"secrets\":[{\"key\":\"database.analytics_username\",\"purpose\":\"graphjin_source\",\"required\":true},{\"key\":\"database.analytics_password\",\"purpose\":\"graphjin_source\",\"required\":true},{\"key\":\"magento.integration_token\",\"purpose\":\"graphjin_api_auth\",\"required\":false}]}",
-      "manifestHash": "49d068bcc166c2d8d6afa1c246f18c3f198b762b6721c7c55eb0b96ed1b7ed60",
-      "bundleHash": "56953ad5d8f9445ab5cf0f7b3269ae3213fbdde47c8c1aebd48ea1e4bb0f2cf9",
-      "filesHash": "1b702a8b008a0104f58397fbff49d6666124270385ea3db1577287ed31914e3e",
+      "manifest": "{\"apiVersion\":\"openneko.app/v1\",\"artifacts\":{\"actions\":\"actions\",\"graphjin\":{\"relationships\":\"graphjin/relationships.yaml\",\"savedQueries\":\"graphjin/saved-queries\",\"sources\":\"graphjin/sources.yaml\",\"specs\":[\"graphjin/specs/magento-operator-v1.yaml\",\"graphjin/specs/magento-operator-v2.yaml\"]},\"metrics\":\"metrics\",\"policies\":\"policies\",\"skills\":[\"skills/magento-review-performance\",\"skills/magento-investigate-order\",\"skills/magento-triage-fulfillment\",\"skills/magento-investigate-refunds\",\"skills/magento-check-inventory\",\"skills/magento-diagnose-platform-health\",\"skills/magento-manage-catalog\",\"skills/magento-run-promotions\",\"skills/magento-security-advisories\"],\"watchers\":\"watchers\",\"workflows\":\"workflows\"},\"compatibility\":{\"databases\":[{\"engine\":\"mariadb\",\"versions\":\">=10.6\"},{\"engine\":\"mysql\",\"versions\":\">=8.0\"}]},\"controls\":\"controls.yaml\",\"health\":{\"readiness\":{\"analytics\":[\"analytics-smoke\",\"operational-data\",\"secret-columns\"],\"catalog\":[\"operator-catalog\"],\"content\":[\"operator-content\"],\"customers\":[\"operator-customers\"],\"inventory\":[\"operator-inventory\",\"magento-bulk-consumers\"],\"orders\":[\"operator-orders\"],\"promotions\":[\"operator-promotions\"]}},\"inputs\":[{\"key\":\"magento.base_url\",\"required\":true,\"type\":\"url\"},{\"default\":\"all\",\"key\":\"magento.store_code\",\"type\":\"string\"},{\"default\":\"\",\"key\":\"magento.table_prefix\",\"type\":\"string\"},{\"discover\":true,\"key\":\"magento.base_currency\",\"type\":\"string\"},{\"discover\":true,\"key\":\"magento.timezone\",\"type\":\"timezone\"},{\"default\":\"external_network\",\"key\":\"database.connectivity_mode\",\"type\":\"enum\",\"values\":[\"external_network\",\"host_gateway\",\"remote\"]},{\"key\":\"database.host\",\"required\":true,\"type\":\"string\"},{\"default\":3306,\"key\":\"database.port\",\"type\":\"integer\"},{\"key\":\"database.name\",\"required\":true,\"type\":\"string\"},{\"discover\":true,\"key\":\"database.type\",\"type\":\"enum\",\"values\":[\"mariadb\",\"mysql\"]},{\"default\":500,\"key\":\"magento.max_rows_per_changeset\",\"type\":\"integer\"},{\"default\":10,\"key\":\"magento.max_price_delta_percent\",\"type\":\"integer\"},{\"default\":30,\"key\":\"magento.max_discount_percent\",\"type\":\"integer\"},{\"default\":500,\"key\":\"magento.max_coupon_count\",\"type\":\"integer\"},{\"default\":5000,\"key\":\"magento.max_projected_exposure\",\"type\":\"integer\"},{\"default\":25,\"key\":\"magento.max_daily_auto_actions\",\"type\":\"integer\"},{\"default\":3600,\"key\":\"magento.sku_cooldown_seconds\",\"type\":\"integer\"},{\"default\":false,\"key\":\"magento.customers_enabled\",\"type\":\"boolean\"}],\"kind\":\"SolutionPack\",\"management\":{\"label\":\"Manage store operations\",\"page\":\"page.yaml\"},\"metadata\":{\"category\":\"commerce\",\"id\":\"magento\",\"name\":\"Magento\",\"publisher\":\"openneko\",\"version\":\"0.4.1\"},\"oauth\":[],\"permissions\":{\"network\":[],\"review\":{\"apiWrite\":\"specific Magento changes require approval and must be enabled individually\",\"customerPii\":\"available to authenticated read-only queries\",\"database\":\"view-only reporting\",\"paymentData\":\"operational fields available; credentials and raw gateway payloads blocked\"}},\"probes\":\"probes.yaml\",\"secrets\":[{\"key\":\"database.analytics_username\",\"purpose\":\"graphjin_source\",\"required\":true},{\"key\":\"database.analytics_password\",\"purpose\":\"graphjin_source\",\"required\":true},{\"key\":\"magento.integration_token\",\"purpose\":\"graphjin_api_auth\",\"required\":false}]}",
+      "manifestHash": "c48b02ac93702c660bf4e8a1e6366a89c2360fb220763b07ba939ad2d290a79a",
+      "bundleHash": "9e9ae30ac8dd0419c8ec8b6258365d94bed9050030c6aa102194e0e79b29b878",
+      "filesHash": "35656aebff42ec9bf7da3204a4866e1ff753b4be195a3958dfaaa05b4953ce4e",
       "artifacts": [
         {
           "kind": "action",
@@ -1740,7 +1741,7 @@
           "key": "workflow.daily_commerce_briefing",
           "targetRef": "magento.workflow.daily_commerce_briefing",
           "path": "workflows/daily_commerce_briefing.yaml",
-          "hash": "15c6821d400baf29ea9f0b2d5214f6ca20461796f47c715436a292797fd2eb45"
+          "hash": "bd2e8d2ff22d8322e80c9d20c990283d0b33801575bd60b18a50a57f0f8e7184"
         },
         {
           "kind": "workflow",
@@ -1774,10 +1775,10 @@
     },
     {
       "dir": "parallel-search",
-      "manifest": "{\"apiVersion\":\"openneko.app/v1\",\"artifacts\":{\"actions\":\"actions\",\"graphjin\":{\"relationships\":\"graphjin/relationships.yaml\",\"sources\":\"graphjin/sources.yaml\",\"specs\":[\"graphjin/specs/parallel.yaml\"]},\"policies\":\"policies\",\"skills\":[\"skills/parallel-web-search\"]},\"compatibility\":{\"applications\":[{\"editions\":[\"cloud\"],\"id\":\"parallel\",\"versions\":\"v1beta\"}],\"databases\":[],\"graphjin\":{\"analytics\":\">=3.21.0 <4.0.0\",\"operator\":\">=3.21.0 <4.0.0\"}},\"health\":{\"postInstall\":[],\"postWriteCanary\":[],\"readiness\":{\"search\":[]},\"requiredPreflight\":[]},\"inputs\":[{\"default\":\"ask\",\"description\":\"The search text leaves this install for Parallel (api.parallel.ai). Choose ask to approve each search, or auto to let searches run without approval.\",\"key\":\"parallel_search.approval\",\"required\":true,\"type\":\"enum\",\"upgradeChoice\":{\"line\":\"Each search sends its search text out of this install to Parallel. Choose whether a person approves each search.\",\"question\":\"Parallel web search runs each search with no approval.\"},\"values\":[\"ask\",\"auto\"]}],\"kind\":\"SolutionPack\",\"metadata\":{\"category\":\"research\",\"id\":\"parallel-search\",\"name\":\"Parallel web search\",\"publisher\":\"openneko\",\"version\":\"0.2.1\"},\"oauth\":[],\"permissions\":{\"network\":[\"api.parallel.ai\"]},\"secrets\":[{\"key\":\"parallel-search.api_key\",\"purpose\":\"graphjin_api_auth\",\"required\":true}]}",
-      "manifestHash": "18ac8d0beedf199d7ccf1f1d1e8cdfa12c81f157754e7783422ba5f7a72e314b",
-      "bundleHash": "d1748d328134fc53703d0f66d7475afce9f1ba33f37c4bf99d4b010be149c6d0",
-      "filesHash": "a8cc71656b65de59085f143a9792c5d042d9ef196e1504eda2d15ee886f5aa3b",
+      "manifest": "{\"apiVersion\":\"openneko.app/v1\",\"artifacts\":{\"actions\":\"actions\",\"graphjin\":{\"relationships\":\"graphjin/relationships.yaml\",\"sources\":\"graphjin/sources.yaml\",\"specs\":[\"graphjin/specs/parallel.yaml\"]},\"policies\":\"policies\",\"skills\":[\"skills/parallel-web-search\"]},\"health\":{\"readiness\":{\"search\":[]}},\"inputs\":[{\"default\":\"ask\",\"description\":\"The search text leaves this install for Parallel (api.parallel.ai). Choose ask to approve each search, or auto to let searches run without approval.\",\"key\":\"parallel_search.approval\",\"required\":true,\"type\":\"enum\",\"upgradeChoice\":{\"line\":\"Each search sends its search text out of this install to Parallel. Choose whether a person approves each search.\",\"question\":\"Parallel web search runs each search with no approval.\"},\"values\":[\"ask\",\"auto\"]}],\"kind\":\"SolutionPack\",\"metadata\":{\"category\":\"research\",\"id\":\"parallel-search\",\"name\":\"Parallel web search\",\"publisher\":\"openneko\",\"version\":\"0.2.2\"},\"oauth\":[],\"permissions\":{\"network\":[\"api.parallel.ai\"]},\"secrets\":[{\"key\":\"parallel-search.api_key\",\"purpose\":\"graphjin_api_auth\",\"required\":true}]}",
+      "manifestHash": "3c00782ff62bad15e7b1579683cf7729c1e32dc9b88a15790e9e03b659a29db8",
+      "bundleHash": "a37d5046fd7e3b37be404d767ec98b270f282c8f067bd49d4ef61ec1629d7324",
+      "filesHash": "56a283b4e54a6e73b8bbb1eda1fcab31ec64402fb0454cf5e1f7b5b254cfda97",
       "artifacts": [
         {
           "kind": "action",
@@ -1825,10 +1826,10 @@
     },
     {
       "dir": "resend",
-      "manifest": "{\"apiVersion\":\"openneko.app/v1\",\"artifacts\":{\"actions\":\"actions\",\"graphjin\":{\"relationships\":\"graphjin/relationships.yaml\",\"savedQueries\":\"graphjin/saved-queries\",\"sources\":\"graphjin/sources.yaml\",\"specs\":[\"graphjin/specs/resend.yaml\"]},\"policies\":\"policies\",\"skills\":[\"skills/resend-email\"]},\"compatibility\":{\"applications\":[{\"editions\":[\"cloud\"],\"id\":\"resend\",\"versions\":\">=1.0.0\"}],\"databases\":[],\"graphjin\":{\"analytics\":\">=3.21.0 <4.0.0\",\"operator\":\">=3.21.0 <4.0.0\"}},\"health\":{\"postInstall\":[],\"postWriteCanary\":[],\"readiness\":{\"email\":[]},\"requiredPreflight\":[]},\"inputs\":[{\"description\":\"Sender for every email, for example \\\"Acme Ops <ops@mail.acme.com>\\\". The domain must be verified in Resend. The agent cannot change it.\",\"key\":\"resend.from\",\"required\":true,\"type\":\"string\"}],\"kind\":\"SolutionPack\",\"metadata\":{\"category\":\"communication\",\"id\":\"resend\",\"name\":\"Resend\",\"publisher\":\"openneko\",\"version\":\"0.1.1\"},\"oauth\":[],\"permissions\":{\"network\":[\"api.resend.com\"]},\"secrets\":[{\"key\":\"resend.api_key\",\"purpose\":\"graphjin_api_auth\",\"required\":true}]}",
-      "manifestHash": "df8a15ec6b1f755e7c2d38320ccfab5d2558d3d78ba2f2ac88bb9568342b8398",
-      "bundleHash": "8d6eedb0c20f58a5b731cb6c58bb115c483fed2beea4463b85e89aa2eff4e87f",
-      "filesHash": "d5a45100fa567d20571a3b0218169483f3347dd4e87b175202f0cda64a7147df",
+      "manifest": "{\"apiVersion\":\"openneko.app/v1\",\"artifacts\":{\"actions\":\"actions\",\"graphjin\":{\"relationships\":\"graphjin/relationships.yaml\",\"savedQueries\":\"graphjin/saved-queries\",\"sources\":\"graphjin/sources.yaml\",\"specs\":[\"graphjin/specs/resend.yaml\"]},\"policies\":\"policies\",\"skills\":[\"skills/resend-email\"]},\"health\":{\"readiness\":{\"email\":[]}},\"inputs\":[{\"description\":\"Sender for every email, for example \\\"Acme Ops <ops@mail.acme.com>\\\". The domain must be verified in Resend. The agent cannot change it.\",\"key\":\"resend.from\",\"required\":true,\"type\":\"string\"}],\"kind\":\"SolutionPack\",\"metadata\":{\"category\":\"communication\",\"id\":\"resend\",\"name\":\"Resend\",\"publisher\":\"openneko\",\"version\":\"0.1.2\"},\"oauth\":[],\"permissions\":{\"network\":[\"api.resend.com\"]},\"secrets\":[{\"key\":\"resend.api_key\",\"purpose\":\"graphjin_api_auth\",\"required\":true}]}",
+      "manifestHash": "7b9f49f24ff9dab9064e0a21090a732b5a544e765dd16c6591a9e975244bdacd",
+      "bundleHash": "5572d4f45190ceab76b6ad4b71b51d1e5ee9663a9f3fa53d8919f58df1f20b0d",
+      "filesHash": "fb5f767cdc044c3f3c00d53ed9d25c45af882e457d7af379a2e6f64463ff8f38",
       "artifacts": [
         {
           "kind": "action",
@@ -1890,10 +1891,10 @@
     },
     {
       "dir": "shopify",
-      "manifest": "{\"apiVersion\":\"openneko.app/v1\",\"artifacts\":{\"actions\":\"actions\",\"graphjin\":{\"relationships\":\"graphjin/relationships.yaml\",\"savedQueries\":\"graphjin/saved-queries\",\"sources\":\"graphjin/sources.yaml\",\"specs\":[\"graphjin/specs/shopify.yaml\"]},\"policies\":\"policies\",\"skills\":[\"skills/shopify-orders\"]},\"compatibility\":{\"applications\":[{\"editions\":[\"cloud\"],\"id\":\"shopify\",\"versions\":\"2026-01\"}],\"databases\":[],\"graphjin\":{\"analytics\":\">=3.21.0 <4.0.0\",\"operator\":\">=3.21.0 <4.0.0\"}},\"health\":{\"postInstall\":[],\"postWriteCanary\":[],\"readiness\":{\"orders\":[]},\"requiredPreflight\":[]},\"inputs\":[{\"description\":\"The store's permanent myshopify.com address, for example https://acme.myshopify.com. Use it even if the storefront has a custom domain; the Admin API answers only on myshopify.com.\",\"key\":\"shopify.store_url\",\"required\":true,\"type\":\"url\"}],\"kind\":\"SolutionPack\",\"metadata\":{\"category\":\"commerce\",\"id\":\"shopify\",\"name\":\"Shopify\",\"publisher\":\"openneko\",\"version\":\"0.1.0\"},\"oauth\":[],\"permissions\":{\"network\":[]},\"secrets\":[{\"key\":\"shopify.access_token\",\"purpose\":\"graphjin_api_auth\",\"required\":true}]}",
-      "manifestHash": "ebf9b0d2825487333cb47475206fb5bafd6e5c72c598864b6716854833993e95",
-      "bundleHash": "1d017f7e904cd2fce5baba12c20450791f6c90ad4082bf8387509253179cae8b",
-      "filesHash": "f0c5b9f541192bada262db64386177267d11fca71a2eafbf2e6a9317cf3ec409",
+      "manifest": "{\"apiVersion\":\"openneko.app/v1\",\"artifacts\":{\"actions\":\"actions\",\"graphjin\":{\"relationships\":\"graphjin/relationships.yaml\",\"savedQueries\":\"graphjin/saved-queries\",\"sources\":\"graphjin/sources.yaml\",\"specs\":[\"graphjin/specs/shopify.yaml\"]},\"policies\":\"policies\",\"skills\":[\"skills/shopify-orders\"]},\"health\":{\"readiness\":{\"orders\":[]}},\"inputs\":[{\"description\":\"The store's permanent myshopify.com address, for example https://acme.myshopify.com. Use it even if the storefront has a custom domain; the Admin API answers only on myshopify.com.\",\"key\":\"shopify.store_url\",\"required\":true,\"type\":\"url\"}],\"kind\":\"SolutionPack\",\"metadata\":{\"category\":\"commerce\",\"id\":\"shopify\",\"name\":\"Shopify\",\"publisher\":\"openneko\",\"version\":\"0.1.1\"},\"oauth\":[],\"permissions\":{\"network\":[]},\"secrets\":[{\"key\":\"shopify.access_token\",\"purpose\":\"graphjin_api_auth\",\"required\":true}]}",
+      "manifestHash": "890e4bf472f53c78c29ba47a2b47259a800a3f05bc43f857e51130fdb3cdbe7b",
+      "bundleHash": "1558fc89b5b5df98328982ffb71733f913cab5c784f5a2b2be4ffbf66c6aaf09",
+      "filesHash": "2b75f869d0740de5ebf68cb893bad1ac8b90c64ec6af27e8a23e852b3782588b",
       "artifacts": [
         {
           "kind": "action",
@@ -1948,10 +1949,10 @@
     },
     {
       "dir": "slack",
-      "manifest": "{\"apiVersion\":\"openneko.app/v1\",\"artifacts\":{\"actions\":\"actions\",\"graphjin\":{\"relationships\":\"graphjin/relationships.yaml\",\"savedQueries\":\"graphjin/saved-queries\",\"sources\":\"graphjin/sources.yaml\",\"specs\":[\"graphjin/specs/slack.yaml\"]},\"policies\":\"policies\",\"skills\":[\"skills/slack-messages\"]},\"compatibility\":{\"applications\":[{\"editions\":[\"cloud\"],\"id\":\"slack\",\"versions\":\">=1.0.0\"}],\"databases\":[],\"graphjin\":{\"analytics\":\">=3.21.0 <4.0.0\",\"operator\":\">=3.21.0 <4.0.0\"}},\"health\":{\"postInstall\":[],\"postWriteCanary\":[],\"readiness\":{\"messaging\":[]},\"requiredPreflight\":[]},\"inputs\":[],\"kind\":\"SolutionPack\",\"metadata\":{\"category\":\"communication\",\"id\":\"slack\",\"name\":\"Slack\",\"publisher\":\"openneko\",\"version\":\"0.1.1\"},\"oauth\":[],\"permissions\":{\"network\":[\"slack.com\"]},\"secrets\":[{\"key\":\"slack.bot_token\",\"purpose\":\"graphjin_api_auth\",\"required\":true}]}",
-      "manifestHash": "9fb79de091c736112ebcccf801e7da4dab3822e197b17cfc2db82dc2f7ab8c84",
-      "bundleHash": "5eb810b9a71985d381e2df646c681b4d997102fb9950054ec6f68ab78e53bab5",
-      "filesHash": "e6a8cb73f8989b2e1456d95064c778ab806443eddeae7b6ac461ba687b577f88",
+      "manifest": "{\"apiVersion\":\"openneko.app/v1\",\"artifacts\":{\"actions\":\"actions\",\"graphjin\":{\"relationships\":\"graphjin/relationships.yaml\",\"savedQueries\":\"graphjin/saved-queries\",\"sources\":\"graphjin/sources.yaml\",\"specs\":[\"graphjin/specs/slack.yaml\"]},\"policies\":\"policies\",\"skills\":[\"skills/slack-messages\"]},\"health\":{\"readiness\":{\"messaging\":[]}},\"inputs\":[],\"kind\":\"SolutionPack\",\"metadata\":{\"category\":\"communication\",\"id\":\"slack\",\"name\":\"Slack\",\"publisher\":\"openneko\",\"version\":\"0.1.2\"},\"oauth\":[],\"permissions\":{\"network\":[\"slack.com\"]},\"secrets\":[{\"key\":\"slack.bot_token\",\"purpose\":\"graphjin_api_auth\",\"required\":true}]}",
+      "manifestHash": "360d6778cbcbca3b547554de8356da82fe89497b0983be3a7efd1b38c384272f",
+      "bundleHash": "08955b8778f64e97f1d0db7bab68cbc08c3ffef841d5f80efb59e0ad029d73d6",
+      "filesHash": "8972a5918317f57d76e080d0e8f90a46203225511cd24852ed83399739077a2b",
       "artifacts": [
         {
           "kind": "action",
@@ -2014,8 +2015,8 @@
   ],
   "upload": {
     "id": "service-health",
-    "bundleHash": "3245b0092943242730a1893835a59aa02d2559a40d4ef1a083d1b9ef1e1f2a82",
-    "contentHash": "945fc70dacfc18cc6f7e4563b8bf9c1528e1b6118193adade61875ce2ca931ae"
+    "bundleHash": "46883d85d02d0716c2ac2b76dfb1812b05be866c5c8ff590d4fe99f10aff4cf5",
+    "contentHash": "c8b525abc54c1bcbaf0fc763cfa253d37bbe3b392dc4308f2547d7661ac27c99"
   },
   "plans": [
     {
@@ -2024,7 +2025,7 @@
       "plan": {
         "packId": "service-health",
         "version": "0.1.0",
-        "bundleHash": "3245b0092943242730a1893835a59aa02d2559a40d4ef1a083d1b9ef1e1f2a82",
+        "bundleHash": "46883d85d02d0716c2ac2b76dfb1812b05be866c5c8ff590d4fe99f10aff4cf5",
         "entries": [
           {
             "action": "create",
@@ -2091,7 +2092,7 @@
             "currentHash": null
           }
         ],
-        "hash": "f3805f533617ff8a755381b98406e9b94c2b14082fbd562b082c8c5abf3297c6"
+        "hash": "c4b0395ac54e20138c33fae1147b00e6498dca2acd2bb0afede6714cacdd141a"
       }
     },
     {
@@ -2164,7 +2165,7 @@
       "plan": {
         "packId": "service-health",
         "version": "0.1.0",
-        "bundleHash": "3245b0092943242730a1893835a59aa02d2559a40d4ef1a083d1b9ef1e1f2a82",
+        "bundleHash": "46883d85d02d0716c2ac2b76dfb1812b05be866c5c8ff590d4fe99f10aff4cf5",
         "entries": [
           {
             "action": "retire",
@@ -2251,7 +2252,7 @@
             "currentHash": null
           }
         ],
-        "hash": "b45397acad0ee7280503c9874ec2e5315c0e26777fde3351c4e07322bf29a78d"
+        "hash": "12c1be4d890526a83524ffe1056a82cb5eeb53ca1f8b0fdbc59780f2b60f3376"
       }
     },
     {
@@ -2288,7 +2289,7 @@
       "plan": {
         "packId": "service-health",
         "version": "0.1.0",
-        "bundleHash": "3245b0092943242730a1893835a59aa02d2559a40d4ef1a083d1b9ef1e1f2a82",
+        "bundleHash": "46883d85d02d0716c2ac2b76dfb1812b05be866c5c8ff590d4fe99f10aff4cf5",
         "entries": [
           {
             "action": "conflict",
@@ -2357,7 +2358,7 @@
             "currentHash": null
           }
         ],
-        "hash": "2013abeb37e9b8357d55cf10a5a56afbb714ba5a1db5e5e66e5abc97bba1b3a7"
+        "hash": "6ab05e260fa0713aed879f47ff65b3546b4b01fc1900581ea08d7c10a1bffa29"
       }
     }
   ]

@@ -2,6 +2,7 @@ package packs
 
 import (
 	"fmt"
+	"maps"
 	"regexp"
 	"strings"
 )
@@ -29,7 +30,7 @@ var (
 	workflowRule = strictObj(append(baseFields,
 		req("name", str(1)), req("description", str(0)), req("enabled", boolean), req("status", literal("active")), req("goal", str(1)),
 		req("schedule", nullable(strictObj(req("cron", str(1)), req("timezoneInput", str(1)), req("enabled", boolean)))),
-		opt("networkHosts", array(str(1), 0)), opt("activation", str(0)),
+		opt("networkHosts", array(str(1), 0)),
 		req("outputContract", strictObj(req("kind", str(1)), req("required", array(str(0), 1)))),
 	)...)
 
@@ -208,6 +209,12 @@ func ValidateArtifactContent(kind ArtifactKind, content any, path string) error 
 	if kind == KindAction {
 		if err := apiActionFieldsProblem(content); err != nil {
 			return fmt.Errorf("invalid %s artifact %s: %w", kind, path, err)
+		}
+	}
+	if m, ok := content.(map[string]any); ok && kind == KindWorkflow {
+		if _, retired := m["activation"]; retired {
+			content = maps.Clone(m)
+			delete(content.(map[string]any), "activation")
 		}
 	}
 	if r, ok := artifactRules()[kind]; ok {

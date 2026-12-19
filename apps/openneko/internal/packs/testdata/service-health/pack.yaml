@@ -6,17 +6,6 @@ metadata:
   version: 0.1.0
   publisher: fixture
   category: operations
-compatibility:
-  openneko: ">=2.27.0"
-  graphjin:
-    analytics: ">=3.20.77"
-    operator: unused
-  applications:
-    - id: service-health
-      editions:
-        - custom
-      versions: "*"
-  databases: []
 inputs:
   - key: service.base_url
     type: url
@@ -43,11 +32,6 @@ artifacts:
   skills:
     - skills/service-health-review
 health:
-  requiredPreflight:
-    - queries
   readiness:
     reporting:
       - queries
-  postInstall:
-    - graphjin-reload
-  postWriteCanary: []

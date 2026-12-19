@@ -785,18 +785,11 @@
         "service.api_token": "t"
       },
       "health": {
-        "requiredPreflight": [
-          "queries"
-        ],
         "readiness": {
           "reporting": [
             "queries"
           ]
-        },
-        "postInstall": [
-          "graphjin-reload"
-        ],
-        "postWriteCanary": []
+        }
       },
       "artifacts": [
         {
@@ -1041,18 +1034,11 @@
       },
       "secrets": {},
       "health": {
-        "requiredPreflight": [
-          "queries"
-        ],
         "readiness": {
           "reporting": [
             "queries"
           ]
-        },
-        "postInstall": [
-          "graphjin-reload"
-        ],
-        "postWriteCanary": []
+        }
       },
       "artifacts": [
         {
@@ -1299,18 +1285,11 @@
         "service.api_token": "t"
       },
       "health": {
-        "requiredPreflight": [
-          "queries"
-        ],
         "readiness": {
           "reporting": [
             "queries"
           ]
-        },
-        "postInstall": [
-          "graphjin-reload"
-        ],
-        "postWriteCanary": []
+        }
       },
       "artifacts": [
         {
@@ -1557,18 +1536,11 @@
         "service.api_token": "t"
       },
       "health": {
-        "requiredPreflight": [
-          "queries"
-        ],
         "readiness": {
           "reporting": [
             "queries"
           ]
-        },
-        "postInstall": [
-          "graphjin-reload"
-        ],
-        "postWriteCanary": []
+        }
       },
       "artifacts": [
         {
@@ -1815,18 +1787,11 @@
         "service.api_token": "t"
       },
       "health": {
-        "requiredPreflight": [
-          "queries"
-        ],
         "readiness": {
           "reporting": [
             "queries"
           ]
-        },
-        "postInstall": [
-          "graphjin-reload"
-        ],
-        "postWriteCanary": []
+        }
       },
       "artifacts": [
         {
@@ -2073,18 +2038,11 @@
         "service.api_token": "t"
       },
       "health": {
-        "requiredPreflight": [
-          "queries"
-        ],
         "readiness": {
           "reporting": [
             "queries"
           ]
-        },
-        "postInstall": [
-          "graphjin-reload"
-        ],
-        "postWriteCanary": []
+        }
       },
       "artifacts": [
         {
@@ -2331,18 +2289,11 @@
         "service.api_token": "t"
       },
       "health": {
-        "requiredPreflight": [
-          "queries"
-        ],
         "readiness": {
           "reporting": [
             "nope"
           ]
-        },
-        "postInstall": [
-          "graphjin-reload"
-        ],
-        "postWriteCanary": []
+        }
       },
       "artifacts": [
         {
@@ -2589,18 +2540,11 @@
         "service.api_token": "t"
       },
       "health": {
-        "requiredPreflight": [
-          "queries"
-        ],
         "readiness": {
           "reporting": [
-            "queries"
+            "db-read-only"
           ]
-        },
-        "postInstall": [
-          "db-read-only"
-        ],
-        "postWriteCanary": []
+        }
       },
       "artifacts": [
         {
@@ -2847,18 +2791,11 @@
         "service.api_token": "t"
       },
       "health": {
-        "requiredPreflight": [
-          "queries"
-        ],
         "readiness": {
           "reporting": [
             "queries"
           ]
-        },
-        "postInstall": [
-          "graphjin-reload"
-        ],
-        "postWriteCanary": []
+        }
       },
       "artifacts": [
         {
@@ -3105,18 +3042,11 @@
         "service.api_token": "t"
       },
       "health": {
-        "requiredPreflight": [
-          "queries"
-        ],
         "readiness": {
           "reporting": [
             "queries"
           ]
-        },
-        "postInstall": [
-          "graphjin-reload"
-        ],
-        "postWriteCanary": []
+        }
       },
       "artifacts": [
         {
@@ -3364,18 +3294,11 @@
         "service.api_token": "t"
       },
       "health": {
-        "requiredPreflight": [
-          "queries"
-        ],
         "readiness": {
           "reporting": [
             "queries"
           ]
-        },
-        "postInstall": [
-          "graphjin-reload"
-        ],
-        "postWriteCanary": []
+        }
       },
       "artifacts": [
         {
@@ -3622,18 +3545,11 @@
         "service.api_token": "t"
       },
       "health": {
-        "requiredPreflight": [
-          "queries"
-        ],
         "readiness": {
           "reporting": [
             "queries"
           ]
-        },
-        "postInstall": [
-          "graphjin-reload"
-        ],
-        "postWriteCanary": []
+        }
       },
       "artifacts": [
         {
@@ -3881,18 +3797,11 @@
         "service.api_token": "t"
       },
       "health": {
-        "requiredPreflight": [
-          "queries"
-        ],
         "readiness": {
           "reporting": [
             "queries"
           ]
-        },
-        "postInstall": [
-          "graphjin-reload"
-        ],
-        "postWriteCanary": []
+        }
       },
       "artifacts": [
         {
@@ -4141,18 +4050,11 @@
         "service.api_token": "t"
       },
       "health": {
-        "requiredPreflight": [
-          "queries"
-        ],
         "readiness": {
           "reporting": [
             "queries"
           ]
-        },
-        "postInstall": [
-          "graphjin-reload"
-        ],
-        "postWriteCanary": []
+        }
       },
       "artifacts": [
         {
@@ -4398,18 +4300,11 @@
         "service.api_token": "t"
       },
       "health": {
-        "requiredPreflight": [
-          "queries"
-        ],
         "readiness": {
           "reporting": [
             "queries"
           ]
-        },
-        "postInstall": [
-          "graphjin-reload"
-        ],
-        "postWriteCanary": []
+        }
       },
       "artifacts": [
         {
@@ -4659,18 +4554,11 @@
         "service.api_token": "t"
       },
       "health": {
-        "requiredPreflight": [
-          "queries"
-        ],
         "readiness": {
           "reporting": [
             "queries"
           ]
-        },
-        "postInstall": [
-          "graphjin-reload"
-        ],
-        "postWriteCanary": []
+        }
       },
       "artifacts": [
         {
@@ -4918,18 +4806,11 @@
         "service.api_token": "t"
       },
       "health": {
-        "requiredPreflight": [
-          "queries"
-        ],
         "readiness": {
           "reporting": [
             "queries"
           ]
-        },
-        "postInstall": [
-          "graphjin-reload"
-        ],
-        "postWriteCanary": []
+        }
       },
       "artifacts": [
         {
@@ -5179,18 +5060,11 @@
         "service.api_token": "t"
       },
       "health": {
-        "requiredPreflight": [
-          "queries"
-        ],
         "readiness": {
           "reporting": [
             "queries"
           ]
-        },
-        "postInstall": [
-          "graphjin-reload"
-        ],
-        "postWriteCanary": []
+        }
       },
       "artifacts": [
         {
@@ -5441,18 +5315,11 @@
         "service.api_token": "t"
       },
       "health": {
-        "requiredPreflight": [
-          "queries"
-        ],
         "readiness": {
           "reporting": [
             "queries"
           ]
-        },
-        "postInstall": [
-          "graphjin-reload"
-        ],
-        "postWriteCanary": []
+        }
       },
       "artifacts": [
         {
@@ -5704,18 +5571,11 @@
         "service.api_token": "t"
       },
       "health": {
-        "requiredPreflight": [
-          "queries"
-        ],
         "readiness": {
           "reporting": [
             "queries"
           ]
-        },
-        "postInstall": [
-          "graphjin-reload"
-        ],
-        "postWriteCanary": []
+        }
       },
       "artifacts": [
         {
@@ -5968,18 +5828,11 @@
         "service.api_token": "t"
       },
       "health": {
-        "requiredPreflight": [
-          "queries"
-        ],
         "readiness": {
           "reporting": [
             "queries"
           ]
-        },
-        "postInstall": [
-          "graphjin-reload"
-        ],
-        "postWriteCanary": []
+        }
       },
       "artifacts": [
         {
@@ -6231,18 +6084,11 @@
         "service.api_token": "t"
       },
       "health": {
-        "requiredPreflight": [
-          "queries"
-        ],
         "readiness": {
           "reporting": [
             "queries"
           ]
-        },
-        "postInstall": [
-          "graphjin-reload"
-        ],
-        "postWriteCanary": []
+        }
       },
       "artifacts": [
         {
@@ -6509,18 +6355,11 @@
         "service.api_token": "t"
       },
       "health": {
-        "requiredPreflight": [
-          "queries"
-        ],
         "readiness": {
           "reporting": [
             "queries"
           ]
-        },
-        "postInstall": [
-          "graphjin-reload"
-        ],
-        "postWriteCanary": []
+        }
       },
       "artifacts": [
         {
@@ -6787,18 +6626,11 @@
         "service.api_token": "t"
       },
       "health": {
-        "requiredPreflight": [
-          "queries"
-        ],
         "readiness": {
           "reporting": [
             "queries"
           ]
-        },
-        "postInstall": [
-          "graphjin-reload"
-        ],
-        "postWriteCanary": []
+        }
       },
       "artifacts": [
         {
@@ -7065,18 +6897,11 @@
         "service.api_token": "t"
       },
       "health": {
-        "requiredPreflight": [
-          "queries"
-        ],
         "readiness": {
           "reporting": [
             "queries"
           ]
-        },
-        "postInstall": [
-          "graphjin-reload"
-        ],
-        "postWriteCanary": []
+        }
       },
       "artifacts": [
         {
@@ -7343,18 +7168,11 @@
         "service.api_token": "t"
       },
       "health": {
-        "requiredPreflight": [
-          "queries"
-        ],
         "readiness": {
           "reporting": [
             "queries"
           ]
-        },
-        "postInstall": [
-          "graphjin-reload"
-        ],
-        "postWriteCanary": []
+        }
       },
       "artifacts": [
         {
@@ -7622,18 +7440,11 @@
         "service.api_token": "t"
       },
       "health": {
-        "requiredPreflight": [
-          "queries"
-        ],
         "readiness": {
           "reporting": [
             "queries"
           ]
-        },
-        "postInstall": [
-          "graphjin-reload"
-        ],
-        "postWriteCanary": []
+        }
       },
       "artifacts": [
         {
@@ -7900,18 +7711,11 @@
         "service.api_token": "t"
       },
       "health": {
-        "requiredPreflight": [
-          "queries"
-        ],
         "readiness": {
           "reporting": [
             "queries"
           ]
-        },
-        "postInstall": [
-          "graphjin-reload"
-        ],
-        "postWriteCanary": []
+        }
       },
       "artifacts": [
         {
@@ -8203,18 +8007,11 @@
         "service.api_token": "t"
       },
       "health": {
-        "requiredPreflight": [
-          "queries"
-        ],
         "readiness": {
           "reporting": [
             "queries"
           ]
-        },
-        "postInstall": [
-          "graphjin-reload"
-        ],
-        "postWriteCanary": []
+        }
       },
       "artifacts": [
         {
@@ -8465,18 +8262,11 @@
         "service.api_token": "t"
       },
       "health": {
-        "requiredPreflight": [
-          "queries"
-        ],
         "readiness": {
           "reporting": [
             "queries"
           ]
-        },
-        "postInstall": [
-          "graphjin-reload"
-        ],
-        "postWriteCanary": []
+        }
       },
       "artifacts": [
         {
@@ -8728,18 +8518,11 @@
         "service.api_token": "t"
       },
       "health": {
-        "requiredPreflight": [
-          "queries"
-        ],
         "readiness": {
           "reporting": [
             "queries"
           ]
-        },
-        "postInstall": [
-          "graphjin-reload"
-        ],
-        "postWriteCanary": []
+        }
       },
       "artifacts": [
         {
@@ -8986,18 +8769,11 @@
         "service.api_token": "t"
       },
       "health": {
-        "requiredPreflight": [
-          "queries"
-        ],
         "readiness": {
           "reporting": [
             "queries"
           ]
-        },
-        "postInstall": [
-          "graphjin-reload"
-        ],
-        "postWriteCanary": []
+        }
       },
       "artifacts": [
         {
@@ -9267,7 +9043,7 @@
       "plan": {
         "packId": "service-health",
         "version": "0.1.0",
-        "bundleHash": "3245b0092943242730a1893835a59aa02d2559a40d4ef1a083d1b9ef1e1f2a82",
+        "bundleHash": "46883d85d02d0716c2ac2b76dfb1812b05be866c5c8ff590d4fe99f10aff4cf5",
         "entries": [
           {
             "action": "create",
@@ -9334,9 +9110,9 @@
             "currentHash": null
           }
         ],
-        "hash": "f3805f533617ff8a755381b98406e9b94c2b14082fbd562b082c8c5abf3297c6"
+        "hash": "c4b0395ac54e20138c33fae1147b00e6498dca2acd2bb0afede6714cacdd141a"
       },
-      "hash": "cbbf3b8c9c19a9749ce37e062f59ebef25bbdaa5e72544e57ae0cfea0faeb325"
+      "hash": "5bd45aaab21c29082358e492a37203b83d6e603f3a68f9f79d4988a3fa66ad5e"
     },
     {
       "operation": "upgrade",
@@ -9364,7 +9140,7 @@
       "plan": {
         "packId": "service-health",
         "version": "0.1.0",
-        "bundleHash": "3245b0092943242730a1893835a59aa02d2559a40d4ef1a083d1b9ef1e1f2a82",
+        "bundleHash": "46883d85d02d0716c2ac2b76dfb1812b05be866c5c8ff590d4fe99f10aff4cf5",
         "entries": [
           {
             "action": "create",
@@ -9431,9 +9207,9 @@
             "currentHash": null
           }
         ],
-        "hash": "f3805f533617ff8a755381b98406e9b94c2b14082fbd562b082c8c5abf3297c6"
+        "hash": "c4b0395ac54e20138c33fae1147b00e6498dca2acd2bb0afede6714cacdd141a"
       },
-      "hash": "a0887627c51686ce31030440e1168ab3e17565b3e0afdf8f2ca799521578c9ca"
+      "hash": "cf9e6e821be1fbe767aaf3577c917c8b04973da611f5ddb2d828ae599e497f14"
     }
   ]
 }

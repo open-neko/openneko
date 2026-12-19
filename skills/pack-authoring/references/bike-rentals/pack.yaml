@@ -11,16 +11,6 @@ management:
   label: Manage bike rentals
   page: page.yaml
 
-compatibility:
-  graphjin:
-    analytics: ">=3.21.0 <4.0.0"
-    operator: ">=3.21.0 <4.0.0"
-  applications:
-    - id: rentals-desk
-      editions: [cloud]
-      versions: ">=1.0.0"
-  databases: []
-
 inputs:
   - key: rentals.base_url
     type: url
@@ -67,8 +57,5 @@ artifacts:
     - skills/bike-rentals-desk
 
 health:
-  requiredPreflight: [rentals-reachable]
   readiness:
     rentals: [rentals-reachable]
-  postInstall: []
-  postWriteCanary: []

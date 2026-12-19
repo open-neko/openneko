@@ -479,6 +479,21 @@ func jsString(v any) string {
 	return "[object Object]"
 }
 
+// RetiredFields names the fields of the pack that core no longer reads. An
+// installed pack keeps loading with them; a new pack must leave them out.
+func (b *Bundle) RetiredFields() []string {
+	var out []string
+	for _, f := range b.Manifest.Retired {
+		out = append(out, "pack.yaml "+f)
+	}
+	for _, a := range b.Artifacts {
+		if _, has := a.Record()["activation"]; has && a.Kind == KindWorkflow {
+			out = append(out, a.Path+" activation")
+		}
+	}
+	return out
+}
+
 // LoadBundle is loadSolutionPack().
 func LoadBundle(rootInput string) (*Bundle, error) {
 	root, err := filepath.EvalSymlinks(rootInput)

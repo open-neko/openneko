@@ -3,19 +3,9 @@ kind: SolutionPack
 metadata:
   id: slack
   name: Slack
-  version: 0.1.1
+  version: 0.1.2
   publisher: openneko
   category: communication
-
-compatibility:
-  graphjin:
-    analytics: ">=3.21.0 <4.0.0"
-    operator: ">=3.21.0 <4.0.0"
-  applications:
-    - id: slack
-      editions: [cloud]
-      versions: ">=1.0.0"
-  databases: []
 
 inputs: []
 
@@ -41,8 +31,5 @@ artifacts:
     - skills/slack-messages
 
 health:
-  requiredPreflight: []
   readiness:
     messaging: []
-  postInstall: []
-  postWriteCanary: []

@@ -404,26 +404,43 @@ func TestPermissions(t *testing.T) {
 	}
 }
 
-func TestManifestOpenNekoRangeIsOptional(t *testing.T) {
+func TestRetiredFieldsLoadButAnUploadRefusesThem(t *testing.T) {
 	raw, err := os.ReadFile(filepath.Join("testdata", "service-health", "pack.yaml"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	with, err := ParseYAML(raw)
+	old, err := ParseYAML(raw)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ParseManifest(with); err != nil {
-		t.Fatalf("manifest with compatibility.openneko: %v", err)
-	}
-	without, _ := ParseYAML(raw)
-	compat := without.(map[string]any)["compatibility"].(map[string]any)
-	delete(compat, "openneko")
-	m, err := ParseManifest(without)
+	manifest := old.(map[string]any)
+	manifest["compatibility"] = map[string]any{"openneko": ">=2.27.0", "graphjin": map[string]any{"analytics": ">=3.20.77", "operator": "unused"},
+		"applications": []any{}, "databases": []any{}}
+	health := manifest["health"].(map[string]any)
+	health["requiredPreflight"], health["postInstall"], health["postWriteCanary"] = []any{"queries"}, []any{}, []any{}
+	m, err := ParseManifest(old)
 	if err != nil {
-		t.Fatalf("manifest without compatibility.openneko: %v", err)
+		t.Fatalf("an older manifest did not load: %v", err)
 	}
-	if _, has := m.Normalized()["compatibility"].(map[string]any)["openneko"]; has {
-		t.Fatal("normalized manifest gained compatibility.openneko")
+	if _, kept := m.Normalized()["compatibility"].(map[string]any)["graphjin"]; !kept {
+		t.Fatal("the stored manifest lost a field, so its hash changes")
+	}
+	want := []string{"compatibility.openneko", "compatibility.graphjin", "compatibility.applications", "health.requiredPreflight", "health.postInstall", "health.postWriteCanary"}
+	if !slices.Equal(m.Retired, want) {
+		t.Fatalf("retired: %v", m.Retired)
+	}
+
+	entries := serviceHealthEntries(t)
+	for i, e := range entries {
+		switch e.name {
+		case "service-health/pack.yaml":
+			entries[i].data = append(slices.Clone(e.data), []byte("  postInstall: []\n")...)
+		case "service-health/workflows/health.yaml":
+			entries[i].data = append(slices.Clone(e.data), []byte("activation: always\n")...)
+		}
+	}
+	_, _, err = StageArchive(context.Background(), buildZip(t, entries, false), t.TempDir(), nil)
+	if err == nil || err.Error() != "OpenNeko no longer reads these fields: pack.yaml health.postInstall, workflows/health.yaml activation. Remove them, then upload the pack again." {
+		t.Fatalf("an upload with retired fields: %v", err)
 	}
 }

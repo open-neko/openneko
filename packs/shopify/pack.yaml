@@ -3,19 +3,9 @@ kind: SolutionPack
 metadata:
   id: shopify
   name: Shopify
-  version: 0.1.0
+  version: 0.1.1
   publisher: openneko
   category: commerce
-
-compatibility:
-  graphjin:
-    analytics: ">=3.21.0 <4.0.0"
-    operator: ">=3.21.0 <4.0.0"
-  applications:
-    - id: shopify
-      editions: [cloud]
-      versions: "2026-01"
-  databases: []
 
 inputs:
   - key: shopify.store_url
@@ -41,8 +31,5 @@ artifacts:
     - skills/shopify-orders
 
 health:
-  requiredPreflight: []
   readiness:
     orders: []
-  postInstall: []
-  postWriteCanary: []

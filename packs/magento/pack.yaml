@@ -3,7 +3,7 @@ kind: SolutionPack
 metadata:
   id: magento
   name: Magento
-  version: 0.4.0
+  version: 0.4.1
   publisher: openneko
   category: commerce
 
@@ -12,13 +12,6 @@ management:
   page: page.yaml
 
 compatibility:
-  graphjin:
-    analytics: ">=3.18.42 <4.0.0"
-    operator: ">=3.20.77 <4.0.0"
-  applications:
-    - id: magento
-      editions: [open-source, adobe-commerce]
-      versions: ">=2.4.6 <2.5.0"
   databases:
     - engine: mariadb
       versions: ">=10.6"
@@ -127,7 +120,6 @@ artifacts:
     - skills/magento-security-advisories
 
 health:
-  requiredPreflight: [mariadb-read-only, magento-table-prefix, magento-store-settings, magento-scopes, mariadb-version, magento-version]
   readiness:
     analytics: [analytics-smoke, operational-data, secret-columns]
     catalog: [operator-catalog]
@@ -136,5 +128,3 @@ health:
     promotions: [operator-promotions]
     content: [operator-content]
     customers: [operator-customers]
-  postInstall: [analytics-smoke, operational-data, secret-columns]
-  postWriteCanary: []

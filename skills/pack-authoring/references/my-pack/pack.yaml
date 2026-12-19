@@ -7,13 +7,6 @@ metadata:
   publisher: example
   category: operations
 
-compatibility:
-  graphjin:
-    analytics: ">=3.21.0 <4.0.0"
-    operator: ">=3.21.0 <4.0.0"
-  applications: []
-  databases: []
-
 inputs:
   - key: mysystem.base_url
     type: url
@@ -35,7 +28,4 @@ artifacts:
     - skills/my-pack-guide
 
 health:
-  requiredPreflight: []
   readiness: {}
-  postInstall: []
-  postWriteCanary: []

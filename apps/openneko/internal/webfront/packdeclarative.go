@@ -174,9 +174,6 @@ func declarativePackChecks(bundle *packs.Bundle, inputs map[string]any, secrets 
 	h := bundle.Manifest.Health
 	known := append(slices.Clone(packReadinessKnown), bundle.Probes.CheckIDs()...)
 	var checks []string
-	checks = append(checks, h.RequiredPreflight...)
-	checks = append(checks, h.PostInstall...)
-	checks = append(checks, h.PostWriteCanary...)
 	for _, k := range h.ReadinessKeys {
 		checks = append(checks, h.Readiness[k]...)
 	}

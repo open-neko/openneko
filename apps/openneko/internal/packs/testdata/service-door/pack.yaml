@@ -6,9 +6,6 @@ metadata:
   version: 0.1.0
   publisher: fixture
   category: operations
-compatibility:
-  applications: []
-  databases: []
 inputs:
   - key: calls.timezone
     type: timezone
@@ -27,7 +24,4 @@ artifacts:
   workflows: workflows
   skills: []
 health:
-  requiredPreflight: []
   readiness: {}
-  postInstall: []
-  postWriteCanary: []
