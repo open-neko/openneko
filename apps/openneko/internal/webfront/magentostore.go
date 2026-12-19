@@ -2,7 +2,6 @@ package webfront
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -84,109 +83,12 @@ func (a *API) readMagentoStoreManagement(ctx context.Context, orgID string) (*js
 		return nil, err
 	}
 
-	type csRow struct {
-		id                string
-		domain            string
-		operationID       string
-		riskClass         int
-		status            string
-		summary           string
-		bulkUUID          *string
-		projectedExposure *string
-		inverseOfID       *string
-		scope             any
-		capSnapshot       any
-		createdAt         time.Time
-		reconciledAt      *time.Time
-	}
-	var changesets []csRow
-	var csIDs []string
-	rows, err = a.DB.Query(ctx, `select id::text, domain, operation_id, risk_class, status, summary,
-		bulk_uuid, projected_exposure::text, inverse_of_id::text, scope::text, cap_snapshot::text, created_at, reconciled_at
-		from action_changeset where org_id = $1 order by created_at desc limit 20`, orgID)
+	bundle, err := packBundle(orgID, magentoPackID, "")
 	if err != nil {
 		return nil, err
 	}
-	for rows.Next() {
-		var r csRow
-		var rawScope, rawSnap []byte
-		if err := rows.Scan(&r.id, &r.domain, &r.operationID, &r.riskClass, &r.status, &r.summary,
-			&r.bulkUUID, &r.projectedExposure, &r.inverseOfID, &rawScope, &rawSnap, &r.createdAt, &r.reconciledAt); err != nil {
-			rows.Close()
-			return nil, err
-		}
-		r.scope, _ = jsParse(rawScope)
-		r.capSnapshot, _ = jsParse(rawSnap)
-		changesets = append(changesets, r)
-		csIDs = append(csIDs, r.id)
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-
-	rowsByChangeset := map[string][]packs.MagentoActivityRow{}
-	if len(csIDs) > 0 {
-		rows, err = a.DB.Query(ctx, `select changeset_id::text, entity_ref, before_image::text, after_image::text
-			from action_changeset_row where changeset_id = any($1::uuid[])`, csIDs)
-		if err != nil {
-			return nil, err
-		}
-		for rows.Next() {
-			var csID, entityRef string
-			var rawBefore, rawAfter []byte
-			if err := rows.Scan(&csID, &entityRef, &rawBefore, &rawAfter); err != nil {
-				rows.Close()
-				return nil, err
-			}
-			var beforeVal, afterVal any
-			_ = json.Unmarshal(rawBefore, &beforeVal)
-			_ = json.Unmarshal(rawAfter, &afterVal)
-			rowsByChangeset[csID] = append(rowsByChangeset[csID], packs.MagentoActivityRow{
-				EntityRef:   entityRef,
-				BeforeImage: beforeVal,
-				AfterImage:  afterVal,
-			})
-		}
-		rows.Close()
-		if err := rows.Err(); err != nil {
-			return nil, err
-		}
-	}
-
-	type handoffRow struct {
-		id          string
-		kind        string
-		entityRef   string
-		status      string
-		draft       any
-		evidence    any
-		draftMap    map[string]any
-		evidenceMap map[string]any
-		createdAt   time.Time
-		completedAt *time.Time
-	}
-	var handoffs []handoffRow
-	rows, err = a.DB.Query(ctx, `select id::text, kind, entity_ref, status, draft::text, evidence::text, created_at, completed_at
-		from pack_handoff where org_id = $1 and pack_id = $2 order by created_at desc limit 20`, orgID, magentoPackID)
+	changesetsOut, handoffsOut, activity, err := a.packActivity(ctx, orgID, magentoPackID, bundle.Controls)
 	if err != nil {
-		return nil, err
-	}
-	for rows.Next() {
-		var r handoffRow
-		var rawDraft, rawEv []byte
-		if err := rows.Scan(&r.id, &r.kind, &r.entityRef, &r.status, &rawDraft, &rawEv, &r.createdAt, &r.completedAt); err != nil {
-			rows.Close()
-			return nil, err
-		}
-		r.draft, _ = jsParse(rawDraft)
-		r.evidence, _ = jsParse(rawEv)
-		_ = json.Unmarshal(rawDraft, &r.draftMap)
-		_ = json.Unmarshal(rawEv, &r.evidenceMap)
-		handoffs = append(handoffs, r)
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
 		return nil, err
 	}
 
@@ -282,7 +184,7 @@ func (a *API) readMagentoStoreManagement(ctx context.Context, orgID string) (*js
 		dr, hasDR := readinessByDomain[c.domain]
 		readiness := "blocked"
 		var reason any = "change_access_unavailable"
-		readinessMsg := "View-only access could not be checked because the reporting connection is unavailable."
+		readinessMsg := bundle.Controls.ReadinessDetail("")
 		if hasDR {
 			readiness = dr.readiness
 			reason = nullablePtr(dr.reason)
@@ -290,7 +192,7 @@ func (a *API) readMagentoStoreManagement(ctx context.Context, orgID string) (*js
 			if dr.reason != nil {
 				rStr = *dr.reason
 			}
-			readinessMsg = packs.OperatorReadinessDetail(rStr)
+			readinessMsg = bundle.Controls.ReadinessDetail(rStr)
 		}
 		controlsOut = append(controlsOut, jsObjOf(
 			"domain", c.domain,
@@ -324,100 +226,16 @@ func (a *API) readMagentoStoreManagement(ctx context.Context, orgID string) (*js
 			"enabled", r.enabled,
 			"suspendedReason", nullablePtr(r.suspendedReason),
 			"lastFiredAt", timeOrNull(r.lastFiredAt),
-			"isTest", packs.IsMagentoTestRule(r.name, policyMap),
+			"isTest", packs.IsTestRule(r.name, policyMap),
 		))
 	}
-
-	changesetsOut := make([]any, 0, len(changesets))
-	activityChangesets := make([]packs.MagentoActivityChangeset, 0, len(changesets))
-	for _, cs := range changesets {
-		mode := string(packs.ExecutionModeFor(cs.riskClass))
-		createdISO := isoMillis(cs.createdAt)
-		var reconciledISO *string
-		if cs.reconciledAt != nil {
-			s := isoMillis(*cs.reconciledAt)
-			reconciledISO = &s
-		}
-		changesetsOut = append(changesetsOut, jsObjOf(
-			"id", cs.id,
-			"domain", cs.domain,
-			"operationId", cs.operationID,
-			"status", cs.status,
-			"summary", cs.summary,
-			"bulkUuid", nullablePtr(cs.bulkUUID),
-			"projectedExposure", nullablePtr(cs.projectedExposure),
-			"inverseOfId", nullablePtr(cs.inverseOfID),
-			"scope", cs.scope,
-			"capSnapshot", cs.capSnapshot,
-			"createdAt", createdISO,
-			"reconciledAt", nullablePtr(reconciledISO),
-			"executionMode", mode,
-		))
-		var scopeMap, snapMap map[string]any
-		if o, ok := cs.scope.(*jsObj); ok {
-			scopeMap = o.vals
-		}
-		if o, ok := cs.capSnapshot.(*jsObj); ok {
-			snapMap = o.vals
-		}
-		activityChangesets = append(activityChangesets, packs.MagentoActivityChangeset{
-			ID:            cs.id,
-			Domain:        cs.domain,
-			OperationID:   cs.operationID,
-			ExecutionMode: mode,
-			Status:        cs.status,
-			Summary:       cs.summary,
-			BulkUUID:      cs.bulkUUID,
-			InverseOfID:   cs.inverseOfID,
-			Scope:         scopeMap,
-			CapSnapshot:   snapMap,
-			CreatedAt:     createdISO,
-			ReconciledAt:  reconciledISO,
-			Rows:          rowsByChangeset[cs.id],
-		})
-	}
-
-	handoffsOut := make([]any, 0, len(handoffs))
-	activityHandoffs := make([]packs.MagentoActivityHandoff, 0, len(handoffs))
-	for _, h := range handoffs {
-		createdISO := isoMillis(h.createdAt)
-		var completedISO *string
-		if h.completedAt != nil {
-			s := isoMillis(*h.completedAt)
-			completedISO = &s
-		}
-		handoffsOut = append(handoffsOut, jsObjOf(
-			"id", h.id,
-			"kind", h.kind,
-			"entityRef", h.entityRef,
-			"status", h.status,
-			"draft", h.draft,
-			"evidence", h.evidence,
-			"createdAt", createdISO,
-			"completedAt", nullablePtr(completedISO),
-		))
-		activityHandoffs = append(activityHandoffs, packs.MagentoActivityHandoff{
-			ID:          h.id,
-			Kind:        h.kind,
-			EntityRef:   h.entityRef,
-			Status:      h.status,
-			Draft:       h.draftMap,
-			Evidence:    h.evidenceMap,
-			CreatedAt:   createdISO,
-			CompletedAt: completedISO,
-		})
-	}
-
-	builtActivity := packs.BuildMagentoActivity(activityChangesets, activityHandoffs)
-	rawActivity, _ := json.Marshal(builtActivity)
-	parsedActivity, _ := jsParse(rawActivity)
 
 	return jsObjOf(
 		"controls", controlsOut,
 		"rules", rulesOut,
 		"changesets", changesetsOut,
 		"handoffs", handoffsOut,
-		"activity", parsedActivity,
+		"activity", activity,
 		"operations", operations,
 		"handoffOnly", jsObjOf(
 			"executePath", false,

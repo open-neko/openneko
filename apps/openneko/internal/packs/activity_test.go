@@ -2,8 +2,8 @@ package packs
 
 import "testing"
 
-func testChangeset(overrides MagentoActivityChangeset) MagentoActivityChangeset {
-	cs := MagentoActivityChangeset{
+func testChangeset(overrides ActivityChangeset) ActivityChangeset {
+	cs := ActivityChangeset{
 		ID:            "cs-1",
 		Domain:        "catalog",
 		OperationID:   "product_update",
@@ -14,7 +14,7 @@ func testChangeset(overrides MagentoActivityChangeset) MagentoActivityChangeset 
 		CapSnapshot:   map[string]any{},
 		CreatedAt:     "2026-09-13T10:00:00.000Z",
 		ReconciledAt:  strPtr("2026-09-13T10:01:00.000Z"),
-		Rows: []MagentoActivityRow{{
+		Rows: []ActivityRow{{
 			EntityRef:   "SKU-1",
 			BeforeImage: map[string]any{"price": 100.0},
 			AfterImage:  map[string]any{"product": map[string]any{"price": 102.0}},
@@ -63,16 +63,21 @@ func testChangeset(overrides MagentoActivityChangeset) MagentoActivityChangeset 
 }
 
 func TestMagentoActivityPresentation(t *testing.T) {
+	bundle, err := LoadBundle(repoPath("packs", "magento"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	controls := bundle.Controls
 	t.Run("replaces a reverted change with one current-state activity row", func(t *testing.T) {
-		activity := BuildMagentoActivity([]MagentoActivityChangeset{
-			testChangeset(MagentoActivityChangeset{
+		activity := BuildActivity(controls, []ActivityChangeset{
+			testChangeset(ActivityChangeset{
 				ID:           "cs-original",
 				Summary:      "Acceptance catalog price update",
 				Scope:        map[string]any{"activityOrigin": "acceptance_test"},
 				CreatedAt:    "2026-09-13T10:00:00.000Z",
 				ReconciledAt: strPtr("2026-09-13T10:01:00.000Z"),
 			}),
-			testChangeset(MagentoActivityChangeset{
+			testChangeset(ActivityChangeset{
 				ID:           "cs-undo",
 				InverseOfID:  strPtr("cs-original"),
 				Summary:      "Undo: Acceptance catalog price update",
@@ -97,21 +102,21 @@ func TestMagentoActivityPresentation(t *testing.T) {
 	})
 
 	t.Run("describes live requested and automatic changes in store language", func(t *testing.T) {
-		activity := BuildMagentoActivity(
-			[]MagentoActivityChangeset{
-				testChangeset(MagentoActivityChangeset{
+		activity := BuildActivity(controls,
+			[]ActivityChangeset{
+				testChangeset(ActivityChangeset{
 					ID:          "cs-auto",
 					Domain:      "inventory",
 					OperationID: "source_items_save",
 					Summary:     "Restock warehouse bin",
 					CapSnapshot: map[string]any{"autoRuleId": "rule-1"},
-					Rows: []MagentoActivityRow{
+					Rows: []ActivityRow{
 						{EntityRef: "SKU-1", BeforeImage: map[string]any{"quantity": 2.0}, AfterImage: map[string]any{"quantity": 10.0}},
 						{EntityRef: "SKU-2", BeforeImage: map[string]any{"quantity": 1.0}, AfterImage: map[string]any{"quantity": 5.0}},
 					},
 				}),
 			},
-			[]MagentoActivityHandoff{
+			[]ActivityHandoff{
 				{
 					ID:        "handoff-1",
 					Kind:      "online_refund",
@@ -140,14 +145,23 @@ func TestMagentoActivityPresentation(t *testing.T) {
 	})
 
 	t.Run("marks acceptance-tagged rules as hidden test fixtures", func(t *testing.T) {
-		if !IsMagentoTestRule("Catalog rule", map[string]any{"source": "acceptance_test"}) {
+		if !IsTestRule("Catalog rule", map[string]any{"source": "acceptance_test"}) {
 			t.Fatal("expected test rule")
 		}
-		if !IsMagentoTestRule("Local acceptance catalog rule", map[string]any{}) {
+		if !IsTestRule("Local acceptance catalog rule", map[string]any{}) {
 			t.Fatal("expected test rule by name")
 		}
-		if IsMagentoTestRule("Low-stock price correction", map[string]any{"source": "admin_plain_language"}) {
+		if IsTestRule("Low-stock price correction", map[string]any{"source": "admin_plain_language"}) {
 			t.Fatal("expected non-test rule")
 		}
 	})
+}
+
+func TestActivityWithoutDeclaredLabels(t *testing.T) {
+	activity := BuildActivity(nil, []ActivityChangeset{testChangeset(ActivityChangeset{Domain: "billing", OperationID: "invoice_update"})},
+		[]ActivityHandoff{{ID: "h-1", Kind: "refund", Status: "ready_for_human", CreatedAt: "2026-09-13T09:00:00.000Z"}})
+	if len(activity) != 2 || activity[0].Title != "billing updated" || activity[0].Description != "Completed 1 change." ||
+		activity[1].Title != "the connected system task ready for review" {
+		t.Fatalf("got %+v", activity)
+	}
 }

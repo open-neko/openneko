@@ -171,3 +171,120 @@ watcherVariables:
   olderThan: {kind: seconds_ago, seconds: 172800}
   storeIds: {kind: literal, value: {$probe: storeIds, default: []}}
   threshold: {kind: literal, value: 5}
+
+activity:
+  app: Magento
+  areas: {catalog: Catalog, content: Content, customers: Customers, inventory: Inventory, orders: Orders, promotions: Promotions, "*": Store}
+  changes:
+    - domains: [catalog]
+      anyOf: [{operationContains: price}, {rowField: price}]
+      request: Price update
+      completed: Price updated
+      completedMany: Prices updated
+      reverted: Price restored
+      revertedMany: Prices restored
+      completedText: Updated prices for {items}.
+      revertedText: Restored the original prices for {items}.
+      noun: product
+      state: No current price change
+    - operationPrefix: product_
+      request: Product update
+      completed: Product updated
+      completedMany: Products updated
+      reverted: Product restored
+      revertedMany: Products restored
+      completedText: Updated {items}.
+      revertedText: Restored the original details for {items}.
+      noun: product
+      state: No current product change
+    - operationContains: category
+      request: Category update
+      completed: Category updated
+      completedMany: Categories updated
+      reverted: Category restored
+      revertedMany: Categories restored
+      completedText: Updated {items}.
+      revertedText: Restored the original category details for {items}.
+      noun: category
+      nouns: categories
+      state: No current category change
+    - domains: [inventory]
+      request: Inventory update
+      completed: Inventory updated
+      reverted: Inventory restored
+      completedText: Updated {items}.
+      revertedText: Restored the original values for {items}.
+      noun: inventory item
+      state: No current inventory change
+    - domains: [orders]
+      request: Order update
+      completed: Order updated
+      completedMany: Orders updated
+      reverted: Order restored
+      revertedMany: Orders restored
+      completedText: Updated {items}.
+      revertedText: Restored the original state for {items}.
+      noun: order
+      state: No current order change
+    - domains: [promotions]
+      operationContains: coupon
+      request: Coupon update
+      completed: Coupons updated
+      reverted: Coupons restored
+      completedText: Updated {items}.
+      revertedText: Restored the original details for {items}.
+      noun: coupon
+      state: No current coupon change
+    - domains: [promotions]
+      request: Promotion update
+      completed: Promotion updated
+      reverted: Promotion restored
+      completedText: Updated {items}.
+      revertedText: Restored the original details for {items}.
+      noun: promotion
+      state: No current promotion change
+    - domains: [content]
+      operationContains: page
+      request: Content update
+      completed: Content updated
+      reverted: Content restored
+      completedText: Updated {items}.
+      revertedText: Restored the original content for {items}.
+      noun: content page
+      state: No current content change
+    - domains: [content]
+      request: Content update
+      completed: Content updated
+      reverted: Content restored
+      completedText: Updated {items}.
+      revertedText: Restored the original content for {items}.
+      noun: content block
+      state: No current content change
+    - domains: [customers]
+      request: Customer update
+      completed: Customer updated
+      completedMany: Customers updated
+      reverted: Customer restored
+      revertedMany: Customers restored
+      completedText: Updated {items}.
+      revertedText: Restored the original details for {items}.
+      noun: customer
+      state: No current customer change
+  fallback: {noun: store change}
+  handoffArea: Financial handoff
+  handoffs:
+    online_refund: {title: Refund ready in Magento Admin, description: Review the evidence and complete the refund in Magento Admin.}
+    return_approval: {title: Return ready for review, description: Review and approve the return in Magento Admin.}
+    financial_configuration: {title: Financial setting ready for review, description: Review and make this sensitive configuration change in Magento Admin.}
+    store_credit_over_cap: {title: Store credit needs administrator review, description: Review the evidence and complete the store credit change in Magento Admin.}
+  readiness:
+    ready: Changes can run under the configured store limits.
+    read_only_role: View-only access is active; the Magento login does not have permission to make changes in this area.
+    integration_token_invalid: View-only access is active because Magento rejected the integration token.
+    integration_token_missing: View-only access is active because no Magento integration token is configured.
+    magento_unreachable: View-only access is active because Magento could not be reached.
+    magento_version_unsupported: View-only access is active because the Magento version could not be verified for safe changes.
+    graphjin_source_unavailable: View-only access is active because the Magento change connection is unavailable.
+    async_bulk_consumer_stalled: Bulk updates are paused because Magento has unfinished background work.
+    domain_disabled: This change domain is disabled by the administrator.
+    unknown: View-only access could not be checked because the reporting connection is unavailable.

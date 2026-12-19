@@ -229,6 +229,27 @@ adapter lists its `handoffKinds`. The request gives `handoff_kind`,
 does not list. The result tells the person to finish the work in the place that
 `completeIn` in the controls file names.
 
+### Activity
+
+The `activity` section of the controls file gives the words that a person reads
+in the list of recent changes and handoffs.
+
+| Field | What it does |
+|---|---|
+| `app` | The name of the system, such as `Store` |
+| `areas` | The label of each domain. `*` is the label of a domain with no entry |
+| `changes` | The text for each kind of change. OpenNeko uses the first entry that matches |
+| `fallback` | The text for a change that no entry matches |
+| `handoffArea` | The area label of a handoff |
+| `handoffs`, `handoff` | The `title` and `description` of each handoff kind, and of any other kind |
+| `readiness` | The text for each readiness reason. `unknown` is the text for a reason with no entry |
+
+A `changes` entry matches on `domains`, `operationPrefix`, `operationContains`
+and `rowField` (a field in a row), or on any entry of `anyOf`. Its texts are
+`request`, `completed`, `completedMany`, `reverted`, `revertedMany`,
+`completedText`, `revertedText` and `state`. A text can hold `{items}` (the
+count with `noun` or `nouns`), `{area}` and `{areaLower}`.
+
 ### Controls, caps and automatic rules
 
 A changeset needs the pack's controls file. When the file or its `capRules` is

@@ -75,6 +75,7 @@ type Controls struct {
 	AutoRules        *AutoRules                `json:"autoRules"`
 	MetricRuntime    map[string]any            `json:"metricRuntime"`
 	WatcherVariables map[string]any            `json:"watcherVariables"`
+	Activity         *ActivityLabels           `json:"activity"`
 
 	handoff []*regexp.Regexp
 	hash    string
@@ -111,7 +112,33 @@ var controlsRule = strictObj(
 	opt("autoRules", strictObj(req("dailyCap", str(1)))),
 	opt("metricRuntime", anyRecord),
 	opt("watcherVariables", anyRecord),
+	opt("activity", strictObj(
+		req("app", str(1)),
+		opt("areas", record(str(1), str(1))),
+		opt("changes", array(activityChangeRule(true), 0)),
+		opt("fallback", activityChangeRule(false)),
+		opt("handoffArea", str(1)),
+		opt("handoffs", record(str(1), activityHandoffRule)),
+		opt("handoff", activityHandoffRule),
+		opt("readiness", record(str(1), str(1))),
+	)),
 )
+
+var activityHandoffRule = strictObj(req("title", str(1)), req("description", str(1)))
+
+func activityChangeRule(withMatch bool) rule {
+	match := []field{
+		opt("domains", array(str(1), 1)), opt("operationPrefix", str(1)), opt("operationContains", str(1)), opt("rowField", str(1)),
+	}
+	fields := []field{
+		opt("request", str(1)), opt("completed", str(1)), opt("completedMany", str(1)), opt("reverted", str(1)), opt("revertedMany", str(1)),
+		opt("completedText", str(1)), opt("revertedText", str(1)), opt("noun", str(1)), opt("nouns", str(1)), opt("state", str(1)),
+	}
+	if withMatch {
+		fields = append(append(fields, match...), opt("anyOf", array(strictObj(match...), 1)))
+	}
+	return strictObj(fields...)
+}
 
 var enum12 = func(v any, path string) error {
 	if f, ok := v.(float64); !ok || (f != 1 && f != 2) {
