@@ -30,6 +30,14 @@ type Folder struct {
 	Skip func(rel string) bool
 }
 
+// DeepORGFolder is the DeepORG folder at root, without the signal files
+// between web and serve.
+func DeepORGFolder(root string) Folder {
+	return Folder{Name: "deeporg", Root: root, Skip: func(rel string) bool {
+		return strings.HasPrefix(rel, ".openneko-graphjin") || rel == "state"
+	}}
+}
+
 // Folders keeps local folders in step with the bucket. Postgres lists each
 // file with its SHA-256; the bucket holds each content once, under that
 // SHA-256. Each copy of web sends its own changes and gets the changes of

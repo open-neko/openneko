@@ -18,6 +18,7 @@ import (
 	"github.com/open-neko/neko/apps/openneko/internal/gjstore"
 	"github.com/open-neko/neko/apps/openneko/internal/native"
 	"github.com/open-neko/neko/apps/openneko/internal/secretenv"
+	"github.com/open-neko/neko/apps/openneko/internal/statestore"
 )
 
 const (
@@ -153,7 +154,7 @@ func serveCredentials(ctx context.Context, admin db.ConnConfig, configDir string
 		role, label, file string
 		grants            []string
 	}{
-		{db.FilesRole(database), filesRoleLabel, serveDatabaseFile, filesRoleGrants},
+		{db.FilesRole(database), filesRoleLabel, serveDatabaseFile, filesGrants(os.Getenv)},
 		{db.GraphjinStoreRole(database), gjstore.RoleLabel, serveStoreFile, nil},
 	} {
 		pw, err := config.SigningSecret(configDir, r.label)
@@ -196,6 +197,20 @@ var (
 		"grant usage, select on sequence file_content_unit_id_seq to %s",
 	}
 )
+
+// stateFileGrants let the data role keep the DeepORG folder in step with
+// the bucket when the install uses the shared state store.
+var stateFileGrants = []string{
+	"grant select, insert, update on state_file to %s",
+	"grant usage, select on sequence state_file_seq to %s",
+}
+
+func filesGrants(getenv func(string) string) []string {
+	if c, err := statestore.FromEnv(getenv); err == nil && c.Shared {
+		return append(append([]string{}, filesRoleGrants...), stateFileGrants...)
+	}
+	return filesRoleGrants
+}
 
 // ensureStoreSchema makes the schema of DeepORG's store and lets role work
 // in it. DeepORG finds the schema at its start, so role needs no right on

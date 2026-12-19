@@ -6,7 +6,6 @@ import (
 	"io"
 	"net/http"
 	"os"
-	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -29,9 +28,7 @@ const (
 func stateFolders(agents, deeporg string) []statestore.Folder {
 	folders := []statestore.Folder{{Name: "agents", Root: agents}}
 	if deeporg != "" {
-		folders = append(folders, statestore.Folder{Name: "deeporg", Root: deeporg, Skip: func(rel string) bool {
-			return strings.HasPrefix(rel, ".openneko-graphjin") || rel == "state"
-		}})
+		folders = append(folders, statestore.DeepORGFolder(deeporg))
 	}
 	return folders
 }

@@ -11,9 +11,11 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/spf13/cobra"
 
 	"github.com/open-neko/neko/apps/openneko/internal/confine"
@@ -25,6 +27,7 @@ import (
 	"github.com/open-neko/neko/apps/openneko/internal/gjhost"
 	"github.com/open-neko/neko/apps/openneko/internal/native"
 	"github.com/open-neko/neko/apps/openneko/internal/secretenv"
+	"github.com/open-neko/neko/apps/openneko/internal/statestore"
 	"github.com/open-neko/openneko/apps/ax-harness/serve"
 )
 
@@ -49,6 +52,9 @@ type networkStart struct {
 	GraphJinSecrets map[string]string `json:"graphjin_secrets,omitempty"`
 	// DataSecret lets core manage this DeepORG from another container.
 	DataSecret string `json:"data_secret,omitempty"`
+	// StateBucket, when set, keeps the DeepORG folder in step with the
+	// shared state store.
+	StateBucket *filestore.Config `json:"state_bucket,omitempty"`
 }
 
 func (in networkStart) folders() serveFolders {
@@ -245,6 +251,10 @@ func runNetworkPart(ctx context.Context, stdout, stderr io.Writer, in networkSta
 	if err != nil {
 		return err
 	}
+	folderDone, err := keepDeepORGFolder(ctx, stderr, pool, in)
+	if err != nil {
+		return err
+	}
 	gjDone := make(chan error, 1)
 	if in.GraphJinConfig != "" {
 		gj := &gjhost.Supervisor{ConfigFile: in.GraphJinConfig, Addr: in.GraphJinAddr, Log: stderr, Command: gjhost.SelfCommand(in.GraphJinConfig), Socket: in.GraphJinSocket, Secrets: in.GraphJinSecrets}
@@ -268,7 +278,7 @@ func runNetworkPart(ctx context.Context, stdout, stderr io.Writer, in networkSta
 		runErr = err
 	}
 	wait := time.After(7 * time.Second)
-	for _, done := range []chan error{gjDone} {
+	for _, done := range []chan error{gjDone, folderDone} {
 		select {
 		case <-done:
 		case <-wait:
@@ -287,4 +297,33 @@ func dataRoleHandler(in networkStart, files http.Handler) http.Handler {
 	mux.Handle(datarole.StatePath, datarole.Handler(in.DataSecret, func() (gjhost.State, error) { return gjhost.ReadState(in.GraphJinConfig) }))
 	mux.Handle("/", files)
 	return mux
+}
+
+// keepDeepORGFolder gets the DeepORG folder from the shared state store
+// before DeepORG starts, and keeps it in step until ctx ends. It does
+// nothing without a state bucket.
+func keepDeepORGFolder(ctx context.Context, logOut io.Writer, pool *pgxpool.Pool, in networkStart) (chan error, error) {
+	done := make(chan error, 1)
+	if in.StateBucket == nil || in.GraphJinConfig == "" {
+		done <- nil
+		return done, nil
+	}
+	store, err := filestore.Open(ctx, *in.StateBucket)
+	if err != nil {
+		return nil, err
+	}
+	folders := &statestore.Folders{Pool: pool, Store: store, List: []statestore.Folder{statestore.DeepORGFolder(filepath.Dir(in.GraphJinConfig))}}
+	got, err := folders.Pull(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("get the DeepORG folder from the shared state store: %w", err)
+	}
+	fmt.Fprintf(logOut, "openneko serve: got %d DeepORG file(s), %s, from the shared state store\n", got.Files, sizeText(got.Bytes))
+	go func() {
+		folders.Run(ctx, stateSyncEvery, nil, func(format string, args ...any) { fmt.Fprintf(logOut, format+"\n", args...) })
+		last, cancel := context.WithTimeout(context.Background(), stateLastPush)
+		defer cancel()
+		_, err := folders.Push(last)
+		done <- err
+	}()
+	return done, nil
 }
