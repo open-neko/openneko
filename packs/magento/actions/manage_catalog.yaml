@@ -20,14 +20,25 @@ inputSchema:
     projected_exposure: { type: number, minimum: 0 }
     idempotency_key: { type: string, minLength: 8, maxLength: 200 }
 adapter:
-  kind: magento_changeset
+  kind: changeset
   source: magento_operator
   spec: magento-operator-v2
   ambiguousOutcome: reconcile_required
   retry: never
+  readPrefix: "/rest/{{magento.store_code}}"
+  pathDefaults:
+    storeCode: "{{magento.store_code}}"
+  roles:
+    "1": magento_sensitive_executor
+    "2": magento_ops_executor
+  receipt:
+    name: indexers
+    query: "query MagentoIndexerReceipt { indexer_state { indexer_id status updated } }"
+    field: indexer_state
   operations:
     product_create:
       operationId: magentoCreateProduct
+      effect: create
       mutationRoot: magento_operator_v2_magento_create_product
       readPath: /V1/products/{sku}
       defaultClass: 2
@@ -48,6 +59,14 @@ adapter:
       entityIdField: sku
     product_bulk_update:
       operationId: magentoBulkUpdateProducts
+      async:
+        idFields: [bulk_uuid, bulkUuid, uuid]
+        statusPath: "/V1/bulk/{id}/status"
+        listFields: [operations_list, operations]
+        statusFields: [status, operation_status]
+        terminal: [1, 2, 3, 5]
+        success: [1]
+        timeoutSeconds: 90
       mutationRoot: magento_operator_v2_magento_bulk_update_products
       readPath: /V1/products/{sku}
       defaultClass: 2
@@ -59,6 +78,7 @@ adapter:
       resultMode: async_bulk
     product_delete:
       operationId: magentoDeleteProduct
+      effect: delete
       mutationRoot: magento_operator_v2_magento_delete_product
       readPath: /V1/products/{sku}
       defaultClass: 1
@@ -81,6 +101,7 @@ adapter:
       reversible: false
     special_prices_delete:
       operationId: magentoDeleteSpecialPrices
+      effect: delete
       mutationRoot: magento_operator_v2_magento_delete_special_prices
       defaultClass: 1
       entityType: product
@@ -93,12 +114,14 @@ adapter:
       reversible: false
     tier_prices_delete:
       operationId: magentoDeleteTierPrices
+      effect: delete
       mutationRoot: magento_operator_v2_magento_delete_tier_prices
       defaultClass: 1
       entityType: product
       reversible: false
     category_create:
       operationId: magentoCreateCategory
+      effect: create
       mutationRoot: magento_operator_v2_magento_create_category
       readPath: /V1/categories/{id}
       defaultClass: 2
@@ -120,6 +143,7 @@ adapter:
       numericPathParams: [id]
     category_delete:
       operationId: magentoDeleteCategory
+      effect: delete
       mutationRoot: magento_operator_v2_magento_delete_category
       readPath: /V1/categories/{id}
       defaultClass: 1
@@ -131,6 +155,14 @@ adapter:
       numericPathParams: [id]
     category_move:
       operationId: magentoMoveCategory
+      confirm:
+        rules:
+          - equals: {read: parent_id, expected: parentId}
+          - equals: {read: position, expected: position}
+      expect:
+        - set: position
+          read: {path: "/V1/categories/{categoryId}", param: categoryId, from: afterId, field: position, add: 1}
+          otherwise: 1
       mutationRoot: magento_operator_v2_magento_move_category
       readPath: /V1/categories/{categoryId}
       defaultClass: 2

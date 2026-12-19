@@ -13,8 +13,48 @@ import (
 	"testing"
 	"time"
 
+	"github.com/open-neko/neko/apps/openneko/internal/packs"
 	"github.com/open-neko/neko/apps/openneko/internal/secrets"
 )
+
+func magentoPackAction(t *testing.T, kind string) map[string]any {
+	t.Helper()
+	bundle, err := packs.LoadBundle(filepath.Join("..", "..", "..", "..", "packs", "magento"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, art := range bundle.Artifacts {
+		if art.Kind == packs.KindAction && art.Record()["kind"] == kind {
+			return art.Record()
+		}
+	}
+	t.Fatalf("the Magento pack declares no action %s", kind)
+	return nil
+}
+
+func magentoPackOperation(t *testing.T, operationID string) *changesetOperation {
+	t.Helper()
+	bundle, err := packs.LoadBundle(filepath.Join("..", "..", "..", "..", "packs", "magento"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, art := range bundle.Artifacts {
+		if art.Kind != packs.KindAction {
+			continue
+		}
+		raw, _ := json.Marshal(art.Record())
+		def, ok := parseChangesetDefinition(raw)
+		if !ok {
+			continue
+		}
+		for _, op := range def.Adapter.Operations {
+			if op.OperationID == operationID {
+				return &op
+			}
+		}
+	}
+	return nil
+}
 
 func TestMagentoRuntimeParityFixture(t *testing.T) {
 	raw, err := os.ReadFile("../packs/testdata/magento_runtime_parity.json")
@@ -26,17 +66,23 @@ func TestMagentoRuntimeParityFixture(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, item := range jsGet(parsed, "reconciliation").([]any) {
-		var op magentoOperation
+		var op changesetOperation
 		if err := json.Unmarshal([]byte(jsStringify(jsGet(item, "operation"), false)), &op); err != nil {
 			t.Fatal(err)
 		}
-		got := magentoReconciliationConfirmed(&op, asJSObj(jsGet(item, "reconciled")), jsGet(item, "expected"))
+		if declared := magentoPackOperation(t, op.OperationID); declared != nil {
+			if declared.ReadPath != op.ReadPath || declared.EntityType != op.EntityType {
+				t.Fatalf("reconciliation %q: the pack declares %s %s", jsGet(item, "name"), declared.ReadPath, declared.EntityType)
+			}
+			op = *declared
+		}
+		got := changesetConfirmed(&op, asJSObj(jsGet(item, "reconciled")), jsGet(item, "expected"))
 		if got != jsGet(item, "confirmed") {
 			t.Errorf("reconciliation %q: got %v", jsGet(item, "name"), got)
 		}
 	}
 	for _, item := range jsGet(parsed, "mutationField").([]any) {
-		field, err := magentoGraphjinMutationField(jsGet(item, "root").(string))
+		field, err := changesetMutationField("magento_operator_v2_", jsGet(item, "root").(string))
 		if want, ok := jsGet(item, "error").(string); ok {
 			if err == nil || err.Error() != want {
 				t.Errorf("mutation field %v: got %q, %v", jsGet(item, "root"), field, err)
@@ -45,8 +91,9 @@ func TestMagentoRuntimeParityFixture(t *testing.T) {
 			t.Errorf("mutation field %v: got %q, %v", jsGet(item, "root"), field, err)
 		}
 	}
+	bulk := magentoPackOperation(t, "magentoBulkUpdateProducts").Async
 	for _, item := range jsGet(parsed, "terminalBulk").([]any) {
-		if got := isTerminalMagentoBulkStatus(jsGet(item, "status").(float64)); got != jsGet(item, "terminal") {
+		if got := bulk.terminal(jsGet(item, "status").(float64)); got != jsGet(item, "terminal") {
 			t.Errorf("bulk status %v: got %v", jsGet(item, "status"), got)
 		}
 	}
@@ -69,12 +116,12 @@ func TestMagentoReadBoundaries(t *testing.T) {
 		_, _ = w.Write([]byte(body))
 	}))
 	defer srv.Close()
-	rt := &magentoRuntime{baseURL: srv.URL, storeCode: "default", token: "t"}
-	inventory := &magentoOperation{OperationID: "magentoSaveSourceItems", ReadPath: "/V1/inventory/source-items", BodyKey: "sourceItems", EntityType: "source_item"}
+	rt := &changesetRuntime{packName: "Magento", baseURL: srv.URL, readPrefix: "/rest/default", pathDefaults: jsObjOf("storeCode", "default"), token: "t"}
+	inventory := magentoPackOperation(t, "magentoSaveSourceItems")
 	body, _ := jsParse([]byte(`{"sourceItems":[{"sku":"sku-a","source_code":"warehouse","quantity":21,"status":1}]}`))
 	legacy := jsObjOf("searchCriteria[filter_groups][0][filters][0][value]", "wrong-sku")
 
-	got, err := readMagentoEntity(ctx, rt, inventory, emptyJSObj(), legacy, body)
+	got, err := readChangesetEntity(ctx, rt, inventory, emptyJSObj(), legacy, body)
 	if err != nil || jsGet(got, "quantity") != float64(21) {
 		t.Fatalf("source item read: %v %v", jsStringify(got, false), err)
 	}
@@ -89,25 +136,25 @@ func TestMagentoReadBoundaries(t *testing.T) {
 		mu.Lock()
 		reply = bad
 		mu.Unlock()
-		if _, err := readMagentoEntity(ctx, rt, inventory, emptyJSObj(), emptyJSObj(), body); err == nil || !strings.Contains(err.Error(), "Magento source-item read") {
+		if _, err := readChangesetEntity(ctx, rt, inventory, emptyJSObj(), emptyJSObj(), body); err == nil || !strings.Contains(err.Error(), "Magento source-item read") {
 			t.Fatalf("source item reply %s: %v", bad, err)
 		}
 	}
 	mu.Lock()
 	reply = `{"items":[]}`
 	mu.Unlock()
-	if got, err := readMagentoEntity(ctx, rt, inventory, emptyJSObj(), emptyJSObj(), body); got != nil || err != nil {
+	if got, err := readChangesetEntity(ctx, rt, inventory, emptyJSObj(), emptyJSObj(), body); got != nil || err != nil {
 		t.Fatalf("empty source item collection: %v %v", got, err)
 	}
 	two, _ := jsParse([]byte(`{"sourceItems":[{"sku":"a","source_code":"w"},{"sku":"b","source_code":"w"}]}`))
-	if _, err := readMagentoEntity(ctx, rt, inventory, emptyJSObj(), emptyJSObj(), two); err == nil || !strings.Contains(err.Error(), "exactly one source item") {
+	if _, err := readChangesetEntity(ctx, rt, inventory, emptyJSObj(), emptyJSObj(), two); err == nil || !strings.Contains(err.Error(), "exactly one source item") {
 		t.Fatalf("two source items: %v", err)
 	}
 
-	order := &magentoOperation{OperationID: "magentoUpdateOrder", ReadPath: "/V1/orders/{id}", BodyKey: "entity", EntityType: "order", NumericPathParams: []string{"id"}}
+	order := magentoPackOperation(t, "magentoUpdateOrder")
 	for _, entity := range []string{`{}`, `{"entity_id":64}`, `{"entity_id":0}`, `{"entity_id":"63"}`} {
 		b, _ := jsParse([]byte(`{"entity":` + entity + `}`))
-		if _, err := readMagentoEntity(ctx, rt, order, jsObjOf("id", float64(63)), emptyJSObj(), b); err == nil || !strings.Contains(err.Error(), "entity.entity_id to match") {
+		if _, err := readChangesetEntity(ctx, rt, order, jsObjOf("id", float64(63)), emptyJSObj(), b); err == nil || !strings.Contains(err.Error(), "entity.entity_id to match") {
 			t.Fatalf("order identity %s: %v", entity, err)
 		}
 	}
@@ -115,18 +162,52 @@ func TestMagentoReadBoundaries(t *testing.T) {
 	reply = ""
 	mu.Unlock()
 	b, _ := jsParse([]byte(`{"entity":{"entity_id":63}}`))
-	if _, err := readMagentoEntity(ctx, rt, order, jsObjOf("id", "63"), emptyJSObj(), b); err == nil || err.Error() != "Magento order update requires an existing order" {
+	if _, err := readChangesetEntity(ctx, rt, order, jsObjOf("id", "63"), emptyJSObj(), b); err == nil || err.Error() != "Magento order update requires an existing order" {
 		t.Fatalf("absent order: %v", err)
 	}
-	if _, err := readMagentoEntity(ctx, rt, &magentoOperation{OperationID: "x", ReadPath: "/V1/products/{sku}"}, jsObjOf("sku", " "), emptyJSObj(), nil); err == nil || err.Error() != "Magento read path is missing sku" {
+	if _, err := readChangesetEntity(ctx, rt, &changesetOperation{OperationID: "x", ReadPath: "/V1/products/{sku}"}, jsObjOf("sku", " "), emptyJSObj(), nil); err == nil || err.Error() != "Magento read path is missing sku" {
 		t.Fatalf("missing path value: %v", err)
 	}
-	path, err := magentoNormalizePath(order, jsObjOf("id", "63"), "default")
+	move := magentoPackOperation(t, "magentoMoveCategory")
+	mu.Lock()
+	reply = `{"id":5,"position":3}`
+	mu.Unlock()
+	derived, err := deriveChangesetExpected(ctx, rt, move, jsObjOf("categoryId", float64(9)), jsObjOf("parentId", float64(2), "afterId", float64(5)))
+	if err != nil || jsStringify(derived, false) != `{"parentId":2,"afterId":5,"position":4}` || !strings.HasSuffix(lastURL, "/rest/default/V1/categories/5") {
+		t.Fatalf("position after a sibling: %s %s %v", jsStringify(derived, false), lastURL, err)
+	}
+	derived, err = deriveChangesetExpected(ctx, rt, move, jsObjOf("categoryId", float64(9)), jsObjOf("parentId", float64(2)))
+	if err != nil || jsStringify(derived, false) != `{"parentId":2,"position":1}` {
+		t.Fatalf("first position: %s %v", jsStringify(derived, false), err)
+	}
+	path, err := changesetNormalizePath(rt, order, jsObjOf("id", "63"))
 	if err != nil || jsStringify(path, false) != `{"storeCode":"default","id":63}` {
 		t.Fatalf("normalized path: %s %v", jsStringify(path, false), err)
 	}
-	if _, err := magentoNormalizePath(order, jsObjOf("id", "0"), "default"); err == nil {
+	if _, err := changesetNormalizePath(rt, order, jsObjOf("id", "0")); err == nil {
 		t.Fatal("a zero order id passed")
+	}
+}
+
+func TestChangesetAdapterKinds(t *testing.T) {
+	for raw, want := range map[string]string{
+		`{"kind":"a.b","domain":"d","adapter":{"kind":"changeset","operations":{"x":{}}}}`:         adapterChangeset,
+		`{"kind":"a.b","domain":"d","adapter":{"kind":"changeset_undo"}}`:                          adapterChangesetUndo,
+		`{"kind":"a.b","domain":"d","adapter":{"kind":"handoff"}}`:                                 adapterHandoff,
+		`{"kind":"a.b","domain":"d","adapter":{"kind":"magento_changeset","operations":{"x":{}}}}`: adapterChangeset,
+		`{"kind":"a.b","domain":"d","adapter":{"kind":"magento_changeset","operations":{}}}`:       adapterChangesetUndo,
+		`{"kind":"a.b","domain":"d","adapter":{"kind":"magento_financial_handoff"}}`:               adapterHandoff,
+		`{"kind":"a.b","domain":"d","adapter":{"kind":"graphjin_api_operation"}}`:                  "",
+	} {
+		def, ok := parseChangesetDefinition([]byte(raw))
+		if got := ""; ok {
+			got = def.role()
+			if got != want {
+				t.Errorf("%s: %s, want %s", raw, got, want)
+			}
+		} else if want != "" {
+			t.Errorf("%s: not read, want %s", raw, want)
+		}
 	}
 }
 
@@ -206,9 +287,9 @@ func TestMagentoChangesetRuntime(t *testing.T) {
 	a := f.API
 	ctx := context.Background()
 	seedRiver(t, db, f)
-	saved := magentoBulkPoll
-	magentoBulkPoll = 10 * time.Millisecond
-	defer func() { magentoBulkPoll = saved }()
+	saved := changesetAsyncPoll
+	changesetAsyncPoll = 10 * time.Millisecond
+	defer func() { changesetAsyncPoll = saved }()
 
 	shop := &fakeMagento{
 		products: map[string]map[string]any{
@@ -234,16 +315,10 @@ func TestMagentoChangesetRuntime(t *testing.T) {
 	if err := secrets.Write(secrets.Store{"pack.magento": {"MAGENTO_INTEGRATION_TOKEN": "magento-secret-token"}}, a.SecretsDir); err != nil {
 		t.Fatal(err)
 	}
-	catalog := `{"kind":"magento.manage_catalog","domain":"catalog","adapter":{"kind":"magento_changeset","operations":{
-		"product_update":{"operationId":"magentoUpdateProduct","mutationRoot":"magento_operator_v2_magento_update_product","readPath":"/V1/products/{sku}","defaultClass":2,"entityType":"product","reversible":true,"bodyKey":"product","inverseOperation":"product_update","entityIdField":"sku"},
-		"product_bulk_update":{"operationId":"magentoBulkUpdateProducts","mutationRoot":"magento_operator_v2_magento_bulk_update_products","readPath":"/V1/products/{sku}","defaultClass":2,"entityType":"product","reversible":true,"bodyKey":"product","inverseOperation":"product_bulk_update","entityIdField":"sku","resultMode":"async_bulk"}}}}`
-	for kind, def := range map[string]string{
-		"magento.manage_catalog":    catalog,
-		"magento.undo_changeset":    `{"kind":"magento.undo_changeset","domain":"catalog","adapter":{"kind":"magento_changeset","operations":{}}}`,
-		"magento.financial_handoff": `{"kind":"magento.financial_handoff","domain":"orders","adapter":{"kind":"magento_financial_handoff"}}`,
-	} {
+	for _, kind := range []string{"magento.manage_catalog", "magento.undo_changeset", "magento.financial_handoff"} {
+		def, _ := json.Marshal(magentoPackAction(t, kind))
 		seed(t, db, `insert into pack_action_definition (org_id, kind, description, definition, definition_hash, readiness, enabled)
-			values ('org', $1, $1, $2::jsonb, 'h', 'ready', true)`, kind, def)
+			values ('org', $1, $1, $2::jsonb, 'h', 'ready', true)`, kind, string(def))
 		seed(t, db, `insert into pack_artifact (pack_install_id, org_id, artifact_kind, artifact_key, target_ref, desired_hash, last_applied_hash, ownership, readiness)
 			values ($1, 'org', 'action', $2, $2, 'h', 'h', 'managed', 'ready')`, installID, kind)
 	}

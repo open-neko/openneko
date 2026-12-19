@@ -164,6 +164,59 @@ are refused. A Gmail `raw` message is refused when its HTML part loads a URL
 or hides a link's host, or when it holds an attachment. Any other body that
 holds HTML which loads a URL is refused.
 
+### Change sets
+
+A `changeset` action changes many records of an API source as one approved set.
+OpenNeko reads each record before the change and stores that image. Before the
+write it reads the record again; when the value changed, it stops that row. After
+the write it reads the record and checks the declared values. An undo makes a new
+draft with the old values, and a person approves it like any change.
+
+The adapter names an API source of the pack. A changeset cannot name a database
+source: OpenNeko writes only to API sources, and only after approval.
+
+| Adapter field | What it does |
+|---|---|
+| `source`, `spec` | The API source and its spec. The source's `executor.root_prefix` starts each `mutationRoot` |
+| `readPrefix` | Text before each read path, such as `/rest/{{store_code}}`. `{{input}}` takes a pack input |
+| `pathDefaults` | Path values that each write gets, from pack inputs |
+| `roles` | The DeepORG role for each risk class: `"1"` after a person approves, `"2"` for automatic changes |
+| `receipt` | A query that OpenNeko runs after the change. `name` is the key in the result; `field` is the list to keep |
+| `minimizePreview` | Show only attribute names and hashes in the preview, for personal data |
+
+Each operation can declare:
+
+| Operation field | What it does |
+|---|---|
+| `readPath` | The GET path that reads one record. `{name}` takes a path value of the row |
+| `bodyKey` | The body field that holds the new record |
+| `entityIdField` | The reply field that gives the id of a new record |
+| `effect` | `create` reads no record before the write. `delete` passes when the record is gone |
+| `inverseOperation`, `reversible` | The operation that undoes this one |
+| `identity` | A body field that must equal a positive path value, and a record that must exist |
+| `omitPath` | Send the write without path values |
+| `lookup` | Find one record by key fields with query parameters. `{n}` is the key number, `{key}` the key name and `{value}` its value |
+| `async` | The write returns a reference. OpenNeko polls `statusPath` until each item has a `terminal` status; `success` lists the good ones |
+| `reread` | Read this path after the write; `{result}` is the number that the write returned |
+| `expect` | Set a field of the expected record from a path value (`fromPath`) or from a second read (`read`), with `otherwise` when the `from` field is empty |
+| `confirm` | How the read after the write proves the write |
+
+A `confirm` block has `ignore` (fields to skip), `map` (a value that the source
+shows under another name) and `rules`. Every rule must pass. With no rules, the
+record must contain every expected value.
+
+| Rule | Passes when |
+|---|---|
+| `contains: true` | The record contains every expected value |
+| `equals: {read, expected}` or `equals: {read, value}` | The record field equals the expected field or the value |
+| `notEquals` | The same check fails |
+| `anyOf` | One of the listed rules passes |
+| `anyItem: {read, field}` | One item of the list `read` has the expected text in `field` |
+| `eachItem: {read, expected, keys}` | Each expected item has a match in the list `read` on all `keys` |
+
+A `changeset_undo` action takes `changeset_id` and `idempotency_key`. It finds
+the inverse operation in the pack's other changeset actions.
+
 ## Connectors and credentials
 
 A custom API source can declare bearer authentication like this:

@@ -883,7 +883,7 @@ func packPolicyControlsWrite(bundle *packs.Bundle, policy map[string]any) bool {
 		action := art.Record()
 		adapter, _ := action["adapter"].(map[string]any)
 		if art.Kind == packs.KindAction && slices.Contains(kinds, packString(action["kind"])) &&
-			slices.Contains([]string{"graphjin_api_operation", "magento_governed_operation", "magento_changeset"}, packString(adapter["kind"])) {
+			slices.Contains([]string{"graphjin_api_operation", adapterChangeset, adapterChangesetUndo}, packString(adapter["kind"])) {
 			return true
 		}
 	}

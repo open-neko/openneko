@@ -15,9 +15,4 @@ inputSchema:
     changeset_id: { type: string, format: uuid }
     idempotency_key: { type: string, minLength: 8, maxLength: 200 }
 adapter:
-  kind: magento_changeset
-  source: magento_operator
-  spec: magento-operator-v2
-  ambiguousOutcome: reconcile_required
-  retry: never
-  operations: {}
+  kind: changeset_undo

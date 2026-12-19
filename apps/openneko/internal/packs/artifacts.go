@@ -2,7 +2,7 @@ package packs
 
 import (
 	"fmt"
-	"strings"
+	"regexp"
 )
 
 var (
@@ -75,29 +75,45 @@ var (
 		)),
 	)...)
 
-	magentoDomain = enum("catalog", "inventory", "orders", "promotions", "content", "customers")
-	magentoOpRule = strictObj(
+	changesetPath  = matches(changesetPathRe, `must start with "/"`)
+	changesetMatch = strictObj(req("read", str(1)), opt("expected", str(1)), opt("value", nullable(scalar)))
+	changesetItems = strictObj(req("read", str(1)), opt("expected", str(1)), opt("field", str(1)), opt("keys", array(str(1), 1)))
+	changesetOp    = strictObj(
 		req("operationId", str(1)), req("mutationRoot", gqlName), opt("readRoot", gqlName), opt("readOperationId", str(1)),
-		opt("readPath", func(v any, path string) error {
-			if s, ok := v.(string); !ok || !strings.HasPrefix(s, "/V1/") {
-				return issue(path, `must start with "/V1/"`)
-			}
-			return nil
-		}),
-		opt("bodyKey", str(1)), opt("inverseOperation", str(1)), opt("entityIdField", str(1)),
+		opt("readPath", changesetPath), opt("bodyKey", str(1)), opt("inverseOperation", str(1)), opt("entityIdField", str(1)),
 		req("defaultClass", union(literal(float64(1)), literal(float64(2)))), req("entityType", str(1)), req("reversible", boolean),
 		opt("numericPathParams", array(str(1), 0)), opt("resultMode", enum("sync", "async_bulk")),
+		opt("effect", enum("create", "update", "delete")),
+		opt("identity", strictObj(req("pathParam", str(1)), req("bodyField", str(1)), req("label", str(1)))),
+		opt("omitPath", boolean),
+		opt("lookup", strictObj(req("label", str(1)), req("keys", array(str(1), 1)), req("collection", str(1)),
+			req("query", array(strictObj(req("name", str(1)), req("value", str(1))), 1)))),
+		opt("confirm", strictObj(opt("ignore", array(str(1), 1)), opt("map", record(str(1), record(str(0), scalar))),
+			opt("rules", array(changesetRule, 1)))),
+		opt("expect", array(union(
+			strictObj(req("set", str(1)), req("fromPath", str(1))),
+			strictObj(req("set", str(1)), req("read", strictObj(req("path", changesetPath), req("param", str(1)), req("from", str(1)),
+				req("field", str(1)), opt("add", number))), req("otherwise", scalar)),
+		), 1)),
+		opt("reread", changesetPath),
+		opt("async", strictObj(req("idFields", array(str(1), 1)), req("statusPath", changesetPath), req("listFields", array(str(1), 1)),
+			req("statusFields", array(str(1), 1)), req("terminal", array(number, 1)), req("success", array(number, 1)),
+			opt("timeoutSeconds", integer(1)))),
 	)
-	magentoActionRule = strictObj(append(baseFields,
-		req("kind", targetRef), req("description", str(1)), req("domain", magentoDomain),
-		req("readiness", strictObj(req("capability", literal("operator")), req("domain", magentoDomain), req("unavailableReasons", array(str(0), 1)))),
+	changesetActionRule = strictObj(append(baseFields,
+		req("kind", targetRef), req("description", str(1)), req("domain", str(1)),
+		req("readiness", strictObj(req("capability", literal("operator")), req("domain", str(1)), req("unavailableReasons", array(str(0), 1)))),
 		req("inputSchema", anyRecord),
 		req("adapter", union(
 			strictObj(
-				req("kind", enum("magento_governed_operation", "magento_changeset")), req("source", literal("magento_operator")),
-				req("spec", literal("magento-operator-v2")), req("operations", record(str(1), magentoOpRule)),
+				req("kind", literal("changeset")), req("source", str(1)), req("spec", str(1)), req("operations", record(str(1), changesetOp)),
 				req("ambiguousOutcome", literal("reconcile_required")), req("retry", literal("never")),
+				opt("readPrefix", str(0)), opt("pathDefaults", record(str(1), str(0))),
+				req("roles", strictObj(opt("1", gqlName), opt("2", gqlName))),
+				opt("receipt", strictObj(req("name", str(1)), req("query", str(1)), req("field", gqlName))),
+				opt("minimizePreview", boolean),
 			),
+			strictObj(req("kind", literal("changeset_undo"))),
 			strictObj(
 				req("kind", literal("magento_financial_handoff")),
 				req("handoffKinds", array(enum("online_refund", "return_approval", "financial_configuration", "store_credit_over_cap"), 1)),
@@ -120,6 +136,19 @@ var (
 	)...)
 )
 
+var changesetPathRe = regexp.MustCompile(`^/`)
+
+func changesetRule(v any, path string) error {
+	return union(
+		strictObj(req("contains", literal(true))),
+		strictObj(req("equals", changesetMatch)),
+		strictObj(req("notEquals", changesetMatch)),
+		strictObj(req("anyOf", array(changesetRule, 2))),
+		strictObj(req("anyItem", changesetItems)),
+		strictObj(req("eachItem", changesetItems)),
+	)(v, path)
+}
+
 func mapping(v any, path string) error {
 	if err := mappingLeaf(v, path); err == nil {
 		return nil
@@ -136,7 +165,7 @@ func artifactRules() map[ArtifactKind]rule {
 		KindMetric:        metricRule,
 		KindWorkflow:      workflowRule,
 		KindWatcher:       watcherRule,
-		KindAction:        union(legacyActionRule, apiActionRule, magentoActionRule),
+		KindAction:        union(legacyActionRule, apiActionRule, changesetActionRule),
 		KindPolicy:        policyRule,
 		KindRelationships: relationshipsRule,
 	}

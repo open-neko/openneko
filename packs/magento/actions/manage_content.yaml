@@ -17,14 +17,25 @@ inputSchema:
     rows: { type: array, minItems: 1, maxItems: 500 }
     idempotency_key: { type: string, minLength: 8, maxLength: 200 }
 adapter:
-  kind: magento_changeset
+  kind: changeset
   source: magento_operator
   spec: magento-operator-v2
   ambiguousOutcome: reconcile_required
   retry: never
+  readPrefix: "/rest/{{magento.store_code}}"
+  pathDefaults:
+    storeCode: "{{magento.store_code}}"
+  roles:
+    "1": magento_sensitive_executor
+    "2": magento_ops_executor
+  receipt:
+    name: indexers
+    query: "query MagentoIndexerReceipt { indexer_state { indexer_id status updated } }"
+    field: indexer_state
   operations:
     cms_page_create:
       operationId: magentoCreateCmsPage
+      effect: create
       mutationRoot: magento_operator_v2_magento_create_cms_page
       readPath: /V1/cmsPage/{pageId}
       defaultClass: 2
@@ -45,6 +56,7 @@ adapter:
       numericPathParams: [pageId]
     cms_page_delete:
       operationId: magentoDeleteCmsPage
+      effect: delete
       mutationRoot: magento_operator_v2_magento_delete_cms_page
       readPath: /V1/cmsPage/{pageId}
       defaultClass: 2
@@ -55,6 +67,7 @@ adapter:
       numericPathParams: [pageId]
     cms_block_create:
       operationId: magentoCreateCmsBlock
+      effect: create
       mutationRoot: magento_operator_v2_magento_create_cms_block
       readPath: /V1/cmsBlock/{blockId}
       defaultClass: 2
@@ -75,6 +88,7 @@ adapter:
       numericPathParams: [blockId]
     cms_block_delete:
       operationId: magentoDeleteCmsBlock
+      effect: delete
       mutationRoot: magento_operator_v2_magento_delete_cms_block
       readPath: /V1/cmsBlock/{blockId}
       defaultClass: 2

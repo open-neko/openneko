@@ -17,14 +17,32 @@ inputSchema:
     rows: { type: array, minItems: 1, maxItems: 500 }
     idempotency_key: { type: string, minLength: 8, maxLength: 200 }
 adapter:
-  kind: magento_changeset
+  kind: changeset
   source: magento_operator
   spec: magento-operator-v2
   ambiguousOutcome: reconcile_required
   retry: never
+  readPrefix: "/rest/{{magento.store_code}}"
+  pathDefaults:
+    storeCode: "{{magento.store_code}}"
+  roles:
+    "1": magento_sensitive_executor
+    "2": magento_ops_executor
+  receipt:
+    name: indexers
+    query: "query MagentoIndexerReceipt { indexer_state { indexer_id status updated } }"
+    field: indexer_state
   operations:
     source_items_save:
       operationId: magentoSaveSourceItems
+      lookup: &sourceItemLookup
+        label: source item
+        keys: [sku, source_code]
+        collection: items
+        query:
+          - {name: "searchCriteria[filter_groups][{n}][filters][0][field]", value: "{key}"}
+          - {name: "searchCriteria[filter_groups][{n}][filters][0][value]", value: "{value}"}
+          - {name: "searchCriteria[filter_groups][{n}][filters][0][condition_type]", value: eq}
       mutationRoot: magento_operator_v2_magento_save_source_items
       readPath: /V1/inventory/source-items
       defaultClass: 2
@@ -35,6 +53,8 @@ adapter:
       entityIdField: sku
     source_items_delete:
       operationId: magentoDeleteSourceItems
+      effect: delete
+      lookup: *sourceItemLookup
       mutationRoot: magento_operator_v2_magento_delete_source_items
       readPath: /V1/inventory/source-items
       defaultClass: 1

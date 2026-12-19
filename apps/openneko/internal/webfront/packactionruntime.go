@@ -283,12 +283,6 @@ func (a *API) updateActionRequestPayload(ctx context.Context, orgID, id, kind st
 	return nil
 }
 
-func isMagentoV2ActionKind(kind string) bool {
-	return kind == "magento.undo_changeset" ||
-		kind == "magento.financial_handoff" ||
-		strings.HasPrefix(kind, "magento.manage_")
-}
-
 // createActionRequestInGo matches createActionRequest() in
 // packages/llm/src/workflows/action-store.ts.
 func (a *API) createActionRequestInGo(ctx context.Context, in *jsObj) (*jsObj, error) {
@@ -517,7 +511,7 @@ func (a *API) runActionRequestCreatedHooks(ctx context.Context, req *actionReque
 	if _, err := a.packConnectionPreflight(ctx, req); err != nil {
 		return err
 	}
-	return a.magentoActionCreated(ctx, req)
+	return a.changesetActionCreated(ctx, req)
 }
 
 func optString(v any) *string {
@@ -875,11 +869,21 @@ func (a *API) goActionAdapter(ctx context.Context, orgID, actionRequestID string
 	if err != nil {
 		return nil, err
 	}
+	if owned {
+		def, err := a.changesetDefinitionFor(ctx, orgID, kind)
+		if err != nil {
+			return nil, err
+		}
+		if def != nil {
+			switch def.role() {
+			case adapterHandoff:
+				return a.executeMagentoFinancialHandoff, nil
+			case adapterChangeset, adapterChangesetUndo:
+				return a.executeChangeset, nil
+			}
+		}
+	}
 	switch {
-	case kind == "magento.financial_handoff":
-		return a.executeMagentoFinancialHandoff, nil
-	case isMagentoV2ActionKind(kind):
-		return a.executeMagentoChangeset, nil
 	case kind == "send_webhook":
 		return a.executeSendWebhook, nil
 	case kind == graphjinAPIMutationKind:

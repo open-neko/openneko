@@ -332,11 +332,14 @@ func hashTree(root, path string) (string, error) {
 }
 
 func validateReferences(artifacts []Artifact) error {
-	sources, queries, workflows := map[string]bool{}, map[string]bool{}, map[string]bool{}
+	sources, apiSources, queries, workflows := map[string]bool{}, map[string]bool{}, map[string]bool{}, map[string]bool{}
 	for _, a := range artifacts {
 		switch a.Kind {
 		case KindSource:
 			sources[a.TargetRef] = true
+			if record, ok := a.Content.(map[string]any); ok && record["kind"] == "api" {
+				apiSources[a.TargetRef] = true
+			}
 		case KindSavedQuery:
 			base := filepath.Base(a.Path)
 			queries[strings.TrimSuffix(base, filepath.Ext(base))] = true
@@ -382,6 +385,9 @@ func validateReferences(artifacts []Artifact) error {
 			adapter, _ := record["adapter"].(map[string]any)
 			if src, has := adapter["source"]; has {
 				err = requireSource(a, src)
+			}
+			if adapter["kind"] == "changeset" && err == nil && !apiSources[jsString(adapter["source"])] {
+				err = fmt.Errorf("action artifact %s writes to %s, which is not an API source; a pack writes only to API sources", a.Path, jsString(adapter["source"]))
 			}
 			for _, f := range []string{"preconditionQuery", "mutationQuery", "reconciliationQuery"} {
 				if q, has := adapter[f]; has && err == nil {

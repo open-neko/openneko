@@ -18,14 +18,28 @@ inputSchema:
     projected_exposure: { type: number, minimum: 0 }
     idempotency_key: { type: string, minLength: 8, maxLength: 200 }
 adapter:
-  kind: magento_changeset
+  kind: changeset
   source: magento_operator
   spec: magento-operator-v2
   ambiguousOutcome: reconcile_required
   retry: never
+  readPrefix: "/rest/{{magento.store_code}}"
+  pathDefaults:
+    storeCode: "{{magento.store_code}}"
+  roles:
+    "1": magento_sensitive_executor
+    "2": magento_ops_executor
+  receipt:
+    name: indexers
+    query: "query MagentoIndexerReceipt { indexer_state { indexer_id status updated } }"
+    field: indexer_state
   operations:
     sales_rule_create:
       operationId: magentoCreateSalesRule
+      effect: create
+      confirm: &couponTypes
+        map:
+          coupon_type: {"1": NO_COUPON, "2": SPECIFIC_COUPON, "3": AUTO}
       mutationRoot: magento_operator_v2_magento_create_sales_rule
       readPath: /V1/salesRules/{ruleId}
       defaultClass: 1
@@ -36,6 +50,7 @@ adapter:
       entityIdField: rule_id
     sales_rule_update:
       operationId: magentoUpdateSalesRule
+      confirm: *couponTypes
       mutationRoot: magento_operator_v2_magento_update_sales_rule
       readPath: /V1/salesRules/{ruleId}
       defaultClass: 1
@@ -46,6 +61,7 @@ adapter:
       numericPathParams: [ruleId]
     sales_rule_delete:
       operationId: magentoDeleteSalesRule
+      effect: delete
       mutationRoot: magento_operator_v2_magento_delete_sales_rule
       readPath: /V1/salesRules/{ruleId}
       defaultClass: 1
