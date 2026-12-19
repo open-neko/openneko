@@ -1,5 +1,7 @@
 # OpenNeko on a GCP Compute Engine VM
 
+For OpenNeko on Cloud Run, see [cloud-run](cloud-run).
+
 Terraform for the single-VM shape discussed: a real Docker daemon (the Docker
 stack and the sandbox recipe need one; GKE nodes provide only containerd),
 fronted by Caddy on 443 with
