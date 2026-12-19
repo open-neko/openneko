@@ -63,8 +63,8 @@ func TestMagentoLiveAcceptance(t *testing.T) {
 	if token == "" {
 		t.Fatal("Magento Integration token is unavailable")
 	}
-	baseURL := strings.TrimRight(magentoConfigText(config["magento.base_url"], ""), "/")
-	storeCode := magentoConfigText(config["magento.store_code"], "all")
+	baseURL := strings.TrimRight(packConfigText(config["magento.base_url"], ""), "/")
+	storeCode := packConfigText(config["magento.store_code"], "all")
 	marker := fmt.Sprintf("openneko-v2-%x", time.Now().UnixMilli())
 
 	magento := func(path string, out any) {

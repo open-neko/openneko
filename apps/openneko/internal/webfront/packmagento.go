@@ -159,17 +159,6 @@ func detectMagentoTablePrefix(tableNames []string, configured string) (string, e
 	return "", fmt.Errorf("multiple Magento table prefixes detected: %s", strings.Join(shown, ", "))
 }
 
-func cmpOr(v, fallback string) string {
-	if v == "" {
-		return fallback
-	}
-	return v
-}
-
-func isLoopbackHostname(hostname string) bool {
-	return hostname == "localhost" || hostname == "127.0.0.1" || hostname == "::1"
-}
-
 // readMagentoVersion is readMagentoVersion(). A store that redirects to a
 // loopback host is asked again at the routable address with its own Host.
 func readMagentoVersion(ctx context.Context, baseURL string, client *http.Client) (string, error) {

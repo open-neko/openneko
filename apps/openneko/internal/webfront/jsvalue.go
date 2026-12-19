@@ -10,7 +10,10 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf16"
+
+	"github.com/open-neko/neko/apps/openneko/internal/packs"
 )
 
 // jsObj is a JavaScript object from JSON.parse: integer-like keys first in
@@ -262,6 +265,219 @@ func firstOf(v any) any {
 			return nil
 		}
 		return list[0]
+	}
+	return v
+}
+
+func jsIsRecord(v any) bool {
+	o, ok := v.(*jsObj)
+	return ok && o != nil
+}
+
+func asJSObj(v any) *jsObj {
+	if o, ok := v.(*jsObj); ok && o != nil {
+		return o
+	}
+	return nil
+}
+
+func emptyJSObj() *jsObj { return &jsObj{vals: map[string]any{}} }
+
+func jsonbArg(v any) any {
+	if v == nil {
+		return nil
+	}
+	if o, ok := v.(*jsObj); ok && o == nil {
+		return nil
+	}
+	return jsStringify(v, false)
+}
+
+func jsonbObj(raw []byte) *jsObj {
+	if parsed, err := jsParse(raw); err == nil {
+		if o := asJSObj(parsed); o != nil {
+			return o
+		}
+	}
+	return nil
+}
+
+// jsScalarNumber is Number(v) for a JSON value.
+func jsScalarNumber(v any) float64 {
+	switch t := v.(type) {
+	case nil:
+		return 0
+	case float64:
+		return t
+	case bool:
+		if t {
+			return 1
+		}
+		return 0
+	case string:
+		if f, ok := jsNumber(t); ok {
+			return f
+		}
+	}
+	return math.NaN()
+}
+
+func isSafeInteger(f float64) bool {
+	return !math.IsNaN(f) && !math.IsInf(f, 0) && f == math.Trunc(f) && math.Abs(f) <= 9007199254740991
+}
+
+// jsIdentical is === for JSON values.
+func jsIdentical(x, y any) bool {
+	switch a := x.(type) {
+	case nil:
+		return y == nil
+	case jsUndefined:
+		_, ok := y.(jsUndefined)
+		return ok
+	case float64:
+		b, ok := y.(float64)
+		return ok && a == b
+	case string:
+		b, ok := y.(string)
+		return ok && a == b
+	case bool:
+		b, ok := y.(bool)
+		return ok && a == b
+	case *jsObj:
+		b, ok := y.(*jsObj)
+		return ok && a == b
+	}
+	return false
+}
+
+func jsHash(v any) string { return packs.SHA256([]byte(jsCanonical(v))) }
+
+func jsCanonicalEqual(x, y any) bool { return jsCanonical(x) == jsCanonical(y) }
+
+func jsDeepContains(actual, expected any) bool {
+	if list, ok := expected.([]any); ok {
+		got, isList := actual.([]any)
+		if !isList {
+			return false
+		}
+		for i, v := range list {
+			var item any = jsUndefined{}
+			if i < len(got) {
+				item = got[i]
+			}
+			if !jsDeepContains(item, v) {
+				return false
+			}
+		}
+		return true
+	}
+	if obj := asJSObj(expected); obj != nil {
+		if !jsIsRecord(actual) {
+			return false
+		}
+		for _, k := range obj.ordered() {
+			if !jsDeepContains(jsLookup(actual, k), obj.vals[k]) {
+				return false
+			}
+		}
+		return true
+	}
+	return jsIdentical(actual, expected) || jsTemplate(actual) == jsTemplate(expected)
+}
+
+func jsFindStringField(value any, field string) (string, bool) {
+	if list, ok := value.([]any); ok {
+		for _, child := range list {
+			if found, ok := jsFindStringField(child, field); ok {
+				return found, true
+			}
+		}
+		return "", false
+	}
+	obj := asJSObj(value)
+	if obj == nil {
+		return "", false
+	}
+	if s, ok := obj.vals[field].(string); ok {
+		return s, true
+	}
+	for _, k := range obj.ordered() {
+		if found, ok := jsFindStringField(obj.vals[k], field); ok {
+			return found, true
+		}
+	}
+	return "", false
+}
+
+func jsLookupOrUndefinedNaN(v any, key string) any {
+	got := jsLookup(v, key)
+	if _, undef := got.(jsUndefined); undef {
+		return math.NaN()
+	}
+	return got
+}
+
+func jsLooseNumber(v any) float64 {
+	switch t := v.(type) {
+	case nil:
+		return 0
+	case float64:
+		return t
+	case int:
+		return float64(t)
+	case bool:
+		if t {
+			return 1
+		}
+		return 0
+	case string:
+		s := jsTrim(t)
+		if s == "" {
+			return 0
+		}
+		f, err := strconv.ParseFloat(s, 64)
+		if err != nil {
+			return math.NaN()
+		}
+		return f
+	}
+	return math.NaN()
+}
+
+func nullablePtr[T any](p *T) any {
+	if p == nil {
+		return nil
+	}
+	return *p
+}
+
+func timeOrNull(t *time.Time) any {
+	if t == nil {
+		return nil
+	}
+	return isoMillis(*t)
+}
+
+func jsNumberValue(v any) any {
+	n := jsToNumber(v)
+	if math.IsNaN(n) || math.IsInf(n, 0) {
+		return nil
+	}
+	return n
+}
+
+func mapKeysOf(m map[string]any) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+	return keys
+}
+
+func cmpOr(v, fallback string) string {
+	if v == "" {
+		return fallback
 	}
 	return v
 }

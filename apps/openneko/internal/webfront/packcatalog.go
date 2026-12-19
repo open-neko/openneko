@@ -245,13 +245,6 @@ func (a *API) packList(ctx context.Context, orgID string) ([]packListEntry, erro
 	return out, nil
 }
 
-var magentoPermissions = map[string]string{
-	"database":    "view-only reporting",
-	"apiWrite":    "specific Magento changes require approval and must be enabled individually",
-	"customerPii": "available to authenticated read-only queries",
-	"paymentData": "operational fields available; credentials and raw gateway payloads blocked",
-}
-
 type packBinding struct {
 	Key  string `json:"key"`
 	Name string `json:"name"`
@@ -273,7 +266,7 @@ func inspectPack(orgID, packID, version string) (*packInspection, error) {
 		return nil, err
 	}
 	out := &packInspection{Source: "embedded", Upload: b.Upload, Manifest: b.Manifest.Normalized(), ManifestHash: b.ManifestHash,
-		BundleHash: b.BundleHash, BindingRequirements: []packBinding{}, Permissions: magentoPermissions}
+		BundleHash: b.BundleHash, BindingRequirements: []packBinding{}, Permissions: packs.Permissions(b)}
 	if b.Upload != nil {
 		out.Source = "uploaded"
 	}
@@ -282,9 +275,6 @@ func inspectPack(orgID, packID, version string) (*packInspection, error) {
 		if art.Kind == packs.KindSource && v["kind"] == "database" && !packTruthy(v["host"]) {
 			out.BindingRequirements = append(out.BindingRequirements, packBinding{Key: art.Key, Name: packString(v["name"])})
 		}
-	}
-	if packID != "magento" {
-		out.Permissions = packs.Permissions(b)
 	}
 	return out, nil
 }
@@ -477,4 +467,18 @@ func (a *API) servePackRead(w http.ResponseWriter, r *http.Request, act actor, p
 		}
 		sendJSON(w, http.StatusOK, out)
 	}
+}
+
+func packStringOr(v any) string {
+	if v == nil {
+		return ""
+	}
+	return packString(v)
+}
+
+func packConfigText(v any, fallback string) string {
+	if v == nil {
+		return fallback
+	}
+	return jsTemplate(jsValueOf(v))
 }

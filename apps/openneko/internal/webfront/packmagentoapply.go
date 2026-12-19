@@ -3,7 +3,6 @@ package webfront
 import (
 	"context"
 	"fmt"
-	"math"
 	"net/http"
 	"path"
 	"slices"
@@ -72,14 +71,6 @@ func magentoInputFrom(inputs *jsObj, secretValues map[string]string) magentoPref
 		integrationToken: secretValues["magento.integration_token"],
 		customersEnabled: packTruthy(inputs.vals["magento.customers_enabled"]),
 	}
-}
-
-func jsNumberValue(v any) any {
-	n := jsToNumber(v)
-	if math.IsNaN(n) || math.IsInf(n, 0) {
-		return nil
-	}
-	return n
 }
 
 func magentoGraphjinTables(prefix string, available []string) []any {
@@ -166,15 +157,6 @@ func magentoV2OperationExposure(bundle *packs.Bundle) (map[string]any, error) {
 		}
 	}
 	return operations, nil
-}
-
-func mapKeysOf(m map[string]any) []string {
-	keys := make([]string, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
-	}
-	slices.Sort(keys)
-	return keys
 }
 
 func magentoGraphjinUpdate(inputs map[string]any, secretValues map[string]string, preflight *magentoPreflightResult,
@@ -314,13 +296,6 @@ func magentoActionReason(value map[string]any, preflight *magentoPreflightResult
 		return reason
 	}
 	return preflight.operatorReadiness
-}
-
-func packStringOr(v any) string {
-	if v == nil {
-		return ""
-	}
-	return packString(v)
 }
 
 // magentoArtifactReadiness keeps Node's text, "undefined" included, for a

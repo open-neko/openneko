@@ -119,9 +119,7 @@ function SettingsIndex({
         {
           href: "/admin/settings/packs",
           title: "Solution packs",
-          copy: "Install and manage packs for applications such as Magento.",
-          status: "Magento ready",
-          statusTone: "success",
+          copy: "Install and manage packs that connect OpenNeko to the applications your business runs on.",
         },
         {
           href: "/admin/settings/channels",

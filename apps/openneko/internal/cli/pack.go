@@ -9,7 +9,6 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"os"
 	"sort"
 	"strconv"
 	"strings"
@@ -17,8 +16,6 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/spf13/cobra"
-
-	"github.com/open-neko/neko/apps/openneko/internal/prompt"
 )
 
 type packListEntry struct {
@@ -48,21 +45,6 @@ type packDoctorResponse struct {
 		Status string `json:"status"`
 		Detail string `json:"detail"`
 	} `json:"checks"`
-}
-
-type packInstallOptions struct {
-	baseURL          string
-	storeCode        string
-	tablePrefix      string
-	databaseMode     string
-	databaseHost     string
-	databasePort     int
-	databaseName     string
-	analyticsUserRef string
-	analyticsPassRef string
-	integrationRef   string
-	nonInteractive   bool
-	output           string
 }
 
 func newPackCmd() *cobra.Command {
@@ -164,9 +146,6 @@ func newPackDoctorCmd() *cobra.Command {
 
 func newPackConfigureCmd() *cobra.Command {
 	var generic packRequestOptions
-	var analyticsUserRef string
-	var analyticsPassRef string
-	var integrationRef string
 	var output string
 	cmd := &cobra.Command{
 		Use:   "configure <pack>",
@@ -176,40 +155,9 @@ func newPackConfigureCmd() *cobra.Command {
 			if code, proxied := MaybeProxyToWeb(cmd); proxied {
 				return WithExit(code, nil)
 			}
-			if args[0] != "magento" || generic.used(cmd) {
-				return runReviewedPack(cmd, args[0], "configure", generic, output)
-			}
-			secretRefs := map[string]string{}
-			for key, value := range map[string]string{
-				"database.analytics_username": analyticsUserRef,
-				"database.analytics_password": analyticsPassRef,
-				"magento.integration_token":   integrationRef,
-			} {
-				if value != "" {
-					secretRefs[key] = value
-				}
-			}
-			body := map[string]any{
-				"secretRefs":     secretRefs,
-				"idempotencyKey": uuid.NewString(),
-			}
-			var response packStatusResponse
-			raw, err := requestPackAPI(cmd.Context(), http.MethodPost, "/admin/packs/"+url.PathEscape(args[0])+"/configure", body, &response)
-			if err != nil {
-				return err
-			}
-			if output == "json" {
-				_, err = cmd.OutOrStdout().Write(append(raw, '\n'))
-				return err
-			}
-			fmt.Fprintf(cmd.OutOrStdout(), "configured %s@%s\n", response.PackID, response.Version)
-			writePackReadiness(cmd.OutOrStdout(), response.Readiness)
-			return nil
+			return runReviewedPack(cmd, args[0], "configure", generic, output)
 		},
 	}
-	cmd.Flags().StringVar(&analyticsUserRef, "analytics-username-ref", "", "Stored key in the pack.magento secret section")
-	cmd.Flags().StringVar(&analyticsPassRef, "analytics-password-ref", "", "Stored key in the pack.magento secret section")
-	cmd.Flags().StringVar(&integrationRef, "integration-token-ref", "", "Stored Magento integration token key")
 	addPackRequestFlags(cmd, &generic)
 	addPackOutputFlag(cmd, &output)
 	return cmd
@@ -226,22 +174,7 @@ func newPackUpgradeCmd() *cobra.Command {
 			if code, proxied := MaybeProxyToWeb(cmd); proxied {
 				return WithExit(code, nil)
 			}
-			body := map[string]any{"idempotencyKey": uuid.NewString()}
-			if args[0] != "magento" || generic.used(cmd) {
-				return runReviewedPack(cmd, args[0], "upgrade", generic, output)
-			}
-			var response packStatusResponse
-			raw, err := requestPackAPI(cmd.Context(), http.MethodPost, "/admin/packs/"+url.PathEscape(args[0])+"/upgrade", body, &response)
-			if err != nil {
-				return err
-			}
-			if output == "json" {
-				_, err = cmd.OutOrStdout().Write(append(raw, '\n'))
-				return err
-			}
-			fmt.Fprintf(cmd.OutOrStdout(), "upgraded %s@%s\n", response.PackID, response.Version)
-			writePackReadiness(cmd.OutOrStdout(), response.Readiness)
-			return nil
+			return runReviewedPack(cmd, args[0], "upgrade", generic, output)
 		},
 	}
 	addPackRequestFlags(cmd, &generic)
@@ -457,7 +390,8 @@ func newPackStatusCmd() *cobra.Command {
 
 func newPackInstallCmd() *cobra.Command {
 	var generic packRequestOptions
-	opts := packInstallOptions{storeCode: "all", databaseMode: "external_network", databasePort: 3306, output: "text"}
+	var output string
+	var nonInteractive bool
 	cmd := &cobra.Command{
 		Use:   "install <pack>",
 		Short: "Install every artifact in a solution pack",
@@ -466,145 +400,13 @@ func newPackInstallCmd() *cobra.Command {
 			if code, proxied := MaybeProxyToWeb(cmd); proxied {
 				return WithExit(code, nil)
 			}
-			if args[0] != "magento" || generic.used(cmd) {
-				return runReviewedPack(cmd, args[0], "install", generic, opts.output)
-			}
-			if err := completeMagentoInstallOptions(&opts); err != nil {
-				return err
-			}
-			secretRefs := map[string]string{}
-			for key, value := range map[string]string{
-				"database.analytics_username": opts.analyticsUserRef,
-				"database.analytics_password": opts.analyticsPassRef,
-				"magento.integration_token":   opts.integrationRef,
-			} {
-				if value != "" {
-					secretRefs[key] = value
-				}
-			}
-			secrets := map[string]string{}
-			if opts.analyticsUserRef == "" || opts.analyticsPassRef == "" {
-				if opts.nonInteractive || !prompt.IsInteractive() {
-					return errors.New("pack install: analytics credentials are required; use --analytics-username-ref and --analytics-password-ref with keys stored under the pack.magento secret section")
-				}
-				if opts.analyticsUserRef == "" {
-					value, err := prompt.Visible("Read-only analytics username: ")
-					if err != nil {
-						return err
-					}
-					secrets["database.analytics_username"] = value
-				}
-				if opts.analyticsPassRef == "" {
-					value, err := prompt.Hidden("Read-only analytics password (hidden): ")
-					if err != nil {
-						return err
-					}
-					secrets["database.analytics_password"] = value
-				}
-			}
-			body := map[string]any{
-				"inputs": map[string]any{
-					"magento.base_url":           opts.baseURL,
-					"magento.store_code":         opts.storeCode,
-					"magento.table_prefix":       opts.tablePrefix,
-					"database.connectivity_mode": opts.databaseMode,
-					"database.host":              opts.databaseHost,
-					"database.port":              opts.databasePort,
-					"database.name":              opts.databaseName,
-				},
-				"secrets":        secrets,
-				"secretRefs":     secretRefs,
-				"idempotencyKey": uuid.NewString(),
-			}
-			var response packStatusResponse
-			raw, err := requestPackAPI(cmd.Context(), http.MethodPost, "/admin/packs/"+url.PathEscape(args[0])+"/install", body, &response)
-			if err != nil {
-				return err
-			}
-			if opts.output == "json" {
-				_, err = cmd.OutOrStdout().Write(append(raw, '\n'))
-				return err
-			}
-			fmt.Fprintf(cmd.OutOrStdout(), "installed %s@%s\n", response.PackID, response.Version)
-			writePackReadiness(cmd.OutOrStdout(), response.Readiness)
-			fmt.Fprintln(cmd.OutOrStdout(), "Credentials were saved in OpenNeko's local secret store.")
-			fmt.Fprintf(cmd.OutOrStdout(), "Manage this pack: openneko pack manage %s\n", response.PackID)
-			return nil
+			return runReviewedPack(cmd, args[0], "install", generic, output)
 		},
 	}
-	cmd.Flags().StringVar(&opts.baseURL, "base-url", "", "Magento base URL (for example https://store.example.com)")
-	cmd.Flags().StringVar(&opts.storeCode, "store-code", opts.storeCode, "Magento REST store code")
-	cmd.Flags().StringVar(&opts.tablePrefix, "table-prefix", "", "Magento database table prefix (discovered when omitted)")
-	cmd.Flags().StringVar(&opts.databaseMode, "database-connectivity", opts.databaseMode, "Database connectivity: external_network, host_gateway, or remote")
-	cmd.Flags().StringVar(&opts.databaseHost, "database-host", "", "MariaDB/MySQL host reachable from OpenNeko")
-	cmd.Flags().IntVar(&opts.databasePort, "database-port", opts.databasePort, "MariaDB/MySQL port")
-	cmd.Flags().StringVar(&opts.databaseName, "database-name", "", "Magento database name")
-	cmd.Flags().StringVar(&opts.analyticsUserRef, "analytics-username-ref", "", "Stored key in the pack.magento secret section")
-	cmd.Flags().StringVar(&opts.analyticsPassRef, "analytics-password-ref", "", "Stored key in the pack.magento secret section")
-	cmd.Flags().StringVar(&opts.integrationRef, "integration-token-ref", "", "Optional stored Magento integration token key")
-	cmd.Flags().BoolVar(&opts.nonInteractive, "non-interactive", false, "Never prompt; fail if required configuration is missing")
+	cmd.Flags().BoolVar(&nonInteractive, "non-interactive", false, "Never prompt; fail if required configuration is missing")
 	addPackRequestFlags(cmd, &generic)
-	addPackOutputFlag(cmd, &opts.output)
+	addPackOutputFlag(cmd, &output)
 	return cmd
-}
-
-func completeMagentoInstallOptions(opts *packInstallOptions) error {
-	if opts.nonInteractive || !prompt.IsInteractive() {
-		missing := make([]string, 0, 3)
-		if strings.TrimSpace(opts.baseURL) == "" {
-			missing = append(missing, "--base-url")
-		}
-		if strings.TrimSpace(opts.databaseHost) == "" {
-			missing = append(missing, "--database-host")
-		}
-		if strings.TrimSpace(opts.databaseName) == "" {
-			missing = append(missing, "--database-name")
-		}
-		if len(missing) > 0 {
-			return fmt.Errorf("pack install: required flags missing in non-interactive mode: %s", strings.Join(missing, ", "))
-		}
-	} else {
-		var err error
-		fmt.Fprintln(os.Stdout, "Magento setup")
-		fmt.Fprintln(os.Stdout, "Tip: for separate Docker/OrbStack stacks, publish MariaDB and use host.docker.internal.")
-		if opts.baseURL == "" {
-			opts.baseURL, err = prompt.Visible("Magento base URL: ")
-			if err != nil {
-				return err
-			}
-		}
-		if opts.databaseHost == "" {
-			opts.databaseHost, err = prompt.Visible("MariaDB/MySQL host: ")
-			if err != nil {
-				return err
-			}
-		}
-		if opts.databaseName == "" {
-			opts.databaseName, err = prompt.Visible("Magento database name: ")
-			if err != nil {
-				return err
-			}
-		}
-	}
-	for label, value := range map[string]string{
-		"Magento base URL": opts.baseURL,
-		"database host":    opts.databaseHost,
-		"database name":    opts.databaseName,
-	} {
-		if strings.TrimSpace(value) == "" {
-			return fmt.Errorf("pack install: %s must not be empty", label)
-		}
-	}
-	if parsed, err := url.ParseRequestURI(opts.baseURL); err != nil || parsed.Host == "" || (parsed.Scheme != "http" && parsed.Scheme != "https") {
-		return errors.New("pack install: --base-url must be an absolute HTTP or HTTPS URL")
-	}
-	if opts.databasePort < 1 || opts.databasePort > 65535 {
-		return errors.New("pack install: --database-port must be between 1 and 65535")
-	}
-	if opts.databaseMode != "external_network" && opts.databaseMode != "host_gateway" && opts.databaseMode != "remote" {
-		return errors.New("pack install: --database-connectivity must be external_network, host_gateway, or remote")
-	}
-	return nil
 }
 
 func addPackOutputFlag(cmd *cobra.Command, output *string) {

@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"math"
 	"slices"
-	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -266,7 +265,7 @@ func (a *API) readMagentoStoreManagement(ctx context.Context, orgID string) (*js
 			if !ok {
 				continue
 			}
-			defClass := packs.MagentoRiskClass(magentoNum(op.vals["defaultClass"]))
+			defClass := packs.MagentoRiskClass(jsLooseNumber(op.vals["defaultClass"]))
 			resultMode := "sync"
 			if op.vals["resultMode"] != nil {
 				resultMode = jsStringOf(op.vals["resultMode"])
@@ -481,7 +480,7 @@ func (a *API) updateMagentoStoreManagement(ctx context.Context, orgID string, in
 				if !allowedMagentoCapKeys[key] {
 					return nil, fmt.Errorf("unknown Magento cap %s", key)
 				}
-				num := magentoNum(inCapsObj.vals[key])
+				num := jsLooseNumber(inCapsObj.vals[key])
 				if math.IsNaN(num) || math.IsInf(num, 0) || num < 0 {
 					return nil, fmt.Errorf("Magento cap %s must be non-negative", key)
 				}
@@ -511,16 +510,16 @@ func (a *API) updateMagentoStoreManagement(ctx context.Context, orgID string, in
 		if input.vals["source"] == "acceptance_test" {
 			policySource = "acceptance_test"
 		}
-		dailyCap := magentoNum(input.vals["dailyCap"])
+		dailyCap := jsLooseNumber(input.vals["dailyCap"])
 		cooldownRaw := any(float64(0))
 		if v, exists := input.vals["cooldownSeconds"]; exists && v != nil {
 			cooldownRaw = v
 		}
-		cooldownSeconds := magentoNum(cooldownRaw)
+		cooldownSeconds := jsLooseNumber(cooldownRaw)
 		if name == "" || utf16Len(name) > 120 || instruction == "" || utf16Len(instruction) > 1000 {
 			return nil, errors.New("Magento automatic rule needs a concise name and instruction")
 		}
-		if !isSafeInt(dailyCap) || dailyCap < 1 || !isSafeInt(cooldownSeconds) || cooldownSeconds < 0 {
+		if !isSafeInteger(dailyCap) || dailyCap < 1 || !isSafeInteger(cooldownSeconds) || cooldownSeconds < 0 {
 			return nil, errors.New("Magento automatic rule caps are invalid")
 		}
 		var ctrlEnabled, ctrlAuto bool
@@ -552,7 +551,7 @@ func (a *API) updateMagentoStoreManagement(ctx context.Context, orgID string, in
 		capsVal, _ := jsParse(rawCaps)
 		var controlDailyCap float64
 		if capsObj, ok := capsVal.(*jsObj); ok && capsObj.vals["maxDailyAutoActions"] != nil {
-			controlDailyCap = magentoNum(capsObj.vals["maxDailyAutoActions"])
+			controlDailyCap = jsLooseNumber(capsObj.vals["maxDailyAutoActions"])
 		}
 		if controlDailyCap > 0 && dailyCap > controlDailyCap {
 			return nil, fmt.Errorf("Rule daily cap exceeds the domain ceiling of %s", jsNumberText(controlDailyCap))
@@ -605,49 +604,4 @@ func (a *API) updateMagentoStoreManagement(ctx context.Context, orgID string, in
 	}
 
 	return a.readMagentoStoreManagement(ctx, orgID)
-}
-
-func nullablePtr[T any](p *T) any {
-	if p == nil {
-		return nil
-	}
-	return *p
-}
-
-func timeOrNull(t *time.Time) any {
-	if t == nil {
-		return nil
-	}
-	return isoMillis(*t)
-}
-
-func isSafeInt(f float64) bool {
-	return !math.IsNaN(f) && !math.IsInf(f, 0) && math.Trunc(f) == f && math.Abs(f) <= 9007199254740991
-}
-
-func magentoNum(v any) float64 {
-	switch t := v.(type) {
-	case nil:
-		return 0
-	case float64:
-		return t
-	case int:
-		return float64(t)
-	case bool:
-		if t {
-			return 1
-		}
-		return 0
-	case string:
-		s := jsTrim(t)
-		if s == "" {
-			return 0
-		}
-		f, err := strconv.ParseFloat(s, 64)
-		if err != nil {
-			return math.NaN()
-		}
-		return f
-	}
-	return math.NaN()
 }

@@ -4,11 +4,8 @@ import (
 	"fmt"
 	"maps"
 	"math"
-	"math/big"
-	"reflect"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 )
@@ -135,34 +132,6 @@ var DefaultMagentoAttributeClassifications = func() []MagentoAttributeClassifica
 	return out
 }()
 
-// OrderedObject is a JSON object that keeps JavaScript key order. The price
-// check pairs before and after values by position, so plain maps sort keys.
-type OrderedObject interface {
-	ObjectKeys() []string
-	ObjectValue(key string) any
-}
-
-func magentoEntries(v any) ([]string, func(string) any, bool) {
-	switch t := v.(type) {
-	case OrderedObject:
-		if t == nil || reflect.ValueOf(t).IsNil() {
-			return nil, nil, false
-		}
-		return t.ObjectKeys(), t.ObjectValue, true
-	case map[string]any:
-		if t == nil {
-			return nil, nil, false
-		}
-		keys := make([]string, 0, len(t))
-		for k := range t {
-			keys = append(keys, k)
-		}
-		slices.SortFunc(keys, utf16Less)
-		return keys, func(k string) any { return t[k] }, true
-	}
-	return nil, nil, false
-}
-
 var magentoStructuralKeys = map[string]bool{
 	"product": true, "category": true, "sourceitems": true, "source_items": true,
 	"statushistory": true, "salesrule": true, "rule": true, "coupon": true,
@@ -180,7 +149,7 @@ func MagentoLeafAttributes(value any) []string {
 			}
 			return
 		}
-		if keys, get, ok := magentoEntries(item); ok {
+		if keys, get, ok := orderedEntries(item); ok {
 			if code, ok := get("attribute_code").(string); ok && slices.Contains(keys, "value") {
 				seen[strings.ToLower(code)] = true
 			}
@@ -276,186 +245,15 @@ var DefaultMagentoCaps = map[string]float64{
 	"skuCooldownSeconds":   3600,
 }
 
-var jsDecimalRe = regexp.MustCompile(`^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$`)
-
-func jsStringNumber(s string) (float64, bool) {
-	s = strings.TrimSpace(s)
-	if s == "" {
-		return 0, true
-	}
-	if len(s) > 2 && s[0] == '0' {
-		base := map[byte]int{'x': 16, 'X': 16, 'o': 8, 'O': 8, 'b': 2, 'B': 2}[s[1]]
-		if base != 0 {
-			n, ok := new(big.Int).SetString(s[2:], base)
-			if !ok {
-				return 0, false
-			}
-			f, _ := new(big.Float).SetInt(n).Float64()
-			return f, !math.IsInf(f, 0)
-		}
-	}
-	if !jsDecimalRe.MatchString(s) {
-		return 0, false
-	}
-	f, err := strconv.ParseFloat(s, 64)
-	return f, err == nil && !math.IsInf(f, 0)
-}
-
-func jsArrayString(list []any) (string, bool) {
-	parts := make([]string, len(list))
-	for i, item := range list {
-		switch t := item.(type) {
-		case nil:
-		case string:
-			parts[i] = t
-		case float64:
-			parts[i] = numberText(t)
-		case bool:
-			parts[i] = strconv.FormatBool(t)
-		case []any:
-			s, ok := jsArrayString(t)
-			if !ok {
-				return "", false
-			}
-			parts[i] = s
-		default:
-			return "", false
-		}
-	}
-	return strings.Join(parts, ","), true
-}
-
-func magentoFiniteNumber(value any) (float64, bool) {
-	switch t := value.(type) {
-	case nil:
-		return 0, false
-	case float64:
-		return t, !math.IsNaN(t) && !math.IsInf(t, 0)
-	case int:
-		return float64(t), true
-	case bool:
-		if t {
-			return 1, true
-		}
-		return 0, true
-	case string:
-		if t == "" {
-			return 0, false
-		}
-		return jsStringNumber(t)
-	case []any:
-		s, ok := jsArrayString(t)
-		if !ok {
-			return 0, false
-		}
-		return jsStringNumber(s)
-	}
-	return 0, false
-}
-
-func magentoValuesForKeys(value any, keys ...string) []float64 {
-	values := []float64{}
-	var visit func(item any)
-	visit = func(item any) {
-		if list, ok := item.([]any); ok {
-			for _, child := range list {
-				visit(child)
-			}
-			return
-		}
-		names, get, ok := magentoEntries(item)
-		if !ok {
-			return
-		}
-		for _, k := range names {
-			child := get(k)
-			if slices.Contains(keys, strings.ToLower(k)) {
-				if n, ok := magentoFiniteNumber(child); ok {
-					values = append(values, n)
-				}
-			}
-			visit(child)
-		}
-	}
-	visit(value)
-	return values
-}
-
-func magentoStringForKeys(value any, keys ...string) string {
-	if list, ok := value.([]any); ok {
-		for _, child := range list {
-			if found := magentoStringForKeys(child, keys...); found != "" {
-				return found
-			}
-		}
-		return ""
-	}
-	names, get, ok := magentoEntries(value)
-	if !ok {
-		return ""
-	}
-	for _, k := range names {
-		child := get(k)
-		if s, isString := child.(string); isString && slices.Contains(keys, strings.ToLower(k)) && strings.TrimSpace(s) != "" {
-			return strings.TrimSpace(s)
-		}
-		if found := magentoStringForKeys(child, keys...); found != "" {
-			return found
-		}
-	}
-	return ""
-}
-
-type magentoSpread struct {
-	keys []string
-	vals map[string]any
-}
-
-func (o *magentoSpread) ObjectKeys() []string       { return o.keys }
-func (o *magentoSpread) ObjectValue(key string) any { return o.vals[key] }
-
-func (o *magentoSpread) add(v any) {
-	if list, ok := v.([]any); ok {
-		for i, item := range list {
-			o.set(strconv.Itoa(i), item)
-		}
-		return
-	}
-	if keys, get, ok := magentoEntries(v); ok {
-		for _, k := range keys {
-			o.set(k, get(k))
-		}
-	}
-}
-
-func (o *magentoSpread) set(k string, v any) {
-	if _, ok := o.vals[k]; !ok {
-		o.keys = append(o.keys, k)
-	}
-	o.vals[k] = v
-}
-
-func magentoEffectiveRule(before, after any) *magentoSpread {
-	rule := &magentoSpread{vals: map[string]any{}}
+func magentoEffectiveRule(before, after any) *orderedSpread {
+	rule := &orderedSpread{vals: map[string]any{}}
 	rule.add(before)
-	if keys, get, ok := magentoEntries(after); ok && slices.Contains(keys, "rule") {
+	if keys, get, ok := orderedEntries(after); ok && slices.Contains(keys, "rule") {
 		rule.add(get("rule"))
 	} else {
 		rule.add(after)
 	}
 	return rule
-}
-
-func jsToFixed2(f float64) string {
-	r := new(big.Rat).SetFloat64(f)
-	r.Mul(r, big.NewRat(100, 1))
-	r.Add(r, big.NewRat(1, 2))
-	n := new(big.Int).Div(r.Num(), r.Denom())
-	s := n.String()
-	for len(s) < 3 {
-		s = "0" + s
-	}
-	return s[:len(s)-2] + "." + s[len(s)-2:]
 }
 
 type MagentoChangeRow struct {
@@ -496,8 +294,8 @@ func EvaluateMagentoCaps(input EvaluateMagentoCapsInput) MagentoCapEvaluation {
 	}
 
 	for _, row := range input.Rows {
-		before := magentoValuesForKeys(row.BeforeImage, "price", "special_price", "value")
-		after := magentoValuesForKeys(row.AfterImage, "price", "special_price", "value")
+		before := numbersForKeys(row.BeforeImage, "price", "special_price", "value")
+		after := numbersForKeys(row.AfterImage, "price", "special_price", "value")
 		for i := 0; i < min(len(before), len(after)); i++ {
 			prior, next := before[i], after[i]
 			if prior <= 0 {
@@ -516,8 +314,8 @@ func EvaluateMagentoCaps(input EvaluateMagentoCapsInput) MagentoCapEvaluation {
 	if input.Domain == MagentoPromotions {
 		var discounts, couponCounts []float64
 		for _, row := range input.Rows {
-			discounts = append(discounts, magentoValuesForKeys(row.AfterImage, "discount_amount")...)
-			couponCounts = append(couponCounts, magentoValuesForKeys(row.AfterImage, "quantity", "qty", "coupon_count")...)
+			discounts = append(discounts, numbersForKeys(row.AfterImage, "discount_amount")...)
+			couponCounts = append(couponCounts, numbersForKeys(row.AfterImage, "quantity", "qty", "coupon_count")...)
 		}
 		if slices.ContainsFunc(discounts, func(v float64) bool { return v >= 90 }) {
 			violations = append(violations, "A promotion that can create a free or near-free cart is not executable")
@@ -533,8 +331,8 @@ func EvaluateMagentoCaps(input EvaluateMagentoCapsInput) MagentoCapEvaluation {
 				continue
 			}
 			rule := magentoEffectiveRule(row.BeforeImage, row.AfterImage)
-			start := magentoStringForKeys(rule, "from_date")
-			end := magentoStringForKeys(rule, "to_date")
+			start := stringForKeys(rule, "from_date")
+			end := stringForKeys(rule, "to_date")
 			if end == "" {
 				violations = append(violations, "Promotion expiry is required")
 			}
@@ -591,27 +389,4 @@ func EvaluateMagentoCaps(input EvaluateMagentoCapsInput) MagentoCapEvaluation {
 			"autoActionsToday": input.AutoActionsToday,
 		},
 	}
-}
-
-var dateOnlyRe = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
-
-func parseJSDate(s string) (time.Time, bool) {
-	s = strings.TrimSpace(s)
-	if dateOnlyRe.MatchString(s) {
-		t, err := time.Parse("2006-01-02", s)
-		return t, err == nil
-	}
-	for _, layout := range []string{time.RFC3339Nano, time.RFC3339, "2006-01-02T15:04:05.999999999", "2006-01-02T15:04", "2006-01-02 15:04:05", "2006-01-02 15:04"} {
-		if t, err := time.Parse(layout, s); err == nil {
-			return t, true
-		}
-	}
-	return time.Time{}, false
-}
-
-func asStringMap(v any) (map[string]any, bool) {
-	if m, ok := v.(map[string]any); ok {
-		return m, true
-	}
-	return nil, false
 }

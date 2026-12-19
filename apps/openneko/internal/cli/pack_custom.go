@@ -36,15 +36,6 @@ func addPackRequestFlags(cmd *cobra.Command, opts *packRequestOptions) {
 	cmd.Flags().BoolVar(&opts.yes, "yes", false, "Approve the displayed review and apply it without prompting")
 }
 
-func (opts packRequestOptions) used(cmd *cobra.Command) bool {
-	for _, flag := range []string{"input", "secret-ref", "bind", "source-id", "version", "review-hash", "yes"} {
-		if cmd.Flags().Changed(flag) {
-			return true
-		}
-	}
-	return false
-}
-
 func packPairs(values []string) (map[string]string, error) {
 	result := map[string]string{}
 	for _, value := range values {
@@ -80,11 +71,6 @@ func newPackReviewCmd() *cobra.Command {
 }
 
 func runReviewedPack(cmd *cobra.Command, packID, operation string, opts packRequestOptions, output string) error {
-	for _, legacy := range []string{"base-url", "store-code", "table-prefix", "database-connectivity", "database-host", "database-port", "database-name", "analytics-username-ref", "analytics-password-ref", "integration-token-ref"} {
-		if cmd.Flags().Changed(legacy) {
-			return fmt.Errorf("use --input and --secret-ref for reviewed configuration; do not combine them with --%s", legacy)
-		}
-	}
 	path := "/admin/packs/" + url.PathEscape(packID)
 	if operation == "configure" && opts.version == "" {
 		var status packStatusResponse

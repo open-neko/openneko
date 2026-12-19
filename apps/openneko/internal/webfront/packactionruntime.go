@@ -1077,3 +1077,54 @@ func (a *API) loadActionRequestRecord(ctx context.Context, orgID, id string) (*a
 	}
 	return &rec, nil
 }
+
+func (a *API) hasHumanActionApproval(ctx context.Context, req *actionRequestRecord) (bool, error) {
+	if req.ApprovedBy != nil {
+		return true, nil
+	}
+	if req.ApprovedAt == nil {
+		return false, nil
+	}
+	var solo bool
+	err := a.DB.QueryRow(ctx, `
+		select exists (
+		  select 1 from audit_chain
+		   where org_id = $1 and entity_kind = 'action_request' and entity_id = $2
+		     and event = 'approved' and payload->'soloOperator' = 'true'::jsonb)`,
+		req.OrgID, req.ID).Scan(&solo)
+	return solo, err
+}
+
+func (a *API) autoApprovePreparedActionRequest(ctx context.Context, req *actionRequestRecord, reason string) error {
+	if req.Status != "draft" && req.Status != "pending_approval" {
+		return fmt.Errorf("invalid action_request transition: %s → approved", req.Status)
+	}
+	var approvedAt time.Time
+	if err := a.DB.QueryRow(ctx, `
+		update action_request
+		   set status = 'approved', approved_by_user_id = null, approved_at = now(), updated_at = now()
+		 where org_id = $1 and id::text = $2 and status in ('draft', 'pending_approval')
+		 returning approved_at`, req.OrgID, req.ID).Scan(&approvedAt); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return errors.New("invalid action_request transition: request is no longer draft or pending approval")
+		}
+		return err
+	}
+	req.Status, req.ApprovedBy, req.ApprovedAt = "approved", nil, &approvedAt
+	a.recordAudit(ctx, auditEvent{
+		OrgID:      req.OrgID,
+		EntityKind: "action_request",
+		EntityID:   req.ID,
+		Event:      "auto_approved:prepared",
+		Payload:    map[string]any{"kind": req.Kind, "reason": reason},
+	})
+	return nil
+}
+
+func (a *API) setActionRequestPayload(ctx context.Context, req *actionRequestRecord, payload *jsObj) error {
+	if err := a.updateActionRequestPayload(ctx, req.OrgID, req.ID, req.Kind, payload); err != nil {
+		return err
+	}
+	req.Payload = payload
+	return nil
+}

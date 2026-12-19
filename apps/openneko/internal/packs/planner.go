@@ -129,5 +129,8 @@ func Permissions(b *Bundle) map[string]string {
 	if len(b.Manifest.Permissions.Network) > 0 {
 		out["network"] = joinComma(b.Manifest.Permissions.Network)
 	}
+	for k, v := range b.Manifest.Permissions.Review {
+		out[k] = v
+	}
 	return out
 }

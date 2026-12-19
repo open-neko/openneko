@@ -79,87 +79,6 @@ type magentoStoreControl struct {
 	autoExecute bool
 }
 
-func jsIsRecord(v any) bool {
-	o, ok := v.(*jsObj)
-	return ok && o != nil
-}
-
-func asJSObj(v any) *jsObj {
-	if o, ok := v.(*jsObj); ok && o != nil {
-		return o
-	}
-	return nil
-}
-
-func emptyJSObj() *jsObj { return &jsObj{vals: map[string]any{}} }
-
-func jsonbArg(v any) any {
-	if v == nil {
-		return nil
-	}
-	if o, ok := v.(*jsObj); ok && o == nil {
-		return nil
-	}
-	return jsStringify(v, false)
-}
-
-func jsonbObj(raw []byte) *jsObj {
-	if parsed, err := jsParse(raw); err == nil {
-		if o := asJSObj(parsed); o != nil {
-			return o
-		}
-	}
-	return nil
-}
-
-// magentoNumber is Number(v) for a JSON value.
-func magentoNumber(v any) float64 {
-	switch t := v.(type) {
-	case nil:
-		return 0
-	case float64:
-		return t
-	case bool:
-		if t {
-			return 1
-		}
-		return 0
-	case string:
-		if f, ok := jsNumber(t); ok {
-			return f
-		}
-	}
-	return math.NaN()
-}
-
-func isSafeInteger(f float64) bool {
-	return !math.IsNaN(f) && !math.IsInf(f, 0) && f == math.Trunc(f) && math.Abs(f) <= 9007199254740991
-}
-
-// jsStrictEqual is === for JSON values.
-func magentoStrictEqual(x, y any) bool {
-	switch a := x.(type) {
-	case nil:
-		return y == nil
-	case jsUndefined:
-		_, ok := y.(jsUndefined)
-		return ok
-	case float64:
-		b, ok := y.(float64)
-		return ok && a == b
-	case string:
-		b, ok := y.(string)
-		return ok && a == b
-	case bool:
-		b, ok := y.(bool)
-		return ok && a == b
-	case *jsObj:
-		b, ok := y.(*jsObj)
-		return ok && a == b
-	}
-	return false
-}
-
 func (a *API) magentoActionDefinitions(ctx context.Context, orgID, kind string) ([]magentoActionDefinition, error) {
 	query := `select definition from pack_action_definition where org_id = $1 and enabled`
 	args := []any{orgID}
@@ -213,21 +132,6 @@ func (a *API) magentoOperationAcrossDefinitions(ctx context.Context, orgID, name
 	return nil, nil, fmt.Errorf("Magento operation %s is not installed", name)
 }
 
-func magentoGraphjinEndpoint(raw string) string {
-	clean := strings.TrimRight(raw, "/")
-	if strings.HasSuffix(clean, "/api/v1/graphql") {
-		return clean
-	}
-	return clean + "/api/v1/graphql"
-}
-
-func magentoConfigText(v any, fallback string) string {
-	if v == nil {
-		return fallback
-	}
-	return jsTemplate(jsValueOf(v))
-}
-
 func (a *API) loadMagentoRuntime(ctx context.Context, orgID string) (*magentoRuntime, error) {
 	var rawConfig []byte
 	err := a.DB.QueryRow(ctx, `
@@ -275,9 +179,9 @@ func (a *API) loadMagentoRuntime(ctx context.Context, orgID string) (*magentoRun
 		return nil, errors.New("Magento integration token is unavailable")
 	}
 	return &magentoRuntime{
-		baseURL:          strings.TrimRight(magentoConfigText(config["magento.base_url"], ""), "/"),
-		storeCode:        magentoConfigText(config["magento.store_code"], "all"),
-		graphjinEndpoint: magentoGraphjinEndpoint(graphqlURL),
+		baseURL:          strings.TrimRight(packConfigText(config["magento.base_url"], ""), "/"),
+		storeCode:        packConfigText(config["magento.store_code"], "all"),
+		graphjinEndpoint: graphjinGraphQLEndpoint(graphqlURL),
 		token:            token,
 	}, nil
 }
@@ -356,11 +260,11 @@ func magentoGet(ctx context.Context, rt *magentoRuntime, target string, timeout 
 
 func assertMagentoOrderUpdateIdentity(path *jsObj, body any) error {
 	entity := jsLookup(body, "entity")
-	id := magentoNumber(jsLookup(path, "id"))
+	id := jsScalarNumber(jsLookup(path, "id"))
 	if _, undef := jsLookup(path, "id").(jsUndefined); undef {
 		id = math.NaN()
 	}
-	if !isSafeInteger(id) || id < 1 || !jsIsRecord(entity) || !magentoStrictEqual(jsLookup(entity, "entity_id"), id) {
+	if !isSafeInteger(id) || id < 1 || !jsIsRecord(entity) || !jsIdentical(jsLookup(entity, "entity_id"), id) {
 		return errors.New("Magento order update requires entity.entity_id to match the positive order path id")
 	}
 	return nil
@@ -434,8 +338,8 @@ func readMagentoEntity(ctx context.Context, rt *magentoRuntime, op *magentoOpera
 		}
 		mismatch := len(items) > 1
 		for _, it := range items {
-			if !jsIsRecord(it) || !magentoStrictEqual(jsLookup(it, "sku"), sourceItem.vals["sku"]) ||
-				!magentoStrictEqual(jsLookup(it, "source_code"), sourceItem.vals["source_code"]) {
+			if !jsIsRecord(it) || !jsIdentical(jsLookup(it, "sku"), sourceItem.vals["sku"]) ||
+				!jsIdentical(jsLookup(it, "source_code"), sourceItem.vals["source_code"]) {
 				mismatch = true
 			}
 		}
@@ -453,63 +357,6 @@ func readMagentoEntity(ctx context.Context, rt *magentoRuntime, op *magentoOpera
 	return jsObjOf("value", reply), nil
 }
 
-func magentoCompareCanonical(x, y any) bool { return jsCanonical(x) == jsCanonical(y) }
-
-func magentoDeepContains(actual, expected any) bool {
-	if list, ok := expected.([]any); ok {
-		got, isList := actual.([]any)
-		if !isList {
-			return false
-		}
-		for i, v := range list {
-			var item any = jsUndefined{}
-			if i < len(got) {
-				item = got[i]
-			}
-			if !magentoDeepContains(item, v) {
-				return false
-			}
-		}
-		return true
-	}
-	if obj := asJSObj(expected); obj != nil {
-		if !jsIsRecord(actual) {
-			return false
-		}
-		for _, k := range obj.ordered() {
-			if !magentoDeepContains(jsLookup(actual, k), obj.vals[k]) {
-				return false
-			}
-		}
-		return true
-	}
-	return magentoStrictEqual(actual, expected) || jsTemplate(actual) == jsTemplate(expected)
-}
-
-func magentoStringField(value any, field string) (string, bool) {
-	if list, ok := value.([]any); ok {
-		for _, child := range list {
-			if found, ok := magentoStringField(child, field); ok {
-				return found, true
-			}
-		}
-		return "", false
-	}
-	obj := asJSObj(value)
-	if obj == nil {
-		return "", false
-	}
-	if s, ok := obj.vals[field].(string); ok {
-		return s, true
-	}
-	for _, k := range obj.ordered() {
-		if found, ok := magentoStringField(obj.vals[k], field); ok {
-			return found, true
-		}
-	}
-	return "", false
-}
-
 func isMagentoCreate(op *magentoOperation) bool { return strings.Contains(op.OperationID, "Create") }
 func isMagentoDelete(op *magentoOperation) bool { return strings.Contains(op.OperationID, "Delete") }
 
@@ -525,8 +372,8 @@ func magentoReconciliationConfirmed(op *magentoOperation, reconciled *jsObj, exp
 	}
 	exp := asJSObj(expected)
 	if op.OperationID == "magentoMoveCategory" && exp != nil {
-		return magentoStrictEqual(jsLookup(reconciled, "parent_id"), jsLookup(exp, "parentId")) &&
-			magentoStrictEqual(jsLookup(reconciled, "position"), jsLookup(exp, "position"))
+		return jsIdentical(jsLookup(reconciled, "parent_id"), jsLookup(exp, "parentId")) &&
+			jsIdentical(jsLookup(reconciled, "position"), jsLookup(exp, "position"))
 	}
 	if op.EntityType == "sales_rule" && exp != nil {
 		next := cloneJSObj(exp)
@@ -549,7 +396,7 @@ func magentoReconciliationConfirmed(op *magentoOperation, reconciled *jsObj, exp
 	}
 	if (op.OperationID == "magentoCreateInvoice" || op.OperationID == "magentoCreateShipment") && exp != nil {
 		items, ok := reconciled.vals["items"].([]any)
-		if !magentoStrictEqual(jsLookup(reconciled, "order_id"), jsLookup(exp, "order_id")) || !ok || len(items) == 0 {
+		if !jsIdentical(jsLookup(reconciled, "order_id"), jsLookup(exp, "order_id")) || !ok || len(items) == 0 {
 			return false
 		}
 		want, present := exp.vals["items"]
@@ -567,8 +414,8 @@ func magentoReconciliationConfirmed(op *magentoOperation, reconciled *jsObj, exp
 			}
 			found := false
 			for _, got := range items {
-				if jsIsRecord(got) && magentoStrictEqual(jsLookup(got, "order_item_id"), jsLookup(wo, "order_item_id")) &&
-					magentoStrictEqual(jsLookup(got, "qty"), jsLookup(wo, "qty")) {
+				if jsIsRecord(got) && jsIdentical(jsLookup(got, "order_item_id"), jsLookup(wo, "order_item_id")) &&
+					jsIdentical(jsLookup(got, "qty"), jsLookup(wo, "qty")) {
 					found = true
 					break
 				}
@@ -581,33 +428,33 @@ func magentoReconciliationConfirmed(op *magentoOperation, reconciled *jsObj, exp
 	}
 	switch op.OperationID {
 	case "magentoAddOrderComment":
-		comment, _ := magentoStringField(expected, "comment")
+		comment, _ := jsFindStringField(expected, "comment")
 		histories, _ := reconciled.vals["status_histories"].([]any)
 		if comment == "" {
 			return false
 		}
 		for _, h := range histories {
-			if got, ok := magentoStringField(h, "comment"); ok && got == comment {
+			if got, ok := jsFindStringField(h, "comment"); ok && got == comment {
 				return true
 			}
 		}
 		return false
 	case "magentoHoldOrder":
-		return magentoStrictEqual(jsLookup(reconciled, "state"), "holded")
+		return jsIdentical(jsLookup(reconciled, "state"), "holded")
 	case "magentoUnholdOrder":
-		return !magentoStrictEqual(jsLookup(reconciled, "state"), "holded")
+		return !jsIdentical(jsLookup(reconciled, "state"), "holded")
 	case "magentoCancelOrder":
-		return magentoStrictEqual(jsLookup(reconciled, "state"), "canceled") || magentoStrictEqual(jsLookup(reconciled, "status"), "canceled")
+		return jsIdentical(jsLookup(reconciled, "state"), "canceled") || jsIdentical(jsLookup(reconciled, "status"), "canceled")
 	}
 	if list, ok := expected.([]any); ok && op.EntityType == "source_item" {
 		for _, item := range list {
-			if !magentoDeepContains(reconciled, item) {
+			if !jsDeepContains(reconciled, item) {
 				return false
 			}
 		}
 		return true
 	}
-	return magentoDeepContains(reconciled, expected)
+	return jsDeepContains(reconciled, expected)
 }
 
 func magentoResponseEntityID(value any, field string) any {
@@ -667,7 +514,7 @@ func magentoNormalizePath(op *magentoOperation, path *jsObj, storeCode string) (
 		if !slices.Contains(op.NumericPathParams, k) {
 			continue
 		}
-		n := magentoNumber(out.vals[k])
+		n := jsScalarNumber(out.vals[k])
 		if !isSafeInteger(n) || n < 1 {
 			return nil, fmt.Errorf("Magento path parameter %s must be a positive integer", k)
 		}
@@ -771,7 +618,7 @@ func magentoBulkStatus(op *jsObj) float64 {
 	if _, undef := v.(jsUndefined); undef || v == nil {
 		return -1
 	}
-	return magentoNumber(v)
+	return jsScalarNumber(v)
 }
 
 type magentoMutationResult struct {
@@ -834,7 +681,7 @@ func (a *API) executeMagentoMutation(ctx context.Context, req *actionRequestReco
 	status := 500.0
 	if v := resp.vals["status_code"]; v != nil {
 		statusLabel = jsTemplate(v)
-		status = magentoNumber(v)
+		status = jsScalarNumber(v)
 	}
 	if resp.vals["ok"] != true || status >= 400 {
 		return nil, fmt.Errorf("Magento mutation failed with HTTP %s", statusLabel)
@@ -912,23 +759,6 @@ func (a *API) magentoDomainControl(ctx context.Context, orgID, domain string) (*
 		}
 	}
 	return control, nil
-}
-
-func (a *API) hasHumanActionApproval(ctx context.Context, req *actionRequestRecord) (bool, error) {
-	if req.ApprovedBy != nil {
-		return true, nil
-	}
-	if req.ApprovedAt == nil {
-		return false, nil
-	}
-	var solo bool
-	err := a.DB.QueryRow(ctx, `
-		select exists (
-		  select 1 from audit_chain
-		   where org_id = $1 and entity_kind = 'action_request' and entity_id = $2
-		     and event = 'approved' and payload->'soloOperator' = 'true'::jsonb)`,
-		req.OrgID, req.ID).Scan(&solo)
-	return solo, err
 }
 
 func parseMagentoChangePayload(p *jsObj) (*magentoChangePayload, error) {
@@ -1074,42 +904,6 @@ func (a *API) magentoClassifications(ctx context.Context, orgID, domain, entityT
 		return packs.DefaultMagentoAttributeClassifications, nil
 	}
 	return stored, nil
-}
-
-func jsHash(v any) string { return packs.SHA256([]byte(jsCanonical(v))) }
-
-func (a *API) autoApprovePreparedActionRequest(ctx context.Context, req *actionRequestRecord, reason string) error {
-	if req.Status != "draft" && req.Status != "pending_approval" {
-		return fmt.Errorf("invalid action_request transition: %s → approved", req.Status)
-	}
-	var approvedAt time.Time
-	if err := a.DB.QueryRow(ctx, `
-		update action_request
-		   set status = 'approved', approved_by_user_id = null, approved_at = now(), updated_at = now()
-		 where org_id = $1 and id::text = $2 and status in ('draft', 'pending_approval')
-		 returning approved_at`, req.OrgID, req.ID).Scan(&approvedAt); err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return errors.New("invalid action_request transition: request is no longer draft or pending approval")
-		}
-		return err
-	}
-	req.Status, req.ApprovedBy, req.ApprovedAt = "approved", nil, &approvedAt
-	a.recordAudit(ctx, auditEvent{
-		OrgID:      req.OrgID,
-		EntityKind: "action_request",
-		EntityID:   req.ID,
-		Event:      "auto_approved:prepared",
-		Payload:    map[string]any{"kind": req.Kind, "reason": reason},
-	})
-	return nil
-}
-
-func (a *API) setActionRequestPayload(ctx context.Context, req *actionRequestRecord, payload *jsObj) error {
-	if err := a.updateActionRequestPayload(ctx, req.OrgID, req.ID, req.Kind, payload); err != nil {
-		return err
-	}
-	req.Payload = payload
-	return nil
 }
 
 // prepareMagentoChangeset reads the before-images, classifies and caps the
@@ -1372,8 +1166,6 @@ func (a *API) loadMagentoChangesetRows(ctx context.Context, changesetID string) 
 	})
 }
 
-func jsISOTime(t time.Time) string { return t.UTC().Format("2006-01-02T15:04:05.000Z") }
-
 // prepareMagentoUndo matches prepareUndo(): it checks each applied row for
 // drift and stores the inverse change-set as a new draft.
 func (a *API) prepareMagentoUndo(ctx context.Context, req *actionRequestRecord) error {
@@ -1437,7 +1229,7 @@ func (a *API) prepareMagentoUndo(ctx context.Context, req *actionRequestRecord) 
 		if row.reconciled == nil {
 			expected = magentoExpectedAfterImage(current, row.after)
 		}
-		if len(image.vals) > 0 && !magentoDeepContains(image, expected) {
+		if len(image.vals) > 0 && !jsDeepContains(image, expected) {
 			if _, err := a.DB.Exec(ctx, `
 				update action_changeset_row
 				   set status = 'drifted', reconciled_image = $2::jsonb,
@@ -1467,7 +1259,7 @@ func (a *API) prepareMagentoUndo(ctx context.Context, req *actionRequestRecord) 
 	if req.Status == "approved" {
 		nextStatus = "approved"
 	}
-	snapshot := jsObjOf("inverseOf", originalID, "driftCheckedAt", jsISOTime(time.Now()))
+	snapshot := jsObjOf("inverseOf", originalID, "driftCheckedAt", isoMillis(time.Now()))
 	var createdID string
 	err = pgx.BeginFunc(ctx, a.DB, func(tx pgx.Tx) error {
 		if err := tx.QueryRow(ctx, `
@@ -1600,7 +1392,7 @@ func (a *API) executeMagentoChangeset(ctx context.Context, req *actionRequestRec
 			if current == nil {
 				seen = emptyJSObj()
 			}
-			if len(row.expected.vals) > 0 && !magentoCompareCanonical(seen, row.expected) {
+			if len(row.expected.vals) > 0 && !jsCanonicalEqual(seen, row.expected) {
 				drifted = true
 				if err := a.setMagentoRow(ctx, row.id, `status = 'drifted', reconciled_image = $2::jsonb,
 					error = 'Magento value changed after preview', finished_at = now()`, jsonbArg(current)); err != nil {
@@ -1694,7 +1486,7 @@ func (a *API) executeMagentoChangeset(ctx context.Context, req *actionRequestRec
 			if current == nil {
 				seen = emptyJSObj()
 			}
-			if !bulk && op.ReadPath != "" && len(row.expected.vals) > 0 && !magentoCompareCanonical(seen, row.expected) {
+			if !bulk && op.ReadPath != "" && len(row.expected.vals) > 0 && !jsCanonicalEqual(seen, row.expected) {
 				if err := a.setMagentoRow(ctx, row.id, `status = 'drifted', reconciled_image = $2::jsonb,
 					error = 'Magento value changed after preview', finished_at = now()`, jsonbArg(current)); err != nil {
 					return err
@@ -1718,7 +1510,7 @@ func (a *API) executeMagentoChangeset(ctx context.Context, req *actionRequestRec
 			if response != nil {
 				path = magentoReconciledPath(op, row.path, response.response)
 			}
-			if !magentoCompareCanonical(path, row.path) {
+			if !jsCanonicalEqual(path, row.path) {
 				if err := a.setMagentoRow(ctx, row.id, `path = $2::jsonb`, jsStringify(path, false)); err != nil {
 					return err
 				}
@@ -1730,7 +1522,7 @@ func (a *API) executeMagentoChangeset(ctx context.Context, req *actionRequestRec
 				if response != nil {
 					resp = response.response
 				}
-				documentID := magentoNumber(resp)
+				documentID := jsScalarNumber(resp)
 				if !isSafeInteger(documentID) || documentID < 1 {
 					return errors.New("Magento fulfillment response did not identify the created document")
 				}
@@ -1749,7 +1541,7 @@ func (a *API) executeMagentoChangeset(ctx context.Context, req *actionRequestRec
 			expected := magentoExpectedAfterImage(op, row.after)
 			if exp := asJSObj(expected); fulfillment && exp != nil {
 				next := cloneJSObj(exp)
-				next.set("order_id", magentoNumber(jsLookupOrUndefinedNaN(path, "orderId")))
+				next.set("order_id", jsScalarNumber(jsLookupOrUndefinedNaN(path, "orderId")))
 				expected = next
 			}
 			if exp := asJSObj(expected); op.OperationID == "magentoMoveCategory" && exp != nil {
@@ -1761,7 +1553,7 @@ func (a *API) executeMagentoChangeset(ctx context.Context, req *actionRequestRec
 					if err != nil {
 						return err
 					}
-					position = magentoNumber(jsLookupOrUndefinedNaN(sibling, "position")) + 1
+					position = jsScalarNumber(jsLookupOrUndefinedNaN(sibling, "position")) + 1
 				}
 				next := cloneJSObj(exp)
 				next.set("position", position)
@@ -1875,14 +1667,6 @@ func (a *API) executeMagentoChangeset(ctx context.Context, req *actionRequestRec
 			"retry", "never",
 		),
 	}, nil
-}
-
-func jsLookupOrUndefinedNaN(v any, key string) any {
-	got := jsLookup(v, key)
-	if _, undef := got.(jsUndefined); undef {
-		return math.NaN()
-	}
-	return got
 }
 
 var magentoBulkPoll = time.Second

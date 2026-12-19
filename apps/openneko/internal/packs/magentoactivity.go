@@ -98,38 +98,6 @@ var domainLabels = map[string]string{
 	"promotions": "Promotions",
 }
 
-func plural(count int, singular string, pluralForm ...string) string {
-	p := singular + "s"
-	if len(pluralForm) > 0 && pluralForm[0] != "" {
-		p = pluralForm[0]
-	}
-	if count == 1 {
-		return fmt.Sprintf("%d %s", count, singular)
-	}
-	return fmt.Sprintf("%d %s", count, p)
-}
-
-func hasKey(value any, expected string) bool {
-	if list, ok := value.([]any); ok {
-		for _, item := range list {
-			if hasKey(item, expected) {
-				return true
-			}
-		}
-		return false
-	}
-	rec, ok := asStringMap(value)
-	if !ok {
-		return false
-	}
-	for k, child := range rec {
-		if strings.ToLower(k) == expected || hasKey(child, expected) {
-			return true
-		}
-	}
-	return false
-}
-
 func describesPriceChange(cs MagentoActivityChangeset) bool {
 	if strings.Contains(cs.OperationID, "price") {
 		return true
@@ -289,8 +257,6 @@ func changesetSource(cs MagentoActivityChangeset) (string, string, bool) {
 	}
 	return "requested_change", "Requested change", false
 }
-
-func strPtr(s string) *string { return &s }
 
 func statusPresentation(cs MagentoActivityChangeset, change changeDescriptor) (title, desc, outcome, outcomeLabel string, currentState *string) {
 	isCompletedUndo := cs.InverseOfID != nil && *cs.InverseOfID != "" && cs.Status == "applied"

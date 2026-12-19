@@ -113,7 +113,8 @@ type Manifest struct {
 	OAuth         []OAuthConnection `json:"oauth"`
 	Channels      *[]string         `json:"channels,omitempty"`
 	Permissions   struct {
-		Network []string `json:"network"`
+		Network []string          `json:"network"`
+		Review  map[string]string `json:"review"`
 	} `json:"permissions"`
 	Artifacts Artifacts `json:"artifacts"`
 	Health    Health    `json:"health"`
@@ -248,7 +249,7 @@ var (
 			}
 			return nil
 		}),
-		opt("permissions", strictObj(opt("network", array(matches(hostPattern, "invalid host"), 0)))),
+		opt("permissions", strictObj(opt("network", array(matches(hostPattern, "invalid host"), 0)), opt("review", record(matches(reviewKeyRe, "invalid key"), str(1))))),
 		req("artifacts", strictObj(
 			opt("graphjin", strictObj(req("sources", relativePath), req("relationships", relativePath), req("specs", array(relativePath, 0)), opt("savedQueries", relativePath))),
 			opt("metrics", relativePath),

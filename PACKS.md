@@ -85,6 +85,7 @@ Copy a working `pack.yaml` and edit these sections:
 | `channels` | Optional built-in channel names: `slack`, `telegram`, `hud`. Accepted for older packs; it does not turn a channel on ([Channels](#channels)) |
 | `management` | Optional label and local path to an existing application management page |
 | `permissions.network` | Every host used by OAuth and the pack's API sources |
+| `permissions.review` | Optional lines for the review card, by key. A line replaces the line that OpenNeko writes for the same key |
 | `artifacts` | Source/relationship files, spec paths, query and YAML directories, and skill directories |
 | `health` | Required preflight checks, readiness groups, post-install steps, and post-write canaries |
 

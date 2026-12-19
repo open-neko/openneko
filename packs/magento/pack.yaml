@@ -83,6 +83,13 @@ inputs:
     type: boolean
     default: false
 
+permissions:
+  review:
+    database: view-only reporting
+    apiWrite: specific Magento changes require approval and must be enabled individually
+    customerPii: available to authenticated read-only queries
+    paymentData: operational fields available; credentials and raw gateway payloads blocked
+
 secrets:
   - key: database.analytics_username
     purpose: graphjin_source
