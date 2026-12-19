@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -57,6 +58,13 @@ inserts the due cron jobs. On a web with its jobs off, the call then runs the
 queues until no job is ready or max_seconds (default 50, at most 300) passes.
 Without OPENNEKO_JOBS_WAKE_TOKEN, every call gets 401.
 
+With OPENNEKO_SCHEDULER=external, web starts no timer for the timed work:
+an outside scheduler calls POST /internal/tick with the same token, for
+example each minute. One call inserts the due cron jobs, runs the stale-run
+sweep, the pack OAuth refresh and the inbound channel retry once, and, on a
+web with its jobs off, runs the queues for up to max_seconds (at most 3540).
+GET /readyz answers 200 while web reaches its database and is not stopping.
+
 With OPENNEKO_EVAL_TRACE_FILE set, web appends each run's semantic trace
 with its step content (query text and rows, scrubbed) to that file, mode
 600. Only an eval install sets it. Web refuses a path inside the agent,
@@ -87,6 +95,15 @@ with exit code 0, so its supervisor starts it again.`,
 			}
 			if err := webfront.Check(dir); err != nil {
 				return err
+			}
+			mode, err := webfront.SchedulerMode()
+			if err != nil {
+				return err
+			}
+			external := mode == "external"
+			wakeToken := strings.TrimSpace(secretenv.Get("OPENNEKO_JOBS_WAKE_TOKEN"))
+			if external && wakeToken == "" {
+				return errors.New("OPENNEKO_SCHEDULER=external needs OPENNEKO_JOBS_WAKE_TOKEN: the outside scheduler sends it on each call to " + webfront.TickPath)
 			}
 			if err := bundledAssetsCheck(); err != nil {
 				return err
@@ -160,8 +177,8 @@ with exit code 0, so its supervisor starts it again.`,
 				DirectorySync: api.DirectorySync, ActionExecute: api.ActionExecute,
 				SkillLearn: api.SkillLearn, BotNameSweep: api.BotNameSweep, Build: api.RunBuild, WorkflowRunFire: api.WorkflowRunFire,
 				WorkflowAPISweep: api.WorkflowAPISweep, SSOSetupPoll: api.SSOSetupPoll, WorkRun: api.WorkRun, BotWake: api.BotWake, ChannelDeliver: api.ChannelDeliver, WebPush: api.WebPushDeliver,
-				Embedding: jobs.Embedding{Model: api.EmbeddingModel, Embed: api.EmbedText},
-				Logf:      func(format string, args ...any) { fmt.Fprintf(cmd.OutOrStdout(), format+"\n", args...) }}
+				Embedding: jobs.Embedding{Model: api.EmbeddingModel, Embed: api.EmbedText}, External: external,
+				Logf: func(format string, args ...any) { fmt.Fprintf(cmd.OutOrStdout(), format+"\n", args...) }}
 			runner := startWebJobs(ctx, api, cmd.OutOrStdout(), cmd.ErrOrStderr(), func() *jobs.Runner {
 				return startJobs(context.WithoutCancel(ctx), runJobs, queue, cmd.OutOrStdout(), cmd.ErrOrStderr())
 			})
@@ -193,18 +210,21 @@ with exit code 0, so its supervisor starts it again.`,
 				}()
 			}
 			if runner != nil {
-				api.StartChannelInbound(ctx)
-				api.StartPackOAuthRefresh(ctx)
-				api.StartWorkflowScheduler(ctx)
-				api.StartRunReconcile(ctx)
-				api.StartKnowledgeRefresh(ctx)
-				api.StartSubscriptionManager(ctx)
+				for _, loop := range webLoops(api, external) {
+					loop.start(ctx)
+				}
+			}
+			wake := &webfront.Wake{Token: wakeToken, Queue: queue, JobsOn: runner != nil}
+			if external {
+				wake.Sweep, wake.MaxSeconds, wake.Stop = api.TickSweeps, webfront.TickMaxSeconds, ctx
+				fmt.Fprintf(cmd.OutOrStdout(), "openneko web: an outside scheduler runs the timed work; it calls POST %s\n", webfront.TickPath)
 			}
 			front := &webfront.Front{
-				App:  os.DirFS(dir),
-				Gate: gate,
-				API:  api,
-				Wake: &webfront.Wake{Token: strings.TrimSpace(secretenv.Get("OPENNEKO_JOBS_WAKE_TOKEN")), Queue: queue, JobsOn: runner != nil},
+				App:   os.DirFS(dir),
+				Gate:  gate,
+				API:   api,
+				Wake:  wake,
+				Ready: &webfront.Ready{DB: pool, Stop: ctx},
 			}
 			srv := &http.Server{Handler: front, ReadHeaderTimeout: 10 * time.Second}
 			fmt.Fprintf(cmd.OutOrStdout(), "openneko web listening on %s, app from %s\n", ln.Addr(), dir)
@@ -220,6 +240,10 @@ with exit code 0, so its supervisor starts it again.`,
 			case err := <-doorDone:
 				result = fmt.Errorf("the key door stopped: %w", err)
 			case <-ctx.Done():
+			}
+			if external {
+				stopTogether(srv, api, runner)
+				return result
 			}
 			shut, cancel := context.WithTimeout(context.Background(), time.Second)
 			defer cancel()
@@ -239,6 +263,59 @@ with exit code 0, so its supervisor starts it again.`,
 	cmd.Flags().StringVar(&dir, "dir", envOr("OPENNEKO_WEB_DIR", "apps/web/dist"), "Folder of the built web app, from pnpm --filter @neko/web build:spa")
 	cmd.Flags().BoolVar(&runJobs, "jobs", envBool("OPENNEKO_WEB_JOBS", true), "Run the background jobs; false leaves them to another web")
 	return cmd
+}
+
+// stopGrace fits the shortest stop time of the container platforms: Cloud
+// Run gives 10 seconds after SIGTERM.
+const stopGrace = 8 * time.Second
+
+// stopTogether stops the requests, the agent turns and the jobs at the same
+// time, so that all three end inside stopGrace. A tick's jobs go back to the
+// queue.
+func stopTogether(srv *http.Server, api *webfront.API, runner *jobs.Runner) {
+	ctx, cancel := context.WithTimeout(context.Background(), stopGrace)
+	defer cancel()
+	var wg sync.WaitGroup
+	wg.Go(func() { _ = srv.Shutdown(ctx) })
+	wg.Go(func() {
+		turns, cancelTurns := context.WithTimeout(ctx, webfront.TurnStopGrace)
+		defer cancelTurns()
+		api.StopTurns(turns)
+	})
+	if runner != nil {
+		wg.Go(func() {
+			jobsCtx, cancelJobs := context.WithTimeout(ctx, jobsStopGrace)
+			defer cancelJobs()
+			runner.Stop(jobsCtx)
+		})
+	}
+	wg.Wait()
+}
+
+type webLoop struct {
+	name  string
+	start func(context.Context)
+}
+
+// webLoops are the timers that web runs with its jobs on. With an outside
+// scheduler, the tick does the work of the timed sweeps; the loops that
+// follow a live connection stay.
+func webLoops(api *webfront.API, external bool) []webLoop {
+	if external {
+		return []webLoop{
+			{"channel-inbound", api.StartChannelInbound},
+			{"knowledge-refresh", api.StartKnowledgeRefresh},
+			{"subscription-manager", api.StartSubscriptionManager},
+		}
+	}
+	return []webLoop{
+		{"channel-inbound", api.StartChannelInbound},
+		{"pack-oauth-refresh", api.StartPackOAuthRefresh},
+		{"workflow-scheduler", api.StartWorkflowScheduler},
+		{"run-reconcile", api.StartRunReconcile},
+		{"knowledge-refresh", api.StartKnowledgeRefresh},
+		{"subscription-manager", api.StartSubscriptionManager},
+	}
 }
 
 // startWebJobs applies the Concurrent jobs setting before the first job can

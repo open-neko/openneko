@@ -81,14 +81,18 @@ func (a *API) StartChannelInbound(ctx context.Context) {
 	a.inboundMu.Unlock()
 	go func() {
 		refresh := time.NewTicker(channelRefresh)
-		prune := time.NewTicker(dedupPruneEvery)
 		defer refresh.Stop()
-		defer prune.Stop()
-		go func() {
-			for sleepCtx(ctx, inboundRetryEvery) {
-				a.retryPendingInbound(ctx)
-			}
-		}()
+		var pruneC <-chan time.Time
+		if !schedulerExternal() {
+			prune := time.NewTicker(dedupPruneEvery)
+			defer prune.Stop()
+			pruneC = prune.C
+			go func() {
+				for sleepCtx(ctx, inboundRetryEvery) {
+					a.retryPendingInbound(ctx)
+				}
+			}()
+		}
 		for {
 			a.refreshInbound(l)
 			select {
@@ -96,7 +100,7 @@ func (a *API) StartChannelInbound(ctx context.Context) {
 				return
 			case <-l.wake:
 			case <-refresh.C:
-			case <-prune.C:
+			case <-pruneC:
 				if n, err := a.pruneInboundDedup(ctx, time.Now()); err != nil {
 					log.Printf("[channel-inbound] dedup prune error: %v", err)
 				} else if n > 0 {

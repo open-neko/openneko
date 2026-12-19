@@ -19,8 +19,11 @@ type Front struct {
 	App  fs.FS
 	Gate *Gate
 	API  *API
-	// Wake answers WakePath; nil leaves it to the gate, which answers 404.
+	// Wake answers WakePath and TickPath; nil leaves them to the gate, which
+	// answers 404.
 	Wake http.Handler
+	// Ready answers ReadyPath; nil leaves it to the gate.
+	Ready http.Handler
 }
 
 // AppVersion reads the version that build:spa writes beside the app, or
@@ -80,8 +83,12 @@ func setSecurityHeaders(h http.Header) {
 func (f *Front) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	setSecurityHeaders(w.Header())
 	p := r.URL.Path
-	if p == WakePath && f.Wake != nil {
+	if (p == WakePath || p == TickPath) && f.Wake != nil {
 		f.Wake.ServeHTTP(w, r)
+		return
+	}
+	if p == ReadyPath && f.Ready != nil {
+		f.Ready.ServeHTTP(w, r)
 		return
 	}
 	if f.ServeHealth(w, r) {
