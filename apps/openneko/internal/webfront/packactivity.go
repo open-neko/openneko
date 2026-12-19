@@ -9,15 +9,8 @@ import (
 )
 
 // packActivity lists the recent change-sets and handoffs of a pack, and the
-// activity a person reads. A change-set belongs to the pack through its
-// action request; one with no request belongs to it by its domain.
+// activity a person reads.
 func (a *API) packActivity(ctx context.Context, orgID, packID string, controls *packs.Controls) (changesetsOut, handoffsOut []any, activity any, err error) {
-	var domains []string
-	if controls != nil {
-		for _, d := range controls.Domains {
-			domains = append(domains, d.Domain)
-		}
-	}
 	type csRow struct {
 		id                string
 		domain            string
@@ -38,13 +31,8 @@ func (a *API) packActivity(ctx context.Context, orgID, packID string, controls *
 	rows, err := a.DB.Query(ctx, `select c.id::text, c.domain, c.operation_id, c.risk_class, c.status, c.summary,
 		c.bulk_uuid, c.projected_exposure::text, c.inverse_of_id::text, c.scope::text, c.cap_snapshot::text, c.created_at, c.reconciled_at
 		from action_changeset c
-		where c.org_id = $1 and (exists (
-			select 1 from action_request r
-			  join pack_artifact p on p.org_id = r.org_id and p.artifact_kind = 'action' and p.target_ref = r.kind
-			  join pack_install i on i.id = p.pack_install_id
-			 where r.id = c.action_request_id and i.pack_id = $2)
-			or (c.action_request_id is null and c.domain = any($3::text[])))
-		order by c.created_at desc limit 20`, orgID, packID, domains)
+		where c.org_id = $1 and c.pack_id = $2
+		order by c.created_at desc limit 20`, orgID, packID)
 	if err != nil {
 		return nil, nil, nil, err
 	}

@@ -2444,6 +2444,7 @@ export const action_changeset = pgTable(
       () => action_request.id,
       { onDelete: "set null" },
     ),
+    pack_id: text("pack_id"),
     // The SQL migration owns the self-reference; omitting it here avoids a
     // circular initializer while retaining the database-level foreign key.
     inverse_of_id: uuid("inverse_of_id"),
@@ -2488,6 +2489,11 @@ export const action_changeset = pgTable(
     ),
     request_idx: index("action_changeset_request_idx").on(
       t.action_request_id,
+      t.created_at.desc(),
+    ),
+    org_pack_idx: index("action_changeset_org_pack_idx").on(
+      t.org_id,
+      t.pack_id,
       t.created_at.desc(),
     ),
   }),

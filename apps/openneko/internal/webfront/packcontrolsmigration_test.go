@@ -43,3 +43,33 @@ func TestPackControlsMigrationCopiesTheMagentoRows(t *testing.T) {
 		}
 	}
 }
+
+func TestChangesetPackMigrationNamesThePack(t *testing.T) {
+	_, db := memoryFront(t)
+	ctx := t.Context()
+	seed(t, db, `insert into organization (id, name) values ('plain', 'Plain') on conflict do nothing`)
+	seed(t, db, `insert into pack_install (id, org_id, pack_id, version, status, manifest_hash, config) values
+		('81111111-1111-4111-8111-111111111111', 'org', 'magento', '0.3.1', 'installed', 'h', '{}'),
+		('82222222-2222-4222-8222-222222222222', 'org', 'ledger', '1.0.0', 'installed', 'h', '{}')`)
+	seed(t, db, `insert into pack_artifact (pack_install_id, org_id, artifact_kind, artifact_key, target_ref, desired_hash, last_applied_hash, ownership, readiness)
+		values ('82222222-2222-4222-8222-222222222222', 'org', 'action', 'ledger.post', 'ledger.post', 'h', 'h', 'managed', 'ready')`)
+	seed(t, db, `insert into action_request (id, org_id, scope, kind, status, payload)
+		values ('83333333-3333-4333-8333-333333333333', 'org', 'external', 'ledger.post', 'executed', '{}')`)
+	seed(t, db, `insert into action_changeset (org_id, action_request_id, domain, operation_id, risk_class, idempotency_key, status) values
+		('org', '83333333-3333-4333-8333-333333333333', 'books', 'post', 2, 'key-ledger', 'applied'),
+		('org', null, 'catalog', 'product_update', 2, 'key-old', 'applied'),
+		('plain', null, 'catalog', 'product_update', 2, 'key-plain', 'applied')`)
+	sql, err := os.ReadFile("../../assets/migrations/0181_changeset_pack.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if _, err := db.Exec(ctx, string(sql)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := rowText(t, db, `select string_agg(idempotency_key || '=' || coalesce(pack_id, '-'), ',' order by idempotency_key) from action_changeset`); got !=
+		"key-ledger=ledger,key-old=magento,key-plain=-" {
+		t.Errorf("pack ids: %s", got)
+	}
+}

@@ -401,6 +401,15 @@ func TestMagentoChangesetRuntime(t *testing.T) {
 		t.Fatalf("receipt roles: %v", receipts)
 	}
 
+	if got := text(`select coalesce(pack_id, '') from action_changeset where id = $1::uuid`, changeset); got != "magento" {
+		t.Fatalf("change set pack: %q", got)
+	}
+	seed(t, db, `update action_changeset set pack_id = 'ledger' where id = $1::uuid`, changeset)
+	if _, _, err := create("magento.undo_changeset", "pending_approval", `{"changeset_id":"`+changeset+`","idempotency_key":"undo-other-pack"}`); err == nil ||
+		err.Error() != "This change was not made by Magento, so Magento cannot undo it." {
+		t.Fatalf("undo of another pack's change: %v", err)
+	}
+	seed(t, db, `update action_changeset set pack_id = 'magento' where id = $1::uuid`, changeset)
 	undoID, _, err := create("magento.undo_changeset", "pending_approval", `{"changeset_id":"`+changeset+`","idempotency_key":"undo-rename-sku-1"}`)
 	if err != nil {
 		t.Fatalf("create undo: %v", err)
@@ -436,8 +445,11 @@ func TestMagentoChangesetRuntime(t *testing.T) {
 		t.Fatalf("cost change without a person: %v", err)
 	}
 
-	seed(t, db, `insert into pack_auto_rule (id, org_id, pack_id, name, instruction, domain, action_kind, daily_cap, enabled)
-		values ('62222222-2222-4222-8222-222222222222', 'org', 'magento', 'rename', 'rename', 'catalog', 'magento.manage_catalog', 1, true)`)
+	seed(t, db, `insert into pack_auto_rule (id, org_id, pack_id, name, instruction, domain, action_kind, daily_cap, cooldown_seconds, enabled)
+		values ('62222222-2222-4222-8222-222222222222', 'org', 'magento', 'rename', 'rename', 'catalog', 'magento.manage_catalog', 1, 3600, true)`)
+	seed(t, db, `with c as (insert into action_changeset (org_id, domain, operation_id, risk_class, idempotency_key, status, cap_snapshot, pack_id)
+		values ('org', 'catalog', 'item_update', 2, 'ledger-sku-2', 'applied', '{"autoExecution":true}', 'ledger') returning id)
+		insert into action_changeset_row (changeset_id, row_index, entity_ref, operation_id, status, finished_at) select id, 0, 'SKU-2', 'item_update', 'applied', now() from c`)
 	autoID, autoStatus, err := create("magento.manage_catalog", "pending_approval",
 		`{"operation":"product_update","scope":{"store":"default"},"idempotency_key":"auto-sku-2","auto_rule_id":"62222222-2222-4222-8222-222222222222","rows":[{"entity_ref":"SKU-2","path":{"sku":"SKU-2"},"body":{"product":{"name":"Two B"}}}]}`)
 	if err != nil || autoStatus != "approved" {

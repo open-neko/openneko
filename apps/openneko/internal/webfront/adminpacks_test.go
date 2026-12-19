@@ -173,10 +173,12 @@ func TestPackControls(t *testing.T) {
 		('org', 'magento.manage_catalog', '{"kind":"magento.manage_catalog","domain":"catalog","adapter":{"kind":"magento_changeset","operations":{"product_update":{"operationId":"magentoUpdateProduct","defaultClass":2,"reversible":true,"resultMode":"sync"}}}}'::jsonb, 'h1', true, 'ready', 'ready'),
 		('org', 'magento.financial_handoff', '{"kind":"magento.financial_handoff","domain":"orders","adapter":{"kind":"magento_financial_handoff"}}'::jsonb, 'h2', true, 'ready', 'ready')`)
 	var csID string
-	if err := db.QueryRow(ctx, `insert into action_changeset (org_id, domain, scope, operation_id, risk_class, status, summary, idempotency_key, cap_snapshot)
-		values ('org', 'catalog', '{"storeCode":"all"}'::jsonb, 'product_update', 2, 'applied', 'Update price', 'idem-key-1234', '{}'::jsonb) returning id::text`).Scan(&csID); err != nil {
+	if err := db.QueryRow(ctx, `insert into action_changeset (org_id, domain, scope, operation_id, risk_class, status, summary, idempotency_key, cap_snapshot, pack_id)
+		values ('org', 'catalog', '{"storeCode":"all"}'::jsonb, 'product_update', 2, 'applied', 'Update price', 'idem-key-1234', '{}'::jsonb, 'magento') returning id::text`).Scan(&csID); err != nil {
 		t.Fatal(err)
 	}
+	seed(t, db, `insert into action_changeset (org_id, domain, scope, operation_id, risk_class, status, summary, idempotency_key, cap_snapshot, pack_id)
+		values ('org', 'catalog', '{}'::jsonb, 'item_update', 2, 'applied', 'Other pack', 'idem-key-5678', '{}'::jsonb, 'ledger')`)
 	seed(t, db, `insert into action_changeset_row (changeset_id, row_index, entity_ref, operation_id, before_image, expected_current, after_image, status)
 		values ($1, 0, 'SKU-1', 'product_update', '{"price":100}'::jsonb, '{"price":100}'::jsonb, '{"product":{"price":105}}'::jsonb, 'applied')`, csID)
 	seed(t, db, `insert into pack_handoff (org_id, pack_id, kind, entity_ref, status, draft, evidence)

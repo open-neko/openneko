@@ -1220,9 +1220,9 @@ func (a *API) assertPackAutoRule(ctx context.Context, req *actionRequestRecord, 
 		select count(*)::int,
 		       (count(*) filter (where cap_snapshot->>'autoRuleId' = $2))::int
 		  from action_changeset
-		 where org_id = $1
+		 where org_id = $1 and pack_id = $3
 		   and (cap_snapshot->>'autoExecution')::boolean is true
-		   and created_at >= date_trunc('day', now())`, req.OrgID, ruleID).Scan(&domainCount, &ruleCount); err != nil {
+		   and created_at >= date_trunc('day', now())`, req.OrgID, ruleID, rt.packID).Scan(&domainCount, &ruleCount); err != nil {
 		return nil, err
 	}
 	check := &packAutoCheck{autoExecution: true, actionsToday: domainCount, cooldownBreaches: []string{}}
@@ -1235,8 +1235,8 @@ func (a *API) assertPackAutoRule(ctx context.Context, req *actionRequestRecord, 
 			select distinct r.entity_ref
 			  from action_changeset_row r
 			  join action_changeset c on c.id = r.changeset_id
-			 where c.org_id = $1 and r.entity_ref = any($2::text[]) and r.status = 'applied'
-			   and r.finished_at >= now() - ($3 * interval '1 second')`, req.OrgID, refs, cooldown)
+			 where c.org_id = $1 and c.pack_id = $4 and r.entity_ref = any($2::text[]) and r.status = 'applied'
+			   and r.finished_at >= now() - ($3 * interval '1 second')`, req.OrgID, refs, cooldown, rt.packID)
 		if err != nil {
 			return nil, err
 		}
@@ -1420,11 +1420,11 @@ func (a *API) prepareChangeset(ctx context.Context, req *actionRequestRecord, pa
 		if err := tx.QueryRow(ctx, `
 			insert into action_changeset (
 				org_id, action_request_id, domain, scope, operation_id, risk_class, status,
-				summary, idempotency_key, cap_snapshot, projected_exposure, previewed_at
-			) values ($1, $2::uuid, $3, $4::jsonb, $5, $6, $7, $8, $9, $10::jsonb, $11::numeric, now())
+				summary, idempotency_key, cap_snapshot, projected_exposure, previewed_at, pack_id
+			) values ($1, $2::uuid, $3, $4::jsonb, $5, $6, $7, $8, $9, $10::jsonb, $11::numeric, now(), $12)
 			returning id::text`,
 			req.OrgID, req.ID, def.Domain, jsStringify(payload.scope, false), payload.operation, int(caps.RiskClass), status,
-			summary, payload.idempotencyKey, jsStringify(snapshot, false), exposure).Scan(&changesetID); err != nil {
+			summary, payload.idempotencyKey, jsStringify(snapshot, false), exposure, rt.packID).Scan(&changesetID); err != nil {
 			return err
 		}
 		for i, row := range prepared {
@@ -1559,15 +1559,18 @@ func (a *API) prepareChangesetUndo(ctx context.Context, req *actionRequestRecord
 	if originalID == "" || utf16Len(key) < 8 {
 		return fmt.Errorf("%s undo needs changeset_id and idempotency_key", packName)
 	}
-	var domain, summary, status string
+	var domain, summary, status, owner string
 	var risk int
 	var scope []byte
 	err := a.DB.QueryRow(ctx, `
-		select domain, summary, status, risk_class, scope
+		select domain, summary, status, risk_class, scope, coalesce(pack_id, '')
 		  from action_changeset where id::text = $1 and org_id = $2 limit 1`, originalID, req.OrgID).
-		Scan(&domain, &summary, &status, &risk, &scope)
+		Scan(&domain, &summary, &status, &risk, &scope, &owner)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return err
+	}
+	if err == nil && owner != packID {
+		return fmt.Errorf("This change was not made by %s, so %s cannot undo it.", packName, packName)
 	}
 	if err != nil || (status != "applied" && status != "partially_applied") {
 		return fmt.Errorf("Only an applied or partially applied %s change-set can be undone", packName)
@@ -1651,11 +1654,11 @@ func (a *API) prepareChangesetUndo(ctx context.Context, req *actionRequestRecord
 		if err := tx.QueryRow(ctx, `
 			insert into action_changeset (
 				org_id, action_request_id, inverse_of_id, domain, scope, operation_id, risk_class,
-				status, summary, idempotency_key, cap_snapshot, previewed_at
-			) values ($1, $2::uuid, $3::uuid, $4, $5::jsonb, $6, $7, $8, $9, $10, $11::jsonb, now())
+				status, summary, idempotency_key, cap_snapshot, previewed_at, pack_id
+			) values ($1, $2::uuid, $3::uuid, $4, $5::jsonb, $6, $7, $8, $9, $10, $11::jsonb, now(), $12)
 			returning id::text`,
 			req.OrgID, req.ID, originalID, domain, string(scope), operationName, risk,
-			nextStatus, "Undo: "+summary, key, jsStringify(snapshot, false)).Scan(&createdID); err != nil {
+			nextStatus, "Undo: "+summary, key, jsStringify(snapshot, false), packID).Scan(&createdID); err != nil {
 			return err
 		}
 		for i, row := range inverseRows {
