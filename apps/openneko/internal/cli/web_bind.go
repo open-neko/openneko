@@ -44,6 +44,13 @@ func webReachable(listen string, inContainer bool, published, publicURL, appURL 
 	return !demo && (webfront.ReachableURL(publicURL) || webfront.ReachableURL(appURL))
 }
 
+// webGate is the request gate of web. On a loopback address it judges each
+// request, except for the demo.
+func webGate(secretsDir string, pool *pgxpool.Pool, reachable, demo, inContainer bool, setupKey string) *webfront.Gate {
+	return &webfront.Gate{SecretsDir: secretsDir, DB: pool, Exposed: reachable, CheckRequests: !reachable && !demo,
+		PeerUnknown: inContainer, SetupKey: setupKey, WrongKeyDelay: webfront.SetupWrongDelay}
+}
+
 // webAccessNote is the start line that tells who can open web, or "".
 func webAccessNote(reachable, demo, live bool, setupKey string) string {
 	switch {

@@ -59,6 +59,8 @@ func readFile(t *testing.T, root, rel string) string {
 	return string(raw)
 }
 
+func providerNamed(s secrets.Store) bool { return s["signin"]["PROVIDER"] != "" }
+
 func setValue(b secrets.Backend, dir, section, key, value string) error {
 	return secrets.ChangeVia(b, dir, func(s secrets.Store) (secrets.Store, error) { return secrets.Set(s, section, key, value) })
 }
@@ -179,11 +181,14 @@ func TestCopyMovesALocalInstallIntoTheSharedStores(t *testing.T) {
 	}
 	writeFile(t, root, "org/uploads/report.csv", "a,b\n1,2\n", 0o644)
 	shared := &Shared{Secrets: &PGSecrets{Pool: pool}, Folders: &Folders{Pool: pool, Store: bucket, List: []Folder{{Name: "agents", Root: root}}}}
-	copied, err := shared.CopyLocal(ctx, dir, CopyOptions{})
+	copied, err := shared.CopyLocal(ctx, dir, CopyOptions{SignInWorks: providerNamed})
 	if err != nil || copied.Values != 1 || copied.Folders["agents"].Files != 1 {
 		t.Fatalf("copy: %+v %v", copied, err)
 	}
-	if _, err := shared.CopyLocal(ctx, dir, CopyOptions{}); !errors.Is(err, ErrNotEmpty) {
+	if _, err := shared.CopyLocal(ctx, dir, CopyOptions{}); err == nil || !strings.Contains(err.Error(), "no sign-in check") {
+		t.Fatalf("a copy with no sign-in check: %v", err)
+	}
+	if _, err := shared.CopyLocal(ctx, dir, CopyOptions{SignInWorks: providerNamed}); !errors.Is(err, ErrNotEmpty) {
 		t.Fatalf("a second copy wrote over the shared stores: %v", err)
 	}
 	fresh := t.TempDir()

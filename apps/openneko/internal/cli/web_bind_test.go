@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/open-neko/neko/apps/openneko/internal/compose"
+	"github.com/open-neko/neko/apps/openneko/internal/webfront"
 )
 
 func TestWebListenAddrKeepsLoopbackUntilSignIn(t *testing.T) {
@@ -228,5 +229,21 @@ func TestWebAccessNote(t *testing.T) {
 		if got := webAccessNote(c.reachable, c.demo, c.live, c.key); got != "" {
 			t.Errorf("%+v: %q", c, got)
 		}
+	}
+}
+
+func TestWebGate(t *testing.T) {
+	laptop := webGate(t.TempDir(), nil, false, false, false, "")
+	if laptop.Exposed || !laptop.CheckRequests || laptop.PeerUnknown || laptop.WrongKeyDelay != webfront.SetupWrongDelay {
+		t.Errorf("laptop: %+v", laptop)
+	}
+	if docker := webGate(t.TempDir(), nil, false, false, true, ""); !docker.CheckRequests || !docker.PeerUnknown {
+		t.Errorf("Docker on loopback: %+v", docker)
+	}
+	if cloud := webGate(t.TempDir(), nil, true, false, true, "k"); !cloud.Exposed || cloud.CheckRequests {
+		t.Errorf("cloud: %+v", cloud)
+	}
+	if demo := webGate(t.TempDir(), nil, false, true, true, ""); demo.Exposed || demo.CheckRequests {
+		t.Errorf("demo on loopback: %+v", demo)
 	}
 }

@@ -38,8 +38,8 @@ type CopyOptions struct {
 	EmptySettings bool
 	SignInOff     bool
 	Report        func(line string)
-	// SignInWorks tells whether the settings give a working sign-in. Nil
-	// checks only that a provider is named.
+	// SignInWorks tells whether the settings give a working sign-in. The
+	// copy needs it.
 	SignInWorks func(secrets.Store) bool
 }
 
@@ -59,6 +59,9 @@ type Copied struct {
 func (s *Shared) CopyLocal(ctx context.Context, dir string, opts CopyOptions) (Copied, error) {
 	replace := opts.Replace
 	out := Copied{Folders: map[string]Moved{}}
+	if opts.SignInWorks == nil {
+		return out, errors.New("the copy has no sign-in check")
+	}
 	names := make([]string, 0, len(s.Folders.List))
 	for _, f := range s.Folders.List {
 		names = append(names, f.Name)
@@ -101,9 +104,6 @@ func (s *Shared) CopyLocal(ctx context.Context, dir string, opts CopyOptions) (C
 	}
 	if replace {
 		works := opts.SignInWorks
-		if works == nil {
-			works = func(s secrets.Store) bool { return s[signInSection][signInKey] != "" }
-		}
 		from, to := "", ""
 		if works(shared) {
 			from = shared[signInSection][signInKey]

@@ -72,6 +72,8 @@ type Gate struct {
 	// headers tell a local request.
 	PeerUnknown bool
 	SetupKey    string
+	// WrongKeyDelay is the wait before the answer to a wrong setup key.
+	WrongKeyDelay time.Duration
 
 	setupFails setupFails
 

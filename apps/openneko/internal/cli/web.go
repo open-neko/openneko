@@ -196,8 +196,7 @@ with exit code 0, so its supervisor starts it again.`,
 				return err
 			}
 			secretsDir := config.Dir("")
-			gate := &webfront.Gate{SecretsDir: secretsDir, DB: pool, Exposed: reachable, CheckRequests: !reachable && !demo,
-				PeerUnknown: inContainer, SetupKey: setupKey}
+			gate := webGate(secretsDir, pool, reachable, demo, inContainer, setupKey)
 			if shared == nil {
 				gate.ModeCheck = guard.Check
 			} else {

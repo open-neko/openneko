@@ -18,9 +18,6 @@ const testSetupKey = "kx7Qp2mV9sLw4Rt8Yb3Nc6Hd1Fg5Jz0Ae"
 
 func setupKeyFront(t *testing.T, status string, exposed bool) *Front {
 	t.Helper()
-	delay := setupWrongDelay
-	setupWrongDelay = 0
-	t.Cleanup(func() { setupWrongDelay = delay })
 	db := testpg.Migrated(t)
 	seedOrg(t, db)
 	g := newGate(t)
@@ -309,10 +306,10 @@ func TestWrongSetupKeysNeverLockOutTheOwner(t *testing.T) {
 		t.Fatalf("the right key after many wrong keys: %q", w.Header().Get("Location"))
 	}
 
-	setupWrongDelay = 50 * time.Millisecond
+	f.Gate.WrongKeyDelay = 50 * time.Millisecond
 	start := time.Now()
 	enterSetupKey(f, "wrong", "192.0.2.10")
-	if time.Since(start) < setupWrongDelay {
+	if time.Since(start) < f.Gate.WrongKeyDelay {
 		t.Fatal("a wrong key costs no delay")
 	}
 }

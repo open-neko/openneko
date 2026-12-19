@@ -32,7 +32,8 @@ const (
 	setupFailWindow   = 10 * time.Minute
 )
 
-var setupWrongDelay = time.Second
+// SetupWrongDelay is the wait before the answer to a wrong setup key.
+const SetupWrongDelay = time.Second
 
 const (
 	setupKeyAsk         = "Enter the setup key to open OpenNeko."
@@ -403,7 +404,7 @@ func (a *API) setupKeyEnter(w http.ResponseWriter, r *http.Request) {
 		if tries := g.setupFails.add(peer, g.now()); tries > 0 {
 			a.auditSetupKey(r, "setup_key.refused", map[string]any{"address": peer, "wrongKeys": tries})
 		}
-		g.setupFails.wait(r.Context(), setupWrongDelay)
+		g.setupFails.wait(r.Context(), g.WrongKeyDelay)
 		http.Redirect(w, r, setupKeyPageURL(setupKeyWrongCode, returnTo), http.StatusSeeOther)
 		return
 	}
