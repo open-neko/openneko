@@ -690,8 +690,10 @@ func mimePartProblem(contentType, encoding string, body io.Reader, depth int) st
 			return "the raw message has an HTML part that does not decode"
 		}
 		return htmlProblem(string(text))
-	case strings.HasPrefix(media, "text/"):
+	case media == "text/plain":
 		return ""
+	case strings.HasPrefix(media, "text/"):
+		return "the raw message holds a " + media + " part; OpenNeko sends only plain text and HTML"
 	}
 	return "the raw message holds a " + media + " part; OpenNeko sends no attachment"
 }
