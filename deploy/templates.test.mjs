@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -106,5 +108,135 @@ test("the Azure form gives each template parameter that has no default", () => {
   for (const name of outputs) assert.ok(built.parameters[name], `the form gives ${name}, which the template does not take`);
   for (const [name, p] of Object.entries(built.parameters)) {
     if (p.defaultValue === undefined) assert.ok(outputs.includes(name), `the form does not give ${name}`);
+  }
+});
+
+const enclosingBraces = (text, at) => {
+  let depth = 0;
+  let start = at;
+  for (; start >= 0; start--) {
+    if (text[start] === "}") depth++;
+    if (text[start] === "{" && depth-- === 0) break;
+  }
+  depth = 0;
+  for (let end = start; end < text.length; end++) {
+    if (text[end] === "{") depth++;
+    if (text[end] === "}" && --depth === 0) return text.slice(start, end + 1);
+  }
+  return text.slice(start);
+};
+
+const imageBlock = (text, nameLine) => {
+  for (const m of text.matchAll(nameLine)) {
+    const block = enclosingBraces(text, m.index + 1);
+    if (/\bimage\s*[:=]/.test(block)) return block;
+  }
+  return null;
+};
+
+const definitions = {
+  gcp: (text) => {
+    const out = {};
+    for (const block of text.matchAll(/^locals \{\n([\s\S]*?)^\}/gm)) {
+      for (const m of block[1].matchAll(/^  (\w+)\s*=([\s\S]*?)(?=^  \w+\s*=|$(?![\s\S]))/gm)) out[`local.${m[1]}`] = m[2];
+    }
+    return out;
+  },
+  azure: (text) => {
+    const out = {};
+    for (const m of text.matchAll(/^var (\w+) = ([[{])/gm)) {
+      const open = m[2];
+      const close = open === "[" ? "]" : "}";
+      let depth = 0;
+      for (let i = m.index + m[0].length - 1; i < text.length; i++) {
+        if (text[i] === open) depth++;
+        if (text[i] === close && --depth === 0) {
+          out[m[1]] = text.slice(m.index, i + 1);
+          break;
+        }
+      }
+    }
+    return out;
+  },
+};
+
+const resolve = (region, defs) => {
+  let text = region;
+  const seen = new Set();
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const [name, body] of Object.entries(defs)) {
+      if (seen.has(name) || !new RegExp(`(^|[^\\w.])${name.replace(".", "\\.")}\\b`).test(text)) continue;
+      seen.add(name);
+      text += "\n" + body;
+      grew = true;
+    }
+  }
+  return text;
+};
+
+const containerOf = {
+  gcp: (role) => {
+    const block = imageBlock(templates.gcp, new RegExp(`\\n\\s+name\\s+=\\s+"${role}"\\n`, "g"));
+    return block && resolve(block, definitions.gcp(templates.gcp));
+  },
+  aws: (role) => {
+    const lines = templates.aws.split("\n");
+    const start = lines.findIndex((l) => l === `        - Name: ${role}`);
+    if (start < 0) return null;
+    const end = lines.findIndex((l, i) => i > start && (/^        - /.test(l) || /^  \S/.test(l) || /^      \S/.test(l)));
+    return lines.slice(start, end < 0 ? undefined : end).join("\n");
+  },
+  azure: (role) => {
+    const block = imageBlock(templates.azure, new RegExp(`\\n\\s+name: '${role}'\\n`, "g"));
+    return block && resolve(block, definitions.azure(read("azure", "main.bicep")));
+  },
+};
+
+const webList = requiredNames(mustSet["All platforms"].split("\n- ").find((item) => item.startsWith("Web:")) ?? "");
+
+const roleRules = {
+  web: { must: [...webList], never: [] },
+  runner: {
+    must: ["OPENNEKO_RUNNER_SECRET", "OPENNEKO_AGENT_RUNS_DIR"],
+    never: ["NEKO_PG_PASSWORD", "NEKO_PG_HOST", "OPENNEKO_SECRET_KEY", "OPENNEKO_DATA_SECRET", "OPENNEKO_JOBS_WAKE_TOKEN", "OPENNEKO_STATE_BUCKET_SECRET", "OPENNEKO_FILES_BUCKET_SECRET"],
+  },
+  serve: {
+    must: ["OPENNEKO_SERVE_CREDENTIALS", "OPENNEKO_SERVE_ADDR", "OPENNEKO_GRAPHJIN_CONFIG", "OPENNEKO_GRAPHJIN_ADDR", "OPENNEKO_FILES_BUCKET"],
+    never: ["NEKO_PG_PASSWORD", "OPENNEKO_SECRET_KEY", "OPENNEKO_JOBS_WAKE_TOKEN", "OPENNEKO_RUNNER_SECRET"],
+  },
+};
+
+test("SERVERLESS.md lists the web variables for all platforms", () => {
+  assert.ok(webList.size >= 8, `found only ${[...webList]}`);
+});
+
+for (const platform of Object.keys(templates)) {
+  for (const [role, rule] of Object.entries(roleRules)) {
+    test(`the ${platform} ${role} container gets its own variables and no other secret`, () => {
+      const text = containerOf[platform](role);
+      assert.ok(text, `no ${role} container in the ${platform} template`);
+      assert.deepEqual(rule.must.filter((name) => !has(text, name)), [], "missing");
+      assert.deepEqual(rule.never.filter((name) => has(text, name)), [], "must not be set");
+    });
+  }
+}
+
+const bicep = process.env.BICEP ?? "bicep";
+const bicepWorks = spawnSync(bicep, ["--version"]).status === 0;
+
+test("mainTemplate.json is the build of main.bicep", { skip: !bicepWorks && "no bicep binary; set BICEP" }, () => {
+  const dir = mkdtempSync(join(tmpdir(), "bicep-"));
+  try {
+    const out = join(dir, "main.json");
+    const run = spawnSync(bicep, ["build", join(here, "azure", "main.bicep"), "--outfile", out], { encoding: "utf8" });
+    assert.equal(run.status, 0, run.stderr);
+    const strip = (doc) => {
+      delete doc.metadata?._generator;
+      return JSON.stringify(doc, (key, value) => (key === "templateHash" ? undefined : value));
+    };
+    assert.equal(strip(JSON.parse(read("azure", "mainTemplate.json"))), strip(JSON.parse(readFileSync(out, "utf8"))), "run bicep build main.bicep --outfile mainTemplate.json");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });
