@@ -1,0 +1,168 @@
+package cli
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/spf13/cobra"
+
+	"github.com/open-neko/neko/apps/openneko/internal/config"
+	"github.com/open-neko/neko/apps/openneko/internal/db"
+	"github.com/open-neko/neko/apps/openneko/internal/statestore"
+	"github.com/open-neko/neko/apps/openneko/internal/webfront"
+)
+
+const (
+	stateSyncEvery = 5 * time.Second
+	stateLastPush  = 1500 * time.Millisecond
+)
+
+// stateFolders are the local folders that the shared stores keep: the agent
+// folder of each organization, and the DeepORG folder without the signal
+// files between web and serve.
+func stateFolders(agents, deeporg string) []statestore.Folder {
+	folders := []statestore.Folder{{Name: "agents", Root: agents}}
+	if deeporg != "" {
+		folders = append(folders, statestore.Folder{Name: "deeporg", Root: deeporg, Skip: func(rel string) bool {
+			return strings.HasPrefix(rel, ".openneko-graphjin") || rel == "state"
+		}})
+	}
+	return folders
+}
+
+// sharedState is the state store of a web that runs in shared mode.
+type sharedState struct {
+	store *statestore.Shared
+	kick  chan struct{}
+	done  chan struct{}
+}
+
+// startSharedState does nothing on a laptop. In shared mode it makes the
+// database the home of the secrets, gets the shared folders, and keeps them
+// in step until ctx ends.
+func startSharedState(ctx context.Context, pool *pgxpool.Pool, out io.Writer) (*sharedState, error) {
+	c, err := statestore.FromEnv(os.Getenv)
+	if err != nil || !c.Shared {
+		return nil, err
+	}
+	store, err := statestore.Open(ctx, c, pool, stateFolders(webfront.OrgFoldersRoot(), webfront.GraphjinFolder()))
+	if err != nil {
+		return nil, err
+	}
+	store.UseSecrets()
+	got, err := store.Folders.Pull(ctx)
+	if err != nil {
+		return nil, err
+	}
+	fmt.Fprintf(out, "openneko web: the saved settings are in the database; got %d shared file(s), %s, from the bucket\n", got.Files, sizeText(got.Bytes))
+	s := &sharedState{store: store, kick: make(chan struct{}, 1), done: make(chan struct{})}
+	go func() {
+		defer close(s.done)
+		store.Folders.Run(ctx, stateSyncEvery, s.kick, func(format string, args ...any) { fmt.Fprintf(out, format+"\n", args...) })
+	}()
+	return s, nil
+}
+
+// wrap sends the shared folders soon after each request that can change
+// them.
+func (s *sharedState) wrap(next http.Handler) http.Handler {
+	if s == nil {
+		return next
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		next.ServeHTTP(w, r)
+		if r.Method != http.MethodGet && r.Method != http.MethodHead && r.Method != http.MethodOptions {
+			select {
+			case s.kick <- struct{}{}:
+			default:
+			}
+		}
+	})
+}
+
+// stop sends the last local changes after the loop ends.
+func (s *sharedState) stop(errOut io.Writer) {
+	if s == nil {
+		return
+	}
+	<-s.done
+	ctx, cancel := context.WithTimeout(context.Background(), stateLastPush)
+	defer cancel()
+	if _, err := s.store.Folders.Push(ctx); err != nil {
+		fmt.Fprintf(errOut, "openneko web: the last changes of the shared folders were not sent: %v\n", err)
+	}
+}
+
+func sizeText(n int64) string {
+	switch {
+	case n >= 1<<20:
+		return fmt.Sprintf("%.1f MB", float64(n)/(1<<20))
+	case n >= 1<<10:
+		return fmt.Sprintf("%.1f KB", float64(n)/(1<<10))
+	}
+	return fmt.Sprintf("%d bytes", n)
+}
+
+func newMigrateStateCmd() *cobra.Command {
+	var replace bool
+	var agents, deeporg string
+	cmd := &cobra.Command{
+		Use:   "state",
+		Short: "Copy the saved settings and folders of this install into the shared stores",
+		Long: `Copies secrets.json into the database and the agent and DeepORG folders
+into the bucket of OPENNEKO_STATE_BUCKET, for an install that moves to a
+serverless platform. Set OPENNEKO_STATE_STORE=shared, the bucket settings and
+the database of the new install. The new install must use the same secret
+key as this install.`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			ctx := cmd.Context()
+			out := cmd.OutOrStdout()
+			c, err := statestore.FromEnv(os.Getenv)
+			if err != nil {
+				return err
+			}
+			if !c.Shared {
+				return fmt.Errorf("set %s=shared and %s: the copy writes into the shared stores", statestore.ModeEnv, statestore.BucketEnv)
+			}
+			target, err := defaultConn()
+			if err != nil {
+				return err
+			}
+			pool, err := db.Open(ctx, target, "openneko migrate state", nil)
+			if err != nil {
+				return err
+			}
+			defer pool.Close()
+			store, err := statestore.Open(ctx, c, pool, stateFolders(agents, deeporg))
+			if err != nil {
+				return err
+			}
+			copied, err := store.CopyLocal(ctx, "", replace)
+			if err != nil {
+				return err
+			}
+			fmt.Fprintf(out, "Copied %d saved setting(s) in %d section(s) into the database.\n", copied.Values, copied.Sections)
+			for _, f := range store.Folders.List {
+				m := copied.Folders[f.Name]
+				fmt.Fprintf(out, "Copied %d file(s), %s, of the %s folder %s into the bucket.\n", m.Files, sizeText(m.Bytes), f.Name, f.Root)
+			}
+			where := "the OPENNEKO_SECRET_KEY of this install"
+			if _, err := os.Stat(config.File("", "secret-key")); err == nil {
+				where = "the file " + config.File("", "secret-key")
+			}
+			fmt.Fprintf(out, "Give the new install the secret key of this install as OPENNEKO_SECRET_KEY: use %s. Without it, the new install cannot read the copied settings.\n", where)
+			return nil
+		},
+	}
+	cmd.Flags().BoolVar(&replace, "replace", false, "Write over the saved settings and files that the shared stores already hold")
+	cmd.Flags().StringVar(&agents, "agents-folder", webfront.OrgFoldersRoot(), "The agent folder of this install")
+	cmd.Flags().StringVar(&deeporg, "deeporg-folder", webfront.GraphjinFolder(), "The DeepORG folder of this install; empty copies none")
+	return cmd
+}

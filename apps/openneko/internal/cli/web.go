@@ -65,6 +65,13 @@ sweep, the pack OAuth refresh and the inbound channel retry once, and, on a
 web with its jobs off, runs the queues for up to max_seconds (at most 3540).
 GET /readyz answers 200 while web reaches its database and is not stopping.
 
+With OPENNEKO_STATE_STORE=shared, web keeps the saved settings sealed in the
+database in place of secrets.json, and keeps the agent folder and the DeepORG
+folder in step with the bucket of OPENNEKO_STATE_BUCKET. It gets the shared
+files at start, sends local changes every 5 seconds and after each request
+that can change them, and sends the last changes at stop. ` + "`openneko migrate state`" + `
+copies a local install into these stores.
+
 With OPENNEKO_EVAL_TRACE_FILE set, web appends each run's semantic trace
 with its step content (query text and rows, scrubbed) to that file, mode
 600. Only an eval install sets it. Web refuses a path inside the agent,
@@ -120,6 +127,11 @@ with exit code 0, so its supervisor starts it again.`,
 			if err := checkSchema(ctx, cmd.ErrOrStderr(), pool); err != nil {
 				return err
 			}
+			shared, err := startSharedState(ctx, pool, cmd.OutOrStdout())
+			if err != nil {
+				return err
+			}
+			defer shared.stop(cmd.ErrOrStderr())
 			webfront.ReportDeploymentProfile(func(format string, args ...any) { fmt.Fprintf(cmd.OutOrStdout(), format+"\n", args...) })
 			tracePath := os.Getenv(webfront.EvalTraceEnv)
 			trace, err := webfront.OpenEvalTrace(tracePath, webfront.EvalTraceRefused(envOr("OPENNEKO_FILES_DIR", filepath.Join(appdir.Data(), "files"))), os.Environ())
@@ -226,7 +238,7 @@ with exit code 0, so its supervisor starts it again.`,
 				Wake:  wake,
 				Ready: &webfront.Ready{DB: pool, Stop: ctx},
 			}
-			srv := &http.Server{Handler: front, ReadHeaderTimeout: 10 * time.Second}
+			srv := &http.Server{Handler: shared.wrap(front), ReadHeaderTimeout: 10 * time.Second}
 			fmt.Fprintf(cmd.OutOrStdout(), "openneko web listening on %s, app from %s\n", ln.Addr(), dir)
 			errc := make(chan error, 1)
 			go func() { errc <- srv.Serve(ln) }()

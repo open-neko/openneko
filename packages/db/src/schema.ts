@@ -11,6 +11,7 @@ import {
   integer,
   jsonb,
   numeric,
+  pgSequence,
   pgTable,
   primaryKey,
   real,
@@ -3309,5 +3310,32 @@ export const spend_ledger = pgTable(
   },
   (t) => ({
     org_created_idx: index("spend_ledger_org_created_idx").on(t.org_id, t.created_at),
+  }),
+);
+
+export const state_secret = pgTable("state_secret", {
+  name: text("name").primaryKey(),
+  body: text("body").notNull().default(""),
+  version: bigint("version", { mode: "number" }).notNull().default(0),
+  updated_at: ts("updated_at").notNull().defaultNow(),
+});
+
+export const state_file_seq = pgSequence("state_file_seq");
+
+export const state_file = pgTable(
+  "state_file",
+  {
+    folder: text("folder").notNull(),
+    path: text("path").notNull(),
+    sha256: text("sha256").notNull().default(""),
+    size: bigint("size", { mode: "number" }).notNull().default(0),
+    mode: integer("mode").notNull().default(420),
+    deleted: boolean("deleted").notNull().default(false),
+    seq: bigint("seq", { mode: "number" }).notNull(),
+    updated_at: ts("updated_at").notNull().defaultNow(),
+  },
+  (t) => ({
+    pk: primaryKey({ columns: [t.folder, t.path] }),
+    folder_seq_idx: index("state_file_folder_seq_idx").on(t.folder, t.seq),
   }),
 );

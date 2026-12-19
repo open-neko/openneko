@@ -1,0 +1,104 @@
+// Package statestore keeps the state of an install that must survive a new
+// container: the secrets document in Postgres, and the files of the agent
+// and DeepORG folders in a bucket. A laptop install uses none of it.
+package statestore
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/open-neko/neko/apps/openneko/internal/config"
+	"github.com/open-neko/neko/apps/openneko/internal/filestore"
+	"github.com/open-neko/neko/apps/openneko/internal/secretenv"
+	"github.com/open-neko/neko/apps/openneko/internal/secrets"
+)
+
+const (
+	ModeEnv   = "OPENNEKO_STATE_STORE"
+	BucketEnv = "OPENNEKO_STATE_BUCKET"
+)
+
+// Config is the state store of this process. Shared is false on a laptop.
+type Config struct {
+	Shared bool
+	Bucket filestore.Config
+}
+
+// FromEnv reads OPENNEKO_STATE_STORE: empty or "local" keeps the state on
+// the local disk; "shared" puts it in Postgres and OPENNEKO_STATE_BUCKET.
+func FromEnv(getenv func(string) string) (Config, error) {
+	switch v := strings.ToLower(strings.TrimSpace(getenv(ModeEnv))); v {
+	case "", "local":
+		return Config{}, nil
+	case "shared":
+	default:
+		return Config{}, fmt.Errorf("%s must be local or shared, not %q", ModeEnv, v)
+	}
+	c := Config{Shared: true, Bucket: filestore.Config{
+		Dir:         os.TempDir(),
+		Bucket:      strings.TrimSpace(getenv(BucketEnv)),
+		Endpoint:    strings.TrimSpace(getenv(BucketEnv + "_ENDPOINT")),
+		Region:      strings.TrimSpace(getenv(BucketEnv + "_REGION")),
+		AccessKeyID: strings.TrimSpace(secretenv.Get(BucketEnv + "_KEY_ID")),
+		SecretKey:   strings.TrimSpace(secretenv.Get(BucketEnv + "_SECRET")),
+		AWS: filestore.AWSLogin{KeyID: strings.TrimSpace(secretenv.Get("AWS_ACCESS_KEY_ID")),
+			Secret: strings.TrimSpace(secretenv.Get("AWS_SECRET_ACCESS_KEY")), Session: strings.TrimSpace(secretenv.Get("AWS_SESSION_TOKEN"))},
+	}}
+	if c.Bucket.Bucket == "" {
+		return Config{}, fmt.Errorf("%s=shared needs %s, the bucket for the shared files, for example s3://bucket/state", ModeEnv, BucketEnv)
+	}
+	return c, nil
+}
+
+// Shared is the open state store of a process in shared mode.
+type Shared struct {
+	Secrets *PGSecrets
+	Files   filestore.Store
+	Folders *Folders
+}
+
+// Open opens the bucket and checks that this process can read the secret
+// key at each start. It changes nothing in the process.
+func Open(ctx context.Context, c Config, pool *pgxpool.Pool, folders []Folder) (*Shared, error) {
+	if !c.Shared {
+		return nil, nil
+	}
+	if err := CheckKey(""); err != nil {
+		return nil, err
+	}
+	store, err := filestore.Open(ctx, c.Bucket)
+	if err != nil {
+		return nil, err
+	}
+	if err := store.Check(ctx); err != nil {
+		return nil, fmt.Errorf("the shared bucket does not answer: %w", err)
+	}
+	return &Shared{Secrets: &PGSecrets{Pool: pool}, Files: store, Folders: &Folders{Pool: pool, Store: store, List: folders}}, nil
+}
+
+// UseSecrets makes the shared store the secrets backend of this process.
+func (s *Shared) UseSecrets() { secrets.Use(s.Secrets) }
+
+// CheckKey refuses a start in which the install's secret key would be a
+// new random key: the secrets that the shared store holds need the same key
+// at each start.
+func CheckKey(dir string) error {
+	if supplied, err := config.SecretKeySupplied(dir); err != nil {
+		return err
+	} else if supplied {
+		return nil
+	}
+	if _, err := os.Stat(filepath.Join(config.Dir(dir), "secret-key")); err == nil {
+		return nil
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return errors.New("the shared state store needs the install's secret key at each start: set OPENNEKO_SECRET_KEY from the platform's secret store")
+}
