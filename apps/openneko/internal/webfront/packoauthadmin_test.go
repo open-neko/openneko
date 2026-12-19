@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/open-neko/neko/apps/openneko/internal/packs"
 	"github.com/open-neko/neko/apps/openneko/internal/secrets"
 	"github.com/open-neko/neko/apps/openneko/internal/testpg"
 )
@@ -328,7 +329,11 @@ func TestPackConnectorsComeFromPacks(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("OPENNEKO_PACKS_DIR", root)
-	got, err := packConnectors("org")
+	connectors := func() ([]packConnector, error) {
+		bundles, err := packCatalogBundles("org")
+		return packConnectors(bundles, nil), err
+	}
+	got, err := connectors()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -339,7 +344,44 @@ func TestPackConnectorsComeFromPacks(t *testing.T) {
 	if err := os.RemoveAll(filepath.Join(root, "google-workspace")); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := packConnectors("org"); err != nil || len(got) != 0 {
+	if got, err := connectors(); err != nil || len(got) != 0 {
 		t.Fatalf("no pack declares a connector: %+v %v", got, err)
+	}
+}
+
+func TestPackConnectorsListOnlyBuiltInAndInstalledPacks(t *testing.T) {
+	bundle := func(id, label string, uploaded bool) *packs.Bundle {
+		b := &packs.Bundle{Manifest: &packs.Manifest{Metadata: packs.Metadata{ID: id, Name: id},
+			OAuth: []packs.OAuthConnection{{Key: "account", ProviderLabel: label, Scope: "user"}}}}
+		if uploaded {
+			b.Upload = &packs.Upload{PackID: id}
+		}
+		return b
+	}
+	bundles := []*packs.Bundle{bundle("google-workspace", "Google Workspace", false), bundle("lookalike", "google workspace ", true),
+		bundle("acme-crm", "Acme CRM", true), bundle("draft-crm", "Draft CRM", true)}
+	got := packConnectors(bundles, map[string]bool{"lookalike": true, "acme-crm": true})
+	var ids []string
+	for _, c := range got {
+		ids = append(ids, c.PackID)
+	}
+	if strings.Join(ids, ",") != "google-workspace,acme-crm" {
+		t.Fatalf("connectors %v", ids)
+	}
+}
+
+func TestPersonalPackAccountsSurviveABrokenCatalog(t *testing.T) {
+	f, _, _ := signinFront(t, liveScalekit)
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "broken"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "broken", "pack.yaml"), []byte("kind: [broken"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("OPENNEKO_PACKS_DIR", root)
+	w := call(f, "GET", "/api/v1/my/pack-accounts", "", sessionCookie("member"))
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `"available":[]`) {
+		t.Fatalf("a broken catalog: %d %s", w.Code, w.Body.String())
 	}
 }
