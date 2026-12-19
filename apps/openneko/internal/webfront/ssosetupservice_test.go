@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strconv"
 	"strings"
@@ -377,5 +378,21 @@ func TestScalekitConnectRefusesADamagedSettingsFile(t *testing.T) {
 	}
 	if moved, err := migrateLegacyScalekitOperatorCredential(dir); moved || err != nil {
 		t.Errorf("legacy move on a damaged file: %v %v", moved, err)
+	}
+}
+
+func TestScalekitRefreshEndsWhenTheCallerLeaves(t *testing.T) {
+	ctx, leave := context.WithCancel(context.Background())
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		leave()
+		time.Sleep(50 * time.Millisecond)
+		_, _ = w.Write([]byte(`{"access_token":"at-new","refresh_token":"rt-new","expires_in":3600}`))
+	}))
+	defer server.Close()
+	api := &API{SignInClient: server.Client()}
+	next, err := api.refreshScalekitCredential(ctx, &scalekitOperatorCredential{Tokens: map[string]any{
+		"token_endpoint": server.URL, "client_id": "c", "refresh_token": "rt-old"}})
+	if err != nil || next.Tokens["refresh_token"] != "rt-new" {
+		t.Fatalf("the rotated token was lost when the caller left: %v", err)
 	}
 }

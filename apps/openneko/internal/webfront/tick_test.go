@@ -159,3 +159,55 @@ func TestReady(t *testing.T) {
 		t.Fatalf("ready while stopping = %d, want 503", w.Code)
 	}
 }
+
+func TestTickAddsTheDueJobsFirstAndKeepsItsSweepsOnACallerDrop(t *testing.T) {
+	ctx := context.Background()
+	db := testpg.Migrated(t)
+	var schema string
+	if err := db.QueryRow(ctx, `select current_schema()`).Scan(&schema); err != nil {
+		t.Fatal(err)
+	}
+	q := &jobs.Queue{Pool: db, Schema: schema + "_river", BossSchema: schema + "_boss", Logf: t.Logf, External: true,
+		CronSweep: func(context.Context) error { return nil }}
+	t.Cleanup(func() { db.Exec(context.Background(), "drop schema if exists "+q.Schema+" cascade") }) //nolint:errcheck
+	if err := q.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	entered, release := make(chan struct{}, 2), make(chan struct{})
+	sweepErr := make(chan error, 2)
+	h := &Wake{Token: "tick-secret", Queue: q, JobsOn: true, MaxSeconds: TickMaxSeconds,
+		Sweep: func(ctx context.Context, _ time.Time) (TickSweep, error) {
+			entered <- struct{}{}
+			<-release
+			sweepErr <- ctx.Err()
+			return TickSweep{Ran: true}, nil
+		}}
+
+	r := httptest.NewRequest(http.MethodPost, TickPath+"?wait=false", nil)
+	r.Header.Set("Authorization", "Bearer tick-secret")
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	var reply wakeReply
+	if w.Code != http.StatusAccepted || json.Unmarshal(w.Body.Bytes(), &reply) != nil || reply.Inserted == 0 {
+		t.Fatalf("a tick that does not wait answered %d %s", w.Code, w.Body.String())
+	}
+	<-entered
+
+	caller, drop := context.WithCancel(ctx)
+	r = httptest.NewRequest(http.MethodPost, TickPath, nil).WithContext(caller)
+	r.Header.Set("Authorization", "Bearer tick-secret")
+	done := make(chan struct{})
+	go func() {
+		h.ServeHTTP(httptest.NewRecorder(), r)
+		close(done)
+	}()
+	<-entered
+	drop()
+	close(release)
+	<-done
+	for range 2 {
+		if err := <-sweepErr; err != nil {
+			t.Fatalf("the sweeps stopped with the caller: %v", err)
+		}
+	}
+}

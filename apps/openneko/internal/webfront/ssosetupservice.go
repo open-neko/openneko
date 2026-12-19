@@ -608,7 +608,7 @@ func (a *API) refreshScalekitCredential(ctx context.Context, current *scalekitOp
 	if clientSecret != "" {
 		form.Set("client_secret", clientSecret)
 	}
-	reqCtx, cancel := context.WithTimeout(ctx, scalekitHTTPTimeout)
+	reqCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), scalekitHTTPTimeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(reqCtx, http.MethodPost, tokenEndpoint, strings.NewReader(form.Encode()))
 	if err != nil {

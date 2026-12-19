@@ -800,7 +800,7 @@ resource tick 'Microsoft.App/jobs@2024-03-01' = {
             }
             {
               name: 'TICK_URL'
-              value: '${appUrl}/internal/tick'
+              value: '${appUrl}/internal/tick?wait=false'
             }
           ]
         }

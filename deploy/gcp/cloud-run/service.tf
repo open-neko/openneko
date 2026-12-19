@@ -523,7 +523,7 @@ resource "google_cloud_scheduler_job" "tick" {
 
   http_target {
     http_method = "POST"
-    uri         = "${local.run_url}/internal/tick?max_seconds=3300"
+    uri         = "${local.run_url}/internal/tick?max_seconds=${var.tick_max_seconds}"
     headers = {
       Authorization = "Bearer ${random_password.tick_token.result}"
     }

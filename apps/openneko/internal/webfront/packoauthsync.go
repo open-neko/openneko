@@ -15,8 +15,9 @@ import (
 )
 
 const (
-	packOAuthRefreshEvery  = time.Minute
-	packOAuthRefreshMargin = 5 * time.Minute
+	packOAuthRefreshEvery   = time.Minute
+	packOAuthRefreshMargin  = 5 * time.Minute
+	packOAuthRefreshTimeout = 30 * time.Second
 )
 
 func (a *API) installedPackInstall(ctx context.Context, orgID, packID string) (*packInstallRow, error) {
@@ -292,7 +293,9 @@ func (a *API) refreshPackOAuthConnection(ctx context.Context, row *packInstallRo
 		if s, ok := section[oauthStateKey(c.Key, "SCOPES")]; ok {
 			scopes = strings.Fields(s)
 		}
-		tokens, err := refreshPackToken(ctx, p.connection(), clientID, clientSecret, refreshToken, scopes)
+		refreshCtx, cancelRefresh := context.WithTimeout(context.WithoutCancel(ctx), packOAuthRefreshTimeout)
+		tokens, err := refreshPackToken(refreshCtx, p.connection(), clientID, clientSecret, refreshToken, scopes)
+		cancelRefresh()
 		if err != nil {
 			return false, err
 		}

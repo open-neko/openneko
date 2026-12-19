@@ -15,9 +15,11 @@ import (
 )
 
 const (
-	WakePath       = "/internal/jobs/wake"
-	wakeDefault    = 50 * time.Second
-	wakeMaxSeconds = 300
+	WakePath          = "/internal/jobs/wake"
+	wakeDefault       = 50 * time.Second
+	wakeMaxSeconds    = 300
+	tickInsertTimeout = 30 * time.Second
+	tickSweepTimeout  = 5 * time.Minute
 )
 
 // Wake answers WakePath for an outside scheduler, so the jobs of a web that
@@ -30,12 +32,14 @@ type Wake struct {
 	// JobsOn is true when this web runs the jobs; a call then only inserts
 	// the due cron jobs.
 	JobsOn bool
-	// Sweep, when set, runs before the jobs on each call.
+	// Sweep, when set, makes the call a tick: it adds the due jobs, then runs
+	// the sweeps and the queue. With ?wait=false a tick answers at once and
+	// does the sweeps and the queue after the answer.
 	Sweep func(context.Context, time.Time) (TickSweep, error)
 	// MaxSeconds bounds max_seconds; 0 means 300.
 	MaxSeconds int
-	// Stop ends the running calls when web stops; their jobs go back to
-	// the queue.
+	// Stop ends the queue work of a tick when web stops; the running jobs
+	// go back to the queue.
 	Stop context.Context
 }
 
@@ -69,30 +73,76 @@ func (h *Wake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		limit = time.Duration(n) * time.Second
 	}
-	ctx := r.Context()
-	if h.Stop != nil {
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithCancel(ctx)
-		defer cancel()
-		defer context.AfterFunc(h.Stop, cancel)()
-	}
-	var reply wakeReply
-	if h.Sweep != nil {
-		sweep, err := h.Sweep(ctx, time.Now())
+	if h.Sweep == nil {
+		res, err := h.Queue.Wake(r.Context(), limit, !h.JobsOn)
 		if err != nil {
-			log.Printf("[jobs-wake] sweep: %v", err)
+			log.Printf("[jobs-wake] %v", err)
 			writeJSON(w, http.StatusInternalServerError, "the wake call failed")
 			return
 		}
-		reply.Sweep = &sweep
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(wakeReply{WakeResult: res})
+		return
 	}
-	res, err := h.Queue.Wake(ctx, limit, !h.JobsOn)
-	if err != nil && (h.Stop == nil || h.Stop.Err() == nil) {
+	now := time.Now()
+	insertCtx, cancelInsert := context.WithTimeout(context.WithoutCancel(r.Context()), tickInsertTimeout)
+	inserted, err := h.Queue.InsertDue(insertCtx, now)
+	cancelInsert()
+	if err != nil {
 		log.Printf("[jobs-wake] %v", err)
 		writeJSON(w, http.StatusInternalServerError, "the wake call failed")
 		return
 	}
+	if r.URL.Query().Get("wait") == "false" {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusAccepted)
+		_ = json.NewEncoder(w).Encode(wakeReply{WakeResult: jobs.WakeResult{Inserted: inserted}})
+		go h.after(now, limit)
+		return
+	}
+	reply := wakeReply{}
+	sweep := h.sweep(r.Context(), now)
+	reply.Sweep = &sweep
+	res := jobs.WakeResult{}
+	if !h.JobsOn {
+		if res, err = h.Queue.Drain(r.Context(), h.stop(), limit); err != nil {
+			log.Printf("[jobs-wake] %v", err)
+			writeJSON(w, http.StatusInternalServerError, "the wake call failed")
+			return
+		}
+	}
+	res.Inserted = inserted
 	reply.WakeResult = res
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(reply)
+}
+
+// sweep runs the sweeps on a context of their own, so that a caller who
+// stops waiting does not stop a token refresh midway.
+func (h *Wake) sweep(parent context.Context, now time.Time) TickSweep {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(parent), tickSweepTimeout)
+	defer cancel()
+	out, err := h.Sweep(ctx, now)
+	if err != nil {
+		log.Printf("[jobs-wake] sweep: %v", err)
+		out.Errors = append(out.Errors, "sweeps")
+	}
+	return out
+}
+
+// after does the work of a call that got its answer at once.
+func (h *Wake) after(now time.Time, limit time.Duration) {
+	h.sweep(context.Background(), now)
+	if !h.JobsOn {
+		if _, err := h.Queue.Drain(context.Background(), h.stop(), limit); err != nil {
+			log.Printf("[jobs-wake] %v", err)
+		}
+	}
+}
+
+func (h *Wake) stop() context.Context {
+	if h.Stop != nil {
+		return h.Stop
+	}
+	return context.Background()
 }

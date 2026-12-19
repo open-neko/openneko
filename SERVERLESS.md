@@ -118,19 +118,33 @@ Authorization: Bearer <OPENNEKO_JOBS_WAKE_TOKEN>
 
 One call does this once:
 
-1. It cancels runs that a stopped container left open.
-2. It refreshes the pack sign-in tokens that end soon.
-3. It sends again the chat app messages that did not go through, and it
-   removes old message records.
-4. In shared mode, at most once an hour on each copy, it removes old content
-   from the state bucket (see "The stores").
-5. It adds the due scheduled jobs: routines, bot goals, workflow schedules
+1. It adds the due scheduled jobs: routines, bot goals, workflow schedules
    and watchers.
-6. With `OPENNEKO_WEB_JOBS=false`, it works the queue until the queue is
+2. It cancels runs that a stopped container left open.
+3. It refreshes the pack sign-in tokens that end soon.
+4. It sends again the chat app messages that did not go through, and it
+   removes old message records.
+5. In shared mode, at most once an hour on each copy, it removes old content
+   from the state bucket (see "The stores").
+6. Once a day, it checks for a new OpenNeko release.
+7. With `OPENNEKO_WEB_JOBS=false`, it works the queue until the queue is
    empty, or until `max_seconds` passes (at most 3540).
 
+Steps 2 to 6 run on a time limit of their own. A caller that stops waiting
+does not stop them, so a token refresh never stops halfway.
+
+Add `wait=false` to get the answer at once, after step 1. Web then does
+steps 2 to 7 after the answer. Use it when the scheduler waits only a few
+seconds (the AWS and Azure templates). Without it, the call stays open
+until the work ends; use that where the open call keeps the copy running.
+
+When the caller of a waiting call goes away during step 7, the jobs that
+run go on until they end or `max_seconds` passes, and no new job starts.
+When web stops, the running jobs go back to the queue, and a later call
+runs them again.
+
 Two calls at the same time are safe: a database lock lets one call do steps
-1 to 4, and the queue gives each job to one copy. A missed call is safe: the
+2 to 6, and the queue gives each job to one copy. A missed call is safe: the
 next call does the work that is due.
 
 `GET /readyz` answers 200 when web reaches its database and is not stopping.
@@ -269,7 +283,8 @@ A long agent run goes on after its request ends. All features work.
 **Scale to zero (Cloud Run only: cheap).** Min 0, the processor on only
 during requests, request time limit 60 minutes. Set
 `OPENNEKO_SCHEDULER=external` and `OPENNEKO_WEB_JOBS=false`, and call the
-tick with `max_seconds=3300`. A chat answer goes on only while a request is
+tick with `max_seconds=1740`. Cloud Scheduler stops an HTTP call at 1800
+seconds, so keep `max_seconds` at 1740 or less. A chat answer goes on only while a request is
 open on that copy. Slack messages, data change triggers and the knowledge
 refresh do not run.
 
@@ -338,8 +353,8 @@ data service runs apart with two private ports.
 - Always on: CPU always allocated, min 1, max 1. Scale to zero: CPU only
   during requests, min 0, max 1.
 - Scheduler: Cloud Scheduler HTTP job, `* * * * *`, POST
-  `/internal/tick?max_seconds=3300`, header `Authorization: Bearer <token>`,
-  attempt deadline 30 minutes.
+  `/internal/tick?max_seconds=1740`, attempt deadline 1800 seconds (the
+  most that Cloud Scheduler allows).
 - Secrets: Secret Manager for the database password, `OPENNEKO_SECRET_KEY`,
   `OPENNEKO_JOBS_WAKE_TOKEN`, the model keys and both bucket HMAC keys.
 - Database: Cloud SQL for PostgreSQL 16 with `vector`, through the Cloud SQL
@@ -375,9 +390,9 @@ WebSockets. Lambda keeps no process between calls.
   balancers.
 - Fargate does not slow the processor.
 - Scheduler: EventBridge Scheduler or a rule, `rate(1 minute)`, to an API
-  destination, POST `/internal/tick`, connection of the API key type with
-  `Authorization: Bearer <token>`. An API destination waits 5 seconds, so
-  keep `OPENNEKO_WEB_JOBS=true`.
+  destination, POST `/internal/tick?wait=false`, connection of the API key
+  type with `Authorization: Bearer <token>`. An API destination waits 5
+  seconds, so keep `OPENNEKO_WEB_JOBS=true`.
 - Secrets: Secrets Manager, given to the containers as secrets.
 - Database: RDS for PostgreSQL 16 with `vector`.
 - Buckets: S3, with the task role; no endpoint.
@@ -402,7 +417,7 @@ WebSockets. Lambda keeps no process between calls.
 - Time limit: ingress ends a request after 240 seconds, so use the always-on
   profile.
 - Scheduler: a Container Apps job with a cron trigger, `* * * * *`, that runs
-  `curl -fsS -X POST -H "Authorization: Bearer $TOKEN" https://<web>/internal/tick`.
+  `curl -fsS -X POST -H "Authorization: Bearer $TOKEN" "https://<web>/internal/tick?wait=false"`.
 - Secrets: Key Vault references in the container app secrets.
 - Database: Azure Database for PostgreSQL flexible server with `vector`.
 - Buckets: Blob Storage with `az://container/prefix`, the endpoint
@@ -462,7 +477,8 @@ and the secret key. Serve does not. The runner needs no serve-init.
   `OPENNEKO_SERVE_CREDENTIALS`, `OPENNEKO_GRAPHJIN_CONFIG`,
   `OPENNEKO_GRAPHJIN_ADDR=127.0.0.1:8081`, the files bucket and its HMAC
   key, the sandbox settings.
-- Cloud Scheduler with `max_seconds=3300` and a 30-minute deadline.
+- Cloud Scheduler with `max_seconds=1740` or less and a deadline of 1800
+  seconds. The template refuses a higher value.
 - Buckets on Cloud Storage with the endpoint `https://storage.googleapis.com`
   and region `auto`.
 
@@ -480,7 +496,8 @@ and the secret key. Serve does not. The runner needs no serve-init.
   `OPENNEKO_GRAPHJIN_CONFIG`, the files bucket, `OPENNEKO_STATE_STORE=shared`
   and the state bucket.
 - Load balancer idle timeout 3600 seconds; `stopTimeout` 30 seconds.
-- EventBridge with an API destination; keep `OPENNEKO_WEB_JOBS=true`.
+- EventBridge with an API destination to `/internal/tick?wait=false`; keep
+  `OPENNEKO_WEB_JOBS=true`.
 - Buckets on S3 with the task role.
 
 ### Azure Container Apps
@@ -490,7 +507,8 @@ and the secret key. Serve does not. The runner needs no serve-init.
 - More copies: the three container apps above, with the settings of the ECS
   list for each role.
 - Always on; termination grace period 30 seconds.
-- A Container Apps job for the tick; keep `OPENNEKO_WEB_JOBS=true`.
+- A Container Apps job for the tick with `wait=false`; keep
+  `OPENNEKO_WEB_JOBS=true`.
 - Buckets on Blob Storage with `az://`, the account endpoint, the account
   name and the account key.
 

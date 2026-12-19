@@ -1073,7 +1073,7 @@ Resources:
     Properties:
       Name: !Sub "${NamePrefix}-tick"
       ConnectionArn: !GetAtt TickConnection.Arn
-      InvocationEndpoint: !Sub "https://${DomainName}/internal/tick"
+      InvocationEndpoint: !Sub "https://${DomainName}/internal/tick?wait=false"
       HttpMethod: POST
       InvocationRateLimitPerSecond: 1
 

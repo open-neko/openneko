@@ -6,7 +6,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.50.24.23643",
-      "templateHash": "15357113351339002121"
+      "templateHash": "56470411663730374"
     }
   },
   "functions": [
@@ -871,7 +871,7 @@
                 },
                 {
                   "name": "TICK_URL",
-                  "value": "[format('{0}/internal/tick', format('https://{0}.{1}', variables('webName'), reference('environment').defaultDomain))]"
+                  "value": "[format('{0}/internal/tick?wait=false', format('https://{0}.{1}', variables('webName'), reference('environment').defaultDomain))]"
                 }
               ]
             }

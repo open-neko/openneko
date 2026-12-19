@@ -54,3 +54,14 @@ variable "deletion_protection" {
   type        = bool
   default     = true
 }
+
+variable "tick_max_seconds" {
+  description = "The most seconds that one scheduler call works the queue. Cloud Scheduler stops an HTTP call at 1800 seconds."
+  type        = number
+  default     = 1740
+
+  validation {
+    condition     = var.tick_max_seconds >= 60 && var.tick_max_seconds <= 1740
+    error_message = "Use 60 to 1740 seconds: Cloud Scheduler stops an HTTP call at 1800 seconds."
+  }
+}

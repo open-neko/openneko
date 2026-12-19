@@ -30,7 +30,7 @@ follows [SERVERLESS.md](../../SERVERLESS.md).
 - Secrets Manager secrets with generated values: the database login, the
   install secret key, the tick token, the runner secret and the data
   secret.
-- An EventBridge rule that calls `POST https://<domain>/internal/tick` each
+- An EventBridge rule that calls `POST https://<domain>/internal/tick?wait=false` each
   minute through an API destination. The connection keeps the tick token.
 - A role for each part. Web reads only `state/` in the bucket. Data reads
   `files/` and `state/`. The runner has no task role and reads only the
