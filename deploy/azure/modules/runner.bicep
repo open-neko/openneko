@@ -26,7 +26,7 @@ resource runner 'Microsoft.App/containerApps@2024-03-01' = {
     configuration: {
       activeRevisionsMode: 'Single'
       ingress: {
-        external: false
+        external: true
         transport: 'tcp'
         targetPort: 8095
         exposedPort: 8095
