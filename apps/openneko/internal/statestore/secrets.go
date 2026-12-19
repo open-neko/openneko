@@ -105,6 +105,10 @@ func (p *PGSecrets) AcceptEmpty(dir string, now time.Time) error {
 		if len(s) != 0 {
 			return nil, ErrSettingsNotEmpty
 		}
-		return secrets.Set(secrets.Store{}, signInSection, "CLEARED_AT", now.UTC().Format(time.RFC3339))
+		cleared, err := secrets.Set(secrets.Store{}, signInSection, "CLEARED_AT", now.UTC().Format(time.RFC3339))
+		if err != nil {
+			return nil, err
+		}
+		return secrets.Set(cleared, signInSection, signInChangedKey, now.UTC().Format(time.RFC3339Nano))
 	})
 }

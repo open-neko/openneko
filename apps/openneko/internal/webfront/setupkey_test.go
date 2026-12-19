@@ -10,6 +10,7 @@ import (
 	"testing/fstest"
 	"time"
 
+	"github.com/open-neko/neko/apps/openneko/internal/secrets"
 	"github.com/open-neko/neko/apps/openneko/internal/testpg"
 )
 
@@ -465,5 +466,37 @@ func TestSetupCookieEndsWhenSignInTurnsOn(t *testing.T) {
 	}
 	if w := call(f, "GET", "/api/v1/auth/session", "", withKey); w.Code != http.StatusUnauthorized {
 		t.Fatalf("the setup cookie after sign-in went on and off: %d", w.Code)
+	}
+}
+
+func TestSetupCookieEndsWhenSignInStopsForAnyReason(t *testing.T) {
+	f := setupKeyFront(t, liveScalekit, true)
+	w := enterSetupKey(f, testSetupKey, "192.0.2.1")
+	cookies := w.Result().Cookies()
+	if len(cookies) != 1 {
+		t.Fatalf("the setup key while sign-in is live: %q", w.Header().Get("Location"))
+	}
+	withKey := map[string]string{"Cookie": SetupCookie + "=" + cookies[0].Value}
+	if w := call(f, "GET", "/api/v1/admin/signin/status", "", withKey); w.Code != http.StatusOK {
+		t.Fatalf("the setup cookie: %d", w.Code)
+	}
+	before := f.Gate.Status(t.Context()).SignInStamp
+	if err := secrets.Change(f.Gate.SecretsDir, func(s secrets.Store) (secrets.Store, error) {
+		next, _ := secrets.Unset(s, signInProviderSection(scalekitPlugin), "SCALEKIT_CLIENT_SECRET")
+		return next, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	f.Gate.Reset()
+	status := f.Gate.Status(t.Context())
+	if status.Live() || status.SignInStamp == "" || status.SignInStamp == before {
+		t.Fatalf("sign-in that stopped: live %v, stamp %q, before %q", status.Live(), status.SignInStamp, before)
+	}
+	if w := call(f, "GET", "/api/v1/auth/session", "", withKey); w.Code != http.StatusUnauthorized {
+		t.Fatalf("the setup cookie after sign-in stopped: %d", w.Code)
+	}
+	f.Gate.Reset()
+	if again := f.Gate.Status(t.Context()).SignInStamp; again != status.SignInStamp {
+		t.Fatalf("a second answer stamps again: %q %q", again, status.SignInStamp)
 	}
 }

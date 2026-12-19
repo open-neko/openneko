@@ -199,6 +199,49 @@ func (g *Gate) fetchProvider(ctx context.Context) (AuthStatus, error) {
 	if err != nil {
 		return AuthStatus{}, err
 	}
+	status, err := g.providerStatus(ctx, store)
+	if err != nil {
+		return status, err
+	}
+	return g.recordLive(store, status), nil
+}
+
+// recordLive stamps a sign-in change when sign-in went live or stopped since
+// the last answer, for any reason. A store that OpenNeko cannot write keeps
+// the earlier stamp.
+func (g *Gate) recordLive(store secrets.Store, status AuthStatus) AuthStatus {
+	if (store[signInSectionName][signInLiveKey] == "on") == status.Live() {
+		return status
+	}
+	stamp := status.SignInStamp
+	err := secrets.Change(g.SecretsDir, func(current secrets.Store) (secrets.Store, error) {
+		if (current[signInSectionName][signInLiveKey] == "on") == status.Live() {
+			stamp = current[signInSectionName][signInChangedKey]
+			return nil, nil
+		}
+		next := current
+		if status.Live() {
+			var err error
+			if next, err = secrets.Set(current, signInSectionName, signInLiveKey, "on"); err != nil {
+				return nil, err
+			}
+		} else {
+			next, _ = secrets.Unset(current, signInSectionName, signInLiveKey)
+		}
+		next, err := markSignInChanged(next)
+		if err != nil {
+			return nil, err
+		}
+		stamp = next[signInSectionName][signInChangedKey]
+		return next, nil
+	})
+	if err == nil {
+		status.SignInStamp = stamp
+	}
+	return status
+}
+
+func (g *Gate) providerStatus(ctx context.Context, store secrets.Store) (AuthStatus, error) {
 	stamp := store[signInSectionName][signInChangedKey]
 	id := store[signInSectionName]["PROVIDER"]
 	spec, ok := signInProviders[id]
@@ -276,7 +319,10 @@ func (g *Gate) fetchProvider(ctx context.Context) (AuthStatus, error) {
 	return AuthStatus{Pending: raw, SignInStamp: stamp}, nil
 }
 
-const signInChangedKey = "CHANGED_AT"
+const (
+	signInChangedKey = "CHANGED_AT"
+	signInLiveKey    = "LIVE"
+)
 
 // markSignInChanged stamps a change of the sign-in settings. A setup cookie
 // from before the stamp stops working.

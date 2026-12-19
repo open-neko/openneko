@@ -35,6 +35,9 @@ func TestReplaceWritesOverTheSharedStoresWhole(t *testing.T) {
 	if err := setValue(secrets.FileBackend{}, dir, "channel.new", "TOKEN", "new-token"); err != nil {
 		t.Fatal(err)
 	}
+	if err := setValue(secrets.FileBackend{}, dir, "signin", "CHANGED_AT", "2020-01-01T00:00:00Z"); err != nil {
+		t.Fatal(err)
+	}
 	writeFile(t, root, "org/memory/new.md", "new\n", 0o644)
 	shared := &Shared{Secrets: &PGSecrets{Pool: pool}, Folders: &Folders{Pool: pool, Store: bucket, List: []Folder{{Name: "agents", Root: root}}}}
 	if _, err := shared.CopyLocal(ctx, dir, CopyOptions{Replace: true}); err != nil {
@@ -63,6 +66,9 @@ func TestReplaceWritesOverTheSharedStoresWhole(t *testing.T) {
 	store, err := secrets.ReadVia(&PGSecrets{Pool: pool}, t.TempDir())
 	if err != nil || store["channel.new"]["TOKEN"] != "new-token" || store["channel.old"] != nil {
 		t.Fatalf("the settings after the replace: %v %v", store, err)
+	}
+	if stamp := store["signin"]["CHANGED_AT"]; stamp == "" || stamp == "2020-01-01T00:00:00Z" {
+		t.Fatalf("the sign-in stamp after the replace: %q", stamp)
 	}
 
 	t.Setenv(config.SecretKeyEnv, "another-key")
@@ -153,7 +159,7 @@ func TestAcceptEmptyEndsTheLockOfEmptySettings(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, err := secrets.ReadVia(store, t.TempDir())
-	if err != nil || len(got) != 1 || got["signin"]["CLEARED_AT"] == "" || got["signin"]["PROVIDER"] != "" {
+	if err != nil || len(got) != 1 || got["signin"]["CLEARED_AT"] == "" || got["signin"]["CHANGED_AT"] == "" || got["signin"]["PROVIDER"] != "" {
 		t.Fatalf("after accept-empty: %v %v", got, err)
 	}
 }

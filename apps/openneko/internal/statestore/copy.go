@@ -9,6 +9,7 @@ import (
 	"maps"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -25,8 +26,9 @@ var ErrNoLocalSettings = errors.New("this install has no saved settings in secre
 var ErrSignInOff = errors.New("the shared install has sign-in on and this install has none, so --replace would turn sign-in off: other computers would then need the setup key, and anyone on this computer would act as the administrator; set up the same sign-in on this install first, or add --allow-sign-in-off")
 
 const (
-	signInSection = "signin"
-	signInKey     = "PROVIDER"
+	signInSection    = "signin"
+	signInKey        = "PROVIDER"
+	signInChangedKey = "CHANGED_AT"
 )
 
 // CopyOptions controls CopyLocal. Report gets each line of the plan of a
@@ -116,6 +118,14 @@ func (s *Shared) CopyLocal(ctx context.Context, dir string, opts CopyOptions) (C
 			for _, line := range replacePlan(shared, local, from, to) {
 				opts.Report(line)
 			}
+		}
+	}
+	if raw != nil {
+		if local, err = secrets.Set(local, signInSection, signInChangedKey, time.Now().UTC().Format(time.RFC3339Nano)); err != nil {
+			return out, err
+		}
+		if raw, err = secrets.Render(local, dir, raw); err != nil {
+			return out, err
 		}
 	}
 	files := map[string][]change{}
