@@ -88,14 +88,14 @@ func startSharedState(ctx context.Context, pool *pgxpool.Pool, guard *statestore
 }
 
 // startLocalGuard refuses a local start on a database that marks the
-// install as shared. When the database does not answer yet, web starts as
-// before, and the guard asks again until the database answers.
+// install as shared. When the database does not answer yet, web starts with
+// the local settings, and the guard asks again until the database answers.
 func startLocalGuard(ctx context.Context, guard *statestore.LocalGuard, out io.Writer) error {
 	err := checkGuard(ctx, guard)
 	if err == nil || errors.Is(err, statestore.ErrMarkedShared) {
 		return err
 	}
-	fmt.Fprintf(out, "openneko web: the state store mode check did not run: %v; the sign-in gate stays closed until the database answers\n", err)
+	fmt.Fprintf(out, "openneko web: the state store mode check did not run: %v; web uses the local settings and asks the database again until it answers\n", err)
 	go func() {
 		t := time.NewTicker(stateSyncEvery)
 		defer t.Stop()

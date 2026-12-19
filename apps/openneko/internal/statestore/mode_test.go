@@ -2,8 +2,15 @@ package statestore
 
 import (
 	"context"
+	"errors"
+	"net"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/open-neko/neko/apps/openneko/internal/config"
 	"github.com/open-neko/neko/apps/openneko/internal/testpg"
@@ -51,5 +58,48 @@ func TestSharedStartRefusesSettingsThatTheKeyCannotOpen(t *testing.T) {
 	}
 	if strings.Contains(err.Error(), "planted-token") {
 		t.Fatal("the error names a secret")
+	}
+}
+
+func TestLocalGuardRunsOneCheckAndStopsAtItsTimeout(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	var accepted atomic.Int32
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			accepted.Add(1)
+			defer c.Close()
+		}
+	}()
+	pool, err := pgxpool.New(context.Background(), "postgres://neko:secret@"+ln.Addr().String()+"/neko?sslmode=disable")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	g := &LocalGuard{Pool: pool, Getenv: func(string) string { return "" }}
+	start := time.Now()
+	var wg sync.WaitGroup
+	for range 10 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if err := g.Check(context.Background()); err == nil || errors.Is(err, ErrMarkedShared) {
+				t.Errorf("a database that does not answer: %v", err)
+			}
+		}()
+	}
+	wg.Wait()
+	if elapsed := time.Since(start); elapsed > localCheckTimeout+2*time.Second {
+		t.Errorf("ten checks took %v", elapsed)
+	}
+	if n := accepted.Load(); n != 1 {
+		t.Errorf("%d connections, want one check at a time", n)
 	}
 }
