@@ -19,7 +19,7 @@ inside OpenNeko.
 
 Built-in packs install in one click from Admin, Settings, Packs. Installation registers the included definition without contacting external services or requiring credentials. The installed pack then exposes fields from `inputs`, `secrets`, and `oauth`. Reviewing and applying those settings activates its artifacts through the existing lifecycle. Until then, readiness reports that configuration is required. Uploaded packs retain the archive review and installation flow.
 
-An optional `management: { label, path }` declaration links to an existing local operational screen once configuration is applied. Ordinary configuration and OAuth setup always use the shared renderer.
+An optional `management: { label, page }` declaration names a page file in the pack, such as `page.yaml`. OpenNeko shows that page under the label once configuration is applied. Ordinary configuration and OAuth setup always use the shared renderer.
 
 ## Pack-owned connection screens
 
