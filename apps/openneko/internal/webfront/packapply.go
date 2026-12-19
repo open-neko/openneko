@@ -336,18 +336,9 @@ func (p *packApplyRun) run(ctx context.Context) (*jsObj, error) {
 	}
 	configChanged := true
 	if prior != nil {
-		normalized, err := resolvePackInputs(bundle, priorInputs)
-		if err != nil {
+		if configChanged, err = packConfigChanged(bundle, priorInputs, inputs, priorRuntime, runtime); err != nil {
 			return nil, err
 		}
-		h1, err1 := packs.CanonicalHash(plainJSON(normalized))
-		h2, err2 := packs.CanonicalHash(plainJSON(inputs))
-		h3, err3 := packs.CanonicalHash(plainJSON(priorRuntime))
-		h4, err4 := packs.CanonicalHash(plainJSON(runtime))
-		if err := errors.Join(err1, err2, err3, err4); err != nil {
-			return nil, err
-		}
-		configChanged = h1 != h2 || h3 != h4
 	}
 	if prior != nil && prior.Status == "installed" && prior.Version == bundle.Manifest.Metadata.Version &&
 		prior.ManifestHash == bundle.ManifestHash && allNoop && !configChanged && !secretsChanged {
@@ -1239,4 +1230,22 @@ func (p *packApplyRun) fail(ctx context.Context, cause error) {
 func packArtifactMetadata(bundle *packs.Bundle, art packs.Artifact, bindings map[string]string, target string) string {
 	return packJSON(map[string]any{"path": art.Path, "materializedTarget": target,
 		"locator": boundPackLocator(bundle, art, bindings), "borrowedSource": bindings[art.Key] != "", "stateHashVersion": 1})
+}
+
+// packConfigChanged tells whether a configure changes the inputs or the
+// runtime state. A prior configuration that does not resolve, such as the
+// empty one of a definition install, counts as a change.
+func packConfigChanged(bundle *packs.Bundle, priorInputs, inputs, priorRuntime, runtime *jsObj) (bool, error) {
+	normalized, err := resolvePackInputs(bundle, priorInputs)
+	if err != nil {
+		return true, nil
+	}
+	h1, err1 := packs.CanonicalHash(plainJSON(normalized))
+	h2, err2 := packs.CanonicalHash(plainJSON(inputs))
+	h3, err3 := packs.CanonicalHash(plainJSON(priorRuntime))
+	h4, err4 := packs.CanonicalHash(plainJSON(runtime))
+	if err := errors.Join(err1, err2, err3, err4); err != nil {
+		return false, err
+	}
+	return h1 != h2 || h3 != h4, nil
 }

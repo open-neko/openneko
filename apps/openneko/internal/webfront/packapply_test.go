@@ -340,3 +340,22 @@ outputContract:
 		t.Errorf("after a re-apply that sets the workflow off: description,enabled,pause cleared = %s", got)
 	}
 }
+
+func TestPackConfigChangedAfterDefinitionInstall(t *testing.T) {
+	bundle := magentoTestBundle(t)
+	given := &jsObj{vals: map[string]any{}}
+	for k, v := range map[string]any{"magento.base_url": "http://localhost:8081", "database.host": "127.0.0.1", "database.name": "magento"} {
+		given.set(k, v)
+	}
+	inputs, err := resolvePackInputs(bundle, given)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runtime := &jsObj{vals: map[string]any{}}
+	if changed, err := packConfigChanged(bundle, &jsObj{vals: map[string]any{}}, inputs, nil, runtime); err != nil || !changed {
+		t.Errorf("empty prior configuration: changed %v, error %v", changed, err)
+	}
+	if changed, err := packConfigChanged(bundle, given, inputs, runtime, runtime); err != nil || changed {
+		t.Errorf("same configuration: changed %v, error %v", changed, err)
+	}
+}
