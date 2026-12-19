@@ -146,8 +146,7 @@ type changesetDefinition struct {
 	} `json:"adapter"`
 }
 
-// role is the general adapter kind. Rows stored before the general names
-// still carry the old names.
+// role is the general adapter kind.
 func (d *changesetDefinition) role() string {
 	return adapterRole(d.Adapter.Kind, len(d.Adapter.Operations))
 }

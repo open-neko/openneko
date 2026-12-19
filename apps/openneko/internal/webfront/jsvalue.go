@@ -466,15 +466,6 @@ func jsNumberValue(v any) any {
 	return n
 }
 
-func mapKeysOf(m map[string]any) []string {
-	keys := make([]string, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
-	}
-	slices.Sort(keys)
-	return keys
-}
-
 func cmpOr(v, fallback string) string {
 	if v == "" {
 		return fallback

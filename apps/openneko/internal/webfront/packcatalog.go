@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -278,8 +277,6 @@ func inspectPack(orgID, packID, version string) (*packInspection, error) {
 	return out, nil
 }
 
-var operatorReason = regexp.MustCompile(`^operator:([^:]+):(.*)$`)
-
 func isoMillis(t time.Time) string { return t.UTC().Format("2006-01-02T15:04:05.000Z") }
 
 // packStatus is PackService.status(); nil when the org never installed it.
@@ -309,6 +306,7 @@ func (a *API) packStatus(ctx context.Context, orgID, packID string) (*jsObj, err
 	if packTruthy(cfg.vals["_definitionOnly"]) {
 		readiness.set("setup", readinessEntry("blocked", "configuration_required"))
 	}
+	gates := packCapabilities(orgID, packID, version)
 	rows, err := a.DB.Query(ctx, `select readiness, readiness_reason from pack_artifact where pack_install_id = $1`, id)
 	if err != nil {
 		return nil, err
@@ -320,15 +318,23 @@ func (a *API) packStatus(ctx context.Context, orgID, packID string) (*jsObj, err
 			rows.Close()
 			return nil, err
 		}
-		if reason == nil || !strings.HasPrefix(*reason, "operator:") {
+		if reason == nil {
 			continue
 		}
-		capability, why := "operator", strings.TrimPrefix(*reason, "operator:")
-		if m := operatorReason.FindStringSubmatch(*reason); m != nil {
-			capability, why = m[1], m[2]
+		gate, rest, _ := strings.Cut(*reason, ":")
+		if !gates[gate] || rest == "" {
+			continue
+		}
+		capability, why := gate, rest
+		if part, after, ok := strings.Cut(rest, ":"); ok {
+			capability, why = part, after
 		}
 		if _, ok := readiness.vals[capability]; !ok || state == "blocked" {
-			readiness.set(capability, readinessEntry(state, why))
+			entry := readinessEntry(state, why)
+			if capability == gate {
+				entry.set("optional", true)
+			}
+			readiness.set(capability, entry)
 		}
 	}
 	rows.Close()
@@ -343,11 +349,14 @@ func (a *API) packStatus(ctx context.Context, orgID, packID string) (*jsObj, err
 			if _, ok := readiness.vals[capability]; ok {
 				continue
 			}
+			entry := readinessEntry("blocked", "pack_not_active")
 			if status == "installed" {
-				readiness.set(capability, readinessEntry("ready", nil))
-			} else {
-				readiness.set(capability, readinessEntry("blocked", "pack_not_active"))
+				entry = readinessEntry("ready", nil)
 			}
+			if gates[capability] {
+				entry.set("optional", true)
+			}
+			readiness.set(capability, entry)
 		}
 	}
 	inputs := &jsObj{vals: map[string]any{}}
@@ -405,6 +414,28 @@ func (a *API) packStatus(ctx context.Context, orgID, packID string) (*jsObj, err
 	}
 	out.set("configuration", configuration)
 	return out, nil
+}
+
+// packCapabilities are the gate names and the action readiness capabilities
+// that a pack declares. A readiness reason "capability:part:reason" names one.
+func packCapabilities(orgID, packID, version string) map[string]bool {
+	out := map[string]bool{}
+	bundle, err := packBundle(orgID, packID, version)
+	if err != nil {
+		return out
+	}
+	if bundle.Probes != nil {
+		for _, g := range bundle.Probes.Gates {
+			out[g.Name] = true
+		}
+	}
+	for _, art := range bundle.Artifacts {
+		readiness, _ := art.Record()["readiness"].(map[string]any)
+		if capability := packStringOr(readiness["capability"]); art.Kind == packs.KindAction && capability != "" {
+			out[capability] = true
+		}
+	}
+	return out
 }
 
 func readinessEntry(status string, reason any) *jsObj {
@@ -491,11 +522,4 @@ func packStringOr(v any) string {
 		return ""
 	}
 	return packString(v)
-}
-
-func packConfigText(v any, fallback string) string {
-	if v == nil {
-		return fallback
-	}
-	return jsTemplate(jsValueOf(v))
 }

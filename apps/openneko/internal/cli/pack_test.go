@@ -194,9 +194,9 @@ func TestPackInstallUsesSecretRefsAndConciseOutput(t *testing.T) {
 			return
 		}
 		applies++
-		_, _ = io.WriteString(w, `{"packId":"magento","version":"0.1.0","status":"installed","readiness":{"analytics":{"status":"ready","reason":null},"operator":{"status":"blocked","reason":"graphjin_version_unsupported"}},"installedAt":"2026-08-20T00:00:00Z","lastError":null}`)
+		_, _ = io.WriteString(w, `{"packId":"magento","version":"0.1.0","status":"installed","readiness":{"analytics":{"status":"ready","reason":null},"operator":{"status":"blocked","reason":"graphjin_version_unsupported","optional":true}},"installedAt":"2026-08-20T00:00:00Z","lastError":null}`)
 	}), "install", "magento",
-		"--non-interactive", "--yes",
+		"--yes",
 		"--input", "magento.base_url=https://store.example.com",
 		"--input", "database.host=mariadb",
 		"--input", "database.name=magento",
@@ -229,7 +229,6 @@ func TestPackInstallNonInteractiveRequiresApproval(t *testing.T) {
 			t.Fatalf("request should not be sent: %s %s", r.Method, r.URL.Path)
 		}
 	}), "install", "magento",
-		"--non-interactive",
 		"--input", "magento.base_url=https://store.example.com",
 		"--input", "database.host=mariadb",
 		"--input", "database.name=magento",
@@ -323,7 +322,7 @@ func TestPackConfigureUsesStoredReferences(t *testing.T) {
 			return
 		}
 		applies++
-		_, _ = io.WriteString(w, `{"packId":"magento","version":"0.1.0","status":"installed","readiness":{"analytics":{"status":"ready","reason":null},"operator":{"status":"blocked","reason":"graphjin_version_unsupported"}}}`)
+		_, _ = io.WriteString(w, `{"packId":"magento","version":"0.1.0","status":"installed","readiness":{"analytics":{"status":"ready","reason":null},"operator":{"status":"blocked","reason":"graphjin_version_unsupported","optional":true}}}`)
 	}), "configure", "magento", "--yes", "--secret-ref", "magento.integration_token=MAGENTO_TOKEN")
 	if err != nil || applies != 1 {
 		t.Fatalf("configure failed after %d applies: %v", applies, err)
@@ -417,7 +416,7 @@ func TestPackCommandsNeedNoWorker(t *testing.T) {
 func TestPackStatusUsesDeclaredReadinessHints(t *testing.T) {
 	var response packStatusResponse
 	if err := json.Unmarshal([]byte(`{"packId":"shop","version":"1.0.0","status":"installed",
-		"readiness":{"operator":{"status":"blocked","reason":"token_missing"},"catalog":{"status":"blocked","reason":"graphjin_version_unsupported"}},
+		"readiness":{"operator":{"status":"blocked","reason":"token_missing","optional":true},"catalog":{"status":"blocked","reason":"graphjin_version_unsupported"}},
 		"readinessHints":{"token_missing":"add a store token to enable them"}}`), &response); err != nil {
 		t.Fatal(err)
 	}

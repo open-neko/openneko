@@ -3,6 +3,7 @@ package webfront
 import (
 	"archive/zip"
 	"bytes"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -246,7 +247,7 @@ func TestPackStatus(t *testing.T) {
 		('00000000-0000-0000-0000-000000000002', 'org', 'action', 'action.d', 'd', 'h', 'h', 'ready', 'not an operator reason')`)
 	w := call(f, "GET", "/api/v1/admin/packs/slack/status", "", admin)
 	want := `{"packId":"slack","version":"0.2.0","status":"installed","readiness":{"orders":{"status":"blocked","reason":"oauth_not_connected"},` +
-		`"operator":{"status":"blocked","reason":"plain"},"messaging":{"status":"ready","reason":null}},"installedAt":"2026-11-14T10:00:00.500Z",` +
+		`"operator":{"status":"blocked","reason":"plain","optional":true},"messaging":{"status":"ready","reason":null}},"installedAt":"2026-11-14T10:00:00.500Z",` +
 		`"lastError":null,"configuration":{"required":false,"inputs":{"a":1,"slack.channel":"#ops"},"dataSourceId":"ds-1","sourceBindings":{"db":"warehouse"}}}`
 	if w.Code != 200 || w.Body.String() != want {
 		t.Errorf("status:\n got %d %s\nwant %s", w.Code, w.Body.String(), want)
@@ -277,5 +278,40 @@ func TestBuiltinPacksRootFindsTheReleasePacks(t *testing.T) {
 	}
 	if got := builtinPacksRoot(exe, wd, false); got != packsDir {
 		t.Fatalf("release packs: got %s, want %s", got, packsDir)
+	}
+}
+
+func TestPackStatusReadsAnyDeclaredGate(t *testing.T) {
+	f, _, admin := packCatalogFront(t)
+	packsDir := t.TempDir()
+	root := filepath.Join(packsDir, "magento")
+	if err := os.CopyFS(root, os.DirFS(filepath.Join("..", "..", "..", "..", "packs", "magento"))); err != nil {
+		t.Fatal(err)
+	}
+	err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".yaml") {
+			return err
+		}
+		raw, _ := os.ReadFile(path)
+		text := strings.ReplaceAll(strings.ReplaceAll(string(raw), "capability: operator", "capability: writer"), "  - name: operator\n", "  - name: writer\n")
+		return os.WriteFile(path, []byte(text), 0o644)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := packs.LoadBundle(root); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("OPENNEKO_PACKS_DIR", packsDir)
+	seed(t, f.API.DB, `insert into pack_install (id, org_id, pack_id, version, status, manifest_hash, installed_at, config)
+		values ('00000000-0000-0000-0000-000000000003', 'org', 'magento', '0.4.0', 'installed', 'h', now(), '{}')`)
+	seed(t, f.API.DB, `insert into pack_artifact (pack_install_id, org_id, artifact_kind, artifact_key, target_ref, desired_hash, last_applied_hash, readiness, readiness_reason)
+		values ('00000000-0000-0000-0000-000000000003', 'org', 'action', 'action.a', 'a', 'h', 'h', 'blocked', 'writer:catalog:acl_missing'),
+		('00000000-0000-0000-0000-000000000003', 'org', 'source', 'source.b', 'b', 'h', 'h', 'blocked', 'writer:writer:acl_missing')`)
+	w := call(f, "GET", "/api/v1/admin/packs/magento/status", "", admin)
+	readiness, _ := decode(t, w)["readiness"].(map[string]any)
+	if fmt.Sprint(readiness["catalog"]) != "map[reason:acl_missing status:blocked]" ||
+		fmt.Sprint(readiness["writer"]) != "map[optional:true reason:acl_missing status:blocked]" {
+		t.Errorf("readiness: %v", readiness)
 	}
 }

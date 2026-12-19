@@ -26,16 +26,13 @@ type packListEntry struct {
 }
 
 type packStatusResponse struct {
-	PackID    string `json:"packId"`
-	Version   string `json:"version"`
-	Status    string `json:"status"`
-	Readiness map[string]struct {
-		Status string  `json:"status"`
-		Reason *string `json:"reason"`
-	} `json:"readiness"`
-	ReadinessHints map[string]string `json:"readinessHints"`
-	InstalledAt    *string           `json:"installedAt"`
-	LastError      *string           `json:"lastError"`
+	PackID         string                        `json:"packId"`
+	Version        string                        `json:"version"`
+	Status         string                        `json:"status"`
+	Readiness      map[string]packReadinessEntry `json:"readiness"`
+	ReadinessHints map[string]string             `json:"readinessHints"`
+	InstalledAt    *string                       `json:"installedAt"`
+	LastError      *string                       `json:"lastError"`
 }
 
 type packDoctorResponse struct {
@@ -101,7 +98,7 @@ func newPackManageCmd() *cobra.Command {
 			writePackStatus(cmd.OutOrStdout(), status)
 			fmt.Fprintln(cmd.OutOrStdout(), "Health checks:")
 			for _, check := range doctor.Checks {
-				fmt.Fprintf(cmd.OutOrStdout(), "  %s: %s — %s\n", packCapabilityLabel(check.ID), check.Status, check.Detail)
+				fmt.Fprintf(cmd.OutOrStdout(), "  %s: %s — %s\n", packCheckLabel(check.ID, check.Status), check.Status, check.Detail)
 			}
 			fmt.Fprintln(cmd.OutOrStdout(), "Common tasks:")
 			fmt.Fprintf(cmd.OutOrStdout(), "  Recheck connection: openneko pack doctor %s\n", packID)
@@ -136,7 +133,7 @@ func newPackDoctorCmd() *cobra.Command {
 			}
 			fmt.Fprintf(cmd.OutOrStdout(), "%s: %s\n", response.PackID, response.Status)
 			for _, check := range response.Checks {
-				fmt.Fprintf(cmd.OutOrStdout(), "  %s: %s — %s\n", packCapabilityLabel(check.ID), check.Status, check.Detail)
+				fmt.Fprintf(cmd.OutOrStdout(), "  %s: %s — %s\n", packCheckLabel(check.ID, check.Status), check.Status, check.Detail)
 			}
 			return nil
 		},
@@ -392,7 +389,6 @@ func newPackStatusCmd() *cobra.Command {
 func newPackInstallCmd() *cobra.Command {
 	var generic packRequestOptions
 	var output string
-	var nonInteractive bool
 	cmd := &cobra.Command{
 		Use:   "install <pack>",
 		Short: "Install every artifact in a solution pack",
@@ -404,7 +400,6 @@ func newPackInstallCmd() *cobra.Command {
 			return runReviewedPack(cmd, args[0], "install", generic, output)
 		},
 	}
-	cmd.Flags().BoolVar(&nonInteractive, "non-interactive", false, "Never prompt; fail if required configuration is missing")
 	addPackRequestFlags(cmd, &generic)
 	addPackOutputFlag(cmd, &output)
 	return cmd
@@ -428,10 +423,20 @@ func writePackStatus(out io.Writer, response packStatusResponse) {
 	}
 }
 
-func writePackReadiness(out io.Writer, readiness map[string]struct {
-	Status string  `json:"status"`
-	Reason *string `json:"reason"`
-}, hints map[string]string) {
+func packCheckLabel(id, status string) string {
+	if status == "optional" {
+		return "write actions"
+	}
+	return id
+}
+
+type packReadinessEntry struct {
+	Status   string  `json:"status"`
+	Reason   *string `json:"reason"`
+	Optional bool    `json:"optional"`
+}
+
+func writePackReadiness(out io.Writer, readiness map[string]packReadinessEntry, hints map[string]string) {
 	keys := make([]string, 0, len(readiness))
 	for key := range readiness {
 		keys = append(keys, key)
@@ -440,22 +445,19 @@ func writePackReadiness(out io.Writer, readiness map[string]struct {
 	for _, key := range keys {
 		value := readiness[key]
 		status := value.Status
-		if key == "operator" && status == "blocked" {
+		if value.Optional && status == "blocked" {
 			status = "optional"
 		}
 		reason := ""
 		if value.Reason != nil && *value.Reason != "" {
 			reason = " — " + packReadinessReason(*value.Reason, hints)
 		}
-		fmt.Fprintf(out, "  %s: %s%s\n", packCapabilityLabel(key), status, reason)
+		label := key
+		if value.Optional {
+			label = "write actions"
+		}
+		fmt.Fprintf(out, "  %s: %s%s\n", label, status, reason)
 	}
-}
-
-func packCapabilityLabel(value string) string {
-	if value == "operator" {
-		return "write actions"
-	}
-	return value
 }
 
 func packReadinessReason(reason string, hints map[string]string) string {

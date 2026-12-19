@@ -341,3 +341,10 @@ func TestMagentoLiveAcceptance(t *testing.T) {
 	out, _ := json.MarshalIndent(report, "", "  ")
 	t.Log(string(out))
 }
+
+func packConfigText(v any, fallback string) string {
+	if v == nil {
+		return fallback
+	}
+	return jsTemplate(jsValueOf(v))
+}

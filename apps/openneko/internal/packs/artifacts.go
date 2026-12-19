@@ -61,7 +61,7 @@ var (
 
 	apiActionRule = strictObj(append(baseFields,
 		req("kind", targetRef), req("description", str(1)),
-		req("readiness", strictObj(req("capability", literal("operator")), req("unavailableReasons", array(str(0), 1)))),
+		req("readiness", strictObj(req("capability", str(1)), req("unavailableReasons", array(str(0), 1)))),
 		req("inputSchema", anyRecord), opt("example", anyRecord),
 		opt("targets", strictObj(req("fields", array(matches(fieldPathRe, "invalid field path"), 1)), opt("as", enum("value", "email_domain")))),
 		req("adapter", strictObj(
@@ -103,7 +103,7 @@ var (
 	legacyKinds         = array(matches(regexp.MustCompile(`^[a-z][a-z0-9_]*$`), "must be a lowercase adapter name"), 1)
 	changesetActionRule = strictObj(append(baseFields,
 		req("kind", targetRef), req("description", str(1)), req("domain", str(1)),
-		req("readiness", strictObj(req("capability", literal("operator")), req("domain", str(1)), req("unavailableReasons", array(str(0), 1)))),
+		req("readiness", strictObj(req("capability", str(1)), req("domain", str(1)), req("unavailableReasons", array(str(0), 1)))),
 		req("inputSchema", anyRecord),
 		req("adapter", union(
 			strictObj(

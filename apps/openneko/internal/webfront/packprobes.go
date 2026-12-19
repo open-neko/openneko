@@ -470,7 +470,7 @@ func (r *packProbeRun) httpProbe(ctx context.Context, probe packs.Probe) error {
 }
 
 // probeGet follows a redirect only to the same host, to its "www." form, or
-// to a loopback address that the store names for itself. The last case asks
+// to a loopback address that the server names for itself. The last case asks
 // the first address again with the loopback host as the Host header.
 func probeGet(ctx context.Context, client *http.Client, endpoint string, header http.Header) (int, []byte, error) {
 	get := func(target, host string) (*http.Response, []byte, error) {
