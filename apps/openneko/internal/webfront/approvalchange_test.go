@@ -2,8 +2,11 @@ package webfront
 
 import (
 	"slices"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/open-neko/neko/apps/openneko/internal/testpg"
 )
 
 func TestChangesetFactsUseBusinessWords(t *testing.T) {
@@ -134,9 +137,37 @@ func TestHandoffFactsUseBusinessWords(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := buildApprovalFacts("shop.financial_handoff", payload, approvalEnv{})
+	env := approvalEnv{handoffs: map[string][]string{"shop.financial_handoff": {"online_refund"}}}
+	f := buildApprovalFacts("shop.financial_handoff", payload, env)
 	want := []string{"A person does this task for 000000077. OpenNeko changes nothing.", "Amount: " + changeMoney(500, "AED"), "Reason: Customer refund request"}
 	if f.Headline != "Hand off the online refund" || !f.Plain || len(f.Flags) != 0 || !slices.Equal(f.Lines, want) {
 		t.Errorf("handoff %+v", f)
+	}
+	for kind, env := range map[string]approvalEnv{
+		"shop.manage_catalog":    {handoffs: map[string][]string{"shop.financial_handoff": {"online_refund"}}},
+		"shop.financial_handoff": {handoffs: map[string][]string{"shop.financial_handoff": {"offline_refund"}}},
+	} {
+		if f := buildApprovalFacts(kind, payload, env); f.Plain || strings.HasPrefix(f.Headline, "Hand off") {
+			t.Errorf("%s shows a handoff card that its pack does not declare: %+v", kind, f)
+		}
+	}
+}
+
+func TestHandoffCardNeedsAnInstalledHandoffAction(t *testing.T) {
+	db := testpg.Migrated(t)
+	seedOrg(t, db)
+	seed(t, db, `insert into pack_action_definition (org_id, kind, description, definition, definition_hash, enabled) values
+		('org', 'shop.financial_handoff', 'Hand off', '{"kind":"shop.financial_handoff","adapter":{"kind":"handoff","handoffKinds":["online_refund"]}}', 'h1', true),
+		('org', 'shop.manage_catalog', 'Catalog', '{"kind":"shop.manage_catalog","adapter":{"kind":"changeset","operations":{"op":{}}}}', 'h2', true)`)
+	a := &API{DB: db}
+	payload, err := jsParse([]byte(`{"handoff_kind":"online_refund","entity_ref":"77","draft":{"amount":5},"evidence":{"total_paid":9}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f := a.approvalFactsFor(t.Context(), "org", "shop.financial_handoff", payload); f.Headline != "Hand off the online refund" {
+		t.Errorf("installed handoff: %+v", f)
+	}
+	if f := a.approvalFactsFor(t.Context(), "org", "shop.manage_catalog", payload); strings.HasPrefix(f.Headline, "Hand off") {
+		t.Errorf("a change set action shows a handoff card: %+v", f)
 	}
 }

@@ -2,6 +2,7 @@ package webfront
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"mime"
 	"net/mail"
@@ -49,6 +50,9 @@ type approvalEnv struct {
 	domains []string
 	known   func(string) bool
 	labels  map[string]string
+	// handoffs holds, for each installed handoff action, the handoff kinds
+	// that its pack declares.
+	handoffs map[string][]string
 }
 
 func (e approvalEnv) label(kind string) string {
@@ -220,7 +224,7 @@ func buildApprovalFacts(kind string, payload any, env approvalEnv) approvalFacts
 		if f, ok := changesetFacts(payload); ok {
 			return f
 		}
-		if f, ok := handoffFacts(payload); ok {
+		if f, ok := handoffFacts(payload); ok && slices.Contains(env.handoffs[kind], jsStringOrEmpty(jsGet(payload, "handoff_kind"))) {
 			return f
 		}
 	}
@@ -367,7 +371,26 @@ func (a *API) knownActionHost(ctx context.Context, orgID string) func(string) bo
 }
 
 func (a *API) approvalEnv(ctx context.Context, orgID string) approvalEnv {
-	return approvalEnv{domains: a.orgEmailDomains(ctx, orgID), known: a.knownActionHost(ctx, orgID), labels: a.packActionLabels(ctx, orgID)}
+	return approvalEnv{domains: a.orgEmailDomains(ctx, orgID), known: a.knownActionHost(ctx, orgID), labels: a.packActionLabels(ctx, orgID),
+		handoffs: a.packHandoffKinds(ctx, orgID)}
+}
+
+func (a *API) packHandoffKinds(ctx context.Context, orgID string) map[string][]string {
+	out := map[string][]string{}
+	rows, err := a.DB.Query(ctx, `select kind, definition from pack_action_definition where org_id = $1 and enabled`, orgID)
+	if err != nil {
+		return out
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var kind string
+		var raw []byte
+		var def changesetDefinition
+		if rows.Scan(&kind, &raw) == nil && json.Unmarshal(raw, &def) == nil && def.role() == adapterHandoff {
+			out[kind] = def.Adapter.HandoffKinds
+		}
+	}
+	return out
 }
 
 func (a *API) packActionLabels(ctx context.Context, orgID string) map[string]string {
