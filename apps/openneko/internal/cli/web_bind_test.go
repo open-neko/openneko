@@ -192,17 +192,41 @@ func TestWebExposedFollowsThePublishedAddressInAContainer(t *testing.T) {
 
 func TestWebReachableFollowsThePublicAddress(t *testing.T) {
 	for _, c := range []struct {
-		publicURL, appURL string
-		want              bool
+		listen, publicURL, appURL string
+		demo, want                bool
 	}{
-		{publicURL: "", want: false},
-		{publicURL: "http://localhost:3000", want: false},
-		{publicURL: "http://127.0.0.1:3000", want: false},
-		{publicURL: "https://openneko.example.com", want: true},
-		{publicURL: "http://localhost:3000", appURL: "https://vpn.example.com", want: true},
+		{listen: "127.0.0.1:3000", want: false},
+		{listen: "127.0.0.1:3000", publicURL: "http://localhost:3000", want: false},
+		{listen: "127.0.0.1:3000", publicURL: "http://127.0.0.1:3000", want: false},
+		{listen: "127.0.0.1:3000", publicURL: "https://openneko.example.com", want: true},
+		{listen: "127.0.0.1:3000", publicURL: "http://localhost:3000", appURL: "https://vpn.example.com", want: true},
+		{listen: "127.0.0.1:3000", publicURL: "https://openneko.example.com", demo: true, want: false},
+		{listen: "0.0.0.0:3000", demo: true, want: true},
 	} {
-		if got := webReachable("127.0.0.1:3000", false, "", c.publicURL, c.appURL); got != c.want {
+		if got := webReachable(c.listen, false, "", c.publicURL, c.appURL, c.demo); got != c.want {
 			t.Errorf("%+v: got %v", c, got)
+		}
+	}
+}
+
+func TestWebAccessNote(t *testing.T) {
+	if got := webAccessNote(false, true, false, ""); !strings.Contains(got, "open to anyone") || !strings.Contains(got, "administrator") {
+		t.Errorf("open demo: %q", got)
+	}
+	if got := webAccessNote(false, false, false, ""); !strings.Contains(got, "refuses requests from other computers") {
+		t.Errorf("laptop with no key: %q", got)
+	}
+	for _, c := range []struct {
+		reachable, demo, live bool
+		key                   string
+	}{
+		{reachable: true},
+		{live: true},
+		{demo: true, live: true},
+		{key: "kx7Qp2mV9sLw4Rt8Yb3Nc6Hd1Fg5Jz0Ae"},
+	} {
+		if got := webAccessNote(c.reachable, c.demo, c.live, c.key); got != "" {
+			t.Errorf("%+v: %q", c, got)
 		}
 	}
 }

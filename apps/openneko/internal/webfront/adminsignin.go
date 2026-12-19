@@ -83,7 +83,7 @@ func (a *API) adminSigninStatus(w http.ResponseWriter, r *http.Request) {
 		Users:          map[string]int{"total": total, "activeAdmins": admins},
 		SelfEmail:      self,
 		SelfNeedsEmail: self != nil && strings.HasSuffix(*self, soloEmailDomain),
-		SignInRequired: a.Gate.reachable(gate) && !gate.Unknown && !gate.Live(),
+		SignInRequired: a.Gate.InSetupWindow(r),
 	})
 }
 
@@ -223,8 +223,6 @@ func (a *API) adminSigninTest(w http.ResponseWriter, r *http.Request) {
 	sendJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
-const publicURLNeedsSignIn = "Turn on sign-in before you save an address that other computers can open. Until then, OpenNeko opens on this computer only."
-
 type publicURLSetting struct {
 	Saved       *string `json:"saved"`
 	Environment *string `json:"environment"`
@@ -280,24 +278,9 @@ func (a *API) adminPublicURLSave(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	ctx := r.Context()
-	previous, err := storedPublicURL(ctx, a.DB)
-	if err != nil {
-		a.fail(w, r, err)
-		return
-	}
 	if err := a.savePublicURL(ctx, act.OrgID, normalized); err != nil {
 		a.fail(w, r, err)
 		return
-	}
-	if a.Gate != nil && a.Gate.SetupKey == "" && ReachableURL(normalized) {
-		if status, reachable := a.Gate.reachableStatus(ctx); reachable && !status.Live() {
-			if err := a.savePublicURL(ctx, act.OrgID, previous); err != nil {
-				a.fail(w, r, err)
-				return
-			}
-			sendError(w, http.StatusConflict, publicURLNeedsSignIn)
-			return
-		}
 	}
 	setting, err := a.publicURLSetting(ctx, act.OrgID)
 	if err != nil {

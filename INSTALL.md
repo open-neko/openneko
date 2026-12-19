@@ -66,13 +66,15 @@ Until a sign-in provider is set up, every request acts as the first admin. For t
 
 Open `http://localhost:3000` on the host, or through an SSH tunnel (`ssh -L 3000:127.0.0.1:3000 <host>`), and set up sign-in under **Admin → Settings**. Then run `openneko start` again (`openneko stop` first on a native install). OpenNeko then listens on the address in `installation.json`.
 
-A reverse proxy in front of the loopback port also lets other computers in. OpenNeko knows about the proxy only from the public URL. When the host of `OPENNEKO_PUBLIC_URL`, of `OPENNEKO_APP_URL` or of the public URL saved under **Admin → Settings** is not `localhost` or a loopback address, OpenNeko treats the install as open to other computers. Until sign-in is on, it then lets in only a person who has the setup key:
+A reverse proxy in front of the loopback port also lets other computers in. When the host of `OPENNEKO_PUBLIC_URL` or of `OPENNEKO_APP_URL` is not `localhost` or a loopback address, OpenNeko treats the whole install as open to other computers. Until sign-in is on, it then lets in only a person who has the setup key:
 
 - Make a key of 32 characters or more, for example with `openssl rand -hex 32`, and keep it in your secret store.
 - Start OpenNeko with the key in `OPENNEKO_SETUP_KEY`, for example `OPENNEKO_SETUP_KEY=<key> openneko start`. A Docker install keeps the key for later starts. Without a key, web does not start, and its log says what to do.
 - Open the public URL, enter the setup key, and turn on sign-in under **Admin → Settings**. After the first administrator signs in, the setup key gives no access.
 
-While sign-in is off on an install that only this computer can open, OpenNeko does not save a public URL that other computers can open. Turn on sign-in first. The demo (`openneko start --mode demo`) holds sample data only and stays open to every visitor.
+On a loopback address without such a URL, OpenNeko checks each request. A request passes when it comes from this computer, names `localhost` or a loopback address as its host, and carries no proxy header (`Forwarded`, `X-Forwarded-For`, `X-Forwarded-Host`, `X-Forwarded-Proto` or `X-Real-IP`). Until sign-in is on, every other request needs the setup key. Without a key, OpenNeko refuses these requests, web still starts, and its log says so once. A public URL saved under **Admin → Settings** does not change this rule.
+
+The demo (`openneko start --mode demo`) holds sample data only. On a loopback address it stays open to every request, also through a proxy, and its log says so at each start. On an address that other computers can open, the demo needs the setup key as any other install.
 
 The AdventureWorks seed pre-fills business onboarding (`AdventureWorks Cycles`, fiscal year `July`, seats `CEO`/`CFO`/`COO`, priorities `Defend wholesale margins` / `Grow DTC in Europe`). Otherwise fill it in at `/onboarding`.
 

@@ -194,21 +194,6 @@ func (g *Gate) publicURL(ctx context.Context) (string, error) {
 	return "", nil
 }
 
-func (g *Gate) fetchStatus(ctx context.Context) (AuthStatus, error) {
-	status, err := g.fetchProvider(ctx)
-	if err != nil {
-		return status, err
-	}
-	saved, err := storedPublicURL(ctx, g.DB)
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	if err == nil {
-		g.publicReach = ReachableURL(saved)
-	}
-	status.PublicReach = g.publicReach
-	return status, nil
-}
-
 func (g *Gate) fetchProvider(ctx context.Context) (AuthStatus, error) {
 	store, err := secrets.Read(g.SecretsDir)
 	if err != nil {

@@ -201,8 +201,9 @@ With `OPENNEKO_STATE_STORE=shared`:
   keys from one address in 10 minutes, or 50 from all addresses, web
   refuses each try for 10 minutes. The audit log records each correct and
   each wrong key. A laptop install that listens on 127.0.0.1 needs no setup
-  key. A Docker install that `openneko start` runs publishes web on
-  127.0.0.1 until sign-in is on, so it needs no setup key either.
+  key for requests from the same computer. A Docker install that
+  `openneko start` runs publishes web on 127.0.0.1 until sign-in is on, so
+  the same rule applies.
 - **Sign-in when the settings cannot be read**: when web cannot read the
   saved settings at run time, each page and API call that needs sign-in
   gets the answer 503. The sign-in check never opens on an error.

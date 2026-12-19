@@ -62,7 +62,7 @@ func ReachableURL(raw string) bool {
 }
 
 // DemoStack is true for the demo of `openneko start --mode demo`. The demo
-// holds sample data only and stays open to every visitor.
+// holds sample data only.
 func DemoStack() bool { return os.Getenv("OPENNEKO_STACK_MODE") == "demo" }
 
 // CheckSetupKey refuses to start a web that other computers can reach while
@@ -189,7 +189,7 @@ func setupOpenPath(p string) bool {
 	return false
 }
 
-// allowSetup answers a request on a reachable install with sign-in off.
+// allowSetup answers a request from another computer with sign-in off.
 // Only a holder of the setup key passes.
 func (g *Gate) allowSetup(w http.ResponseWriter, r *http.Request, isAPI bool) bool {
 	if setupOpenPath(r.URL.Path) || g.validSetupCookie(r) {
@@ -198,6 +198,12 @@ func (g *Gate) allowSetup(w http.ResponseWriter, r *http.Request, isAPI bool) bo
 	message := setupKeyAsk
 	if g.SetupKey == "" {
 		message = setupKeyMissing
+	}
+	if g.SetupKey == "" && !isAPI {
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte(message + "\n"))
+		return false
 	}
 	if isAPI || (r.Method != http.MethodGet && r.Method != http.MethodHead) {
 		writeJSON(w, http.StatusUnauthorized, message)
@@ -211,25 +217,55 @@ func (g *Gate) allowSetup(w http.ResponseWriter, r *http.Request, isAPI bool) bo
 	return false
 }
 
-// reachable is true when other computers can open this install: by its
-// listen or published address, or by the public URL that an admin saved.
-func (g *Gate) reachable(status AuthStatus) bool {
-	return !g.Demo && (g.Exposed || status.PublicReach)
+var forwardHeaders = []string{"Forwarded", "X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto", "X-Real-Ip"}
+
+// localRequest is true for a request that this computer sends straight to
+// web: from a loopback address or the local socket, to a loopback host, with
+// no proxy header.
+func (g *Gate) localRequest(r *http.Request) bool {
+	if !g.PeerUnknown {
+		host, _, err := net.SplitHostPort(r.RemoteAddr)
+		if err != nil {
+			host = r.RemoteAddr
+		}
+		if host != "" && host != "@" && !LoopbackHost(host) {
+			return false
+		}
+	}
+	host, _, err := net.SplitHostPort(r.Host)
+	if err != nil {
+		host = r.Host
+	}
+	if !LoopbackHost(host) {
+		return false
+	}
+	for _, h := range forwardHeaders {
+		if _, ok := r.Header[h]; ok {
+			return false
+		}
+	}
+	return true
 }
 
-func (g *Gate) reachableStatus(ctx context.Context) (AuthStatus, bool) {
-	if g.Demo {
+// fromOtherComputer is true when the request needs the setup key or sign-in:
+// other computers reach the whole install, or this request does not come
+// from this computer.
+func (g *Gate) fromOtherComputer(r *http.Request) bool {
+	return g.Exposed || (g.CheckRequests && !g.localRequest(r))
+}
+
+func (g *Gate) reachableStatus(r *http.Request) (AuthStatus, bool) {
+	if !g.fromOtherComputer(r) {
 		return AuthStatus{}, false
 	}
-	status := g.Status(ctx)
-	return status, g.reachable(status)
+	return g.Status(r.Context()), true
 }
 
-// setupKeyWindow is true while the setup key opens this install: other
-// computers reach it, and no administrator signed in through a live
-// provider yet.
-func (g *Gate) setupKeyWindow(ctx context.Context) bool {
-	status, reachable := g.reachableStatus(ctx)
+// setupKeyWindow is true while the setup key opens this install for the
+// request: it comes from another computer, and no administrator signed in
+// through a live provider yet.
+func (g *Gate) setupKeyWindow(r *http.Request) bool {
+	status, reachable := g.reachableStatus(r)
 	return reachable && !status.Unknown && !(status.Live() && status.AdminSignedIn)
 }
 
@@ -245,14 +281,14 @@ func (g *Gate) setupCookieOnly(r *http.Request) bool {
 // SetupGrant is true when a request acts as the first administrator by its
 // setup cookie while sign-in is live but no administrator signed in yet.
 func (g *Gate) SetupGrant(r *http.Request) bool {
-	status, reachable := g.reachableStatus(r.Context())
+	status, reachable := g.reachableStatus(r)
 	return reachable && status.Live() && !status.AdminSignedIn && g.setupCookieOnly(r)
 }
 
-// InSetupWindow is true while other computers can reach this install and no
+// InSetupWindow is true for a request from another computer while no
 // sign-in provider is live.
 func (g *Gate) InSetupWindow(r *http.Request) bool {
-	status, reachable := g.reachableStatus(r.Context())
+	status, reachable := g.reachableStatus(r)
 	return reachable && !status.Unknown && !status.Live()
 }
 
@@ -293,7 +329,11 @@ func (a *API) setupKeyEnter(w http.ResponseWriter, r *http.Request) {
 	}
 	returnTo := localReturnPath(r.PostForm.Get("returnTo"))
 	g := a.Gate
-	if !g.setupKeyWindow(r.Context()) {
+	if !g.setupKeyWindow(r) {
+		if !g.fromOtherComputer(r) {
+			http.Redirect(w, r, returnTo, http.StatusSeeOther)
+			return
+		}
 		http.Redirect(w, r, "/signin?error="+url.QueryEscape(setupKeyNotInUse), http.StatusSeeOther)
 		return
 	}

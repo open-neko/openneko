@@ -33,10 +33,28 @@ func webExposed(listen string, inContainer bool, published string) bool {
 	return !loopbackHost(host)
 }
 
-// webReachable is webExposed, or a public URL or an app URL whose host other
-// computers can open, as through a reverse proxy.
-func webReachable(listen string, inContainer bool, published, publicURL, appURL string) bool {
-	return webExposed(listen, inContainer, published) || webfront.ReachableURL(publicURL) || webfront.ReachableURL(appURL)
+// webReachable is true when other computers reach the whole install: by its
+// listen or published address, or by a public URL or an app URL in the
+// environment, as through a reverse proxy. For the demo, only the address
+// counts.
+func webReachable(listen string, inContainer bool, published, publicURL, appURL string, demo bool) bool {
+	if webExposed(listen, inContainer, published) {
+		return true
+	}
+	return !demo && (webfront.ReachableURL(publicURL) || webfront.ReachableURL(appURL))
+}
+
+// webAccessNote is the start line that tells who can open web, or "".
+func webAccessNote(reachable, demo, live bool, setupKey string) string {
+	switch {
+	case reachable || live:
+		return ""
+	case demo:
+		return "openneko web: WARNING: this demo is open to anyone who can reach its address, and each visitor acts as the administrator."
+	case setupKey == "":
+		return "openneko web: OpenNeko refuses requests from other computers until you set a setup key or turn on sign-in."
+	}
+	return ""
 }
 
 func signInLive(ctx context.Context, pool *pgxpool.Pool) bool {

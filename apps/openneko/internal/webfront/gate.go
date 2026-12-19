@@ -62,11 +62,16 @@ type Gate struct {
 	Shared bool
 	// Exposed is true when other computers can reach web. With sign-in off,
 	// only a holder of SetupKey then passes.
-	Exposed  bool
-	SetupKey string
-	// Demo keeps the demo of `openneko start --mode demo` open to every
-	// visitor.
-	Demo bool
+	Exposed bool
+	// CheckRequests is true when web listens on loopback only: with sign-in
+	// off, a request that does not come from this computer then needs
+	// SetupKey.
+	CheckRequests bool
+	// PeerUnknown is true in a container that Docker publishes on loopback:
+	// the connection address is Docker's, so only the host and the proxy
+	// headers tell a local request.
+	PeerUnknown bool
+	SetupKey    string
 
 	setupFails setupFails
 
@@ -75,8 +80,6 @@ type Gate struct {
 	marker   *markerState
 	admins   map[string]adminProbe
 	secret   string
-	// publicReach is the last PublicReach that OpenNeko could read.
-	publicReach bool
 }
 
 type providerProbe struct {
@@ -92,9 +95,6 @@ type AuthStatus struct {
 	Provider json.RawMessage
 	Pending  json.RawMessage
 	Unknown  bool
-	// PublicReach is true when the public URL that an admin saved names a
-	// host that other computers can open.
-	PublicReach bool
 	// AdminSignedIn is true when an administrator signed in through the
 	// live provider once. Until then, the setup key still opens a
 	// reachable install.
@@ -140,7 +140,7 @@ func (g *Gate) Allow(w http.ResponseWriter, r *http.Request) bool {
 		}
 		return false
 	}
-	if status, reachable := g.reachableStatus(r.Context()); reachable {
+	if status, reachable := g.reachableStatus(r); reachable {
 		if status.Unknown {
 			refuseUnavailable(w, isAPI, settingsUnreadable)
 			return false
@@ -399,7 +399,7 @@ func (g *Gate) Status(ctx context.Context) AuthStatus {
 		g.mu.Unlock()
 		return status
 	}
-	status, err := g.fetchStatus(ctx)
+	status, err := g.fetchProvider(ctx)
 	if errors.Is(err, errSettingsLost) {
 		status = AuthStatus{Unknown: true}
 		if !failedBefore {

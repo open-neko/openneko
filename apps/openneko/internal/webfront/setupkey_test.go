@@ -154,41 +154,117 @@ func TestSetupKeyPagesNameNoSetting(t *testing.T) {
 	}
 }
 
-func TestSavedPublicURLMakesTheInstallReachable(t *testing.T) {
+func callFrom(f http.Handler, method, target, peer, host string, header map[string]string) *httptest.ResponseRecorder {
+	r := httptest.NewRequest(method, target, nil)
+	r.RemoteAddr, r.Host = peer, host
+	for k, v := range header {
+		r.Header.Set(k, v)
+	}
+	w := httptest.NewRecorder()
+	f.ServeHTTP(w, r)
+	return w
+}
+
+func TestLoopbackInstallJudgesEachRequest(t *testing.T) {
 	f := setupKeyFront(t, `{"provider":null}`, false)
-	savePublicURL := func(u string) {
-		seed(t, f.API.DB, `insert into llm_provider_config (org_id, scope, provider, config) values ('org', 'public-url', 'public-url', jsonb_build_object('url', $1::text))
-			on conflict (org_id, scope) do update set config = excluded.config`, u)
-		f.Gate.Reset()
+	f.Gate.CheckRequests, f.Gate.SetupKey = true, ""
+	for _, c := range []struct {
+		name, peer, host string
+		header           map[string]string
+		local            bool
+	}{
+		{name: "localhost", peer: "127.0.0.1:50000", host: "localhost:3000", local: true},
+		{name: "loopback address", peer: "127.0.0.1:50000", host: "127.0.0.1:3000", local: true},
+		{name: "IPv6 loopback", peer: "[::1]:50000", host: "[::1]:3000", local: true},
+		{name: "a .localhost name", peer: "127.0.0.1:50000", host: "app.localhost", local: true},
+		{name: "the local socket", peer: "@", host: "localhost", local: true},
+		{name: "another computer", peer: "192.0.2.1:50000", host: "localhost:3000"},
+		{name: "a name that points here", peer: "127.0.0.1:50000", host: "rebind.example.com:3000"},
+		{name: "no host", peer: "127.0.0.1:50000", host: ""},
+		{name: "a proxy", peer: "127.0.0.1:50000", host: "localhost:3000", header: map[string]string{"X-Forwarded-For": "203.0.113.5"}},
+		{name: "a standard proxy", peer: "127.0.0.1:50000", host: "localhost:3000", header: map[string]string{"Forwarded": "for=203.0.113.5"}},
+		{name: "a proxy host", peer: "127.0.0.1:50000", host: "localhost:3000", header: map[string]string{"X-Forwarded-Host": "openneko.example.com"}},
+		{name: "a proxy scheme", peer: "127.0.0.1:50000", host: "localhost:3000", header: map[string]string{"X-Forwarded-Proto": "https"}},
+		{name: "a real address", peer: "127.0.0.1:50000", host: "localhost:3000", header: map[string]string{"X-Real-IP": "203.0.113.5"}},
+	} {
+		w := callFrom(f, "GET", "/api/v1/auth/session", c.peer, c.host, c.header)
+		if c.local && w.Code != http.StatusOK {
+			t.Errorf("%s: %d %s", c.name, w.Code, w.Body.String())
+		}
+		if !c.local && (w.Code != http.StatusUnauthorized || !strings.Contains(w.Body.String(), "waits for its owner")) {
+			t.Errorf("%s: %d %s", c.name, w.Code, w.Body.String())
+		}
 	}
-	savePublicURL("https://openneko.example.com")
-	if w := call(f, "GET", "/api/v1/auth/session", "", nil); w.Code != http.StatusUnauthorized || !strings.Contains(w.Body.String(), "setup key") {
-		t.Fatalf("behind a proxy with no key: %d %s", w.Code, w.Body.String())
+	page := callFrom(f, "GET", "/admin/settings", "192.0.2.1:50000", "openneko.example.com", nil)
+	if page.Code != http.StatusForbidden || !strings.HasPrefix(page.Header().Get("Content-Type"), "text/plain") || !strings.Contains(page.Body.String(), "waits for its owner") {
+		t.Fatalf("a page for another computer with no key: %d %q %s", page.Code, page.Header().Get("Content-Type"), page.Body.String())
 	}
-	f.Gate.Demo = true
-	if w := call(f, "GET", "/api/v1/auth/session", "", nil); w.Code != http.StatusOK {
-		t.Fatalf("the demo: %d %s", w.Code, w.Body.String())
+	for _, p := range []string{"/api/v1/health", "/api/v1/version", SetupKeyPage} {
+		if w := callFrom(f, "GET", p, "192.0.2.1:50000", "openneko.example.com", nil); w.Code == http.StatusUnauthorized || w.Code == http.StatusForbidden {
+			t.Errorf("%s for another computer: %d", p, w.Code)
+		}
 	}
-	f.Gate.Demo = false
-	savePublicURL("http://localhost:3000")
-	if w := call(f, "GET", "/api/v1/auth/session", "", nil); w.Code != http.StatusOK {
-		t.Fatalf("a laptop: %d %s", w.Code, w.Body.String())
+
+	f.Gate.PeerUnknown = true
+	if w := callFrom(f, "GET", "/api/v1/auth/session", "172.17.0.1:50000", "localhost:3000", nil); w.Code != http.StatusOK {
+		t.Fatalf("Docker on loopback: %d %s", w.Code, w.Body.String())
+	}
+	if w := callFrom(f, "GET", "/api/v1/auth/session", "172.17.0.1:50000", "rebind.example.com", nil); w.Code != http.StatusUnauthorized {
+		t.Fatalf("Docker on loopback with another host: %d", w.Code)
 	}
 }
 
-func TestPublicURLForOtherComputersWaitsForSignIn(t *testing.T) {
+func TestLoopbackInstallLetsAKeyHolderIn(t *testing.T) {
+	f := setupKeyFront(t, `{"provider":null}`, false)
+	f.Gate.CheckRequests = true
+	if w := callFrom(f, "GET", "/admin/settings", "192.0.2.1:50000", "openneko.example.com", nil); w.Code != http.StatusFound || !strings.HasPrefix(w.Header().Get("Location"), SetupKeyPage) {
+		t.Fatalf("another computer with a key set: %d %q", w.Code, w.Header().Get("Location"))
+	}
+	w := enterSetupKey(f, testSetupKey, "192.0.2.1")
+	if len(w.Result().Cookies()) != 1 {
+		t.Fatalf("the setup key: %q", w.Header().Get("Location"))
+	}
+	withKey := map[string]string{"Cookie": SetupCookie + "=" + w.Result().Cookies()[0].Value}
+	if w := callFrom(f, "GET", "/api/v1/auth/session", "192.0.2.1:50000", "openneko.example.com", withKey); w.Code != http.StatusOK {
+		t.Fatalf("another computer with the setup cookie: %d %s", w.Code, w.Body.String())
+	}
+	if w := callFrom(f, "POST", "/api/v1/settings/finish", "192.0.2.1:50000", "openneko.example.com", withKey); w.Code != http.StatusConflict {
+		t.Fatalf("finish from another computer with sign-in off: %d %s", w.Code, w.Body.String())
+	}
+	local := httptest.NewRequest("POST", setupKeyAPI, strings.NewReader(url.Values{"key": {testSetupKey}, "returnTo": {"/admin/settings"}}.Encode()))
+	local.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	local.RemoteAddr, local.Host = "127.0.0.1:50000", "localhost:3000"
+	lw := httptest.NewRecorder()
+	f.ServeHTTP(lw, local)
+	if lw.Code != http.StatusSeeOther || lw.Header().Get("Location") != "/admin/settings" {
+		t.Fatalf("the setup key from this computer: %d %q", lw.Code, lw.Header().Get("Location"))
+	}
+}
+
+func TestSavedPublicURLLeavesTheLaptopRuleAlone(t *testing.T) {
+	f := setupKeyFront(t, `{"provider":null}`, false)
+	f.Gate.CheckRequests, f.Gate.SetupKey = true, ""
+	r := httptest.NewRequest("PUT", "/api/v1/admin/public-url", strings.NewReader(`{"url":"https://openneko.example.com"}`))
+	r.RemoteAddr, r.Host = "127.0.0.1:50000", "localhost:3000"
+	w := httptest.NewRecorder()
+	f.ServeHTTP(w, r)
+	if w.Code != http.StatusOK {
+		t.Fatalf("save a public address with sign-in off: %d %s", w.Code, w.Body.String())
+	}
+	f.Gate.Reset()
+	if w := callFrom(f, "GET", "/api/v1/auth/session", "127.0.0.1:50000", "localhost:3000", nil); w.Code != http.StatusOK {
+		t.Fatalf("this computer after the save: %d %s", w.Code, w.Body.String())
+	}
+	if w := callFrom(f, "GET", "/api/v1/auth/session", "127.0.0.1:50000", "openneko.example.com", map[string]string{"X-Forwarded-For": "203.0.113.5"}); w.Code != http.StatusUnauthorized {
+		t.Fatalf("a proxy after the save: %d", w.Code)
+	}
+}
+
+func TestZeroGateStaysOpenWithoutSignIn(t *testing.T) {
 	f := setupKeyFront(t, `{"provider":null}`, false)
 	f.Gate.SetupKey = ""
-	if w := call(f, "PUT", "/api/v1/admin/public-url", `{"url":"https://openneko.example.com"}`, nil); w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "Turn on sign-in") {
-		t.Fatalf("a public address with sign-in off: %d %s", w.Code, w.Body.String())
-	}
-	if w := call(f, "PUT", "/api/v1/admin/public-url", `{"url":"http://localhost:3000"}`, nil); w.Code != http.StatusOK {
-		t.Fatalf("a local address with sign-in off: %d %s", w.Code, w.Body.String())
-	}
-	seedSignInSecrets(t, f.Gate.SecretsDir, liveScalekit)
-	f.Gate.Reset()
-	if w := call(f, "PUT", "/api/v1/admin/public-url", `{"url":"https://openneko.example.com"}`, sessionCookie("admin")); w.Code != http.StatusOK {
-		t.Fatalf("a public address with sign-in on: %d %s", w.Code, w.Body.String())
+	if w := callFrom(f, "GET", "/api/v1/auth/session", "192.0.2.1:50000", "openneko.example.com", map[string]string{"X-Forwarded-For": "203.0.113.5"}); w.Code != http.StatusOK {
+		t.Fatalf("the demo on loopback: %d %s", w.Code, w.Body.String())
 	}
 }
 

@@ -81,12 +81,15 @@ with its step content (query text and rows, scrubbed) to that file, mode
 600. Only an eval install sets it. Web refuses a path inside the agent,
 stage or files folders.
 
-When other computers can reach web and sign-in is off, web lets in only a
-person who enters OPENNEKO_SETUP_KEY (at least 32 characters) on the setup
-key page, and refuses to start when the key is not set. Once sign-in is on,
-the key grants nothing. In a container, OPENNEKO_WEB_PUBLISHED_ADDRESS names
-the host address that Docker publishes web on; a loopback address needs no
-key.
+When other computers can reach web by its address, or by OPENNEKO_PUBLIC_URL
+or OPENNEKO_APP_URL, and sign-in is off, web lets in only a person who enters
+OPENNEKO_SETUP_KEY (at least 32 characters) on the setup key page, and refuses
+to start when the key is not set. On a loopback address, a request from this
+computer to a loopback host with no proxy header passes; every other request
+needs the key. Once sign-in is on, the key grants nothing. In a container,
+OPENNEKO_WEB_PUBLISHED_ADDRESS names the host address that Docker publishes
+web on. The demo (OPENNEKO_STACK_MODE=demo) on a loopback address stays open
+to every request.
 
 Web refuses to start on a database that lacks a migration of this release,
 unless OPENNEKO_SKIP_MIGRATE is set.
@@ -166,18 +169,22 @@ with exit code 0, so its supervisor starts it again.`,
 			}
 			status := (&webfront.Gate{SecretsDir: config.Dir(""), DB: pool}).Status(ctx)
 			live := status.Live()
-			listen, note, err := webListenAddr(addr, cmd.Flags().Changed("addr"), live, llm.InContainer())
+			inContainer := llm.InContainer()
+			listen, note, err := webListenAddr(addr, cmd.Flags().Changed("addr"), live, inContainer)
 			if err != nil {
 				return err
 			}
-			exposed := webReachable(listen, llm.InContainer(), os.Getenv(webPublishedAddressEnv), os.Getenv("OPENNEKO_PUBLIC_URL"), os.Getenv("OPENNEKO_APP_URL"))
 			demo := webfront.DemoStack()
-			setupKey, err := webfront.CheckSetupKey(!demo && (exposed || status.PublicReach), status, strings.TrimSpace(secretenv.Get(webfront.SetupKeyEnv)))
+			reachable := webReachable(listen, inContainer, os.Getenv(webPublishedAddressEnv), os.Getenv("OPENNEKO_PUBLIC_URL"), os.Getenv("OPENNEKO_APP_URL"), demo)
+			setupKey, err := webfront.CheckSetupKey(reachable, status, strings.TrimSpace(secretenv.Get(webfront.SetupKeyEnv)))
 			if err != nil {
 				return err
 			}
 			if note != "" {
 				fmt.Fprintln(cmd.ErrOrStderr(), note)
+			}
+			if access := webAccessNote(reachable, demo, live, setupKey); access != "" {
+				fmt.Fprintln(cmd.ErrOrStderr(), access)
 			}
 			ln, err := net.Listen("tcp", listen)
 			if err != nil {
@@ -189,7 +196,8 @@ with exit code 0, so its supervisor starts it again.`,
 				return err
 			}
 			secretsDir := config.Dir("")
-			gate := &webfront.Gate{SecretsDir: secretsDir, DB: pool, Exposed: exposed, SetupKey: setupKey, Demo: demo}
+			gate := &webfront.Gate{SecretsDir: secretsDir, DB: pool, Exposed: reachable, CheckRequests: !reachable && !demo,
+				PeerUnknown: inContainer, SetupKey: setupKey}
 			if shared == nil {
 				gate.ModeCheck = guard.Check
 			} else {
