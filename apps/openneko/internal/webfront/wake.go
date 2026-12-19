@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/subtle"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"net/http"
@@ -26,9 +27,12 @@ const (
 // gets no processor time between requests still run. It sits outside the
 // request gate and the /api/v1 contract.
 type Wake struct {
-	// Token is the bearer token a call must carry; "" refuses every call.
+	// Token is the bearer token a call must carry; "" refuses every call
+	// that Identity does not accept.
 	Token string
-	Queue *jobs.Queue
+	// Identity, when set, also accepts a Google ID token of the scheduler.
+	Identity *TickIdentity
+	Queue    *jobs.Queue
 	// JobsOn is true when this web runs the jobs; a call then only inserts
 	// the due cron jobs.
 	JobsOn bool
@@ -54,8 +58,7 @@ func (h *Wake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusMethodNotAllowed, "use POST")
 		return
 	}
-	got, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-	if h.Token == "" || !ok || subtle.ConstantTimeCompare([]byte(strings.TrimSpace(got)), []byte(h.Token)) != 1 {
+	if !h.authorized(r) {
 		w.Header().Set("WWW-Authenticate", `Bearer realm="jobs-wake"`)
 		writeJSON(w, http.StatusUnauthorized, "a valid wake token is required")
 		return
@@ -145,4 +148,25 @@ func (h *Wake) stop() context.Context {
 		return h.Stop
 	}
 	return context.Background()
+}
+
+func (h *Wake) authorized(r *http.Request) bool {
+	got, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	if !ok {
+		return false
+	}
+	got = strings.TrimSpace(got)
+	if h.Token != "" && subtle.ConstantTimeCompare([]byte(got), []byte(h.Token)) == 1 {
+		return true
+	}
+	if h.Identity == nil {
+		return false
+	}
+	if err := h.Identity.Verify(r.Context(), got, time.Now()); err != nil {
+		if !errors.Is(err, errTickToken) {
+			log.Printf("[jobs-wake] %v", err)
+		}
+		return false
+	}
+	return true
 }

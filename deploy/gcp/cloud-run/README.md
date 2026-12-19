@@ -30,9 +30,9 @@ different install: one Compute Engine VM with Docker.
 - Secret Manager secrets with generated values: the database password, the
   install secret key, the tick token, the runner secret and the HMAC key.
 - A Cloud Scheduler job that calls `POST /internal/tick` each minute with
-  the tick token.
-- Four service accounts: web, runner, setup jobs and bucket key. Each reads
-  only its own secrets.
+  a Google ID token of the tick service account. Web checks the token.
+- Five service accounts: web, runner, setup jobs, bucket key and tick. Each
+  reads only its own secrets.
 - An Artifact Registry remote repository that copies the images from
   `ghcr.io/open-neko`, because Cloud Run does not pull from ghcr.io.
 
@@ -116,9 +116,10 @@ Before you remove it, keep a copy of the secret key (output
 - The database has no public address. The bucket has no public access.
 - The public address uses TLS (run.app or your domain).
 - Containers get secrets from Secret Manager, not as clear values.
-- Cloud Scheduler cannot read Secret Manager, so the tick token is also in
-  the scheduler job header and in the Terraform state. The token only
-  starts the timed work.
+- Cloud Scheduler sends a Google ID token, so no tick secret is in the
+  scheduler job. Web accepts only a token for the tick address, signed by
+  Google for the tick service account. Web still accepts the tick token
+  from Secret Manager for a call by hand.
 
 ## Confirm against the current marketplace docs before listing
 

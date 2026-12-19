@@ -30,6 +30,8 @@ locals {
     OPENNEKO_BUILTIN_GRAPHJIN_URL = "http://127.0.0.1:8081"
     OPENNEKO_GRAPHJIN_CONFIG      = local.graphjin
     OPENNEKO_KEY_DOOR_SOCKET      = local.door_socket
+    OPENNEKO_TICK_OIDC_AUDIENCE   = local.tick_url
+    OPENNEKO_TICK_OIDC_EMAIL      = google_service_account.tick.email
     }, var.runner_service ? {
     OPENNEKO_RUNNER_URL = local.runner_url
     } : {
@@ -523,9 +525,11 @@ resource "google_cloud_scheduler_job" "tick" {
 
   http_target {
     http_method = "POST"
-    uri         = "${local.run_url}/internal/tick?max_seconds=${var.tick_max_seconds}"
-    headers = {
-      Authorization = "Bearer ${random_password.tick_token.result}"
+    uri         = "${local.tick_url}?max_seconds=${var.tick_max_seconds}"
+
+    oidc_token {
+      service_account_email = google_service_account.tick.email
+      audience              = local.tick_url
     }
   }
 

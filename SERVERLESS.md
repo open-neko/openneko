@@ -52,7 +52,9 @@ You can place the runner and the data role in two ways:
 | Variable | Value |
 |----------|-------|
 | `OPENNEKO_SCHEDULER` | `external` turns off the timers that the tick replaces. Empty or `internal` keeps the timers. |
-| `OPENNEKO_JOBS_WAKE_TOKEN` | The key of the scheduler call. Web does not start in external mode without it. Secret. |
+| `OPENNEKO_JOBS_WAKE_TOKEN` | The key of the scheduler call. Web does not start in external mode without it or `OPENNEKO_TICK_OIDC_AUDIENCE`. Secret. |
+| `OPENNEKO_TICK_OIDC_AUDIENCE` | Optional. Web also accepts a Google ID token with this audience on the scheduler call. Use the full tick address without the query. |
+| `OPENNEKO_TICK_OIDC_EMAIL` | The service account that signs the Google ID token. Needed with `OPENNEKO_TICK_OIDC_AUDIENCE`. |
 | `OPENNEKO_WEB_JOBS` | `true` (default): web works the queue between requests. `false`: only the scheduler call works the queue. |
 | `PORT` | The port of web. The image sets 8080. |
 | `OPENNEKO_PUBLIC_URL` | The https address of web. Chat apps and outside services use it. |
@@ -115,6 +117,11 @@ Call this address each minute:
 POST https://<web address>/internal/tick?max_seconds=<seconds>
 Authorization: Bearer <OPENNEKO_JOBS_WAKE_TOKEN>
 ```
+
+On Google Cloud, the scheduler can send a Google ID token instead. Web
+checks its signature against the Google keys, the issuer, the audience
+`OPENNEKO_TICK_OIDC_AUDIENCE`, the time and the caller
+`OPENNEKO_TICK_OIDC_EMAIL`.
 
 One call does this once:
 
@@ -493,6 +500,9 @@ and the secret key. Serve does not. The runner needs no serve-init.
   key, the sandbox settings.
 - Cloud Scheduler with `max_seconds=1740` or less and a deadline of 1800
   seconds. The template refuses a higher value.
+- Cloud Scheduler signs each call with a Google ID token of a service
+  account of its own. Web: `OPENNEKO_TICK_OIDC_AUDIENCE`,
+  `OPENNEKO_TICK_OIDC_EMAIL`.
 - Buckets on Cloud Storage with the endpoint `https://storage.googleapis.com`
   and region `auto`.
 

@@ -22,6 +22,7 @@ locals {
   service_name = "${var.name_prefix}-web"
   run_url      = "https://${local.service_name}-${data.google_project.this.number}.${var.region}.run.app"
   public_url   = var.domain != "" ? "https://${var.domain}" : local.run_url
+  tick_url     = "${local.run_url}/internal/tick"
   runner_url   = "https://${var.name_prefix}-runner-${data.google_project.this.number}.${var.region}.run.app"
 
   state_bucket = "s3://${google_storage_bucket.data.name}/state"
@@ -196,6 +197,12 @@ resource "google_service_account" "web" {
 resource "google_service_account" "runner" {
   account_id   = "${var.name_prefix}-runner"
   display_name = "OpenNeko agent runner"
+  depends_on   = [google_project_service.api]
+}
+
+resource "google_service_account" "tick" {
+  account_id   = "${var.name_prefix}-tick"
+  display_name = "OpenNeko tick caller"
   depends_on   = [google_project_service.api]
 }
 

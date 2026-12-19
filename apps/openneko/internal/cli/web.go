@@ -109,8 +109,12 @@ with exit code 0, so its supervisor starts it again.`,
 			}
 			external := mode == "external"
 			wakeToken := strings.TrimSpace(secretenv.Get("OPENNEKO_JOBS_WAKE_TOKEN"))
-			if external && wakeToken == "" {
-				return errors.New("OPENNEKO_SCHEDULER=external needs OPENNEKO_JOBS_WAKE_TOKEN: the outside scheduler sends it on each call to " + webfront.TickPath)
+			tickIdentity, err := webfront.TickIdentityFromEnv()
+			if err != nil {
+				return err
+			}
+			if external && wakeToken == "" && tickIdentity == nil {
+				return errors.New("OPENNEKO_SCHEDULER=external needs OPENNEKO_JOBS_WAKE_TOKEN or " + webfront.TickAudienceEnv + ": the outside scheduler proves itself on each call to " + webfront.TickPath)
 			}
 			if err := bundledAssetsCheck(); err != nil {
 				return err
@@ -233,7 +237,7 @@ with exit code 0, so its supervisor starts it again.`,
 			}
 			wake := &webfront.Wake{Token: wakeToken, Queue: queue, JobsOn: runner != nil}
 			if external {
-				wake.Sweep, wake.MaxSeconds, wake.Stop = api.TickSweeps, webfront.TickMaxSeconds, ctx
+				wake.Sweep, wake.MaxSeconds, wake.Stop, wake.Identity = api.TickSweeps, webfront.TickMaxSeconds, ctx, tickIdentity
 				fmt.Fprintf(cmd.OutOrStdout(), "openneko web: an outside scheduler runs the timed work; it calls POST %s\n", webfront.TickPath)
 			}
 			front := &webfront.Front{
