@@ -92,38 +92,51 @@ func (a *API) undoCandidates(ctx context.Context, req *actionRequestRecord, pack
 	if err != nil {
 		return nil, err
 	}
-	act := actor{OrgID: req.OrgID, Admin: true}
-	switch {
-	case req.WorkRunID != nil && *req.WorkRunID != "":
-		row, err := a.runActor(ctx, *req.WorkRunID)
-		if err != nil {
-			return nil, err
-		}
-		if act, err = a.runEntitlement(ctx, req.OrgID, row, ""); err != nil {
-			return nil, err
-		}
-	case req.ActorUserID != nil && *req.ActorUserID != "":
-		if act, err = a.runEntitlement(ctx, req.OrgID, runActorRow{UserID: *req.ActorUserID}, ""); err != nil {
-			return nil, err
-		}
-	}
 	var runIDs []string
 	for _, c := range found {
 		if c.runID != "" {
 			runIDs = append(runIDs, c.runID)
 		}
 	}
-	visible, err := a.actionRecordVisibility(ctx, act, runIDs)
+	visible, err := a.undoVisibility(ctx, req, runIDs)
 	if err != nil {
 		return nil, err
 	}
 	out := []undoCandidate{}
 	for _, c := range found {
-		if reversible[c.operation] && (c.kind == "" || visible(c.kind, c.scope, c.runID)) {
+		if reversible[c.operation] && visible(c.kind, c.scope, c.runID) {
 			out = append(out, c)
 		}
 	}
 	return out, nil
+}
+
+// undoVisibility tells which earlier changes the person or run that asks
+// for an undo may see. A request with no run and no person sees only what
+// an actor with no grants sees.
+func (a *API) undoVisibility(ctx context.Context, req *actionRequestRecord, runIDs []string) (func(kind, scope, runID string) bool, error) {
+	act := actor{OrgID: req.OrgID}
+	switch {
+	case req.WorkRunID != nil && *req.WorkRunID != "":
+		held, err := a.entitlementActorForRun(ctx, req.OrgID, *req.WorkRunID)
+		if err != nil {
+			return nil, err
+		}
+		if held != nil {
+			act = *held
+		}
+	case req.ActorUserID != nil && *req.ActorUserID != "":
+		held, err := a.runEntitlement(ctx, req.OrgID, runActorRow{UserID: *req.ActorUserID}, "")
+		if err != nil {
+			return nil, err
+		}
+		act = held
+	}
+	visible, err := a.actionRecordVisibility(ctx, act, runIDs)
+	if err != nil {
+		return nil, err
+	}
+	return func(kind, scope, runID string) bool { return kind == "" || visible(kind, scope, runID) }, nil
 }
 
 // resolveUndoTarget finds the change that an undo with no change id means:

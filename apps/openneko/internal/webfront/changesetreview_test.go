@@ -171,3 +171,32 @@ func TestChangeNamesTheRecordThatCoreReads(t *testing.T) {
 	}
 }
 
+func TestUndoChecksWhoMaySeeTheChange(t *testing.T) {
+	rig := newMagentoRig(t, "member")
+	out, err := rig.create("magento.manage_catalog", "pending_approval",
+		`{"operation":"product_update","scope":{"store":"default"},"idempotency_key":"rename-sku-1","rows":[{"entity_ref":"SKU-1","path":{"sku":"SKU-1"},"body":{"product":{"name":"New"}}}]}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := out.vals["id"].(string)
+	seed(t, rig.db, `update action_request set status = 'approved', approved_by_user_id = 'member', approved_at = now() where id = $1::uuid`, id)
+	if err := rig.a.ActionExecute(context.Background(), "org", id); err != nil {
+		t.Fatal(err)
+	}
+	changeset := rig.text(`select payload->>'changeset_id' from action_request where id = $1::uuid`, id)
+	rig.actor = ""
+	if _, err := rig.create("magento.undo_changeset", "pending_approval", `{"changeset_id":"`+changeset+`"}`); err == nil {
+		t.Fatal("a request with no person and no run undid a change by its id")
+	}
+	if _, err := rig.create("magento.undo_changeset", "pending_approval", `{"entity_ref":"SKU-1"}`); err == nil {
+		t.Fatal("a request with no person and no run undid the latest change of a record")
+	}
+	rig.actor = "member"
+	if _, err := rig.create("magento.undo_changeset", "pending_approval", `{"changeset_id":"`+changeset+`"}`); err != nil {
+		t.Fatalf("the person who made the change could not undo it: %v", err)
+	}
+	if _, err := rig.create("magento.undo_changeset", "pending_approval", `{"changeset_id":"`+changeset+`","idempotency_key":"undo-again-1"}`); err == nil ||
+		!strings.HasPrefix(err.Error(), "An undo of this Magento change already waits") {
+		t.Fatalf("a second undo: %v", err)
+	}
+}

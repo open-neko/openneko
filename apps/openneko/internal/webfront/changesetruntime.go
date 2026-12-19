@@ -1641,22 +1641,43 @@ func (a *API) prepareChangesetUndo(ctx context.Context, req *actionRequestRecord
 		}
 		originalID = found
 	}
-	var domain, summary, status, owner string
+	var domain, summary, status, owner, reqKind, reqScope, reqRun string
 	var risk int
 	var scope []byte
 	var changedAt time.Time
+	var undoWaiting bool
 	err := a.DB.QueryRow(ctx, `
-		select domain, summary, status, risk_class, scope, coalesce(pack_id, ''), coalesce(executed_at, updated_at)
-		  from action_changeset where id::text = $1 and org_id = $2 limit 1`, originalID, req.OrgID).
-		Scan(&domain, &summary, &status, &risk, &scope, &owner, &changedAt)
+		select c.domain, c.summary, c.status, c.risk_class, c.scope, coalesce(c.pack_id, ''), coalesce(c.executed_at, c.updated_at),
+		       coalesce(r.kind, ''), coalesce(r.scope, ''), coalesce(r.workflow_run_id::text, ''),
+		       exists (select 1 from action_changeset u where u.inverse_of_id = c.id
+		                  and u.status in ('draft', 'previewed', 'pending_approval', 'approved', 'executing'))
+		  from action_changeset c left join action_request r on r.id = c.action_request_id
+		 where c.id::text = $1 and c.org_id = $2 limit 1`, originalID, req.OrgID).
+		Scan(&domain, &summary, &status, &risk, &scope, &owner, &changedAt, &reqKind, &reqScope, &reqRun, &undoWaiting)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return err
+	}
+	if err == nil {
+		var runIDs []string
+		if reqRun != "" {
+			runIDs = []string{reqRun}
+		}
+		visible, verr := a.undoVisibility(ctx, req, runIDs)
+		if verr != nil {
+			return verr
+		}
+		if !visible(reqKind, reqScope, reqRun) {
+			err = pgx.ErrNoRows
+		}
 	}
 	if err == nil && owner != packID {
 		return fmt.Errorf("This change was not made by %s, so %s cannot undo it.", packName, packName)
 	}
 	if err != nil || (status != "applied" && status != "partially_applied") {
 		return fmt.Errorf("OpenNeko can undo only a %s change that was applied in full or in part.", packName)
+	}
+	if undoWaiting {
+		return fmt.Errorf("An undo of this %s change already waits for a decision. Approve or reject that undo first.", packName)
 	}
 	rows, err := a.loadChangesetRows(ctx, originalID)
 	if err != nil {

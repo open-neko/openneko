@@ -444,6 +444,11 @@ func TestMagentoChangesetRuntime(t *testing.T) {
 		err.Error() != "OpenNeko finds no applied Magento change of SKU-9 that it can undo." {
 		t.Fatalf("undo of a record with no change: %v", err)
 	}
+	if _, _, err := create("magento.undo_changeset", "pending_approval", `{"changeset_id":"`+changeset+`","idempotency_key":"undo-twice-sku-1"}`); err == nil ||
+		!strings.HasPrefix(err.Error(), "An undo of this Magento change already waits for a decision.") {
+		t.Fatalf("a second undo of a change with a waiting undo: %v", err)
+	}
+	seed(t, db, `update action_changeset set status = 'cancelled' where inverse_of_id = $1::uuid`, changeset)
 	undoID, _, err := create("magento.undo_changeset", "pending_approval", `{"changeset_id":"`+changeset+`","idempotency_key":"undo-rename-sku-1"}`)
 	if err != nil {
 		t.Fatalf("create undo: %v", err)
