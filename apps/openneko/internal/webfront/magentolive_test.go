@@ -23,7 +23,8 @@ import (
 // TestMagentoLiveAcceptance writes to a real Magento store. The install's
 // own `openneko web` runs the queued jobs, so run it on that install's host
 // with OPENNEKO_MAGENTO_LIVE_DATABASE_URL and the install's config folder in
-// XDG_CONFIG_HOME.
+// XDG_CONFIG_HOME. OPENNEKO_MAGENTO_LIVE_TOKEN_REF names the secret of the
+// integration token when the install used --secret-ref.
 func TestMagentoLiveAcceptance(t *testing.T) {
 	dbURL := os.Getenv("OPENNEKO_MAGENTO_LIVE_DATABASE_URL")
 	if dbURL == "" {
@@ -59,9 +60,13 @@ func TestMagentoLiveAcceptance(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	token := store["pack.magento"]["MAGENTO_INTEGRATION_TOKEN"]
+	tokenKey := secretEnvKey("magento.integration_token")
+	if ref := os.Getenv("OPENNEKO_MAGENTO_LIVE_TOKEN_REF"); ref != "" {
+		tokenKey = ref
+	}
+	token := store["pack.magento"][tokenKey]
 	if token == "" {
-		t.Fatal("Magento Integration token is unavailable")
+		t.Fatalf("the Magento integration token is not in the secret store under %s; set OPENNEKO_MAGENTO_LIVE_TOKEN_REF to the --secret-ref name of the install", tokenKey)
 	}
 	baseURL := strings.TrimRight(packConfigText(config["magento.base_url"], ""), "/")
 	storeCode := packConfigText(config["magento.store_code"], "all")
