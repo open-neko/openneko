@@ -24,6 +24,7 @@ const (
 	GoogleCertsURL  = "https://www.googleapis.com/oauth2/v3/certs"
 
 	certsRefetchGap = time.Minute
+	certsMaxAge     = time.Hour
 	tokenSkew       = time.Minute
 )
 
@@ -68,7 +69,7 @@ func (v *TickIdentity) Verify(ctx context.Context, token string, now time.Time) 
 	if err := decodeSegment(parts[0], &head); err != nil || head.Alg != "RS256" || head.Kid == "" {
 		return errTickToken
 	}
-	key, err := v.key(ctx, head.Kid)
+	key, err := v.key(ctx, head.Kid, now)
 	if err != nil {
 		return err
 	}
@@ -115,18 +116,24 @@ func decodeSegment(seg string, into any) error {
 	return json.Unmarshal(raw, into)
 }
 
-func (v *TickIdentity) key(ctx context.Context, kid string) (*rsa.PublicKey, error) {
+// key returns the signing key kid. The key list is read again after
+// certsMaxAge, and for an unknown key at most once in certsRefetchGap.
+func (v *TickIdentity) key(ctx context.Context, kid string, now time.Time) (*rsa.PublicKey, error) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	if k := v.keys[kid]; k != nil {
-		return k, nil
-	}
-	if !v.fetched.IsZero() && time.Since(v.fetched) < certsRefetchGap {
-		return nil, errTickToken
+	age := now.Sub(v.fetched)
+	if !v.fetched.IsZero() && age >= 0 && age < certsMaxAge {
+		if k := v.keys[kid]; k != nil {
+			return k, nil
+		}
+		if age < certsRefetchGap {
+			return nil, errTickToken
+		}
 	}
 	keys, err := v.fetch(ctx)
-	v.fetched = time.Now()
+	v.fetched = now
 	if err != nil {
+		v.keys = nil
 		return nil, err
 	}
 	v.keys = keys

@@ -19,6 +19,7 @@ import (
 type fakeGoogle struct {
 	key     *rsa.PrivateKey
 	fetches atomic.Int32
+	down    atomic.Bool
 	certs   *httptest.Server
 }
 
@@ -31,6 +32,10 @@ func newFakeGoogle(t *testing.T) *fakeGoogle {
 	g := &fakeGoogle{key: key}
 	g.certs = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		g.fetches.Add(1)
+		if g.down.Load() {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
 		json.NewEncoder(w).Encode(map[string]any{"keys": []map[string]string{{ //nolint:errcheck
 			"kid": "k1", "kty": "RSA", "alg": "RS256",
 			"n": base64.RawURLEncoding.EncodeToString(key.N.Bytes()),
@@ -132,5 +137,30 @@ func TestTickIdentityFromEnv(t *testing.T) {
 	t.Setenv(TickCallerEnv, "")
 	if _, err := TickIdentityFromEnv(); err == nil {
 		t.Fatal("an audience with no caller was accepted")
+	}
+}
+
+func TestTickIdentityReadsTheKeysAgainAfterAnHour(t *testing.T) {
+	g := newFakeGoogle(t)
+	start := time.Unix(1_800_000_000, 0)
+	id := &TickIdentity{Audience: "https://web.example/internal/tick", Email: "tick@p.iam.gserviceaccount.com", CertsURL: g.certs.URL}
+	verify := func(now time.Time) error {
+		return id.Verify(context.Background(), g.sign(t, "k1", map[string]any{
+			"iss": "https://accounts.google.com", "aud": id.Audience, "email": id.Email, "email_verified": true,
+			"iat": now.Add(-time.Minute).Unix(), "exp": now.Add(time.Hour).Unix(),
+		}), now)
+	}
+	if err := verify(start); err != nil {
+		t.Fatal(err)
+	}
+	if err := verify(start.Add(30 * time.Minute)); err != nil || g.fetches.Load() != 1 {
+		t.Fatalf("within the hour: %v, %d reads", err, g.fetches.Load())
+	}
+	if err := verify(start.Add(61 * time.Minute)); err != nil || g.fetches.Load() != 2 {
+		t.Fatalf("after the hour: %v, %d reads", err, g.fetches.Load())
+	}
+	g.down.Store(true)
+	if err := verify(start.Add(122 * time.Minute)); err == nil {
+		t.Fatal("old keys were used after a failed read")
 	}
 }
