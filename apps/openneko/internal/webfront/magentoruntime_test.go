@@ -572,3 +572,89 @@ func TestMagentoChangesetRuntime(t *testing.T) {
 		t.Fatalf("the integration token reached the audit chain")
 	}
 }
+
+func TestChangesetRefusesAnOutdatedDefinition(t *testing.T) {
+	packsDir, err := filepath.Abs(filepath.Join("..", "..", "..", "..", "packs"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("OPENNEKO_PACKS_DIR", packsDir)
+	f, db := memoryFront(t)
+	a := f.API
+	ctx := context.Background()
+	seedRiver(t, db, f)
+	shop := &fakeMagento{products: map[string]map[string]any{"SKU-1": {"sku": "SKU-1", "name": "Old"}}}
+	srv := httptest.NewServer(shop)
+	defer srv.Close()
+	graphqlURL := srv.URL + "/api/v1/graphql"
+	const sourceID = "52222222-2222-4222-8222-222222222222"
+	seed(t, db, `insert into data_source (id, org_id, kind, name, graphql_url, mcp_url, auth_mode, is_default, enabled)
+		values ($1, 'org', 'graphjin', 'magento', $2, $3, 'jwt', true, true)`, sourceID, graphqlURL, srv.URL+"/api/v1/mcp")
+	cfg, _ := json.Marshal(map[string]any{"magento.base_url": srv.URL + "/", "magento.store_code": "default",
+		"_runtime": map[string]any{"source": map[string]any{"id": sourceID, "graphqlUrl": graphqlURL, "authMode": "jwt"}}})
+	const installID = "51111111-1111-4111-8111-111111111111"
+	seed(t, db, `insert into pack_install (id, org_id, pack_id, version, status, manifest_hash, config, installed_at)
+		values ($2, 'org', 'magento', '0.3.1', 'installed', 'h', $1::jsonb, now())`, string(cfg), installID)
+	if err := secrets.Write(secrets.Store{"pack.magento": {"MAGENTO_INTEGRATION_TOKEN": "magento-secret-token"}}, a.SecretsDir); err != nil {
+		t.Fatal(err)
+	}
+	for _, kind := range []string{"magento.manage_catalog", "magento.financial_handoff"} {
+		def := magentoPackAction(t, kind)
+		adapter := def["adapter"].(map[string]any)
+		if kind == "magento.manage_catalog" {
+			adapter["kind"] = "magento_changeset"
+			for _, op := range adapter["operations"].(map[string]any) {
+				delete(op.(map[string]any), "effect")
+				delete(op.(map[string]any), "confirm")
+			}
+		} else {
+			adapter["kind"] = "magento_financial_handoff"
+			delete(adapter, "handoffKinds")
+		}
+		for _, k := range []string{"roles", "readPrefix", "receipt", "legacyKinds"} {
+			delete(adapter, k)
+		}
+		raw, _ := json.Marshal(def)
+		seed(t, db, `insert into pack_action_definition (org_id, kind, description, definition, definition_hash, readiness, enabled)
+			values ('org', $1, $1, $2::jsonb, 'h', 'ready', true)`, kind, string(raw))
+		seed(t, db, `insert into pack_artifact (pack_install_id, org_id, artifact_kind, artifact_key, target_ref, desired_hash, last_applied_hash, ownership, readiness)
+			values ($1, 'org', 'action', $2, $2, 'h', 'h', 'managed', 'ready')`, installID, kind)
+	}
+	seed(t, db, `insert into pack_domain_control (org_id, pack_id, domain, risk_class, enabled, auto_execute, caps) values ('org', 'magento', 'catalog', 2, true, false, '{}')`)
+	const want = "Update the Magento pack to continue. An admin can do this at Admin, Settings, Packs."
+
+	in, _ := jsParse([]byte(`{"orgId":"org","scope":"external","kind":"magento.manage_catalog","status":"pending_approval","summary":"Rename product",
+		"actorUserId":"member","actorRole":"member","actorBackend":"ax","payload":{"operation":"product_update","scope":{"store":"default"},
+		"idempotency_key":"rename-sku-1","rows":[{"entity_ref":"SKU-1","path":{"sku":"SKU-1"},"body":{"product":{"name":"New"}}}]}}`))
+	if _, err := a.createActionRequestInGo(ctx, in.(*jsObj)); err == nil || err.Error() != want {
+		t.Errorf("prepare: %v", err)
+	}
+	if got := rowText(t, db, `select count(*)::text from action_changeset`); got != "0" {
+		t.Errorf("a change set was stored: %s", got)
+	}
+
+	const reqID, changesetID = "cccccccc-0000-4000-8000-000000000001", "dddddddd-0000-4000-8000-000000000001"
+	seed(t, db, `insert into action_request (id, org_id, scope, kind, status, payload, approved_by_user_id, approved_at) values
+		($1, 'org', 'external', 'magento.manage_catalog', 'approved', $2::jsonb, 'admin', now())`, reqID, `{"changeset_id":"`+changesetID+`"}`)
+	seed(t, db, `insert into action_changeset (id, org_id, action_request_id, domain, operation_id, risk_class, idempotency_key, status)
+		values ($1, 'org', $2, 'catalog', 'product_update', 2, 'rename-sku-1', 'approved')`, changesetID, reqID)
+	req, err := a.loadActionRequestRecord(ctx, "org", reqID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.executeChangeset(ctx, req); err == nil || err.Error() != want {
+		t.Errorf("run: %v", err)
+	}
+	if len(shop.calls) != 0 {
+		t.Errorf("the store got a write: %v", shop.calls)
+	}
+
+	handoff, err := jsParse([]byte(`{"handoff_kind":"refund","entity_ref":"order-1","draft":{},"evidence":{}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Kind, req.Payload = "magento.financial_handoff", handoff.(*jsObj)
+	if _, err := a.executePackHandoff(ctx, req); err == nil || err.Error() != want {
+		t.Errorf("handoff: %v", err)
+	}
+}

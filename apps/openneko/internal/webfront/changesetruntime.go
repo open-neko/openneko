@@ -151,6 +151,20 @@ func (d *changesetDefinition) role() string {
 	return adapterRole(d.Adapter.Kind, len(d.Adapter.Operations))
 }
 
+// outdated reports a definition stored by a pack version that named its
+// adapter before the general adapter kinds.
+func (d *changesetDefinition) outdated() bool {
+	switch d.Adapter.Kind {
+	case adapterChangeset, adapterChangesetUndo, adapterHandoff:
+		return false
+	}
+	return true
+}
+
+func packUpdateNeeded(packName string) error {
+	return fmt.Errorf("Update the %s pack to continue. An admin can do this at Admin, Settings, Packs.", packName)
+}
+
 func adapterRole(kind string, operations int) string {
 	switch kind {
 	case adapterChangeset, adapterChangesetUndo, adapterHandoff:
@@ -336,6 +350,9 @@ func (a *API) changesetOperationInPack(ctx context.Context, orgID, packID, packN
 	}
 	for i := range defs {
 		if op, ok := defs[i].Adapter.Operations[name]; ok {
+			if defs[i].outdated() {
+				return nil, nil, packUpdateNeeded(packName)
+			}
 			return &defs[i], &op, nil
 		}
 	}
@@ -1683,7 +1700,7 @@ func (a *API) changesetActionCreated(ctx context.Context, req *actionRequestReco
 		return err
 	}
 	role := def.role()
-	if role == adapterHandoff {
+	if role == adapterHandoff && !def.outdated() {
 		return nil
 	}
 	packID, err := a.actionPackID(ctx, req.OrgID, req.Kind)
@@ -1693,6 +1710,9 @@ func (a *API) changesetActionCreated(ctx context.Context, req *actionRequestReco
 	pack, err := a.loadInstalledPack(ctx, req.OrgID, packID)
 	if err != nil {
 		return err
+	}
+	if def.outdated() {
+		return packUpdateNeeded(pack.name)
 	}
 	if role == adapterChangesetUndo {
 		return a.prepareChangesetUndo(ctx, req, pack)
@@ -2077,6 +2097,9 @@ func (a *API) executePackHandoff(ctx context.Context, req *actionRequestRecord) 
 	pack, err := a.loadInstalledPack(ctx, req.OrgID, packID)
 	if err != nil {
 		return nil, err
+	}
+	if def != nil && def.outdated() {
+		return nil, packUpdateNeeded(pack.name)
 	}
 	completeIn := pack.name
 	if pack.bundle.Controls != nil && pack.bundle.Controls.CompleteIn != "" {
