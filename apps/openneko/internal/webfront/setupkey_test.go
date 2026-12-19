@@ -184,7 +184,7 @@ func TestWrongSetupKeysNeverLockOutTheOwner(t *testing.T) {
 		r.RemoteAddr = "192.0.2.9:1234"
 		f.ServeHTTP(httptest.NewRecorder(), r)
 	}
-	if len(f.Gate.setupFails.peers) != 1 || len(f.Gate.setupFails.peers["192.0.2.9"]) != 60 {
+	if _, ok := f.Gate.setupFails.peers["192.0.2.9"]; len(f.Gate.setupFails.peers) != 1 || !ok {
 		t.Fatalf("wrong keys counted by a header that the client sets: %v", f.Gate.setupFails.peers)
 	}
 	if w := enterSetupKey(f, testSetupKey, "192.0.2.9"); len(w.Result().Cookies()) != 1 {
@@ -226,5 +226,44 @@ func TestSetupKeyWorksUntilAnAdministratorSignsIn(t *testing.T) {
 	}
 	if w := enterSetupKey(f, testSetupKey, "192.0.2.1"); len(w.Result().Cookies()) != 0 {
 		t.Fatal("the setup key gives a cookie after an administrator signed in")
+	}
+}
+
+func TestRefusedSetupKeysWriteOneAuditRowForEachWindow(t *testing.T) {
+	f := setupKeyFront(t, `{"provider":null}`, true)
+	now := time.Now()
+	f.Gate.Now = func() time.Time { return now }
+	wrong := func(n int) {
+		for range n {
+			form := url.Values{"key": {"wrong"}}
+			r := httptest.NewRequest("POST", setupKeyAPI, strings.NewReader(form.Encode()))
+			r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			r.Header.Set("X-Forwarded-For", "203.0.113.7")
+			r.RemoteAddr = "192.0.2.20:1234"
+			f.ServeHTTP(httptest.NewRecorder(), r)
+		}
+	}
+	rows := func() []string {
+		var out []string
+		r, err := f.API.DB.Query(t.Context(), `select payload::text from audit_chain where event = 'setup_key.refused' order by seq`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer r.Close()
+		for r.Next() {
+			var p string
+			_ = r.Scan(&p)
+			out = append(out, p)
+		}
+		return out
+	}
+	wrong(20)
+	if got := rows(); len(got) != 1 || !strings.Contains(got[0], `"192.0.2.20"`) || strings.Contains(got[0], "203.0.113.7") {
+		t.Fatalf("20 wrong keys in one window: %v", got)
+	}
+	now = now.Add(setupFailWindow + time.Minute)
+	wrong(1)
+	if got := rows(); len(got) != 2 || !strings.Contains(got[1], `"wrongKeys": 20`) && !strings.Contains(got[1], `"wrongKeys":20`) {
+		t.Fatalf("the next window: %v", got)
 	}
 }

@@ -79,35 +79,40 @@ func CheckSetupKey(exposed, live bool, key string) error {
 
 type setupFails struct {
 	mu    sync.Mutex
-	peers map[string][]time.Time
+	peers map[string]*setupPeerFails
 }
 
-func keepRecent(times []time.Time, since time.Time) []time.Time {
-	kept := times[:0]
-	for _, t := range times {
-		if t.After(since) {
-			kept = append(kept, t)
-		}
-	}
-	return kept
+type setupPeerFails struct {
+	reportedAt time.Time
+	unreported int
 }
 
-// add counts a wrong key from the address and returns the wrong keys from
-// it in the window.
+// add counts a wrong key from the address. It returns the wrong keys to put
+// in one audit row: at most one row for each address and window.
 func (f *setupFails) add(peer string, now time.Time) int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	since := now.Add(-setupFailWindow)
 	if f.peers == nil {
-		f.peers = map[string][]time.Time{}
+		f.peers = map[string]*setupPeerFails{}
 	}
-	for p, times := range f.peers {
-		if f.peers[p] = keepRecent(times, since); len(f.peers[p]) == 0 {
+	for p, pf := range f.peers {
+		if p != peer && pf.reportedAt.Before(since) && pf.unreported == 0 {
 			delete(f.peers, p)
 		}
 	}
-	f.peers[peer] = append(f.peers[peer], now)
-	return len(f.peers[peer])
+	pf := f.peers[peer]
+	if pf == nil {
+		pf = &setupPeerFails{}
+		f.peers[peer] = pf
+	}
+	pf.unreported++
+	if !pf.reportedAt.IsZero() && pf.reportedAt.After(since) {
+		return 0
+	}
+	n := pf.unreported
+	pf.reportedAt, pf.unreported = now, 0
+	return n
 }
 
 // setupPeer is the address of the connection. OpenNeko trusts no proxy
@@ -275,8 +280,9 @@ func (a *API) setupKeyEnter(w http.ResponseWriter, r *http.Request) {
 	}
 	peer := setupPeer(r)
 	if !g.setupKeyMatches(strings.TrimSpace(r.PostForm.Get("key"))) {
-		g.setupFails.add(peer, g.now())
-		a.auditSetupKey(r, "setup_key.refused", peer, "wrong key")
+		if tries := g.setupFails.add(peer, g.now()); tries > 0 {
+			a.auditSetupKey(r, "setup_key.refused", map[string]any{"address": peer, "wrongKeys": tries})
+		}
 		select {
 		case <-time.After(setupWrongDelay):
 		case <-r.Context().Done():
@@ -291,18 +297,14 @@ func (a *API) setupKeyEnter(w http.ResponseWriter, r *http.Request) {
 	}
 	http.SetCookie(w, &http.Cookie{Name: SetupCookie, Value: value, Path: "/", Expires: expires,
 		HttpOnly: true, Secure: a.secureCookie(r), SameSite: http.SameSiteStrictMode})
-	a.auditSetupKey(r, "setup_key.used", peer, "")
+	a.auditSetupKey(r, "setup_key.used", map[string]any{"address": peer})
 	http.Redirect(w, r, returnTo, http.StatusSeeOther)
 }
 
-func (a *API) auditSetupKey(r *http.Request, event, peer, reason string) {
+func (a *API) auditSetupKey(r *http.Request, event string, payload map[string]any) {
 	orgID, err := a.OrgID(r.Context())
 	if err != nil || orgID == "" {
 		return
-	}
-	payload := map[string]any{"peer": peer}
-	if reason != "" {
-		payload["reason"] = reason
 	}
 	a.recordAudit(r.Context(), auditEvent{OrgID: orgID, EntityKind: "install", EntityID: orgID, Event: event, Payload: payload})
 }
