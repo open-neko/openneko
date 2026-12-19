@@ -424,10 +424,13 @@ func writePackStatus(out io.Writer, response packStatusResponse) {
 }
 
 func packCheckLabel(id, status string) string {
-	if status == "optional" {
-		return "write actions"
+	if status != "optional" {
+		return id
 	}
-	return id
+	if _, area, ok := strings.Cut(id, "-"); ok && area != "" {
+		return "write actions for " + area
+	}
+	return "write actions"
 }
 
 type packReadinessEntry struct {
