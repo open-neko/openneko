@@ -321,11 +321,11 @@ func TestMagentoLiveAcceptance(t *testing.T) {
 	report["content"] = map[string]any{"applied": content.result, "inverse": contentUndo.result}
 
 	expectRejected(actionInput("magento.manage_promotions", "external", "pending_approval", "Acceptance promotion exposure rejection", map[string]any{
-		"operation": "sales_rule_create", "scope": map[string]any{"website": "base"}, "projected_exposure": 1_000_000,
+		"operation": "sales_rule_create", "scope": map[string]any{"website": "base"}, "projected_exposure": 0,
 		"idempotency_key": marker + "-promo-cap",
 		"rows": []any{map[string]any{"entity_ref": marker + "-promo", "body": map[string]any{"rule": map[string]any{
 			"name": marker, "description": "Must be rejected before execution", "from_date": "2026-08-28", "to_date": "2026-08-30",
-			"is_active": false, "discount_amount": 10}}}},
+			"is_active": false, "simple_action": "by_fixed", "discount_amount": 1_000_000}}}},
 	}), `(?i)projected exposure`)
 	report["promotionCap"] = "rejected_before_execution"
 

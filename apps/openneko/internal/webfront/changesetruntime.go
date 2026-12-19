@@ -244,12 +244,11 @@ type changesetChangeRow struct {
 }
 
 type changesetChangePayload struct {
-	operation         string
-	scope             *jsObj
-	rows              []changesetChangeRow
-	idempotencyKey    string
-	projectedExposure *float64
-	autoRuleID        string
+	operation      string
+	scope          *jsObj
+	rows           []changesetChangeRow
+	idempotencyKey string
+	autoRuleID     string
 }
 
 type changesetStoredRow struct {
@@ -694,6 +693,42 @@ func changesetPercentFields(op *changesetOperation, before, body any) []string {
 		}
 	}
 	return out
+}
+
+// changesetExposure is the money that a change moves: for each row and each
+// field whose unit is money, the change from the record that core read to
+// the body.
+func changesetExposure(op *changesetOperation, rows []packs.ChangeRow) float64 {
+	total := 0.0
+	sum := func(v any, field string) (float64, bool) {
+		n, found := 0.0, false
+		for _, text := range jsFieldValues(v, field) {
+			if f, err := strconv.ParseFloat(text, 64); err == nil && !math.IsNaN(f) && !math.IsInf(f, 0) {
+				n, found = n+f, true
+			}
+		}
+		return n, found
+	}
+	for _, row := range rows {
+		for _, field := range slices.Sorted(maps.Keys(op.Units)) {
+			u := op.Units[field]
+			picked, money := false, false
+			if u.UnitBy != nil {
+				for _, v := range append(jsFieldValues(row.AfterImage, u.UnitBy.Field), jsFieldValues(row.BeforeImage, u.UnitBy.Field)...) {
+					unit, ok := u.UnitBy.Values[v]
+					picked, money = picked || ok, money || unit == "money"
+				}
+			}
+			money = money || !picked && u.Unit == "money"
+			after, changed := sum(row.AfterImage, field)
+			if !money || !changed {
+				continue
+			}
+			before, _ := sum(row.BeforeImage, field)
+			total += math.Abs(after - before)
+		}
+	}
+	return total
 }
 
 // jsFieldValues is the text of each value of the field name at any depth.
@@ -1326,9 +1361,6 @@ func parseChangesetPayload(packName string, p *jsObj) (*changesetChangePayload, 
 		}
 		out.rows = append(out.rows, row)
 	}
-	if f, ok := p.vals["projected_exposure"].(float64); ok {
-		out.projectedExposure = &f
-	}
 	out.autoRuleID, _ = p.vals["auto_rule_id"].(string)
 	return out, nil
 }
@@ -1501,6 +1533,7 @@ func (a *API) prepareChangeset(ctx context.Context, req *actionRequestRecord, pa
 	for i, row := range prepared {
 		capRows[i] = packs.ChangeRow{BeforeImage: row.before, AfterImage: row.input.body}
 	}
+	moved := changesetExposure(&op, capRows)
 	caps := packs.EvaluateCaps(rt.controls, packs.CapsInput{
 		PercentFields: func(row packs.ChangeRow) []string {
 			return changesetPercentFields(&op, row.BeforeImage, row.AfterImage)
@@ -1510,7 +1543,7 @@ func (a *API) prepareChangeset(ctx context.Context, req *actionRequestRecord, pa
 		RiskClass:         classifiedRisk,
 		Rows:              capRows,
 		Caps:              control.caps,
-		ProjectedExposure: payload.projectedExposure,
+		ProjectedExposure: &moved,
 		AutoExecution:     auto.autoExecution,
 		AutoActionsToday:  auto.actionsToday,
 		CooldownBreaches:  auto.cooldownBreaches,
