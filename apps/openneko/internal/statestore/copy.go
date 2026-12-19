@@ -102,7 +102,8 @@ func (s *Shared) CopyLocal(ctx context.Context, dir string, replace, emptySettin
 				}
 			}
 		}
-		if _, err := tx.Exec(ctx, `delete from state_file where folder = any($1)`, names); err != nil {
+		if _, err := tx.Exec(ctx, `update state_file set deleted = true, sha256 = '', size = 0, seq = nextval('state_file_seq'), updated_at = now()
+			where folder = any($1) and not deleted`, names); err != nil {
 			return err
 		}
 		for name, list := range files {
@@ -111,7 +112,9 @@ func (s *Shared) CopyLocal(ctx context.Context, dir string, replace, emptySettin
 					return fmt.Errorf("%s: the bucket lost the content before the copy ended: %w", c.rel, err)
 				}
 				if _, err := tx.Exec(ctx, `insert into state_file (folder, path, sha256, size, mode, deleted, seq)
-					values ($1, $2, $3, $4, $5, false, nextval('state_file_seq'))`, name, c.rel, c.m.sum, c.m.size, c.mode); err != nil {
+					values ($1, $2, $3, $4, $5, false, nextval('state_file_seq'))
+					on conflict (folder, path) do update set sha256 = excluded.sha256, size = excluded.size, mode = excluded.mode,
+						deleted = false, seq = excluded.seq, updated_at = now()`, name, c.rel, c.m.sum, c.m.size, c.mode); err != nil {
 					return err
 				}
 			}

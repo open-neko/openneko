@@ -23,6 +23,10 @@ func TestReplaceWritesOverTheSharedStoresWhole(t *testing.T) {
 	if err := setValue(&PGSecrets{Pool: pool}, t.TempDir(), "channel.old", "TOKEN", "old-token"); err != nil {
 		t.Fatal(err)
 	}
+	var oldSeq int64
+	if err := pool.QueryRow(ctx, `select seq from state_file where path = 'org/memory/old.md'`).Scan(&oldSeq); err != nil {
+		t.Fatal(err)
+	}
 
 	dir, root := t.TempDir(), t.TempDir()
 	if err := setValue(secrets.FileBackend{}, dir, "channel.new", "TOKEN", "new-token"); err != nil {
@@ -45,6 +49,13 @@ func TestReplaceWritesOverTheSharedStoresWhole(t *testing.T) {
 	}
 	if len(paths) != 1 || paths[0] != "org/memory/new.md" {
 		t.Fatalf("the replace merged the file lists: %v", paths)
+	}
+	var removedSeq int64
+	if err := pool.QueryRow(ctx, `select seq from state_file where path = 'org/memory/old.md' and deleted`).Scan(&removedSeq); err != nil {
+		t.Fatalf("the replace did not mark the old file as removed: %v", err)
+	}
+	if removedSeq <= oldSeq {
+		t.Fatalf("the removed file kept its old number %d", removedSeq)
 	}
 	store, err := secrets.ReadVia(&PGSecrets{Pool: pool}, t.TempDir())
 	if err != nil || store["channel.new"]["TOKEN"] != "new-token" || store["channel.old"] != nil {
