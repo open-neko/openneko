@@ -1814,7 +1814,7 @@ func (a *API) prepareChangeset(ctx context.Context, req *actionRequestRecord, pa
 		return err
 	}
 	day := exposureDay{orgID: req.OrgID, packID: packID, domain: def.Domain, requestID: req.ID, key: payload.idempotencyKey, currency: currency}
-	exposureToday, err := day.sum(ctx, a.DB)
+	exposureToday, sameCurrency, err := day.sum(ctx, a.DB)
 	if err != nil {
 		return err
 	}
@@ -1832,7 +1832,7 @@ func (a *API) prepareChangeset(ctx context.Context, req *actionRequestRecord, pa
 		AutoExecution:     auto.autoExecution,
 		AutoActionsToday:  auto.actionsToday,
 		CooldownBreaches:  auto.cooldownBreaches,
-		Money:             moneyIn(currency),
+		Money:             day.money(sameCurrency),
 	})
 	if !caps.Allowed {
 		return fmt.Errorf("%s caps rejected the change: %s", rt.packName, strings.Join(caps.Violations, "; "))

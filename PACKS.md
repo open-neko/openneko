@@ -948,7 +948,7 @@ units:
 - `unit` is `money`, `percent` or `count`.
 - A money field takes its currency from an input (`currencyInput`), or from a
   field of the same record (`currencyField`). The currency is a three-letter
-  code, such as `EUR`.
+  code, such as `EUR`. OpenNeko refuses a change with any other currency text.
 - `currencyInput` must name a declared input. A probe can discover the input.
 - OpenNeko reads `currencyField` and `unitBy` from the record that core read.
   It reads them from the body only for a new record.
@@ -1109,10 +1109,10 @@ domain, core sets the daily limit to three times the `exposure` cap.
 
 Core checks the daily limit when it prepares a change and again when the
 approved change starts, under a lock of the pack domain, so two changes at
-once cannot both pass. The sum adds only the changes in the currency of this
-change. A change with no known currency counts in every sum, and a change
-with money in two currencies is refused. The refusal shows each amount as
-money. An undo is not checked against the daily limit, because it puts back
+once cannot both pass. The daily limit has no currency of its own, so the
+sum adds the amounts of every currency of the day. A change with money in two
+currencies is refused. When the whole day is in the currency of the change,
+the refusal shows each amount as money; else it shows plain numbers. An undo is not checked against the daily limit, because it puts back
 a known earlier state. The change that it undoes still counts for the day,
 so a change and its undo cannot free room for more changes.
 

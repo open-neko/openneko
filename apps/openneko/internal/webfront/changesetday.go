@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -25,19 +26,31 @@ type rowQuerier interface {
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
 }
 
-func (d exposureDay) sum(ctx context.Context, q rowQuerier) (float64, error) {
-	var today float64
-	err := q.QueryRow(ctx, `
-		select coalesce(sum(abs(projected_exposure)), 0)::float8 from action_changeset
+// sum adds the money of the day in every currency, since the daily limit
+// has no currency of its own. same is false when the day holds money in
+// another currency than the change.
+func (d exposureDay) sum(ctx context.Context, q rowQuerier) (today float64, same bool, err error) {
+	err = q.QueryRow(ctx, `
+		select coalesce(sum(abs(projected_exposure)), 0)::float8,
+		       coalesce(bool_and(projected_currency is null or projected_currency = nullif($7, '')), true)
+		  from action_changeset
 		 where org_id = $1 and pack_id = $2 and domain = $3
 		   and status in ('previewed', 'pending_approval', 'approved', 'executing', 'applied', 'partially_applied', 'reconcile_required')
 		   and created_at >= now() - interval '24 hours'
 		   and ($4 = '' or action_request_id is distinct from nullif($4, '')::uuid)
 		   and ($5 = '' or idempotency_key <> $5)
-		   and ($6 = '' or id::text <> $6)
-		   and ($7 = '' or projected_currency is null or projected_currency = $7)`,
-		d.orgID, d.packID, d.domain, d.requestID, d.key, d.changesetID, d.currency).Scan(&today)
-	return today, err
+		   and ($6 = '' or id::text <> $6)`,
+		d.orgID, d.packID, d.domain, d.requestID, d.key, d.changesetID, d.currency).Scan(&today, &same)
+	return today, same, err
+}
+
+// money writes amounts in the currency of the change when the whole day is
+// in that currency, else as plain numbers.
+func (d exposureDay) money(same bool) func(float64) string {
+	if !same {
+		return nil
+	}
+	return moneyIn(d.currency)
 }
 
 // reserve takes the lock of the domain for the rest of the transaction, so
@@ -47,11 +60,11 @@ func (d exposureDay) reserve(ctx context.Context, tx pgx.Tx, moved, limit float6
 	if _, err := tx.Exec(ctx, `select pg_advisory_xact_lock(hashtext($1))`, "changeset-exposure:"+d.orgID+":"+d.packID+":"+d.domain); err != nil {
 		return err
 	}
-	today, err := d.sum(ctx, tx)
+	today, same, err := d.sum(ctx, tx)
 	if err != nil {
 		return err
 	}
-	if v := packs.DailyExposureViolation(today, moved, limit, moneyIn(d.currency)); v != "" {
+	if v := packs.DailyExposureViolation(today, moved, limit, d.money(same)); v != "" {
 		return errors.New(packName + " caps rejected the change: " + v)
 	}
 	return nil
@@ -66,11 +79,24 @@ func moneyIn(currency string) func(float64) string {
 	return func(n float64) string { return changeMoney(n, currency) }
 }
 
+var currencyCode = regexp.MustCompile(`^[A-Z]{3}$`)
+
 // changesetCurrency is the one currency of the money fields of a change, or
 // "" when no money field names one. Amounts in two currencies cannot be
-// added, so such a change is refused.
+// added, so such a change is refused. A currency is a three-letter code.
 func changesetCurrency(op *changesetOperation, inputs map[string]any, rows []packs.ChangeRow, packName string) (string, error) {
 	seen := map[string]bool{}
+	note := func(c string) error {
+		c = strings.ToUpper(strings.TrimSpace(c))
+		if c == "" {
+			return nil
+		}
+		if !currencyCode.MatchString(c) {
+			return fmt.Errorf("This %s change names a currency that is not a three-letter code, such as EUR or USD. Use the code of the currency.", packName)
+		}
+		seen[c] = true
+		return nil
+	}
 	for field, u := range op.Units {
 		money := u.Unit == "money"
 		if u.UnitBy != nil {
@@ -81,8 +107,10 @@ func changesetCurrency(op *changesetOperation, inputs map[string]any, rows []pac
 		if !money {
 			continue
 		}
-		if c, ok := inputs[u.CurrencyInput].(string); ok && strings.TrimSpace(c) != "" {
-			seen[strings.ToUpper(strings.TrimSpace(c))] = true
+		if c, ok := inputs[u.CurrencyInput].(string); ok {
+			if err := note(c); err != nil {
+				return "", err
+			}
 		}
 		if u.CurrencyField == "" {
 			continue
@@ -92,8 +120,8 @@ func changesetCurrency(op *changesetOperation, inputs map[string]any, rows []pac
 				continue
 			}
 			for _, c := range append(jsFieldValues(row.AfterImage, u.CurrencyField), jsFieldValues(row.BeforeImage, u.CurrencyField)...) {
-				if c = strings.ToUpper(strings.TrimSpace(c)); c != "" {
-					seen[c] = true
+				if err := note(c); err != nil {
+					return "", err
 				}
 			}
 		}
