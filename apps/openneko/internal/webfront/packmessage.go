@@ -375,7 +375,8 @@ var (
 	allowedTags = map[atom.Atom]bool{atom.P: true, atom.Br: true, atom.Div: true, atom.Span: true, atom.H1: true, atom.H2: true, atom.H3: true, atom.H4: true, atom.H5: true, atom.H6: true,
 		atom.Strong: true, atom.B: true, atom.Em: true, atom.I: true, atom.U: true, atom.Ul: true, atom.Ol: true, atom.Li: true, atom.A: true, atom.Table: true, atom.Thead: true,
 		atom.Tbody: true, atom.Tfoot: true, atom.Tr: true, atom.Th: true, atom.Td: true, atom.Code: true, atom.Pre: true, atom.Blockquote: true, atom.Hr: true, atom.Small: true}
-	cellAttrs = map[string]bool{"colspan": true, "rowspan": true}
+	cellAttrs  = map[string]bool{"colspan": true, "rowspan": true}
+	hiddenTags = map[atom.Atom]bool{atom.Noscript: true, atom.Noembed: true, atom.Noframes: true}
 )
 
 // cssLoads checks the CSS as written, without comments, and with its
@@ -405,7 +406,8 @@ func decodeCSSEscapes(s string) string {
 }
 
 func parseFragment(s string) ([]*html.Node, error) {
-	return html.ParseFragment(strings.NewReader(s), &html.Node{Type: html.ElementNode, Data: "body", DataAtom: atom.Body})
+	return html.ParseFragmentWithOptions(strings.NewReader(s), &html.Node{Type: html.ElementNode, Data: "body", DataAtom: atom.Body},
+		html.ParseOptionEnableScripting(false))
 }
 
 func nodeText(n *html.Node) string {
@@ -453,7 +455,7 @@ func showsHost(text, host string) bool {
 // htmlProblem names the first thing in HTML that fetches a URL or a link
 // whose text hides its host; "" means the HTML is safe as it is.
 func htmlProblem(s string) string {
-	doc, err := html.Parse(strings.NewReader(s))
+	doc, err := html.ParseWithOptions(strings.NewReader(s), html.ParseOptionEnableScripting(false))
 	if err != nil {
 		return "the HTML does not parse"
 	}
@@ -466,6 +468,10 @@ func htmlProblem(s string) string {
 		if n.Type == html.ElementNode {
 			if fetchTags[n.DataAtom] {
 				found = "the HTML holds a <" + n.Data + "> element, which loads content from a URL"
+				return
+			}
+			if hiddenTags[n.DataAtom] {
+				found = "the HTML holds a <" + n.Data + "> element, which a mail program can show in a different way"
 				return
 			}
 			if n.DataAtom == atom.Style && cssLoads(nodeText(n)) {
@@ -535,7 +541,7 @@ func safeEmailHTML(s string) (string, error) {
 		default:
 			return children(n)
 		}
-		if fetchTags[n.DataAtom] || n.DataAtom == atom.Style || n.DataAtom == atom.Head || n.DataAtom == atom.Title || n.DataAtom == atom.Template || n.DataAtom == atom.Noscript {
+		if fetchTags[n.DataAtom] || n.DataAtom == atom.Style || n.DataAtom == atom.Head || n.DataAtom == atom.Title || n.DataAtom == atom.Template || hiddenTags[n.DataAtom] {
 			return nil
 		}
 		if !allowedTags[n.DataAtom] {

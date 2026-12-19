@@ -208,3 +208,19 @@ func TestPackBodyGuardChecksEveryValueAndTheQuery(t *testing.T) {
 		t.Errorf("a plain query: %v", err)
 	}
 }
+
+func TestPackHTMLCheckSeesInsideNoscript(t *testing.T) {
+	for _, h := range []string{
+		`<p>hi</p><noscript><img src="https://attacker.example/p.gif"></noscript>`,
+		`<p>hi</p><noembed><p>x</p></noembed>`,
+		`<p>hi</p><noframes><p>x</p></noframes>`,
+	} {
+		if why := htmlProblem(h); why == "" {
+			t.Errorf("%s passed", h)
+		}
+		safe, err := safeEmailHTML(h)
+		if err != nil || safe != "<p>hi</p>" {
+			t.Errorf("%s: safe HTML %q %v", h, safe, err)
+		}
+	}
+}
