@@ -299,7 +299,6 @@ export function ActionApprovalRow({
               variant="primary"
               disabled={busy}
               onClick={() => void decide("approve")}
-              className="work-action-button is-primary"
             >
               {busy ? "Approving…" : "Approve"}
             </Button>
@@ -308,7 +307,6 @@ export function ActionApprovalRow({
               variant="secondary"
               disabled={busy}
               onClick={() => void decide("approve", true)}
-              className="work-action-button"
             >
               Approve with passkey
             </Button>
@@ -316,7 +314,6 @@ export function ActionApprovalRow({
               size="sm"
               disabled={busy}
               onClick={() => setRejectMode(true)}
-              className="work-action-button"
             >
               Reject
             </Button>
@@ -379,7 +376,6 @@ export function ActionApprovalRow({
               variant="danger"
               disabled={busy}
               onClick={() => decide("reject")}
-              className="work-action-button is-danger"
             >
               {busy ? "Rejecting…" : "Confirm reject"}
             </Button>
@@ -390,7 +386,6 @@ export function ActionApprovalRow({
                 setRejectMode(false);
                 setRejectReason("");
               }}
-              className="work-action-button"
             >
               Cancel
             </Button>
