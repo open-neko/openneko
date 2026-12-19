@@ -14,8 +14,8 @@ import { LocalDateTime } from "@/components/ui/local-date-time";
 import { RowList } from "@/components/ui/row-list";
 import { Section } from "@/components/ui/section";
 
-type Right = "runWorkflows" | "postMessages" | "actForPeople" | "sendEvents";
-type Person = { id: string; name: string; email: string };
+export type Right = "runWorkflows" | "postMessages" | "actForPeople" | "sendEvents";
+export type Person = { id: string; name: string; email: string };
 type Key = {
   id: string;
   name: string;
@@ -73,16 +73,76 @@ function PeopleChoice({ people, chosen, onChange, idPrefix }: {
   </div>;
 }
 
+export type NewKey = { name: string; rights: Right[]; people: string[]; expiresAt?: string };
+
+export function CreateAccessKeyForm({ packId, offered, people, busy, creating, onCreate }: {
+  packId: string;
+  offered: Right[];
+  people: Person[];
+  busy: boolean;
+  creating: boolean;
+  onCreate: (key: NewKey) => Promise<boolean>;
+}) {
+  const [name, setName] = useState("");
+  const [rights, setRights] = useState<Right[]>([]);
+  const [expires, setExpires] = useState("");
+  const [chosenPeople, setChosenPeople] = useState<string[]>([]);
+  const hintId = `access-rights-hint-${packId}`;
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (rights.length === 0) return;
+    const created = await onCreate({
+      name,
+      rights,
+      people: needsPeople(rights) ? chosenPeople : [],
+      ...(expires ? { expiresAt: expires } : {}),
+    });
+    if (created) {
+      setName("");
+      setRights([]);
+      setExpires("");
+      setChosenPeople([]);
+    }
+  }
+
+  return <form onSubmit={submit} className="grid gap-4">
+    <fieldset disabled={busy} className="grid gap-4">
+      <legend className="mb-3 font-display text-ui-subsection font-bold">Create access key</legend>
+      <Field label="Key name" htmlFor={`access-name-${packId}`} hint="A name that tells you where the key is used.">
+        <Input id={`access-name-${packId}`} value={name} maxLength={80} onChange={event => setName(event.target.value)} />
+      </Field>
+      <div className="grid gap-2" role="group" aria-label="What the service may do">
+        <p className="text-ui-body-sm font-medium">What the service may do</p>
+        {offered.map(right => <Checkbox
+          key={right}
+          id={`access-right-${packId}-${right}`}
+          label={RIGHT_WORDS[right]}
+          checked={rights.includes(right)}
+          onCheckedChange={checked => setRights(current => checked === true ? [...current, right] : current.filter(r => r !== right))}
+        />)}
+        {rights.length === 0 ? <p id={hintId} className="text-ui-body-sm text-text2">Choose at least one thing that the service may do.</p> : null}
+      </div>
+      {needsPeople(rights) ? <div className="grid gap-2">
+        <p className="text-ui-body-sm font-medium">People this service may act for</p>
+        <PeopleChoice people={people} chosen={chosenPeople} idPrefix={`access-person-${packId}`} onChange={setChosenPeople} />
+      </div> : null}
+      <Field label="End date" htmlFor={`access-expires-${packId}`} hint="Optional. The key stops on this date.">
+        <Input id={`access-expires-${packId}`} type="date" value={expires} onChange={event => setExpires(event.target.value)} />
+      </Field>
+    </fieldset>
+    <ActionGroup align="start">
+      <Button type="submit" variant="primary" disabled={busy || rights.length === 0} aria-describedby={rights.length === 0 ? hintId : undefined}>{creating ? "Creating…" : "Create access key"}</Button>
+    </ActionGroup>
+  </form>;
+}
+
 export default function PackServiceAccess({ packId }: { packId: string }) {
   const path = `/api/v1/admin/packs/${encodeURIComponent(packId)}/access`;
   const [access, setAccess] = useState<Access | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [issued, setIssued] = useState<Issued | null>(null);
-  const [name, setName] = useState("");
-  const [rights, setRights] = useState<Right[]>([]);
-  const [expires, setExpires] = useState("");
-  const [people, setPeople] = useState<string[]>([]);
   const [edits, setEdits] = useState<Record<string, string[]>>({});
 
   const load = useCallback(async () => {
@@ -90,7 +150,6 @@ export default function PackServiceAccess({ packId }: { packId: string }) {
       const next = await packApi<Access>(path);
       setAccess(next);
       setLoadError(null);
-      setRights(current => current.length ? current : next.service?.rights ?? []);
     } catch (error) {
       setLoadError(error instanceof Error ? error.message : String(error));
     }
@@ -128,21 +187,10 @@ export default function PackServiceAccess({ packId }: { packId: string }) {
     }
   }
 
-  async function create(event: FormEvent) {
-    event.preventDefault();
-    const result = await act<Issued>("create", {
-      op: "create",
-      name,
-      rights,
-      people: needsPeople(rights) ? people : [],
-      ...(expires ? { expiresAt: expires } : {}),
-    });
-    if (result) {
-      setIssued(result);
-      setName("");
-      setExpires("");
-      setPeople([]);
-    }
+  async function create(key: NewKey): Promise<boolean> {
+    const result = await act<Issued>("create", { op: "create", ...key });
+    if (result) setIssued(result);
+    return result !== null;
   }
 
   async function rotate(key: Key) {
@@ -239,34 +287,14 @@ export default function PackServiceAccess({ packId }: { packId: string }) {
         })}
       </RowList> : <p className="text-ui-body-sm text-text2">No access keys yet. Create a key below and give it to the {service.label} service.</p>}
 
-      <form onSubmit={create} className="grid gap-4">
-        <fieldset disabled={busy !== null} className="grid gap-4">
-          <legend className="mb-3 font-display text-ui-subsection font-bold">Create access key</legend>
-          <Field label="Key name" htmlFor={`access-name-${packId}`} hint="A name that tells you where the key is used.">
-            <Input id={`access-name-${packId}`} value={name} maxLength={80} onChange={event => setName(event.target.value)} />
-          </Field>
-          <div className="grid gap-2" role="group" aria-label="What the service may do">
-            <p className="text-ui-body-sm font-medium">What the service may do</p>
-            {service.rights.map(right => <Checkbox
-              key={right}
-              id={`access-right-${packId}-${right}`}
-              label={RIGHT_WORDS[right]}
-              checked={rights.includes(right)}
-              onCheckedChange={checked => setRights(current => checked === true ? [...current, right] : current.filter(r => r !== right))}
-            />)}
-          </div>
-          {needsPeople(rights) ? <div className="grid gap-2">
-            <p className="text-ui-body-sm font-medium">People this service may act for</p>
-            <PeopleChoice people={access.people} chosen={people} idPrefix={`access-person-${packId}`} onChange={setPeople} />
-          </div> : null}
-          <Field label="End date" htmlFor={`access-expires-${packId}`} hint="Optional. The key stops on this date.">
-            <Input id={`access-expires-${packId}`} type="date" value={expires} onChange={event => setExpires(event.target.value)} />
-          </Field>
-        </fieldset>
-        <ActionGroup align="start">
-          <Button type="submit" variant="primary" disabled={busy !== null || rights.length === 0}>{busy === "create" ? "Creating…" : "Create access key"}</Button>
-        </ActionGroup>
-      </form>
+      <CreateAccessKeyForm
+        packId={packId}
+        offered={service.rights}
+        people={access.people}
+        busy={busy !== null}
+        creating={busy === "create"}
+        onCreate={create}
+      />
     </div>
   </Section>;
 }
