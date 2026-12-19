@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/open-neko/neko/apps/openneko/internal/config"
 	"github.com/open-neko/neko/apps/openneko/internal/secrets"
+	"github.com/open-neko/neko/apps/openneko/internal/statestore"
 	"github.com/open-neko/neko/apps/openneko/internal/testpg"
 )
 
@@ -448,4 +450,17 @@ func TestGateKeepsMembersOutOnARealInstall(t *testing.T) {
 		t.Fatalf("admin channel save: %d %s", w.Code, w.Body.String())
 	}
 	check("after a channel save")
+}
+
+func TestGateWaitsForTheStateStoreModeCheck(t *testing.T) {
+	g := newGate(t)
+	answer := errors.New("the database does not answer")
+	g.ModeCheck = func(context.Context) error { return answer }
+	if _, ok := run(g, "GET", "/chat", nil); !ok {
+		t.Error("database down on a laptop: the gate must use the local settings as before")
+	}
+	answer = statestore.ErrMarkedShared
+	if w, ok := run(g, "GET", "/chat", nil); ok || w.Code != 503 {
+		t.Errorf("the database marks the install as shared: the gate must refuse at once, got %d", w.Code)
+	}
 }

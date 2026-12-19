@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -51,13 +52,13 @@ type sharedState struct {
 // startSharedState does nothing on a laptop. In shared mode it makes the
 // database the home of the secrets, gets the shared folders, and keeps them
 // in step until ctx ends.
-func startSharedState(ctx context.Context, pool *pgxpool.Pool, out io.Writer) (*sharedState, error) {
+func startSharedState(ctx context.Context, pool *pgxpool.Pool, guard *statestore.LocalGuard, out io.Writer) (*sharedState, error) {
 	c, err := statestore.FromEnv(os.Getenv)
 	if err != nil {
 		return nil, err
 	}
 	if !c.Shared {
-		return nil, statestore.CheckLocal(ctx, pool, os.Getenv)
+		return nil, startLocalGuard(ctx, guard, out)
 	}
 	store, err := statestore.Open(ctx, c, pool, stateFolders(webfront.OrgFoldersRoot(), webfront.GraphjinFolder()))
 	if err != nil {
@@ -84,6 +85,38 @@ func startSharedState(ctx context.Context, pool *pgxpool.Pool, out io.Writer) (*
 		store.Folders.Run(ctx, stateSyncEvery, s.kick, func(format string, args ...any) { fmt.Fprintf(out, format+"\n", args...) })
 	}()
 	return s, nil
+}
+
+// startLocalGuard refuses a local start on a database that marks the
+// install as shared. When the database does not answer yet, web starts as
+// before, and the guard asks again until the database answers.
+func startLocalGuard(ctx context.Context, guard *statestore.LocalGuard, out io.Writer) error {
+	err := checkGuard(ctx, guard)
+	if err == nil || errors.Is(err, statestore.ErrMarkedShared) {
+		return err
+	}
+	fmt.Fprintf(out, "openneko web: the state store mode check did not run: %v; the sign-in gate stays closed until the database answers\n", err)
+	go func() {
+		t := time.NewTicker(stateSyncEvery)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+			}
+			if err := checkGuard(ctx, guard); err == nil || errors.Is(err, statestore.ErrMarkedShared) {
+				return
+			}
+		}
+	}()
+	return nil
+}
+
+func checkGuard(ctx context.Context, guard *statestore.LocalGuard) error {
+	ctx, cancel := context.WithTimeout(ctx, schemaCheckTimeout)
+	defer cancel()
+	return guard.Check(ctx)
 }
 
 // wrap sends the shared folders soon after each request that can change

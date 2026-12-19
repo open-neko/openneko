@@ -11,8 +11,10 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/open-neko/neko/apps/openneko/internal/config"
@@ -118,12 +120,19 @@ func MarkShared(ctx context.Context, pool *pgxpool.Pool) error {
 	return err
 }
 
+// ErrMarkedShared is the answer of CheckLocal when the database marks the
+// install as shared.
+var ErrMarkedShared = fmt.Errorf("this install keeps its saved settings and folders in the shared stores, but %s is not shared: set %s=shared and %s; to start with the local store anyway, set %s=true", ModeEnv, ModeEnv, BucketEnv, AllowLocalEnv)
+
 // CheckLocal refuses a start with the local store when the database marks
-// the install as shared, unless AllowLocalEnv is true.
+// the install as shared, unless AllowLocalEnv is true. It returns
+// ErrMarkedShared for that refusal, and another error when it cannot ask
+// the database.
 func CheckLocal(ctx context.Context, pool *pgxpool.Pool, getenv func(string) string) error {
 	var mode string
 	err := pool.QueryRow(ctx, `select coalesce(value->>'mode', '') from install_state where name = $1`, modeRow).Scan(&mode)
-	if errors.Is(err, pgx.ErrNoRows) || (err == nil && mode != "shared") {
+	var pgErr *pgconn.PgError
+	if errors.Is(err, pgx.ErrNoRows) || (errors.As(err, &pgErr) && pgErr.Code == "42P01") || (err == nil && mode != "shared") {
 		return nil
 	}
 	if err != nil {
@@ -132,7 +141,38 @@ func CheckLocal(ctx context.Context, pool *pgxpool.Pool, getenv func(string) str
 	if strings.EqualFold(strings.TrimSpace(getenv(AllowLocalEnv)), "true") {
 		return nil
 	}
-	return fmt.Errorf("this install keeps its saved settings and folders in the shared stores, but %s is not shared: set %s=shared and %s; to start with the local store anyway, set %s=true", ModeEnv, ModeEnv, BucketEnv, AllowLocalEnv)
+	return ErrMarkedShared
+}
+
+// LocalGuard runs CheckLocal until the database answers once, and keeps
+// that answer.
+type LocalGuard struct {
+	Pool    *pgxpool.Pool
+	Getenv  func(string) string
+	Refused func(error)
+
+	mu       sync.Mutex
+	answered bool
+	refusal  error
+}
+
+// Check returns nil when the database allows the local store, the
+// ErrMarkedShared refusal, or the error of a database that does not answer.
+func (g *LocalGuard) Check(ctx context.Context) error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.answered {
+		return g.refusal
+	}
+	err := CheckLocal(ctx, g.Pool, g.Getenv)
+	if err != nil && !errors.Is(err, ErrMarkedShared) {
+		return err
+	}
+	g.answered, g.refusal = true, err
+	if err != nil && g.Refused != nil {
+		g.Refused(err)
+	}
+	return err
 }
 
 // Check reads and unseals the saved settings.

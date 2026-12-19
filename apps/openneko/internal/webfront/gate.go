@@ -26,6 +26,7 @@ import (
 	"github.com/open-neko/neko/apps/openneko/internal/appdir"
 	"github.com/open-neko/neko/apps/openneko/internal/config"
 	"github.com/open-neko/neko/apps/openneko/internal/secretenv"
+	"github.com/open-neko/neko/apps/openneko/internal/statestore"
 )
 
 const (
@@ -53,6 +54,10 @@ type Gate struct {
 	SessionSecret func() (string, error)
 	MarkerPath    string
 	Now           func() time.Time
+	// ModeCheck, when set, runs before the gate reads the local sign-in
+	// settings. Its refusal closes the gate; until it passes, the gate keeps
+	// no answer.
+	ModeCheck func(context.Context) error
 
 	mu       sync.Mutex
 	provider *providerProbe
@@ -352,6 +357,14 @@ func (g *Gate) Status(ctx context.Context) AuthStatus {
 	}
 	failedBefore := g.provider != nil && g.provider.failed
 	g.mu.Unlock()
+	modeErr := g.checkMode(ctx)
+	if errors.Is(modeErr, statestore.ErrMarkedShared) {
+		status := AuthStatus{Unknown: true}
+		g.mu.Lock()
+		g.provider = &providerProbe{status: status, at: now, failed: true}
+		g.mu.Unlock()
+		return status
+	}
 	status, err := g.fetchStatus(ctx)
 	if err != nil {
 		if provider := g.readMarker().provider; provider != nil {
@@ -364,6 +377,9 @@ func (g *Gate) Status(ctx context.Context) AuthStatus {
 		}
 	} else {
 		g.writeMarker(status.Provider)
+	}
+	if modeErr != nil {
+		now = time.Time{}
 	}
 	g.mu.Lock()
 	g.provider = &providerProbe{status: status, at: now, failed: err != nil}
@@ -392,6 +408,13 @@ func pluginName(provider json.RawMessage) string {
 
 func DefaultMarkerPath() string {
 	return filepath.Join(appdir.Config(), "auth-gate.json")
+}
+
+func (g *Gate) checkMode(ctx context.Context) error {
+	if g.ModeCheck == nil {
+		return nil
+	}
+	return g.ModeCheck(ctx)
 }
 
 func (g *Gate) markerPath() string {

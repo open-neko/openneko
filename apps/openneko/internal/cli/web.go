@@ -26,6 +26,7 @@ import (
 	"github.com/open-neko/neko/apps/openneko/internal/llm"
 	"github.com/open-neko/neko/apps/openneko/internal/native"
 	"github.com/open-neko/neko/apps/openneko/internal/secretenv"
+	"github.com/open-neko/neko/apps/openneko/internal/statestore"
 	"github.com/open-neko/neko/apps/openneko/internal/version"
 	"github.com/open-neko/neko/apps/openneko/internal/webfront"
 )
@@ -131,7 +132,14 @@ with exit code 0, so its supervisor starts it again.`,
 			if err := checkSchema(ctx, cmd.ErrOrStderr(), pool); err != nil {
 				return err
 			}
-			shared, err := startSharedState(ctx, pool, cmd.OutOrStdout())
+			refused := make(chan error, 1)
+			guard := &statestore.LocalGuard{Pool: pool, Getenv: os.Getenv, Refused: func(err error) {
+				select {
+				case refused <- err:
+				default:
+				}
+			}}
+			shared, err := startSharedState(ctx, pool, guard, cmd.OutOrStdout())
 			if err != nil {
 				return err
 			}
@@ -164,6 +172,9 @@ with exit code 0, so its supervisor starts it again.`,
 			}
 			secretsDir := config.Dir("")
 			gate := &webfront.Gate{SecretsDir: secretsDir, DB: pool}
+			if shared == nil {
+				gate.ModeCheck = guard.Check
+			}
 			api := newWebAPI(gate, pool, webfront.AppVersion(dir, version.Version), secretsDir, stop, inserter, trace, cmd.ErrOrStderr())
 			if shared != nil {
 				api.Shared = shared
@@ -260,6 +271,8 @@ with exit code 0, so its supervisor starts it again.`,
 				}
 			case err := <-doorDone:
 				result = fmt.Errorf("the key door stopped: %w", err)
+			case err := <-refused:
+				result = err
 			case <-ctx.Done():
 			}
 			if external {
