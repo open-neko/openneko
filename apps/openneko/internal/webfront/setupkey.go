@@ -28,15 +28,14 @@ const (
 	setupKeyAPI       = "/api/v1/auth/setup-key"
 	setupCookieTTL    = 2 * time.Hour
 	setupFailWindow   = 10 * time.Minute
-	setupFailsPerPeer = 5
-	setupFailsInAll   = 50
 )
+
+var setupWrongDelay = time.Second
 
 const (
 	setupKeyAsk      = "Enter the setup key from your cloud console to open OpenNeko."
 	setupKeyMissing  = "Sign-in is off and other computers can reach this OpenNeko, but no setup key is set. Restart OpenNeko to use it on this computer only, or set OPENNEKO_SETUP_KEY."
 	setupKeyWrong    = "That setup key is not correct."
-	setupKeyTooMany  = "Too many wrong setup keys. Wait 10 minutes, then try again."
 	setupKeyNotInUse = "Sign-in is on. Sign in to open OpenNeko."
 )
 
@@ -81,7 +80,6 @@ func CheckSetupKey(exposed, live bool, key string) error {
 type setupFails struct {
 	mu    sync.Mutex
 	peers map[string][]time.Time
-	all   []time.Time
 }
 
 func keepRecent(times []time.Time, since time.Time) []time.Time {
@@ -94,35 +92,27 @@ func keepRecent(times []time.Time, since time.Time) []time.Time {
 	return kept
 }
 
-func (f *setupFails) blocked(peer string, now time.Time) bool {
+// add counts a wrong key from the address and returns the wrong keys from
+// it in the window.
+func (f *setupFails) add(peer string, now time.Time) int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	since := now.Add(-setupFailWindow)
-	f.all = keepRecent(f.all, since)
 	if f.peers == nil {
 		f.peers = map[string][]time.Time{}
 	}
-	f.peers[peer] = keepRecent(f.peers[peer], since)
-	if len(f.peers[peer]) == 0 {
-		delete(f.peers, peer)
-	}
-	return len(f.all) >= setupFailsInAll || len(f.peers[peer]) >= setupFailsPerPeer
-}
-
-func (f *setupFails) add(peer string, now time.Time) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if f.peers == nil {
-		f.peers = map[string][]time.Time{}
+	for p, times := range f.peers {
+		if f.peers[p] = keepRecent(times, since); len(f.peers[p]) == 0 {
+			delete(f.peers, p)
+		}
 	}
 	f.peers[peer] = append(f.peers[peer], now)
-	f.all = append(f.all, now)
+	return len(f.peers[peer])
 }
 
+// setupPeer is the address of the connection. OpenNeko trusts no proxy
+// header for it, as for the access key audit.
 func setupPeer(r *http.Request) string {
-	if forwarded := strings.TrimSpace(strings.SplitN(r.Header.Get("X-Forwarded-For"), ",", 2)[0]); forwarded != "" {
-		return forwarded
-	}
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
 		return r.RemoteAddr
@@ -255,20 +245,18 @@ func (a *API) setupKeyEnter(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/signin?error="+url.QueryEscape(setupKeyNotInUse), http.StatusSeeOther)
 		return
 	}
-	peer := setupPeer(r)
-	now := g.now()
-	if g.setupFails.blocked(peer, now) {
-		a.auditSetupKey(r, "setup_key.refused", peer, "too many wrong keys")
-		http.Redirect(w, r, setupKeyPageURL(setupKeyTooMany, returnTo), http.StatusSeeOther)
-		return
-	}
 	if g.SetupKey == "" {
 		http.Redirect(w, r, setupKeyPageURL(setupKeyMissing, returnTo), http.StatusSeeOther)
 		return
 	}
+	peer := setupPeer(r)
 	if !g.setupKeyMatches(strings.TrimSpace(r.PostForm.Get("key"))) {
-		g.setupFails.add(peer, now)
+		g.setupFails.add(peer, g.now())
 		a.auditSetupKey(r, "setup_key.refused", peer, "wrong key")
+		select {
+		case <-time.After(setupWrongDelay):
+		case <-r.Context().Done():
+		}
 		http.Redirect(w, r, setupKeyPageURL(setupKeyWrong, returnTo), http.StatusSeeOther)
 		return
 	}

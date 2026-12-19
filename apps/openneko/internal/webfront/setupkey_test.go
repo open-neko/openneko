@@ -4,9 +4,11 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"github.com/open-neko/neko/apps/openneko/internal/testpg"
 )
@@ -15,6 +17,9 @@ const testSetupKey = "kx7Qp2mV9sLw4Rt8Yb3Nc6Hd1Fg5Jz0Ae"
 
 func setupKeyFront(t *testing.T, status string, exposed bool) *Front {
 	t.Helper()
+	delay := setupWrongDelay
+	setupWrongDelay = 0
+	t.Cleanup(func() { setupWrongDelay = delay })
 	db := testpg.Migrated(t)
 	seedOrg(t, db)
 	g := newGate(t)
@@ -56,13 +61,6 @@ func TestReachableInstallWithoutSignInNeedsTheSetupKey(t *testing.T) {
 	if w.Code != http.StatusSeeOther || !strings.Contains(w.Header().Get("Location"), "error=") || len(w.Result().Cookies()) != 0 {
 		t.Fatalf("wrong key: %d %q %v", w.Code, w.Header().Get("Location"), w.Result().Cookies())
 	}
-	for range setupFailsPerPeer {
-		enterSetupKey(f, "wrong", "192.0.2.2")
-	}
-	if w := enterSetupKey(f, testSetupKey, "192.0.2.2"); len(w.Result().Cookies()) != 0 || !strings.Contains(w.Header().Get("Location"), url.QueryEscape("Too many")) {
-		t.Fatalf("right key after too many wrong keys: %q %v", w.Header().Get("Location"), w.Result().Cookies())
-	}
-
 	w = enterSetupKey(f, testSetupKey, "192.0.2.3")
 	cookies := w.Result().Cookies()
 	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/admin/settings" || len(cookies) != 1 {
@@ -172,5 +170,30 @@ func TestPublicURLForOtherComputersWaitsForSignIn(t *testing.T) {
 	f.Gate.Reset()
 	if w := call(f, "PUT", "/api/v1/admin/public-url", `{"url":"https://openneko.example.com"}`, sessionCookie("admin")); w.Code != http.StatusOK {
 		t.Fatalf("a public address with sign-in on: %d %s", w.Code, w.Body.String())
+	}
+}
+
+func TestWrongSetupKeysNeverLockOutTheOwner(t *testing.T) {
+	f := setupKeyFront(t, `{"provider":null}`, true)
+	for i := range 60 {
+		form := url.Values{"key": {"wrong"}}
+		r := httptest.NewRequest("POST", setupKeyAPI, strings.NewReader(form.Encode()))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		r.Header.Set("X-Forwarded-For", "198.51.100."+strconv.Itoa(i))
+		r.RemoteAddr = "192.0.2.9:1234"
+		f.ServeHTTP(httptest.NewRecorder(), r)
+	}
+	if len(f.Gate.setupFails.peers) != 1 || len(f.Gate.setupFails.peers["192.0.2.9"]) != 60 {
+		t.Fatalf("wrong keys counted by a header that the client sets: %v", f.Gate.setupFails.peers)
+	}
+	if w := enterSetupKey(f, testSetupKey, "192.0.2.9"); len(w.Result().Cookies()) != 1 {
+		t.Fatalf("the right key after many wrong keys: %q", w.Header().Get("Location"))
+	}
+
+	setupWrongDelay = 50 * time.Millisecond
+	start := time.Now()
+	enterSetupKey(f, "wrong", "192.0.2.10")
+	if time.Since(start) < setupWrongDelay {
+		t.Fatal("a wrong key costs no delay")
 	}
 }

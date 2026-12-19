@@ -6344,7 +6344,7 @@ paths:
       tags:
       - auth
       summary: Open a reachable install that has sign-in off, with the setup key
-      description: Compares the key with OPENNEKO_SETUP_KEY in constant time. A correct key sets a short-lived signed cookie and goes on to returnTo. A wrong key goes back to the setup key page. After 5 wrong keys from one address in 10 minutes, the page refuses that address for 10 minutes. When sign-in is on, the key grants nothing.
+      description: Compares the key with OPENNEKO_SETUP_KEY in constant time. A correct key sets a short-lived signed cookie and goes on to returnTo. A wrong key goes back to the setup key page after a short fixed delay. A correct key always passes. When sign-in is on, the key grants nothing.
       x-access: public
       security: []
       requestBody:
