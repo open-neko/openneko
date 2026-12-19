@@ -2,6 +2,8 @@ package webfront
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"math"
 	"strings"
 )
@@ -353,10 +355,12 @@ const (
 // that is not denied in every scope.
 func packActionTools(b turnBinding, be toolBackend) []toolDef {
 	var tools []toolDef
+	names := map[string]bool{}
 	for _, d := range b.PackActions {
 		if d.deniedEverywhere() {
 			continue
 		}
+		name := packToolName(d.Kind, names)
 		scope := d.Scope
 		if scope == "" {
 			scope = "external"
@@ -370,12 +374,34 @@ func packActionTools(b turnBinding, be toolBackend) []toolDef {
 			{name: "risk_level", typ: zEnum("", riskLevels...), optional: true, desc: packRiskDescription},
 			{name: "payload", typ: &zRecord{key: &zStr{}, val: zAny{}}, def: func() any { return &jsObj{} }, desc: packPayloadDescription},
 		}}
-		tools = append(tools, toolDef{server: "neko_pack_actions", name: d.Kind, description: d.Description + "\n\n" + d.modeHint(), shape: shape,
+		tools = append(tools, toolDef{server: "neko_pack_actions", name: name, description: d.Description + "\n\n" + d.modeHint(), shape: shape,
 			call: func(ctx context.Context, args *jsObj) (toolResult, error) {
 				return b.runPackAction(ctx, be, d.Kind, scope, args)
 			}})
 	}
 	return tools
+}
+
+const packToolNameMax = 42
+
+// packToolName gives a pack action kind a tool name of lower-case letters,
+// digits and underscores that fits the harness limit.
+func packToolName(kind string, taken map[string]bool) string {
+	name := strings.Map(func(r rune) rune {
+		switch {
+		case r >= 'a' && r <= 'z', r >= '0' && r <= '9', r == '_':
+			return r
+		case r >= 'A' && r <= 'Z':
+			return r + 'a' - 'A'
+		}
+		return '_'
+	}, kind)
+	if len(name) > packToolNameMax || taken[name] {
+		sum := sha256.Sum256([]byte(kind))
+		name = name[:min(len(name), packToolNameMax-9)] + "_" + hex.EncodeToString(sum[:4])
+	}
+	taken[name] = true
+	return name
 }
 
 func (b turnBinding) runPackAction(ctx context.Context, be toolBackend, kind, scope string, args *jsObj) (toolResult, error) {
