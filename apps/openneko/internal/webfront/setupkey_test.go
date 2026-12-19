@@ -1,6 +1,7 @@
 package webfront
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -347,6 +348,11 @@ func TestSavedPublicURLMakesNoRequestLocal(t *testing.T) {
 		if w := local(nil); w.Code != http.StatusUnauthorized {
 			t.Fatalf("a proxy that looks local with %q saved: %d %s", u, w.Code, w.Body.String())
 		}
+		door := callFrom(f, "POST", "/api/v1/mcp", "127.0.0.1:50000", "localhost:3000", map[string]string{"Content-Type": "application/json"})
+		var refusal map[string]string
+		if err := json.Unmarshal(door.Body.Bytes(), &refusal); err != nil || door.Code != http.StatusUnauthorized || refusal["code"] != SetupKeyNeeded || refusal["error"] == "" {
+			t.Fatalf("the MCP command with %q saved: %d %s", u, door.Code, door.Body.String())
+		}
 		if w := callFrom(f, "GET", "/api/v1/version", "127.0.0.1:50000", "127.0.0.1:3000", nil); w.Code != http.StatusOK {
 			t.Fatalf("an open route with %q saved: %d", u, w.Code)
 		}
@@ -639,6 +645,9 @@ func TestPersonFreeRoutes(t *testing.T) {
 		"/api/v1/integrations/connect/x/callback":     true,
 		"/api/v1/pack-accounts/p/k/callback":          true,
 		"/api/v1/auth/callback":                       true,
+		"/api/v1/auth/status":                         true,
+		oauthRegisterPath:                             true,
+		oauthTokenPath:                                true,
 		"/.well-known/oauth-authorization-server":     true,
 		"/api/v1/auth/session":                        false,
 		"/api/v1/auth/device/approve":                 false,
@@ -660,6 +669,18 @@ func TestPersonFreeRoutes(t *testing.T) {
 	} {
 		if got := personFreeRoute(httptest.NewRequest("GET", target, nil)); got != want {
 			t.Errorf("%s: got %v", target, got)
+		}
+	}
+	for _, routes := range []map[string]bool{personFreePaths, personFreeTemplates} {
+		for route := range routes {
+			if GoRoutes[route] == nil {
+				t.Errorf("%s checks its own caller but is no route", route)
+			}
+		}
+	}
+	for _, route := range []string{oauthRegisterPath, oauthTokenPath} {
+		if GoRoutes[route] == nil || !personFreePaths[route] {
+			t.Errorf("%s: a route %v, checks its own caller %v", route, GoRoutes[route] != nil, personFreePaths[route])
 		}
 	}
 	door := httptest.NewRequest("POST", "/api/v1/mcp", nil)

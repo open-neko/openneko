@@ -8,6 +8,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/open-neko/neko/apps/openneko/internal/webfront"
 )
 
 func TestMCPEndpoint(t *testing.T) {
@@ -28,7 +30,7 @@ func TestMCPEndpoint(t *testing.T) {
 }
 
 func TestMCPAdd(t *testing.T) {
-	status, challenge := http.StatusOK, ""
+	status, challenge, body := http.StatusOK, "", ""
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != mcpEndpointPath {
 			w.WriteHeader(http.StatusNotFound)
@@ -38,6 +40,7 @@ func TestMCPAdd(t *testing.T) {
 			w.Header().Set("WWW-Authenticate", challenge)
 		}
 		w.WriteHeader(status)
+		_, _ = io.WriteString(w, body)
 	}))
 	t.Cleanup(srv.Close)
 	var calls []string
@@ -80,6 +83,14 @@ func TestMCPAdd(t *testing.T) {
 	challenge = "Bearer"
 	if _, err = run(srv.URL); err == nil || len(calls) != 0 {
 		t.Fatalf("a server with no OAuth: %v %v", err, calls)
+	}
+	challenge, body = "", `{"error":"This OpenNeko waits for its owner to finish the setup with a setup key.","code":"`+webfront.SetupKeyNeeded+`"}`
+	if _, err = run(srv.URL); err == nil || len(calls) != 0 || !strings.Contains(err.Error(), "waits for its owner") || !strings.Contains(err.Error(), "setup key") || strings.Contains(err.Error(), "upgrade") {
+		t.Fatalf("an install that waits for its owner: %v %v", err, calls)
+	}
+	body = `{"error":"unauthorized"}`
+	if _, err = run(srv.URL); err == nil || !strings.Contains(err.Error(), "upgrade") {
+		t.Fatalf("a 401 with no code: %v", err)
 	}
 	if _, err = run("cursor", srv.URL); err == nil {
 		t.Fatal("unknown client passed")

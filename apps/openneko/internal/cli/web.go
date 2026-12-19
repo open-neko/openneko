@@ -88,10 +88,10 @@ signs in, and refuses to start when the key is not set. On a loopback
 address, a request from this computer to a loopback host, with no proxy
 header and from no page of another origin, is local. A saved public URL with a
 host for other computers makes no request local. Every request that is not
-local needs the key. The setup key page, the version and health checks,
-sign-in, webhooks, pack events, the workflow run API, the pack door with an
-access key and account connection callbacks check their own caller and need
-no key. With no OPENNEKO_SETUP_KEY, a loopback install makes its own key
+local needs the key. The setup key page, the version and health checks and
+the sign-in status (/api/v1/auth/status) need no key. Sign-in, webhooks,
+pack events, the workflow run API, the pack door with an access key and
+account connection callbacks check their own caller and need no key. With no OPENNEKO_SETUP_KEY, a loopback install makes its own key
 once; ` + "`openneko setup-key`" + ` shows it. Web answers a wrong key after
 one second; when 64 wrong keys wait, it refuses the next one at once. In a
 container, OPENNEKO_WEB_PUBLISHED_ADDRESS names the host address that Docker

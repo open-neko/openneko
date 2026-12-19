@@ -59,7 +59,7 @@ You can place the runner and the data role in two ways:
 | `PORT` | The port of web. The image sets 8080. |
 | `OPENNEKO_PUBLIC_URL` | The https address of web. Chat apps and outside services use it. |
 | `OPENNEKO_DATABASE_URL`, or `NEKO_PG_HOST`, `NEKO_PG_PORT`, `NEKO_PG_USER`, `NEKO_PG_PASSWORD`, `NEKO_PG_DATABASE`, `NEKO_PG_SSLMODE` | The OpenNeko database. Also for the setup jobs. Secret. |
-| `OPENNEKO_SETUP_KEY` | The key of the first setup. At least 32 characters. Until the first administrator signs in, web lets in only a person who enters this key on the setup key page, and web does not start without it. Routes that check their own caller need no key: see [INSTALL.md](INSTALL.md). Secret. |
+| `OPENNEKO_SETUP_KEY` | The key of the first setup. At least 32 characters. Until the first administrator signs in, web lets in only a person who enters this key on the setup key page, and web does not start without it. The sign-in status (`/api/v1/auth/status`) and routes that check their own caller need no key: see [INSTALL.md](INSTALL.md). Secret. |
 | `OPENNEKO_SECRET_KEY` | The install's secret key. It seals the saved settings. Use the same value at each start. Also for the setup jobs. Secret. |
 | `OPENNEKO_STATE_STORE` | `shared` keeps the saved settings in Postgres and the agent and DeepORG folders in `OPENNEKO_STATE_BUCKET`. Empty or `local` keeps them on the local disk. |
 | `OPENNEKO_STATE_STORE_ALLOW_LOCAL` | `true` lets web start with the local store on a database that a shared install used. Without it, web refuses that start. |

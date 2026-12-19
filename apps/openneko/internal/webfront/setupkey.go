@@ -8,6 +8,7 @@ import (
 	"crypto/subtle"
 	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
@@ -43,6 +44,10 @@ const (
 	setupKeyWrongCode   = "wrong"
 	setupKeyMissingCode = "missing"
 )
+
+// SetupKeyNeeded is the code of the answer that refuses a request until the
+// owner finishes the setup with the setup key.
+const SetupKeyNeeded = "setup_key_needed"
 
 // LoopbackHost is true for a host name or an address of this computer only.
 func LoopbackHost(host string) bool {
@@ -330,7 +335,9 @@ func (g *Gate) allowSetup(w http.ResponseWriter, r *http.Request, isAPI bool) bo
 		message = setupKeyMissing
 	}
 	if isAPI || (r.Method != http.MethodGet && r.Method != http.MethodHead) {
-		writeJSON(w, http.StatusUnauthorized, message)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusUnauthorized)
+		_ = json.NewEncoder(w).Encode(map[string]string{"error": message, "code": SetupKeyNeeded})
 		return false
 	}
 	returnTo := r.URL.EscapedPath()

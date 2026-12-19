@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -13,12 +14,15 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
+
+	"github.com/open-neko/neko/apps/openneko/internal/webfront"
 )
 
 const (
 	mcpClientName    = "openneko"
 	mcpEndpointPath  = "/api/v1/mcp"
 	mcpDefaultServer = "http://localhost:3000"
+	mcpWaitsForOwner = "this OpenNeko waits for its owner to finish the setup. Open OpenNeko in the browser, enter the setup key, and turn on sign-in under Admin → Settings. Then run this command again"
 )
 
 var (
@@ -158,6 +162,12 @@ func probeMCPEndpoint(ctx context.Context, endpoint string) (signIn bool, err er
 	case res.StatusCode == http.StatusUnauthorized:
 		if strings.Contains(strings.ToLower(res.Header.Get("WWW-Authenticate")), "resource_metadata=") {
 			return true, nil
+		}
+		var refusal struct {
+			Code string `json:"code"`
+		}
+		if json.NewDecoder(io.LimitReader(res.Body, 64<<10)).Decode(&refusal) == nil && refusal.Code == webfront.SetupKeyNeeded {
+			return false, errors.New(mcpWaitsForOwner)
 		}
 		return false, errors.New("this server asks for sign-in but offers no OAuth; upgrade OpenNeko on the server")
 	case res.StatusCode == http.StatusNotFound:
