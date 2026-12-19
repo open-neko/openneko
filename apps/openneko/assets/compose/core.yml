@@ -215,6 +215,7 @@ services:
       <<: *neko-app-env
       OPENNEKO_WEB_ADMIN_SOCKET: /tmp/openneko-web-admin.sock
       OPENNEKO_RESTART_WEB_ON_PASSWORD_CHANGE: "1"
+      OPENNEKO_WEB_PUBLISHED_ADDRESS: ${OPENNEKO_WEB_BIND_ADDRESS:-0.0.0.0}
       # Base URL for emailed sign-in links and OAuth callbacks. Set it to the
       # URL people open when the web port is behind a proxy or another host.
       OPENNEKO_PUBLIC_URL: ${OPENNEKO_PUBLIC_URL:-http://localhost:${OPENNEKO_PORT:-3000}}

@@ -98,9 +98,17 @@ aws cloudformation deploy --template-file openneko.yaml --stack-name openneko \
 
 ## After the install
 
-1. Open the `Url` output.
-2. Create the administrator.
-3. Open the settings and add the model provider key.
+Until sign-in is on, OpenNeko lets in only a person who has the setup key.
+
+1. Run the command of the `SetupKeyCommand` output. It prints the setup key.
+   You can also read the `<NamePrefix>/setup-key` secret in the Secrets
+   Manager console.
+2. Open the `Url` output. Enter the setup key.
+3. Turn on email-link sign-in. Give the sender address, the key of your
+   email service (Resend, Postmark or SendGrid) and your own email address.
+4. Open the sign-in link that OpenNeko emails you. From now on, the setup
+   key gives no access.
+5. Finish the setup: connect your data and add the model provider key.
 
 ## Update to a new version
 

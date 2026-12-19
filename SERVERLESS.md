@@ -59,6 +59,7 @@ You can place the runner and the data role in two ways:
 | `PORT` | The port of web. The image sets 8080. |
 | `OPENNEKO_PUBLIC_URL` | The https address of web. Chat apps and outside services use it. |
 | `OPENNEKO_DATABASE_URL`, or `NEKO_PG_HOST`, `NEKO_PG_PORT`, `NEKO_PG_USER`, `NEKO_PG_PASSWORD`, `NEKO_PG_DATABASE`, `NEKO_PG_SSLMODE` | The OpenNeko database. Also for the setup jobs. Secret. |
+| `OPENNEKO_SETUP_KEY` | The key of the first setup. At least 32 characters. While sign-in is off, web lets in only a person who enters this key on the setup key page, and web does not start without it. When sign-in is on, the key gives no access. Secret. |
 | `OPENNEKO_SECRET_KEY` | The install's secret key. It seals the saved settings. Use the same value at each start. Also for the setup jobs. Secret. |
 | `OPENNEKO_STATE_STORE` | `shared` keeps the saved settings in Postgres and the agent and DeepORG folders in `OPENNEKO_STATE_BUCKET`. Empty or `local` keeps them on the local disk. |
 | `OPENNEKO_STATE_STORE_ALLOW_LOCAL` | `true` lets web start with the local store on a database that a shared install used. Without it, web refuses that start. |
@@ -191,6 +192,17 @@ With `OPENNEKO_STATE_STORE=shared`:
   stands at its path), the copy passes over that file and goes on. It
   still sends its own changes. `openneko doctor` and the diagnosis report
   give the count.
+- **The first setup**: a cloud address is open to everyone, so a fresh
+  install keeps everyone out until sign-in is on. The person who installs
+  reads the setup key from the secret store, opens the address and enters
+  the key. Web then sets a signed cookie for 2 hours. The first setup asks
+  for sign-in before anything else. When sign-in is on, the setup key gives
+  no access, and the person signs in as the administrator. After 5 wrong
+  keys from one address in 10 minutes, or 50 from all addresses, web
+  refuses each try for 10 minutes. The audit log records each correct and
+  each wrong key. A laptop install that listens on 127.0.0.1 needs no setup
+  key. A Docker install that `openneko start` runs publishes web on
+  127.0.0.1 until sign-in is on, so it needs no setup key either.
 - **Sign-in when the settings cannot be read**: when web cannot read the
   saved settings at run time, each page and API call that needs sign-in
   gets the answer 503. The sign-in check never opens on an error.
@@ -486,7 +498,7 @@ and the secret key. Serve does not. The runner needs no serve-init.
 - The scheduler job: each minute, POST `/internal/tick`, header
   `Authorization: Bearer <OPENNEKO_JOBS_WAKE_TOKEN>`.
 - Web: `OPENNEKO_SCHEDULER=external`, `OPENNEKO_JOBS_WAKE_TOKEN`,
-  `OPENNEKO_PUBLIC_URL`, the database login, `OPENNEKO_SECRET_KEY`, the
+  `OPENNEKO_SETUP_KEY`, `OPENNEKO_PUBLIC_URL`, the database login, `OPENNEKO_SECRET_KEY`, the
   model keys, `OPENNEKO_STATE_STORE=shared`, `OPENNEKO_STATE_BUCKET` and its
   key, `OPENNEKO_GRAPHJIN_CONFIG`, `OPENNEKO_SERVE_URL`,
   `OPENNEKO_BUILTIN_GRAPHJIN_URL`.

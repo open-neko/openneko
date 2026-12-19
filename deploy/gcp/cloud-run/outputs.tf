@@ -1,5 +1,5 @@
 output "url" {
-  description = "The address of OpenNeko. Open it to create the administrator."
+  description = "The address of OpenNeko. Open it and enter the setup key to start the first setup."
   value       = local.public_url
 }
 
@@ -26,4 +26,9 @@ output "bucket" {
 output "secret_key_secret" {
   description = "The Secret Manager secret that holds the install's secret key. Keep a copy in a safe place."
   value       = google_secret_manager_secret.this["secret-key"].secret_id
+}
+
+output "setup_key_command" {
+  description = "The command that prints the setup key. Only the first setup needs it; it stops working when sign-in is on."
+  value       = "gcloud secrets versions access latest --secret=${google_secret_manager_secret.this["setup-key"].secret_id} --project=${var.project_id}"
 }

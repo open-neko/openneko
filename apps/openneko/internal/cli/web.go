@@ -31,7 +31,10 @@ import (
 	"github.com/open-neko/neko/apps/openneko/internal/webfront"
 )
 
-const jobsStopGrace = 5 * time.Second
+const (
+	jobsStopGrace          = 5 * time.Second
+	webPublishedAddressEnv = "OPENNEKO_WEB_PUBLISHED_ADDRESS"
+)
 
 func newWebCmd() *cobra.Command {
 	var addr, dir string
@@ -77,6 +80,13 @@ With OPENNEKO_EVAL_TRACE_FILE set, web appends each run's semantic trace
 with its step content (query text and rows, scrubbed) to that file, mode
 600. Only an eval install sets it. Web refuses a path inside the agent,
 stage or files folders.
+
+When other computers can reach web and sign-in is off, web lets in only a
+person who enters OPENNEKO_SETUP_KEY (at least 32 characters) on the setup
+key page, and refuses to start when the key is not set. Once sign-in is on,
+the key grants nothing. In a container, OPENNEKO_WEB_PUBLISHED_ADDRESS names
+the host address that Docker publishes web on; a loopback address needs no
+key.
 
 Web refuses to start on a database that lacks a migration of this release,
 unless OPENNEKO_SKIP_MIGRATE is set.
@@ -154,8 +164,14 @@ with exit code 0, so its supervisor starts it again.`,
 			if trace != nil {
 				fmt.Fprintf(cmd.OutOrStdout(), "openneko web: the eval trace is on; every run's queries and rows go to %s\n", tracePath)
 			}
-			listen, note, err := webListenAddr(addr, cmd.Flags().Changed("addr"), signInLive(ctx, pool), llm.InContainer())
+			live := signInLive(ctx, pool)
+			listen, note, err := webListenAddr(addr, cmd.Flags().Changed("addr"), live, llm.InContainer())
 			if err != nil {
+				return err
+			}
+			exposed := webExposed(listen, llm.InContainer(), os.Getenv(webPublishedAddressEnv))
+			setupKey := strings.TrimSpace(secretenv.Get(webfront.SetupKeyEnv))
+			if err := webfront.CheckSetupKey(exposed, live, setupKey); err != nil {
 				return err
 			}
 			if note != "" {
@@ -171,7 +187,7 @@ with exit code 0, so its supervisor starts it again.`,
 				return err
 			}
 			secretsDir := config.Dir("")
-			gate := &webfront.Gate{SecretsDir: secretsDir, DB: pool}
+			gate := &webfront.Gate{SecretsDir: secretsDir, DB: pool, Exposed: exposed, SetupKey: setupKey}
 			if shared == nil {
 				gate.ModeCheck = guard.Check
 			} else {

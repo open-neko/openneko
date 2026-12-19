@@ -76,12 +76,14 @@ func (a *API) adminSigninStatus(w http.ResponseWriter, r *http.Request) {
 		Users          map[string]int  `json:"users"`
 		SelfEmail      *string         `json:"selfEmail"`
 		SelfNeedsEmail bool            `json:"selfNeedsEmail"`
+		SignInRequired bool            `json:"signInRequired"`
 	}{
 		Provider:       rawOrNull(gate.Provider),
 		Pending:        rawOrNull(gate.Pending),
 		Users:          map[string]int{"total": total, "activeAdmins": admins},
 		SelfEmail:      self,
 		SelfNeedsEmail: self != nil && strings.HasSuffix(*self, soloEmailDomain),
+		SignInRequired: a.Gate.Exposed && !gate.Unknown && !gate.Live(),
 	})
 }
 

@@ -4830,6 +4830,7 @@ paths:
                 - users
                 - selfEmail
                 - selfNeedsEmail
+                - signInRequired
                 additionalProperties: false
                 properties:
                   provider:
@@ -4844,6 +4845,9 @@ paths:
                     type: string
                   selfNeedsEmail:
                     type: boolean
+                  signInRequired:
+                    type: boolean
+                    description: True while other computers can reach this install and sign-in is off. Only a holder of the setup key can open it until sign-in is on.
         '401':
           description: The session or device token is not valid
           content:
@@ -6334,6 +6338,29 @@ paths:
                     type: string
                   error_description:
                     type: string
+  /auth/setup-key:
+    post:
+      operationId: postAuthSetupKey
+      tags:
+      - auth
+      summary: Open a reachable install that has sign-in off, with the setup key
+      description: Compares the key with OPENNEKO_SETUP_KEY in constant time. A correct key sets a short-lived signed cookie and goes on to returnTo. A wrong key goes back to the setup key page. After 5 wrong keys from one address in 10 minutes, the page refuses that address for 10 minutes. When sign-in is on, the key grants nothing.
+      x-access: public
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              properties:
+                key:
+                  type: string
+                returnTo:
+                  type: string
+      responses:
+        '303':
+          description: Goes on to returnTo, or back to the setup key page with an error
   /auth/logout:
     post:
       operationId: postAuthLogout

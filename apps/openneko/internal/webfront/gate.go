@@ -60,6 +60,12 @@ type Gate struct {
 	ModeCheck func(context.Context) error
 	// Shared is true when the saved settings live in the shared stores.
 	Shared bool
+	// Exposed is true when other computers can reach web. With sign-in off,
+	// only a holder of SetupKey then passes.
+	Exposed  bool
+	SetupKey string
+
+	setupFails setupFails
 
 	mu       sync.Mutex
 	provider *providerProbe
@@ -119,6 +125,16 @@ func (g *Gate) Allow(w http.ResponseWriter, r *http.Request) bool {
 			w.WriteHeader(http.StatusNotFound)
 		}
 		return false
+	}
+	if g.Exposed {
+		status := g.Status(r.Context())
+		if status.Unknown {
+			refuseUnavailable(w, isAPI, settingsUnreadable)
+			return false
+		}
+		if !status.Live() {
+			return g.allowSetup(w, r, isAPI)
+		}
 	}
 	if policy.Rule == Public || policy.Rule == Token {
 		return true

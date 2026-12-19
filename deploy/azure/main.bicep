@@ -39,6 +39,7 @@ var generatedSecrets = [
   'db-password'
   'secret-key'
   'tick-token'
+  'setup-key'
   'runner-secret'
   'data-secret'
 ]
@@ -433,6 +434,7 @@ var secretReaders = {
   'db-password': ['web', 'data']
   'secret-key': ['web', 'data']
   'tick-token': ['web', 'tick']
+  'setup-key': ['web']
   'runner-secret': ['web']
   'data-secret': ['web', 'data']
   'storage-key': ['web', 'data']
@@ -622,6 +624,7 @@ resource web 'Microsoft.App/containerApps@2024-03-01' = {
         vaultSecret(vault.properties.vaultUri, 'db-password', webIdentity.id)
         vaultSecret(vault.properties.vaultUri, 'secret-key', webIdentity.id)
         vaultSecret(vault.properties.vaultUri, 'tick-token', webIdentity.id)
+        vaultSecret(vault.properties.vaultUri, 'setup-key', webIdentity.id)
         vaultSecret(vault.properties.vaultUri, 'runner-secret', webIdentity.id)
         vaultSecret(vault.properties.vaultUri, 'data-secret', webIdentity.id)
         vaultSecret(vault.properties.vaultUri, 'storage-key', webIdentity.id)
@@ -682,6 +685,10 @@ resource web 'Microsoft.App/containerApps@2024-03-01' = {
             {
               name: 'OPENNEKO_JOBS_WAKE_TOKEN'
               secretRef: 'tick-token'
+            }
+            {
+              name: 'OPENNEKO_SETUP_KEY'
+              secretRef: 'setup-key'
             }
             {
               name: 'OPENNEKO_RUNNER_URL'
@@ -945,5 +952,6 @@ output url string = publicUrl
 output appUrl string = appUrl
 output customDomainVerificationId string = environment.properties.customDomainConfiguration.customDomainVerificationId
 output keyVault string = vault.name
+output setupKeyCommand string = 'az keyvault secret show --vault-name ${vault.name} --name setup-key --query value --output tsv'
 output databaseServer string = postgresName
 output storageAccount string = storage.name

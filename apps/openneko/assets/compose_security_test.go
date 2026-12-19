@@ -347,3 +347,27 @@ func TestServeKeepsItsFoldersOnVolumes(t *testing.T) {
 		}
 	}
 }
+
+func TestWebKnowsTheAddressItIsPublishedOn(t *testing.T) {
+	root := repoRootForTest(t)
+	for _, name := range []string{"compose.yml", "apps/openneko/assets/compose/core.yml"} {
+		raw, err := os.ReadFile(filepath.Join(root, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var doc struct {
+			Services map[string]struct {
+				Environment map[string]any `yaml:"environment"`
+				Ports       []string       `yaml:"ports"`
+			} `yaml:"services"`
+		}
+		if err := yaml.Unmarshal(raw, &doc); err != nil {
+			t.Fatalf("parse %s: %v", name, err)
+		}
+		web := doc.Services["web"]
+		published, _ := web.Environment["OPENNEKO_WEB_PUBLISHED_ADDRESS"].(string)
+		if len(web.Ports) != 1 || published == "" || !strings.HasPrefix(web.Ports[0], published+":") {
+			t.Errorf("%s: web publishes on %v but reads OPENNEKO_WEB_PUBLISHED_ADDRESS %q", name, web.Ports, published)
+		}
+	}
+}

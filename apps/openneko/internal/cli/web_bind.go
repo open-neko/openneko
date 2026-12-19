@@ -28,6 +28,19 @@ func loopbackHost(host string) bool {
 	return err == nil && ip.IsLoopback()
 }
 
+// webExposed is true when other computers can reach web. In a container the
+// published address, when set, decides; else the listen address does.
+func webExposed(listen string, inContainer bool, published string) bool {
+	host, _, err := net.SplitHostPort(listen)
+	if err != nil {
+		return true
+	}
+	if p := strings.TrimSpace(published); inContainer && p != "" {
+		host = p
+	}
+	return !loopbackHost(host)
+}
+
 func signInLive(ctx context.Context, pool *pgxpool.Pool) bool {
 	return (&webfront.Gate{SecretsDir: config.Dir(""), DB: pool}).Status(ctx).Live()
 }

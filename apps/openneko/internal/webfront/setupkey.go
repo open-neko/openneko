@@ -1,0 +1,257 @@
+package webfront
+
+import (
+	"crypto/hmac"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/base64"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"net"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+const (
+	SetupKeyEnv       = "OPENNEKO_SETUP_KEY"
+	SetupKeyMinLength = 32
+	SetupCookie       = "openneko_setup"
+	SetupKeyPage      = "/signin/setup-key"
+	setupKeyAPI       = "/api/v1/auth/setup-key"
+	setupCookieTTL    = 2 * time.Hour
+	setupFailWindow   = 10 * time.Minute
+	setupFailsPerPeer = 5
+	setupFailsInAll   = 50
+)
+
+const (
+	setupKeyAsk      = "Enter the setup key from your cloud console to open OpenNeko."
+	setupKeyMissing  = "Sign-in is off and other computers can reach this OpenNeko, but no setup key is set. Restart OpenNeko to use it on this computer only, or set OPENNEKO_SETUP_KEY."
+	setupKeyWrong    = "That setup key is not correct."
+	setupKeyTooMany  = "Too many wrong setup keys. Wait 10 minutes, then try again."
+	setupKeyNotInUse = "Sign-in is on. Sign in to open OpenNeko."
+)
+
+// CheckSetupKey refuses a setup key that is too short, and refuses to start
+// a web that other computers can reach while sign-in is off and no setup
+// key is set.
+func CheckSetupKey(exposed, live bool, key string) error {
+	if key != "" && len(key) < SetupKeyMinLength {
+		return fmt.Errorf("%s is too short: use at least %d characters", SetupKeyEnv, SetupKeyMinLength)
+	}
+	if exposed && !live && key == "" {
+		return fmt.Errorf("sign-in is off and other computers can reach this address, so web needs %s: set it from your secret store, or listen on 127.0.0.1", SetupKeyEnv)
+	}
+	return nil
+}
+
+type setupFails struct {
+	mu    sync.Mutex
+	peers map[string][]time.Time
+	all   []time.Time
+}
+
+func keepRecent(times []time.Time, since time.Time) []time.Time {
+	kept := times[:0]
+	for _, t := range times {
+		if t.After(since) {
+			kept = append(kept, t)
+		}
+	}
+	return kept
+}
+
+func (f *setupFails) blocked(peer string, now time.Time) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	since := now.Add(-setupFailWindow)
+	f.all = keepRecent(f.all, since)
+	if f.peers == nil {
+		f.peers = map[string][]time.Time{}
+	}
+	f.peers[peer] = keepRecent(f.peers[peer], since)
+	if len(f.peers[peer]) == 0 {
+		delete(f.peers, peer)
+	}
+	return len(f.all) >= setupFailsInAll || len(f.peers[peer]) >= setupFailsPerPeer
+}
+
+func (f *setupFails) add(peer string, now time.Time) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.peers == nil {
+		f.peers = map[string][]time.Time{}
+	}
+	f.peers[peer] = append(f.peers[peer], now)
+	f.all = append(f.all, now)
+}
+
+func setupPeer(r *http.Request) string {
+	if forwarded := strings.TrimSpace(strings.SplitN(r.Header.Get("X-Forwarded-For"), ",", 2)[0]); forwarded != "" {
+		return forwarded
+	}
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return host
+}
+
+func (g *Gate) setupMAC(expires int64) string {
+	secret := g.sessionSecret()
+	if len(secret) < 32 || g.SetupKey == "" {
+		return ""
+	}
+	keySum := sha256.Sum256([]byte(g.SetupKey))
+	mac := hmac.New(sha256.New, []byte(secret))
+	mac.Write([]byte("setup-key:v1." + strconv.FormatInt(expires, 10) + "." + hex.EncodeToString(keySum[:])))
+	return base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
+}
+
+func (g *Gate) setupCookieValue() (string, time.Time, error) {
+	expires := g.now().Add(setupCookieTTL)
+	mac := g.setupMAC(expires.Unix())
+	if mac == "" {
+		return "", time.Time{}, errors.New("the setup cookie cannot be signed")
+	}
+	return strconv.FormatInt(expires.Unix(), 10) + "." + mac, expires, nil
+}
+
+func (g *Gate) validSetupCookie(r *http.Request) bool {
+	c, err := r.Cookie(SetupCookie)
+	if err != nil {
+		return false
+	}
+	stamp, mac, ok := strings.Cut(c.Value, ".")
+	if !ok {
+		return false
+	}
+	expires, err := strconv.ParseInt(stamp, 10, 64)
+	if err != nil || expires < g.now().Unix() || expires > g.now().Add(setupCookieTTL).Unix() {
+		return false
+	}
+	want := g.setupMAC(expires)
+	return want != "" && subtle.ConstantTimeCompare([]byte(mac), []byte(want)) == 1
+}
+
+func (g *Gate) setupKeyMatches(given string) bool {
+	if g.SetupKey == "" {
+		return false
+	}
+	a := sha256.Sum256([]byte(given))
+	b := sha256.Sum256([]byte(g.SetupKey))
+	return subtle.ConstantTimeCompare(a[:], b[:]) == 1
+}
+
+func setupOpenPath(p string) bool {
+	switch p {
+	case SetupKeyPage, setupKeyAPI, "/api/v1/version", "/api/v1/health":
+		return true
+	}
+	return false
+}
+
+// allowSetup answers a request on a reachable install with sign-in off.
+// Only a holder of the setup key passes.
+func (g *Gate) allowSetup(w http.ResponseWriter, r *http.Request, isAPI bool) bool {
+	if setupOpenPath(r.URL.Path) || g.validSetupCookie(r) {
+		return true
+	}
+	message := setupKeyAsk
+	if g.SetupKey == "" {
+		message = setupKeyMissing
+	}
+	if isAPI || (r.Method != http.MethodGet && r.Method != http.MethodHead) {
+		writeJSON(w, http.StatusUnauthorized, message)
+		return false
+	}
+	returnTo := r.URL.EscapedPath()
+	if r.URL.RawQuery != "" {
+		returnTo += "?" + r.URL.RawQuery
+	}
+	http.Redirect(w, r, SetupKeyPage+"?returnTo="+encodeURIComponent(returnTo), http.StatusFound)
+	return false
+}
+
+// InSetupWindow is true while other computers can reach this install and no
+// sign-in provider is live.
+func (g *Gate) InSetupWindow(r *http.Request) bool {
+	if !g.Exposed {
+		return false
+	}
+	status := g.Status(r.Context())
+	return !status.Unknown && !status.Live()
+}
+
+func localReturnPath(raw string) string {
+	if !strings.HasPrefix(raw, "/") || strings.HasPrefix(raw, "//") || strings.HasPrefix(raw, "/\\") || strings.HasPrefix(raw, SetupKeyPage) {
+		return "/"
+	}
+	return raw
+}
+
+func setupKeyPageURL(message, returnTo string) string {
+	q := url.Values{}
+	q.Set("error", message)
+	if returnTo != "/" {
+		q.Set("returnTo", returnTo)
+	}
+	return SetupKeyPage + "?" + q.Encode()
+}
+
+func (a *API) setupKeyEnter(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 4096)
+	if err := r.ParseForm(); err != nil {
+		http.Redirect(w, r, setupKeyPageURL(setupKeyWrong, "/"), http.StatusSeeOther)
+		return
+	}
+	returnTo := localReturnPath(r.PostForm.Get("returnTo"))
+	g := a.Gate
+	if !g.InSetupWindow(r) {
+		http.Redirect(w, r, "/signin?error="+url.QueryEscape(setupKeyNotInUse), http.StatusSeeOther)
+		return
+	}
+	peer := setupPeer(r)
+	now := g.now()
+	if g.setupFails.blocked(peer, now) {
+		a.auditSetupKey(r, "setup_key.refused", peer, "too many wrong keys")
+		http.Redirect(w, r, setupKeyPageURL(setupKeyTooMany, returnTo), http.StatusSeeOther)
+		return
+	}
+	if g.SetupKey == "" {
+		http.Redirect(w, r, setupKeyPageURL(setupKeyMissing, returnTo), http.StatusSeeOther)
+		return
+	}
+	if !g.setupKeyMatches(strings.TrimSpace(r.PostForm.Get("key"))) {
+		g.setupFails.add(peer, now)
+		a.auditSetupKey(r, "setup_key.refused", peer, "wrong key")
+		http.Redirect(w, r, setupKeyPageURL(setupKeyWrong, returnTo), http.StatusSeeOther)
+		return
+	}
+	value, expires, err := g.setupCookieValue()
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	http.SetCookie(w, &http.Cookie{Name: SetupCookie, Value: value, Path: "/", Expires: expires,
+		HttpOnly: true, Secure: a.secureCookie(r), SameSite: http.SameSiteStrictMode})
+	a.auditSetupKey(r, "setup_key.used", peer, "")
+	http.Redirect(w, r, returnTo, http.StatusSeeOther)
+}
+
+func (a *API) auditSetupKey(r *http.Request, event, peer, reason string) {
+	orgID, err := a.OrgID(r.Context())
+	if err != nil || orgID == "" {
+		return
+	}
+	payload := map[string]any{"peer": peer}
+	if reason != "" {
+		payload["reason"] = reason
+	}
+	a.recordAudit(r.Context(), auditEvent{OrgID: orgID, EntityKind: "install", EntityID: orgID, Event: event, Payload: payload})
+}

@@ -53,9 +53,10 @@ export default function SettingsPage() {
               "/api/v1/settings/provider",
               "/api/v1/settings/agent",
               "/api/v1/admin/change-password",
+              "/api/v1/admin/signin/status",
             ]}
           >
-            {([dataSource, providers, agent, password]) => (
+            {([dataSource, providers, agent, password, signin]) => (
               <SetupWizard
                 initial={
                   {
@@ -63,6 +64,7 @@ export default function SettingsPage() {
                     providers,
                     agent,
                     passwordChanged: (password as { changed: boolean }).changed,
+                    signInRequired: Boolean((signin as { signInRequired?: boolean }).signInRequired),
                   } as WizardInitial
                 }
               />

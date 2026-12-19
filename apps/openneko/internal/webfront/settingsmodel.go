@@ -765,6 +765,10 @@ func (a *API) settingsFinish(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if a.Gate.InSetupWindow(r) {
+		sendError(w, http.StatusConflict, "Turn on sign-in before you finish setup. Other computers can reach this OpenNeko.")
+		return
+	}
 	ctx := r.Context()
 	source, err := a.loadDataSource(ctx, act.OrgID)
 	if err != nil {

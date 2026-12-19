@@ -6,7 +6,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.50.24.23643",
-      "templateHash": "12683087526348196275"
+      "templateHash": "122219952142580225"
     }
   },
   "functions": [
@@ -106,6 +106,7 @@
       "db-password",
       "secret-key",
       "tick-token",
+      "setup-key",
       "runner-secret",
       "data-secret"
     ],
@@ -125,6 +126,9 @@
       "tick-token": [
         "web",
         "tick"
+      ],
+      "setup-key": [
+        "web"
       ],
       "runner-secret": [
         "web"
@@ -690,6 +694,7 @@
             "[__bicep.vaultSecret(reference('vault').vaultUri, 'db-password', resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-web', parameters('namePrefix'))))]",
             "[__bicep.vaultSecret(reference('vault').vaultUri, 'secret-key', resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-web', parameters('namePrefix'))))]",
             "[__bicep.vaultSecret(reference('vault').vaultUri, 'tick-token', resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-web', parameters('namePrefix'))))]",
+            "[__bicep.vaultSecret(reference('vault').vaultUri, 'setup-key', resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-web', parameters('namePrefix'))))]",
             "[__bicep.vaultSecret(reference('vault').vaultUri, 'runner-secret', resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-web', parameters('namePrefix'))))]",
             "[__bicep.vaultSecret(reference('vault').vaultUri, 'data-secret', resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-web', parameters('namePrefix'))))]",
             "[__bicep.vaultSecret(reference('vault').vaultUri, 'storage-key', resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-web', parameters('namePrefix'))))]"
@@ -770,7 +775,7 @@
                   "failureThreshold": 3
                 }
               ],
-              "env": "[concat(createArray(createObject('name', 'NEKO_PG_HOST', 'value', reference('postgres').outputs.fqdn.value), createObject('name', 'NEKO_PG_PORT', 'value', '5432'), createObject('name', 'NEKO_PG_USER', 'value', 'neko'), createObject('name', 'NEKO_PG_DATABASE', 'value', reference('postgres').outputs.databaseName.value), createObject('name', 'NEKO_PG_SSLMODE', 'value', 'require'), createObject('name', 'NEKO_PG_PASSWORD', 'secretRef', 'db-password'), createObject('name', 'OPENNEKO_SECRET_KEY', 'secretRef', 'secret-key')), variables('stateEnv'), createArray(createObject('name', 'OPENNEKO_INSTALL_KIND', 'value', 'azure-marketplace'), createObject('name', 'OPENNEKO_SCHEDULER', 'value', 'external'), createObject('name', 'OPENNEKO_WEB_JOBS', 'value', 'true'), createObject('name', 'OPENNEKO_PUBLIC_URL', 'value', if(empty(parameters('customDomain')), format('https://{0}.{1}', variables('webName'), reference('environment').defaultDomain), format('https://{0}', parameters('customDomain')))), createObject('name', 'OPENNEKO_JOBS_WAKE_TOKEN', 'secretRef', 'tick-token'), createObject('name', 'OPENNEKO_RUNNER_URL', 'value', format('http://{0}.{1}:8095', variables('runnerName'), reference('runnerEnvironment').defaultDomain)), createObject('name', 'OPENNEKO_RUNNER_SECRET', 'secretRef', 'runner-secret'), createObject('name', 'OPENNEKO_SERVE_URL', 'value', format('http://{0}:8090', variables('dataName'))), createObject('name', 'OPENNEKO_BUILTIN_GRAPHJIN_URL', 'value', format('http://{0}:8081', variables('dataName'))), createObject('name', 'OPENNEKO_DATA_SECRET', 'secretRef', 'data-secret'), createObject('name', 'OPENNEKO_GRAPHJIN_CONFIG', 'value', variables('graphjinConfig'))))]"
+              "env": "[concat(createArray(createObject('name', 'NEKO_PG_HOST', 'value', reference('postgres').outputs.fqdn.value), createObject('name', 'NEKO_PG_PORT', 'value', '5432'), createObject('name', 'NEKO_PG_USER', 'value', 'neko'), createObject('name', 'NEKO_PG_DATABASE', 'value', reference('postgres').outputs.databaseName.value), createObject('name', 'NEKO_PG_SSLMODE', 'value', 'require'), createObject('name', 'NEKO_PG_PASSWORD', 'secretRef', 'db-password'), createObject('name', 'OPENNEKO_SECRET_KEY', 'secretRef', 'secret-key')), variables('stateEnv'), createArray(createObject('name', 'OPENNEKO_INSTALL_KIND', 'value', 'azure-marketplace'), createObject('name', 'OPENNEKO_SCHEDULER', 'value', 'external'), createObject('name', 'OPENNEKO_WEB_JOBS', 'value', 'true'), createObject('name', 'OPENNEKO_PUBLIC_URL', 'value', if(empty(parameters('customDomain')), format('https://{0}.{1}', variables('webName'), reference('environment').defaultDomain), format('https://{0}', parameters('customDomain')))), createObject('name', 'OPENNEKO_JOBS_WAKE_TOKEN', 'secretRef', 'tick-token'), createObject('name', 'OPENNEKO_SETUP_KEY', 'secretRef', 'setup-key'), createObject('name', 'OPENNEKO_RUNNER_URL', 'value', format('http://{0}.{1}:8095', variables('runnerName'), reference('runnerEnvironment').defaultDomain)), createObject('name', 'OPENNEKO_RUNNER_SECRET', 'secretRef', 'runner-secret'), createObject('name', 'OPENNEKO_SERVE_URL', 'value', format('http://{0}:8090', variables('dataName'))), createObject('name', 'OPENNEKO_BUILTIN_GRAPHJIN_URL', 'value', format('http://{0}:8081', variables('dataName'))), createObject('name', 'OPENNEKO_DATA_SECRET', 'secretRef', 'data-secret'), createObject('name', 'OPENNEKO_GRAPHJIN_CONFIG', 'value', variables('graphjinConfig'))))]"
             }
           ],
           "scale": {
@@ -1437,6 +1442,10 @@
     "keyVault": {
       "type": "string",
       "value": "[variables('vaultName')]"
+    },
+    "setupKeyCommand": {
+      "type": "string",
+      "value": "[format('az keyvault secret show --vault-name {0} --name setup-key --query value --output tsv', variables('vaultName'))]"
     },
     "databaseServer": {
       "type": "string",

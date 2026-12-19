@@ -40,6 +40,7 @@ locals {
   })
   web_secrets = merge(local.db_secrets, local.state_secrets, {
     OPENNEKO_JOBS_WAKE_TOKEN = "tick-token"
+    OPENNEKO_SETUP_KEY       = "setup-key"
   }, var.runner_service ? { OPENNEKO_RUNNER_SECRET = "runner-secret" } : {})
 
   serve_env = merge({

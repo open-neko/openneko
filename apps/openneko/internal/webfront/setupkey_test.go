@@ -1,0 +1,138 @@
+package webfront
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+	"testing/fstest"
+
+	"github.com/open-neko/neko/apps/openneko/internal/testpg"
+)
+
+const testSetupKey = "kx7Qp2mV9sLw4Rt8Yb3Nc6Hd1Fg5Jz0Ae"
+
+func setupKeyFront(t *testing.T, status string, exposed bool) *Front {
+	t.Helper()
+	db := testpg.Migrated(t)
+	seedOrg(t, db)
+	g := newGate(t)
+	seedSignInSecrets(t, g.SecretsDir, status)
+	g.DB, g.Exposed, g.SetupKey = db, exposed, testSetupKey
+	return &Front{
+		App:  fstest.MapFS{"index.html": {Data: []byte("app")}},
+		Gate: g,
+		API:  &API{Gate: g, DB: db, Version: "7.0.0", SecretsDir: g.SecretsDir},
+	}
+}
+
+func enterSetupKey(f *Front, key, peer string) *httptest.ResponseRecorder {
+	form := url.Values{"key": {key}, "returnTo": {"/admin/settings"}}
+	r := httptest.NewRequest("POST", setupKeyAPI, strings.NewReader(form.Encode()))
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	r.RemoteAddr = peer + ":1234"
+	w := httptest.NewRecorder()
+	f.ServeHTTP(w, r)
+	return w
+}
+
+func TestReachableInstallWithoutSignInNeedsTheSetupKey(t *testing.T) {
+	f := setupKeyFront(t, `{"provider":null}`, true)
+
+	if w := call(f, "GET", "/admin/settings", "", nil); w.Code != http.StatusFound || !strings.HasPrefix(w.Header().Get("Location"), SetupKeyPage+"?returnTo=") {
+		t.Fatalf("page with no key: %d %q", w.Code, w.Header().Get("Location"))
+	}
+	for _, p := range []string{"/api/v1/auth/session", "/api/v1/admin/signin/status", "/api/v1/sso/setup/status", "/api/v1/hooks/x"} {
+		if w := call(f, "GET", p, "", nil); w.Code != http.StatusUnauthorized || !strings.Contains(w.Body.String(), "setup key") {
+			t.Errorf("%s with no key: %d %s", p, w.Code, w.Body.String())
+		}
+	}
+	if w := call(f, "GET", SetupKeyPage, "", nil); w.Code != http.StatusOK {
+		t.Fatalf("setup key page: %d", w.Code)
+	}
+
+	w := enterSetupKey(f, "wrong-"+testSetupKey, "192.0.2.1")
+	if w.Code != http.StatusSeeOther || !strings.Contains(w.Header().Get("Location"), "error=") || len(w.Result().Cookies()) != 0 {
+		t.Fatalf("wrong key: %d %q %v", w.Code, w.Header().Get("Location"), w.Result().Cookies())
+	}
+	for range setupFailsPerPeer {
+		enterSetupKey(f, "wrong", "192.0.2.2")
+	}
+	if w := enterSetupKey(f, testSetupKey, "192.0.2.2"); len(w.Result().Cookies()) != 0 || !strings.Contains(w.Header().Get("Location"), url.QueryEscape("Too many")) {
+		t.Fatalf("right key after too many wrong keys: %q %v", w.Header().Get("Location"), w.Result().Cookies())
+	}
+
+	w = enterSetupKey(f, testSetupKey, "192.0.2.3")
+	cookies := w.Result().Cookies()
+	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/admin/settings" || len(cookies) != 1 {
+		t.Fatalf("right key: %d %q %v", w.Code, w.Header().Get("Location"), cookies)
+	}
+	c := cookies[0]
+	if c.Name != SetupCookie || !c.HttpOnly || c.SameSite != http.SameSiteStrictMode || strings.Contains(c.Value, testSetupKey) {
+		t.Fatalf("cookie %+v", c)
+	}
+	withKey := map[string]string{"Cookie": SetupCookie + "=" + c.Value}
+	if w := call(f, "GET", "/api/v1/auth/session", "", withKey); w.Code != http.StatusOK {
+		t.Fatalf("with the setup cookie: %d %s", w.Code, w.Body.String())
+	}
+	if w := call(f, "GET", "/api/v1/auth/session", "", map[string]string{"Cookie": SetupCookie + "=" + c.Value + "x"}); w.Code != http.StatusUnauthorized {
+		t.Fatalf("with a forged cookie: %d", w.Code)
+	}
+	if w := call(f, "POST", "/api/v1/settings/finish", "", withKey); w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "sign-in") {
+		t.Fatalf("finish with sign-in off: %d %s", w.Code, w.Body.String())
+	}
+
+	var events []string
+	rows, err := f.API.DB.Query(t.Context(), `select event from audit_chain order by seq`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rows.Next() {
+		var e string
+		_ = rows.Scan(&e)
+		events = append(events, e)
+	}
+	if strings.Count(strings.Join(events, " "), "setup_key.used") != 1 || !strings.Contains(strings.Join(events, " "), "setup_key.refused") {
+		t.Fatalf("audit %v", events)
+	}
+
+	seedSignInSecrets(t, f.Gate.SecretsDir, liveScalekit)
+	f.Gate.Reset()
+	if w := call(f, "GET", "/admin/settings", "", withKey); w.Code != http.StatusFound || !strings.HasPrefix(w.Header().Get("Location"), "/signin?") {
+		t.Fatalf("setup cookie once sign-in is on: %d %q", w.Code, w.Header().Get("Location"))
+	}
+	if w := enterSetupKey(f, testSetupKey, "192.0.2.4"); len(w.Result().Cookies()) != 0 {
+		t.Fatalf("the setup key still gives a cookie once sign-in is on")
+	}
+}
+
+func TestLoopbackInstallWithoutSignInNeedsNoSetupKey(t *testing.T) {
+	f := setupKeyFront(t, `{"provider":null}`, false)
+	if w := call(f, "GET", "/api/v1/auth/session", "", nil); w.Code != http.StatusOK {
+		t.Fatalf("loopback install: %d %s", w.Code, w.Body.String())
+	}
+}
+
+func TestCheckSetupKey(t *testing.T) {
+	for _, c := range []struct {
+		exposed, live bool
+		key           string
+		refused       bool
+	}{
+		{exposed: false, live: false, key: ""},
+		{exposed: true, live: true, key: ""},
+		{exposed: true, live: false, key: "", refused: true},
+		{exposed: true, live: false, key: "q7v9", refused: true},
+		{exposed: false, live: false, key: "q7v9", refused: true},
+		{exposed: true, live: false, key: testSetupKey},
+	} {
+		err := CheckSetupKey(c.exposed, c.live, c.key)
+		if (err != nil) != c.refused {
+			t.Errorf("%+v: %v", c, err)
+		}
+		if err != nil && strings.Contains(err.Error(), c.key) && c.key != "" {
+			t.Errorf("%+v: the message holds the key", c)
+		}
+	}
+}

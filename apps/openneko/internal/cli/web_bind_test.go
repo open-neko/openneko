@@ -171,3 +171,21 @@ func TestWebWithoutSignInListensOnLoopbackOnly(t *testing.T) {
 		t.Fatalf("web --addr 0.0.0.0 with no sign-in: %v", err)
 	}
 }
+
+func TestWebExposedFollowsThePublishedAddressInAContainer(t *testing.T) {
+	for _, c := range []struct {
+		listen, published string
+		container, want   bool
+	}{
+		{listen: "127.0.0.1:3000", want: false},
+		{listen: "0.0.0.0:3000", want: true},
+		{listen: ":8080", container: true, want: true},
+		{listen: ":8080", container: true, published: "127.0.0.1", want: false},
+		{listen: ":8080", container: true, published: "0.0.0.0", want: true},
+		{listen: "127.0.0.1:3000", published: "0.0.0.0", want: false},
+	} {
+		if got := webExposed(c.listen, c.container, c.published); got != c.want {
+			t.Errorf("%+v: got %v", c, got)
+		}
+	}
+}
