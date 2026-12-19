@@ -132,6 +132,7 @@ type Server struct {
 	confine       func(environ []string) error
 	limit         func(spec json.RawMessage) error
 
+	setup   sync.Once
 	mu      sync.Mutex
 	running int
 	wg      sync.WaitGroup
@@ -140,7 +141,7 @@ type Server struct {
 // Serve accepts turns until ctx ends, then cancels the running turns and
 // waits for them.
 func (s *Server) Serve(ctx context.Context, listener net.Listener) error {
-	s.defaults()
+	s.setup.Do(s.defaults)
 	go func() {
 		<-ctx.Done()
 		_ = listener.Close()
@@ -172,6 +173,15 @@ func (s *Server) Serve(ctx context.Context, listener net.Listener) error {
 			s.handle(ctx, conn)
 		}()
 	}
+}
+
+// Handle runs one connection that came from outside the listener, such as
+// a turn that core sends from another container. RefusePeer does not apply.
+func (s *Server) Handle(ctx context.Context, conn net.Conn) {
+	s.setup.Do(s.defaults)
+	s.wg.Add(1)
+	defer s.wg.Done()
+	s.handle(ctx, conn)
 }
 
 func (s *Server) defaults() {
