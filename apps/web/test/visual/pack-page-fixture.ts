@@ -1,10 +1,16 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { parse } from "yaml";
+
+const page = parse(readFileSync(resolve(__dirname, "../../../../packs/magento/page.yaml"), "utf8"));
+
 const defaultCaps = {
   maxRowsPerChangeset: 25,
   maxDailyAutoActions: 5,
   skuCooldownSeconds: 3600,
 };
 
-export const MAGENTO_VISUAL_FIXTURE = {
+export const PACK_PAGE_VISUAL_FIXTURE = {
   status: {
     packId: "magento",
     version: "2.0.0",
@@ -35,9 +41,21 @@ export const MAGENTO_VISUAL_FIXTURE = {
     ],
   },
   management: {
+    pack: { id: "magento", name: "Magento" },
+    page,
+    areas: {
+      catalog: "Catalog",
+      content: "Content",
+      customers: "Customers",
+      inventory: "Inventory",
+      orders: "Orders",
+      promotions: "Promotions",
+      "*": "Store",
+    },
     controls: [
       {
         domain: "catalog",
+        ruleAction: "magento.manage_catalog",
         automationEligible: true,
         enabled: true,
         autoExecute: true,
@@ -48,6 +66,7 @@ export const MAGENTO_VISUAL_FIXTURE = {
       },
       {
         domain: "content",
+        ruleAction: "magento.manage_content",
         automationEligible: true,
         enabled: true,
         autoExecute: false,
@@ -58,6 +77,7 @@ export const MAGENTO_VISUAL_FIXTURE = {
       },
       {
         domain: "customers",
+        ruleAction: "magento.manage_customers",
         automationEligible: false,
         enabled: false,
         autoExecute: false,
@@ -68,6 +88,7 @@ export const MAGENTO_VISUAL_FIXTURE = {
       },
       {
         domain: "inventory",
+        ruleAction: "magento.manage_inventory",
         automationEligible: true,
         enabled: true,
         autoExecute: false,
@@ -78,6 +99,7 @@ export const MAGENTO_VISUAL_FIXTURE = {
       },
       {
         domain: "orders",
+        ruleAction: "magento.manage_orders",
         automationEligible: false,
         enabled: true,
         autoExecute: false,
@@ -88,6 +110,7 @@ export const MAGENTO_VISUAL_FIXTURE = {
       },
       {
         domain: "promotions",
+        ruleAction: "magento.manage_promotions",
         automationEligible: true,
         enabled: true,
         autoExecute: false,

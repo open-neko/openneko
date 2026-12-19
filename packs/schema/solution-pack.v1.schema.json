@@ -45,17 +45,14 @@
       "additionalProperties": false,
       "required": [
         "label",
-        "path"
+        "page"
       ],
       "properties": {
         "label": {
           "type": "string",
           "minLength": 1
         },
-        "path": {
-          "type": "string",
-          "pattern": "^/(?!/)[a-zA-Z0-9/_-]*$"
-        }
+        "page": { "$ref": "#/$defs/path" }
       }
     },
     "oauth": {

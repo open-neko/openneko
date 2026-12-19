@@ -83,7 +83,7 @@ Copy a working `pack.yaml` and edit these sections:
 | `secrets` | Secret keys, purpose, and whether required; never credential values |
 | `oauth` | Connection scope, provider label, setup/help copy, OAuth endpoints, input and secret references, account identity fields, and consent scopes |
 | `channels` | Optional built-in channel names: `slack`, `telegram`, `hud`. Accepted for older packs; it does not turn a channel on ([Channels](#channels)) |
-| `management` | Optional label and local path to an existing application management page |
+| `management` | Optional label and page file of the pack's management page |
 | `permissions.network` | Every host used by OAuth and the pack's API sources |
 | `permissions.review` | Optional lines for the review card, by key. A line replaces the line that OpenNeko writes for the same key |
 | `controls` | Optional path to a controls file: the change domains, the operations that a person must finish, the reviewed attributes, the caps and their rules, and the runtime values of metrics and watchers. See [Controls, caps and automatic rules](#controls-caps-and-automatic-rules) |
@@ -490,20 +490,65 @@ When that DeepORG has no auth, every caller is anonymous. OpenNeko then makes
 pack API sources readable by anyone who can reach DeepORG, and keeps them
 read-only: DeepORG does not grant writes to an anonymous caller.
 
-For an optional operations link, declare, for example:
+For an optional management page, declare its label and its page file:
 
 ```yaml
 management:
   label: Manage store operations
-  path: /admin/settings/packs/magento/operations
+  page: page.yaml
 ```
 
-The link appears after installation and configuration. It must point to an
-existing local application route; declaring it does not create a page. Paths
-accept letters, digits, `/`, `_`, and `-`, and cannot be external URLs. Ordinary
-pack configuration needs no management route. Packs supply supported fields and
-copy; OpenNeko supplies shared controls, layout, accessibility, and account states.
-Packs cannot ship arbitrary UI components, HTML, or CSS.
+The link appears after installation and configuration. It opens
+`/admin/settings/packs/{packId}/manage`. The page file describes the page; it
+holds no code. OpenNeko draws it with its own shared controls, layout,
+accessibility and account states. Packs cannot ship UI components, HTML, CSS,
+links or scripts. OpenNeko refuses a page file with an unknown field, an
+unknown section kind, or text that holds markup, a web address or `{{ }}`.
+
+```yaml
+title: Store operations
+description: Manage the installed pack's operational controls.
+shortcuts:
+  title: Use your pack
+  items:
+    - {place: chat, title: Ask about the store, text: Open a chat and ask how the store is doing.}
+cards:
+  - title: Store change access
+    sections:
+      - kind: domainControls
+        eligible: Routine changes in this area can be automated.
+        approvalOnly: An administrator must approve every change in this area.
+        automatic: Routine changes can run automatically
+        approval: Every change waits for approval
+        autoLabel: Allow routine changes to run automatically
+        summary: Up to {maxRowsPerChangeset} items per change.
+        caps:
+          - {key: maxRowsPerChangeset, label: Items per change}
+          - {key: maxDiscountPercent, label: Discount (%), domains: [promotions]}
+  - title: Health
+    sections:
+      - kind: checks
+        items:
+          analytics: {label: Reporting access, ready: OpenNeko can read the reports., notReady: OpenNeko cannot read the reports.}
+```
+
+The page starts with the pack's version and health, and ends with a card to
+remove the pack. `shortcuts` adds links to core places: `chat`, `workflows`,
+`actions`, `skills` or `runs`. Each card has a `title`, an optional
+`description` and its `sections` in order. A section is one of these kinds:
+
+| Section kind | What it shows | Its fields |
+|---|---|---|
+| `checks` | The health checks of the pack | `items` gives the `label`, the `ready` and `notReady` texts and the `readyStatus` and `notReadyStatus` badges per check id. `areaChecks` gives the same for each check id that starts with `prefix`; `{area}` in its `label` is the area label |
+| `domainControls` | A switch, a switch for automatic changes and a form of caps for each domain | `eligible`, `approvalOnly`, `automatic`, `approval`, `autoLabel`, optional `enabledLabel`, `limitsLabel`, `summary` and `caps`. `summary` can hold `{capKey}` of a declared cap. Each cap names a declared `key`, a `label` and optional `domains` |
+| `notice` | A box of text that a person must read | `title`, `text` |
+| `autoRules` | The automatic rules and a form to add one | `title`, `description`, `areaLabel`, `unavailable` (the text when no domain runs changes automatically), `noArea`, `defaults` (`dailyCap`, `cooldownSeconds`) |
+| `activity` | The recent changes and handoffs | `title`, `description`, `empty`, `limit`, `execution` (the text for `approval_required`, `controlled_automation_eligible` and `handoff_only`), `jobReference` |
+| `handoffs` | The recent handoffs only | `title`, `description`, `empty` |
+
+The domain labels come from `activity.areas` in the controls file. The buttons
+of the page only change the pack's controls through the controls route, or run
+the pack's health check, update and removal.
 
 ## Channels
 

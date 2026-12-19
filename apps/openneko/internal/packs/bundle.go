@@ -54,6 +54,7 @@ type Bundle struct {
 	Artifacts    []Artifact
 	Controls     *Controls
 	Probes       *Probes
+	Page         *Page
 	Upload       *Upload
 }
 
@@ -557,9 +558,16 @@ func LoadBundle(rootInput string) (*Bundle, error) {
 		}
 		hashed["probes"] = probes.hash
 	}
+	var page *Page
+	if manifest.Management != nil {
+		if page, err = loadPage(root, manifest.Management.Page, controls); err != nil {
+			return nil, err
+		}
+		hashed["page"] = page.hash
+	}
 	bundleHash, err := CanonicalHash(hashed)
 	if err != nil {
 		return nil, err
 	}
-	return &Bundle{Root: root, Manifest: manifest, ManifestHash: manifestHash, BundleHash: bundleHash, Artifacts: artifacts, Controls: controls, Probes: probes}, nil
+	return &Bundle{Root: root, Manifest: manifest, ManifestHash: manifestHash, BundleHash: bundleHash, Artifacts: artifacts, Controls: controls, Probes: probes, Page: page}, nil
 }

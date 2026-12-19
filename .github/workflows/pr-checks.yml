@@ -165,14 +165,14 @@ jobs:
       - name: Install Chromium
         run: pnpm --filter @neko/web exec playwright install --with-deps chromium
 
-      - name: Verify shared UI layouts, overlays and Magento rendering
+      - name: Verify shared UI layouts, overlays and pack page rendering
         run: pnpm --filter @neko/web test:visual:design
 
       - name: Upload design-system browser results
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: magento-design-system-${{ github.run_attempt }}
+          name: pack-page-design-system-${{ github.run_attempt }}
           path: apps/web/test-results/
           if-no-files-found: error
 

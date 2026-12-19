@@ -258,6 +258,9 @@ func TestPackControls(t *testing.T) {
 	if pack := got["pack"].(map[string]any); pack["id"] != "magento" || pack["name"] != "Magento" {
 		t.Errorf("pack %v", pack)
 	}
+	if page, ok := got["page"].(map[string]any); !ok || page["title"] != "Store operations" || got["areas"].(map[string]any)["catalog"] != "Catalog" {
+		t.Errorf("page %v areas %v", got["page"], got["areas"])
+	}
 	if controls[0].(map[string]any)["ruleAction"] != "magento.manage_catalog" || controls[1].(map[string]any)["ruleAction"] != nil {
 		t.Errorf("rule actions %v", controls)
 	}

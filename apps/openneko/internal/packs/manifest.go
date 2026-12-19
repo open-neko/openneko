@@ -18,7 +18,7 @@ type Metadata struct {
 
 type Management struct {
 	Label string `json:"label"`
-	Path  string `json:"path"`
+	Page  string `json:"page"`
 }
 
 type Compatibility struct {
@@ -169,13 +169,7 @@ var (
 		req("apiVersion", literal("openneko.app/v1")),
 		req("kind", literal("SolutionPack")),
 		req("metadata", strictObj(req("id", slug), req("name", str(1)), req("version", semver), req("publisher", slug), req("category", slug))),
-		opt("management", strictObj(req("label", str(1)), req("path", func(v any, path string) error {
-			s, ok := v.(string)
-			if !ok || !appPathPattern.MatchString(s) || strings.HasPrefix(s, "//") {
-				return issue(path, "management path must be a local application path")
-			}
-			return nil
-		}))),
+		opt("management", strictObj(req("label", str(1)), req("page", relativePath))),
 		req("compatibility", strictObj(
 			opt("openneko", str(1)),
 			opt("graphjin", strictObj(req("analytics", str(1)), req("operator", str(1)))),

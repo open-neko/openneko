@@ -214,6 +214,8 @@ components:
       additionalProperties: false
       required:
       - pack
+      - page
+      - areas
       - controls
       - rules
       - changesets
@@ -233,6 +235,15 @@ components:
               type: string
             name:
               type: string
+        page:
+          type:
+          - object
+          - 'null'
+          description: The management page that the pack declares, or null
+        areas:
+          type: object
+          additionalProperties:
+            type: string
         controls:
           type: array
           items:

@@ -22,7 +22,7 @@ type OAuthStatus = { configured?: boolean; scope?: "user" | "deployment"; key: s
 type Inspection = {
   source: string; bundleHash: string;
   manifest: {
-    management?: { label: string; path: string };
+    management?: { label: string; page: string };
     metadata: { id: string; name: string; version: string; publisher: string };
     inputs: Array<{ key: string; type: string; required?: boolean; default?: Value; description?: string; values?: Value[] }>;
     secrets: Array<{ key: string; purpose: string; required?: boolean }>;
@@ -255,7 +255,7 @@ export default function PackSetup({ packId, variant = "settings", onChanged, onD
     {chat ? errorBlock : null}
     {status?.lastError ? <div className="grid gap-2"><p role="alert" className="text-ui-body-sm text-danger">The last installation attempt failed. The error details say whether to change the pack, its settings or this OpenNeko install. Then review it again.</p><Disclosure title="Error details"><p className="break-words text-ui-body-sm">{status.lastError}</p></Disclosure></div> : null}
     {status?.status === "installed" ? <ActionGroup align="start">
-      {!status.configuration?.required && detail.manifest.management && <ButtonLink href={detail.manifest.management.path}>{detail.manifest.management.label}</ButtonLink>}
+      {!status.configuration?.required && detail.manifest.management && <ButtonLink href={`/admin/settings/packs/${encodeURIComponent(packId)}/manage`}>{detail.manifest.management.label}</ButtonLink>}
       <ButtonLink href={`/admin/access?type=pack&id=${encodeURIComponent(packId)}`}>Access</ButtonLink>
       <Button variant="secondary" disabled={busy !== null} onClick={() => void load(operation === "upgrade" ? "configure" : "upgrade")}>{operation === "upgrade" ? "Edit installed version" : "Review available update"}</Button>
       {chat ? null : <Button ref={removeButton} variant="danger" disabled={busy !== null} onClick={() => void remove()}>{busy === "uninstall" ? "Removing…" : "Remove pack"}</Button>}

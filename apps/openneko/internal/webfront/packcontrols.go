@@ -260,8 +260,14 @@ func (a *API) readPackControls(ctx context.Context, orgID, packID string) (*jsOb
 		))
 	}
 
+	areas := map[string]string{}
+	if bundle.Controls != nil && bundle.Controls.Activity != nil && bundle.Controls.Activity.Areas != nil {
+		areas = bundle.Controls.Activity.Areas
+	}
 	return jsObjOf(
 		"pack", jsObjOf("id", packID, "name", bundle.Manifest.Metadata.Name),
+		"page", jsValueOf(bundle.Page.Declaration()),
+		"areas", jsValueOf(areas),
 		"controls", controlsOut,
 		"rules", rulesOut,
 		"changesets", changesetsOut,

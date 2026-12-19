@@ -9,7 +9,7 @@ metadata:
 
 management:
   label: Manage store operations
-  path: /admin/settings/packs/magento/operations
+  page: page.yaml
 
 compatibility:
   graphjin:

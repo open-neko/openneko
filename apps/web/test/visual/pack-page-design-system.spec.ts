@@ -1,11 +1,11 @@
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
-import { MAGENTO_VISUAL_FIXTURE } from "./magento-fixture";
+import { PACK_PAGE_VISUAL_FIXTURE } from "./pack-page-fixture";
 
-async function serveMagentoPack(page: Page) {
+async function serveDeclaredPack(page: Page) {
   const pack = "**/api/v1/admin/packs/magento";
-  await page.route(`${pack}/status`, route => route.fulfill({ json: MAGENTO_VISUAL_FIXTURE.status }));
-  await page.route(`${pack}/doctor`, route => route.fulfill({ json: MAGENTO_VISUAL_FIXTURE.doctor }));
-  await page.route(`${pack}/controls`, route => route.fulfill({ json: MAGENTO_VISUAL_FIXTURE.management }));
+  await page.route(`${pack}/status`, route => route.fulfill({ json: PACK_PAGE_VISUAL_FIXTURE.status }));
+  await page.route(`${pack}/doctor`, route => route.fulfill({ json: PACK_PAGE_VISUAL_FIXTURE.doctor }));
+  await page.route(`${pack}/controls`, route => route.fulfill({ json: PACK_PAGE_VISUAL_FIXTURE.management }));
 }
 
 function captureBrowserErrors(page: Page) {
@@ -51,12 +51,12 @@ test("pack catalog has loading and empty states at desktop and phone widths", as
   }
 });
 
-test("Magento settings use the shared visual language and plain activity copy", async ({
+test("a declared pack page uses the shared visual language and plain activity copy", async ({
   page,
 }, testInfo) => {
   const browserErrors = captureBrowserErrors(page);
-  await serveMagentoPack(page);
-  await page.goto("/admin/settings/packs/magento/operations", { waitUntil: "domcontentloaded" });
+  await serveDeclaredPack(page);
+  await page.goto("/admin/settings/packs/magento/manage", { waitUntil: "domcontentloaded" });
 
   await expect(page.getByRole("heading", { name: "Store operations", exact: true })).toBeVisible();
   await expect(page.getByText(/Version 2\.0\.0 · installed Aug 27, 2026/)).toBeVisible();
@@ -95,7 +95,7 @@ test("Magento settings use the shared visual language and plain activity copy", 
   expect(sharedStyles.headingFont).toContain("Archivo");
   expect(sharedStyles.documentWidth).toBeLessThanOrEqual(sharedStyles.viewportWidth + 1);
 
-  await saveRender(page, testInfo, "magento-design-system-desktop.png");
+  await saveRender(page, testInfo, "pack-page-design-system-desktop.png");
 
   await page.getByText("View details", { exact: true }).first().click();
   await expect(page.getByText("Requested as", { exact: true }).first()).toBeVisible();
@@ -103,11 +103,11 @@ test("Magento settings use the shared visual language and plain activity copy", 
   expect(browserErrors).toEqual([]);
 });
 
-test("Magento controls keep phone geometry and do not overflow", async ({ page }, testInfo) => {
+test("declared pack controls keep phone geometry and do not overflow", async ({ page }, testInfo) => {
   const browserErrors = captureBrowserErrors(page);
   await page.setViewportSize({ width: 390, height: 844 });
-  await serveMagentoPack(page);
-  await page.goto("/admin/settings/packs/magento/operations", { waitUntil: "domcontentloaded" });
+  await serveDeclaredPack(page);
+  await page.goto("/admin/settings/packs/magento/manage", { waitUntil: "domcontentloaded" });
   await expect(page.getByRole("heading", { name: "Store operations", exact: true })).toBeVisible();
   await expect(page.getByText(/Version 2\.0\.0 · installed Aug 27, 2026/)).toBeVisible();
   await page.getByText("Edit limits", { exact: true }).first().click();
@@ -138,6 +138,6 @@ test("Magento controls keep phone geometry and do not overflow", async ({ page }
   expect(geometry.enabledWhiteSpace).toBe("nowrap");
   expect(geometry.enabledHeight).toBeGreaterThanOrEqual(44);
 
-  await saveRender(page, testInfo, "magento-design-system-phone.png");
+  await saveRender(page, testInfo, "pack-page-design-system-phone.png");
   expect(browserErrors).toEqual([]);
 });
