@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -184,7 +185,7 @@ func summarize(body string) (lines []string, security, database bool) {
 		s = mdLink.ReplaceAllString(s, "$1")
 		s = commitRef.ReplaceAllString(s, "")
 		s = bareURL.ReplaceAllString(s, "")
-		s = scopeBold.ReplaceAllString(s, "$1:")
+		s = scopeBold.ReplaceAllString(s, "")
 		bullet := strings.HasPrefix(s, "* ") || strings.HasPrefix(s, "- ")
 		if bullet {
 			s = s[2:]
@@ -194,6 +195,9 @@ func summarize(body string) (lines []string, security, database bool) {
 		s = strings.TrimSpace(space.ReplaceAllString(s, " "))
 		if s == "" {
 			continue
+		}
+		if r, size := utf8.DecodeRuneInString(s); unicode.IsLower(r) {
+			s = string(unicode.ToUpper(r)) + s[size:]
 		}
 		if bullet {
 			s = "• " + s

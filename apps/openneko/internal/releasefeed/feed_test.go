@@ -39,7 +39,7 @@ func TestParseGitHubRelease(t *testing.T) {
 			t.Errorf("the summary holds %q:\n%s", bad, joined)
 		}
 	}
-	if r.Summary[0] != "Features" || r.Summary[1] != "• actions: name people and sources" {
+	if r.Summary[0] != "Features" || r.Summary[1] != "• Name people and sources" {
 		t.Errorf("summary %q", r.Summary)
 	}
 }

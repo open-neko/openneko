@@ -85,7 +85,7 @@ func TestReleaseNoticeShowsANewerRelease(t *testing.T) {
 	if update == nil || update["version"] != "7.4.0" || update["security"] != true || update["databaseChanges"] != true || got["current"] != "7.3.2" {
 		t.Fatalf("notice %v", got)
 	}
-	if summary := update["summary"].([]any); len(summary) != 2 || summary[1] != "• db: add a table" {
+	if summary := update["summary"].([]any); len(summary) != 2 || summary[1] != "• Add a table" {
 		t.Errorf("summary %v", summary)
 	}
 	steps := got["install"].(map[string]any)["steps"].([]any)
