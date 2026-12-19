@@ -128,8 +128,37 @@ func TestPercentCeilingHasAFloor(t *testing.T) {
 	if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := LoadBundle(root); err == nil || !strings.Contains(err.Error(), "caps a percent and needs a block at 90 or less") {
+	if _, err := LoadBundle(root); err == nil || !strings.Contains(err.Error(), "caps the percent field discount_amount and needs a block at 90 or less") {
 		t.Fatalf("a percent ceiling with no block loaded: %v", err)
+	}
+}
+
+func TestPercentCeilingCheckFollowsTheFieldUnit(t *testing.T) {
+	action := func(unit map[string]any) []Artifact {
+		return []Artifact{{Kind: KindAction, Content: map[string]any{"domain": "rates", "adapter": map[string]any{
+			"operations": map[string]any{"rate_update": map[string]any{"units": map[string]any{"Rate": unit}}}}}}}
+	}
+	for _, c := range []struct {
+		name, cap string
+		unit      map[string]any
+		fails     bool
+	}{
+		{"a money field under a Percent cap", "maxRatePercent", map[string]any{"unit": "money"}, false},
+		{"a percent field under another cap", "maxRate", map[string]any{"unit": "percent"}, true},
+		{"a field that unitBy makes percent", "maxRate", map[string]any{"unit": "money", "unitBy": map[string]any{"field": "kind", "values": map[string]any{"share": "percent"}}}, true},
+	} {
+		root, err := filepath.EvalSymlinks(t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		controls := "caps:\n  - {key: " + c.cap + ", default: 50}\ncapRules:\n  - {kind: ceiling, cap: " + c.cap + ", domains: [rates], fields: [rate], message: over}\n"
+		if err := os.WriteFile(filepath.Join(root, "controls.yaml"), []byte(controls), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		_, err = loadControls(root, "controls.yaml", &Manifest{}, action(c.unit))
+		if c.fails != (err != nil && strings.Contains(err.Error(), "caps the percent field rate")) {
+			t.Fatalf("%s: %v", c.name, err)
+		}
 	}
 }
 

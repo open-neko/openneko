@@ -185,10 +185,6 @@ func capText(template string, values map[string]string) string {
 // more, whatever cap rules the pack declares.
 var percentFloor = CapBlock{AtLeast: 90, Message: "A change of 90% or more cannot run. Make the change outside OpenNeko if you need it."}
 
-// percentCap reports a cap whose key names a percent, such as
-// maxDiscountPercent. Such a ceiling must declare a block.
-func percentCap(key string) bool { return strings.HasSuffix(key, "Percent") }
-
 func (r CapRule) applies(domain, operationID string) bool {
 	return (len(r.Domains) == 0 || slices.Contains(r.Domains, domain)) && !slices.Contains(r.SkipOperations, operationID)
 }

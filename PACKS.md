@@ -1089,8 +1089,9 @@ matches a `handoffOnly` pattern gets class 0.
 | `exposure` | The `projected_exposure` of the request | `cap` |
 
 A message can hold `{cap}`. A `delta` message can also hold `{delta}`. A
-`ceiling` rule on a cap whose key ends in `Percent` needs a `block` with
-`atLeast` at 90 or less.
+`ceiling` rule on a field that an operation of its domains declares as
+`percent` (directly or through `unitBy`) needs a `block` with `atLeast` at 90
+or less.
 
 ### Automatic rules
 
@@ -2131,7 +2132,7 @@ common errors.
 | `uses the kind <kind>, which OpenNeko keeps for its own actions` | The action kind is a core kind | Start the kind with the pack id |
 | `currencyInput must name a declared input` | A money unit names an unknown input | Declare the input, or fix the key |
 | `capRules[n].cap must name a declared cap` | A cap rule names an unknown cap | Add the cap to `caps` |
-| `caps a percent and needs a block at 90 or less` | A `ceiling` rule on a `…Percent` cap has no `block` | Add `block: {atLeast: 90, message: …}` or a lower value |
+| `caps the percent field <field> and needs a block at 90 or less` | A `ceiling` rule on a field of unit `percent` has no `block`, or its block is above 90 | Add `block: {atLeast: 90, message: …}` or a lower value |
 | `must be plain text without markup, links or templates` | A page text holds `<`, `>`, `://` or `{{ }}` | Write plain words |
 | `names no known check` | A body check name is wrong | Use a name from [Body checks](#body-checks) |
 | `label: too long` | An action label has more than 80 characters | Write a short verb phrase |

@@ -4,8 +4,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"regexp"
+	"slices"
+	"strings"
 )
 
 type DomainControl struct {
@@ -149,7 +152,7 @@ var enum12 = func(v any, path string) error {
 	return nil
 }
 
-func loadControls(root, rel string, m *Manifest) (*Controls, error) {
+func loadControls(root, rel string, m *Manifest, artifacts []Artifact) (*Controls, error) {
 	path, err := safePath(root, rel)
 	if err != nil {
 		return nil, err
@@ -185,12 +188,20 @@ func loadControls(root, rel string, m *Manifest) (*Controls, error) {
 		}
 		caps[cap.Key] = true
 	}
+	percent := percentFieldsByDomain(artifacts)
 	for i, rule := range c.CapRules {
 		if !caps[rule.Cap] {
 			return nil, fmt.Errorf("invalid pack controls: capRules[%d].cap must name a declared cap", i)
 		}
-		if rule.Kind == "ceiling" && percentCap(rule.Cap) && (rule.Block == nil || rule.Block.AtLeast > percentFloor.AtLeast) {
-			return nil, fmt.Errorf("invalid pack controls: capRules[%d] caps a percent and needs a block at %s or less", i, numberText(percentFloor.AtLeast))
+		if rule.Kind != "ceiling" || (rule.Block != nil && rule.Block.AtLeast <= percentFloor.AtLeast) {
+			continue
+		}
+		for _, field := range rule.Fields {
+			for domain, fields := range percent {
+				if rule.applies(domain, "") && fields[strings.ToLower(field)] {
+					return nil, fmt.Errorf("invalid pack controls: capRules[%d] caps the percent field %s and needs a block at %s or less", i, field, numberText(percentFloor.AtLeast))
+				}
+			}
 		}
 	}
 	if c.AutoRules != nil && !caps[c.AutoRules.DailyCap] {
@@ -203,6 +214,37 @@ func loadControls(root, rel string, m *Manifest) (*Controls, error) {
 		return nil, err
 	}
 	return &c, nil
+}
+
+// percentFieldsByDomain lists, for each change domain, the fields that an
+// operation declares as percent, directly or through unitBy.
+func percentFieldsByDomain(artifacts []Artifact) map[string]map[string]bool {
+	out := map[string]map[string]bool{}
+	for _, a := range artifacts {
+		if a.Kind != KindAction {
+			continue
+		}
+		record := a.Record()
+		domain, _ := record["domain"].(string)
+		adapter, _ := record["adapter"].(map[string]any)
+		operations, _ := adapter["operations"].(map[string]any)
+		for _, o := range operations {
+			op, _ := o.(map[string]any)
+			units, _ := op["units"].(map[string]any)
+			for field, u := range units {
+				unit, _ := u.(map[string]any)
+				by, _ := unit["unitBy"].(map[string]any)
+				values, _ := by["values"].(map[string]any)
+				if unit["unit"] == "percent" || slices.Contains(slices.Collect(maps.Values(values)), any("percent")) {
+					if out[domain] == nil {
+						out[domain] = map[string]bool{}
+					}
+					out[domain][strings.ToLower(field)] = true
+				}
+			}
+		}
+	}
+	return out
 }
 
 // HandoffOnlyOperation reports whether a person must finish the operation.

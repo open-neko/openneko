@@ -591,7 +591,7 @@ func LoadBundle(rootInput string) (*Bundle, error) {
 	hashed := map[string]any{"manifest": manifestHash, "artifacts": summary}
 	var controls *Controls
 	if manifest.Controls != nil {
-		if controls, err = loadControls(root, *manifest.Controls, manifest); err != nil {
+		if controls, err = loadControls(root, *manifest.Controls, manifest, artifacts); err != nil {
 			return nil, err
 		}
 		hashed["controls"] = controls.hash
