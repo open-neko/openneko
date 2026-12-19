@@ -399,7 +399,7 @@ func openGraphjinStore(ctx context.Context, pool *pgxpool.Pool, conn db.ConnConf
 
 func newWebAPI(gate *webfront.Gate, pool *pgxpool.Pool, appVersion, secretsDir string, stop func(), inserter *jobs.Inserter, trace *webfront.EvalTrace, errOut io.Writer) *webfront.API {
 	api := &webfront.API{Gate: gate, DB: pool, Version: appVersion, Development: webfront.Development(), SecretsDir: secretsDir,
-		Restart: stop, Jobs: inserter, EvalTrace: trace, MetricsRefresh: jobs.MetricsRefreshOn(),
+		Restart: stop, Jobs: inserter, EvalTrace: trace, MetricsRefresh: jobs.MetricsRefreshOn(), Resolver: net.DefaultResolver,
 		ComputerURL: strings.TrimSpace(os.Getenv("OPENNEKO_COMPUTER_URL")), ComputerKey: secretenv.Get("OPENNEKO_COMPUTER_KEY")}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()

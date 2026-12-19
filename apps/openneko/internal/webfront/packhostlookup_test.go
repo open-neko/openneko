@@ -10,14 +10,18 @@ import (
 	"github.com/open-neko/neko/apps/openneko/internal/packs"
 )
 
-func fakePackHosts(hosts map[string]string) func(context.Context, string, string) ([]netip.Addr, error) {
-	return func(_ context.Context, _, host string) ([]netip.Addr, error) {
-		addr, ok := hosts[host]
-		if !ok {
-			return nil, errors.New("no such host")
-		}
-		return []netip.Addr{netip.MustParseAddr("93.184.216.34"), netip.MustParseAddr(addr)}, nil
+type fakeHosts map[string]string
+
+func (hosts fakeHosts) LookupNetIP(_ context.Context, _, host string) ([]netip.Addr, error) {
+	addr, ok := hosts[host]
+	if !ok {
+		return nil, errors.New("no such host")
 	}
+	return []netip.Addr{netip.MustParseAddr("93.184.216.34"), netip.MustParseAddr(addr)}, nil
+}
+
+func fakePackHosts(hosts map[string]string) func(context.Context, string, string) ([]netip.Addr, error) {
+	return fakeHosts(hosts).LookupNetIP
 }
 
 func TestPackSourceHostResolvedAtInstall(t *testing.T) {

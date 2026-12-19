@@ -86,8 +86,8 @@ func packHostRefused(host string, allowPrivate bool) error {
 }
 
 func (a *API) lookupHost() func(context.Context, string, string) ([]netip.Addr, error) {
-	if a.LookupHost != nil {
-		return a.LookupHost
+	if a.Resolver != nil {
+		return a.Resolver.LookupNetIP
 	}
 	return net.DefaultResolver.LookupNetIP
 }

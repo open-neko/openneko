@@ -55,9 +55,9 @@ type API struct {
 	SignInClient *http.Client
 	// DirectorySource replaces the Scalekit directory; tests set it.
 	DirectorySource DirectorySource
-	// LookupHost resolves the host of a pack source at install; nil uses the
-	// system resolver.
-	LookupHost func(ctx context.Context, network, host string) ([]netip.Addr, error)
+	// Resolver resolves the host of a pack source at install. Web starts
+	// with net.DefaultResolver; nil also uses it.
+	Resolver   HostResolver
 	inboundMu  sync.Mutex
 	inbound    *channelLoops
 	settingsMu sync.Mutex
@@ -133,6 +133,11 @@ type API struct {
 	GroupGrantsDeps      func(orgID string) groupGrantsDeps
 	groupGrantsMu        sync.Mutex
 	groupGrantsTimers    map[string]*time.Timer
+}
+
+// HostResolver resolves a host name to its addresses. *net.Resolver is one.
+type HostResolver interface {
+	LookupNetIP(ctx context.Context, network, host string) ([]netip.Addr, error)
 }
 
 // GoRoutes lists the /api/v1 routes that Go answers, by method.
