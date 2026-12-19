@@ -27,8 +27,6 @@ artifacts:
   metrics: metrics
   workflows: workflows
   watchers: watchers
-  actions: actions
-  policies: policies
   skills:
     - skills/service-health-review
 health:

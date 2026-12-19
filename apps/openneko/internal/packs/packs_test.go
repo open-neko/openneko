@@ -233,11 +233,6 @@ func serviceHealthEntries(t *testing.T) []zipEntry {
 		}
 	}
 	walk(src, "service-health")
-	for _, kind := range []string{"actions", "policies"} {
-		if !slices.ContainsFunc(entries, func(e zipEntry) bool { return e.name == "service-health/"+kind+"/" }) {
-			entries = append(entries, zipEntry{name: "service-health/" + kind + "/"})
-		}
-	}
 	return entries
 }
 

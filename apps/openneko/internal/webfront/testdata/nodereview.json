@@ -9043,7 +9043,7 @@
       "plan": {
         "packId": "service-health",
         "version": "0.1.0",
-        "bundleHash": "46883d85d02d0716c2ac2b76dfb1812b05be866c5c8ff590d4fe99f10aff4cf5",
+        "bundleHash": "2b0c456d3a68f66f961452a9f8104aee20865e4b1661d17c5867d992d9626f01",
         "entries": [
           {
             "action": "create",
@@ -9110,9 +9110,9 @@
             "currentHash": null
           }
         ],
-        "hash": "c4b0395ac54e20138c33fae1147b00e6498dca2acd2bb0afede6714cacdd141a"
+        "hash": "98041fb66fc60a9efd2cf28383161f59f75babb8b230d1c4d32b3b85cf8c4784"
       },
-      "hash": "5bd45aaab21c29082358e492a37203b83d6e603f3a68f9f79d4988a3fa66ad5e"
+      "hash": "372994d95a3b2340a434f86505c00944bc1fafb87f882841d1f0a0520529fc0f"
     },
     {
       "operation": "upgrade",
@@ -9140,7 +9140,7 @@
       "plan": {
         "packId": "service-health",
         "version": "0.1.0",
-        "bundleHash": "46883d85d02d0716c2ac2b76dfb1812b05be866c5c8ff590d4fe99f10aff4cf5",
+        "bundleHash": "2b0c456d3a68f66f961452a9f8104aee20865e4b1661d17c5867d992d9626f01",
         "entries": [
           {
             "action": "create",
@@ -9207,9 +9207,9 @@
             "currentHash": null
           }
         ],
-        "hash": "c4b0395ac54e20138c33fae1147b00e6498dca2acd2bb0afede6714cacdd141a"
+        "hash": "98041fb66fc60a9efd2cf28383161f59f75babb8b230d1c4d32b3b85cf8c4784"
       },
-      "hash": "cf9e6e821be1fbe767aaf3577c917c8b04973da611f5ddb2d828ae599e497f14"
+      "hash": "fcc3f059fca27668a61a1fdd9ad717e73e6ad81dc93f97d44f83dbbd7618aef8"
     }
   ]
 }
