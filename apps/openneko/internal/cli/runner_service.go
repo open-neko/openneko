@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -19,6 +20,7 @@ import (
 	"github.com/open-neko/neko/apps/openneko/internal/runnerlink"
 	"github.com/open-neko/neko/apps/openneko/internal/webfront"
 	"github.com/open-neko/openneko/apps/ax-harness/keydoor"
+	"github.com/open-neko/openneko/apps/ax-harness/serve"
 )
 
 func newRunnerCmd() *cobra.Command {
@@ -45,6 +47,9 @@ login and no secret key.`,
 			secret := runnerlink.Secret()
 			if secret == "" {
 				return errors.New("openneko runner needs OPENNEKO_RUNNER_SECRET, the secret that web holds as well")
+			}
+			if names := dropRunnerSecrets(os.Environ()); len(names) > 0 {
+				fmt.Fprintf(errOut, "warning: openneko runner removes %s from its environment; the runner holds no model key, database login or secret key\n", strings.Join(names, ", "))
 			}
 			if _, err := guardAgentSocket(); err != nil {
 				return err
@@ -110,4 +115,25 @@ login and no secret key.`,
 	cmd.Flags().StringVar(&sandboxURL, "sandbox-url", os.Getenv("OPENNEKO_SANDBOX_URL"), "Sandbox service for agent terminal commands; empty turns the terminal off. Its key is read from OPENNEKO_SANDBOX_KEY")
 	cmd.Flags().IntVar(&maxTurns, "max-turns", envInt("OPENNEKO_SERVE_MAX_TURNS", 32), "Agent turns that run at once; more are refused")
 	return cmd
+}
+
+// runnerSecretNames are the secrets of web and serve that the runner never
+// needs, beside the model keys and database addresses that serve drops.
+var runnerSecretNames = []string{"OPENNEKO_SECRET_KEY", "NEKO_SECRET_KEY", "NEKO_PG_PASSWORD", "OPENNEKO_DATA_SECRET", "OPENNEKO_JOBS_WAKE_TOKEN",
+	"OPENNEKO_STATE_BUCKET_KEY_ID", "OPENNEKO_STATE_BUCKET_SECRET", "OPENNEKO_FILES_BUCKET_KEY_ID", "OPENNEKO_FILES_BUCKET_SECRET"}
+
+// dropRunnerSecrets removes from the environment each secret that the runner
+// must not hold, and names them.
+func dropRunnerSecrets(environ []string) []string {
+	names := serve.KeyEnvNames(environ)
+	for _, entry := range environ {
+		name, value, _ := strings.Cut(entry, "=")
+		if value != "" && slices.Contains(runnerSecretNames, name) {
+			names = append(names, name)
+		}
+	}
+	for _, name := range names {
+		_ = os.Unsetenv(name)
+	}
+	return names
 }
