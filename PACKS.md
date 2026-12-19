@@ -1082,6 +1082,10 @@ matches a `handoffOnly` pattern gets class 0.
 | `ceiling` | The largest new value of the fields. With `block`, a value at or above `atLeast` stops the change | `cap`, `fields`, `message`; optional `domains`, `block` |
 | `date_span` | The days from `from` to `to`, after the new values of `merge` go over the old record | `cap`, `from`, `to`, `message`; optional `domains`, `skipOperations`, `merge`, `required` |
 | `exposure` | The `projected_exposure` of the request | `cap` |
+| `daily_exposure` | The money that the applied and waiting changes of the domain moved in the last 24 hours, plus this change | `cap` |
+
+When a pack declares an `exposure` rule but no `daily_exposure` rule for a
+domain, core sets the daily limit to three times the `exposure` cap.
 
 A message can hold `{cap}`. A `delta` message can also hold `{delta}`. A
 `ceiling` rule on a field that an operation of its domains declares as

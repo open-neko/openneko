@@ -39,7 +39,7 @@ type CapBlock struct {
 }
 
 // CapRule is one check of a change against a cap. Kind is rows, delta,
-// ceiling, date_span or exposure.
+// ceiling, date_span, exposure or daily_exposure.
 type CapRule struct {
 	Kind           string    `json:"kind"`
 	Cap            string    `json:"cap"`
@@ -105,8 +105,9 @@ var controlsRule = strictObj(
 	opt("attributePairs", strictObj(req("name", str(1)), req("value", str(1)))),
 	opt("caps", array(strictObj(req("key", str(1)), req("default", number), opt("input", inputKey)), 0)),
 	opt("capRules", array(tagged("kind", map[string]rule{
-		"rows":     strictObj(req("kind", str(1)), req("cap", str(1))),
-		"exposure": strictObj(req("kind", str(1)), req("cap", str(1))),
+		"rows":           strictObj(req("kind", str(1)), req("cap", str(1))),
+		"exposure":       strictObj(req("kind", str(1)), req("cap", str(1))),
+		"daily_exposure": strictObj(req("kind", str(1)), req("cap", str(1))),
 		"delta": strictObj(req("kind", str(1)), req("cap", str(1)), req("fields", array(str(1), 1)), req("message", str(1)),
 			opt("domains", array(str(1), 1))),
 		"ceiling": strictObj(req("kind", str(1)), req("cap", str(1)), req("fields", array(str(1), 1)), req("message", str(1)),

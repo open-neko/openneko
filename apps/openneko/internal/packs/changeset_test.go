@@ -279,3 +279,33 @@ func TestPercentCeilingNameRules(t *testing.T) {
 		}
 	}
 }
+
+func TestDailyExposureLimitAddsUpTheDay(t *testing.T) {
+	declared := &Controls{
+		Caps:     []Cap{{Key: "maxExposure", Default: 100}, {Key: "maxDaily", Default: 250}},
+		CapRules: []CapRule{{Kind: "exposure", Cap: "maxExposure"}, {Kind: "daily_exposure", Cap: "maxDaily"}},
+	}
+	core := &Controls{Caps: []Cap{{Key: "maxExposure", Default: 100}}, CapRules: []CapRule{{Kind: "exposure", Cap: "maxExposure"}}}
+	for _, c := range []struct {
+		name     string
+		controls *Controls
+		limit    float64
+	}{{"declared", declared, 250}, {"core default", core, 300}} {
+		today, passed := 0.0, 0
+		for range 10 {
+			moved := 99.0
+			got := EvaluateCaps(c.controls, CapsInput{RiskClass: 2, ProjectedExposure: &moved, ExposureToday: &today})
+			if !got.Allowed {
+				if !strings.Contains(strings.Join(got.Violations, " "), "daily limit") {
+					t.Fatalf("%s: %v", c.name, got.Violations)
+				}
+				break
+			}
+			today += moved
+			passed++
+		}
+		if want := int(c.limit / 99); passed != want {
+			t.Errorf("%s: %d changes of 99 passed, want %d", c.name, passed, want)
+		}
+	}
+}

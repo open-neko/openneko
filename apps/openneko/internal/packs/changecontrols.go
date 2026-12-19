@@ -157,10 +157,13 @@ type CapsInput struct {
 	Rows              []ChangeRow
 	Caps              map[string]float64
 	ProjectedExposure *float64
-	AutoExecution     bool
-	AutoActionsToday  int
-	CooldownBreaches  []string
-	Now               time.Time
+	// ExposureToday is the money that the applied and waiting changes of
+	// the domain moved in the last 24 hours.
+	ExposureToday    *float64
+	AutoExecution    bool
+	AutoActionsToday int
+	CooldownBreaches []string
+	Now              time.Time
 	// PercentFields names the fields of a row whose unit is percent.
 	PercentFields func(row ChangeRow) []string
 }
@@ -180,6 +183,10 @@ func capText(template string, values map[string]string) string {
 	}
 	return template
 }
+
+// dailyExposureFactor sets the daily money limit of a domain whose pack
+// declares an exposure ceiling but no daily limit.
+const dailyExposureFactor = 3
 
 // percentFloor stops a change that sets a field of unit percent to 90 or
 // more, whatever cap rules the pack declares.
@@ -201,6 +208,28 @@ func EvaluateCaps(c *Controls, input CapsInput) CapEvaluation {
 	var rules []CapRule
 	if c != nil {
 		rules = c.CapRules
+	}
+	dailyDeclared, dailyDefault := false, math.NaN()
+	for _, rule := range rules {
+		if rule.applies(input.Domain, input.OperationID) && rule.Kind == "daily_exposure" {
+			dailyDeclared = true
+		}
+		if rule.applies(input.Domain, input.OperationID) && rule.Kind == "exposure" && math.IsNaN(dailyDefault) {
+			dailyDefault = caps[rule.Cap] * dailyExposureFactor
+		}
+	}
+	dailyCheck := func(limit float64) {
+		today, moved := input.ExposureToday, input.ProjectedExposure
+		if today == nil || moved == nil || math.IsNaN(*moved) || math.IsInf(*moved, 0) {
+			return
+		}
+		if total := *today + *moved; total > limit {
+			violations = append(violations, fmt.Sprintf("The changes of the last 24 hours in this area move %s; with this change the total is %s, above the daily limit of %s. Wait, or ask an administrator to raise the limit",
+				numberText(*today), numberText(total), numberText(limit)))
+		}
+	}
+	if !dailyDeclared && !math.IsNaN(dailyDefault) {
+		dailyCheck(dailyDefault)
 	}
 	for _, rule := range rules {
 		if !rule.applies(input.Domain, input.OperationID) {
@@ -266,6 +295,8 @@ func EvaluateCaps(c *Controls, input CapsInput) CapEvaluation {
 			if v := input.ProjectedExposure; v != nil && !math.IsNaN(*v) && !math.IsInf(*v, 0) && *v > caps[rule.Cap] {
 				violations = append(violations, fmt.Sprintf("Projected exposure %s exceeds the %s ceiling", numberText(*v), limit))
 			}
+		case "daily_exposure":
+			dailyCheck(caps[rule.Cap])
 		}
 	}
 
@@ -311,18 +342,22 @@ func EvaluateCaps(c *Controls, input CapsInput) CapEvaluation {
 	for k, v := range caps {
 		snapshotCaps[k] = v
 	}
+	snapshot := map[string]any{
+		"caps":             snapshotCaps,
+		"evaluatedAt":      now.UTC().Format("2006-01-02T15:04:05.000Z"),
+		"rowCount":         len(input.Rows),
+		"autoExecution":    input.AutoExecution,
+		"autoActionsToday": input.AutoActionsToday,
+	}
+	if input.ExposureToday != nil {
+		snapshot["exposureToday"] = *input.ExposureToday
+	}
 	return CapEvaluation{
 		Allowed:           len(violations) == 0 && riskClass != 0,
 		RiskClass:         riskClass,
 		Violations:        violations,
 		Escalations:       escalations,
 		ProjectedExposure: projectedExposure,
-		Snapshot: map[string]any{
-			"caps":             snapshotCaps,
-			"evaluatedAt":      now.UTC().Format("2006-01-02T15:04:05.000Z"),
-			"rowCount":         len(input.Rows),
-			"autoExecution":    input.AutoExecution,
-			"autoActionsToday": input.AutoActionsToday,
-		},
+		Snapshot:          snapshot,
 	}
 }

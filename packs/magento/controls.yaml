@@ -120,6 +120,7 @@ caps:
   - {key: maxDiscountPercent, default: 30, input: magento.max_discount_percent}
   - {key: maxCouponCount, default: 500, input: magento.max_coupon_count}
   - {key: maxProjectedExposure, default: 5000, input: magento.max_projected_exposure}
+  - {key: maxDailyExposure, default: 15000, input: magento.max_daily_exposure}
   - {key: maxDailyAutoActions, default: 25, input: magento.max_daily_auto_actions}
   - {key: maxStoreCredit, default: 50}
   - {key: minPromotionDays, default: 1}
@@ -152,6 +153,7 @@ capRules:
     required: 'Promotion expiry is required'
     message: 'Promotion duration must be at least {cap} day(s)'
   - {kind: exposure, cap: maxProjectedExposure}
+  - {kind: daily_exposure, cap: maxDailyExposure}
 
 autoRules: {dailyCap: maxDailyAutoActions}
 

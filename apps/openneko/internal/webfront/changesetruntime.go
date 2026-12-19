@@ -1693,6 +1693,16 @@ func (a *API) prepareChangeset(ctx context.Context, req *actionRequestRecord, pa
 	if err != nil {
 		return err
 	}
+	var exposureToday float64
+	if err := a.DB.QueryRow(ctx, `
+		select coalesce(sum(abs(projected_exposure)), 0)::float8 from action_changeset
+		 where org_id = $1 and pack_id = $2 and domain = $3
+		   and status in ('previewed', 'pending_approval', 'approved', 'executing', 'applied', 'partially_applied', 'reconcile_required')
+		   and created_at >= now() - interval '24 hours'
+		   and action_request_id is distinct from $4::uuid and idempotency_key <> $5`,
+		req.OrgID, packID, def.Domain, req.ID, payload.idempotencyKey).Scan(&exposureToday); err != nil {
+		return err
+	}
 	caps := packs.EvaluateCaps(rt.controls, packs.CapsInput{
 		PercentFields: func(row packs.ChangeRow) []string {
 			return changesetPercentFields(&op, row.BeforeImage, row.AfterImage)
@@ -1703,6 +1713,7 @@ func (a *API) prepareChangeset(ctx context.Context, req *actionRequestRecord, pa
 		Rows:              capRows,
 		Caps:              control.caps,
 		ProjectedExposure: &moved,
+		ExposureToday:     &exposureToday,
 		AutoExecution:     auto.autoExecution,
 		AutoActionsToday:  auto.actionsToday,
 		CooldownBreaches:  auto.cooldownBreaches,

@@ -3,7 +3,7 @@ kind: SolutionPack
 metadata:
   id: magento
   name: Magento
-  version: 0.4.1
+  version: 0.4.2
   publisher: openneko
   category: commerce
 
@@ -66,6 +66,9 @@ inputs:
   - key: magento.max_projected_exposure
     type: integer
     default: 5000
+  - key: magento.max_daily_exposure
+    type: integer
+    default: 15000
   - key: magento.max_daily_auto_actions
     type: integer
     default: 25
