@@ -73,3 +73,25 @@ func TestChangesetPackMigrationNamesThePack(t *testing.T) {
 		t.Errorf("pack ids: %s", got)
 	}
 }
+
+func TestRejectedChangesetMigrationCancelsTheChange(t *testing.T) {
+	_, db := memoryFront(t)
+	ctx := t.Context()
+	seed(t, db, `insert into action_request (id, org_id, scope, kind, status, payload) values
+		('84444444-4444-4444-8444-444444444444', 'org', 'external', 'shop.manage_catalog', 'rejected', '{}'),
+		('85555555-5555-4555-8555-555555555555', 'org', 'external', 'shop.manage_catalog', 'pending_approval', '{}')`)
+	seed(t, db, `insert into action_changeset (org_id, action_request_id, domain, operation_id, risk_class, idempotency_key, status) values
+		('org', '84444444-4444-4444-8444-444444444444', 'catalog', 'product_update', 2, 'key-rejected', 'pending_approval'),
+		('org', '85555555-5555-4555-8555-555555555555', 'catalog', 'product_update', 2, 'key-waiting', 'pending_approval')`)
+	sql, err := os.ReadFile("../../assets/migrations/0182_rejected_changeset_cancelled.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(ctx, string(sql)); err != nil {
+		t.Fatal(err)
+	}
+	if got := rowText(t, db, `select string_agg(idempotency_key || '=' || status, ',' order by idempotency_key) from action_changeset`); got !=
+		"key-rejected=cancelled,key-waiting=pending_approval" {
+		t.Errorf("statuses: %s", got)
+	}
+}

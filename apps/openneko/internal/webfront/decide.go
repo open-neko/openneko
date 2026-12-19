@@ -139,6 +139,12 @@ func (a *API) applyDecisionWithPasskey(ctx context.Context, rp passkeyRP, act ac
 				where org_id = $1 and id = $2`, act.OrgID, id, status, nullable(act.UserID), reason); err != nil {
 				return err
 			}
+			if status == "rejected" {
+				if _, err := tx.Exec(ctx, `update action_changeset set status = 'cancelled', updated_at = now()
+					where org_id = $1 and action_request_id::text = $2 and status in ('draft', 'previewed', 'pending_approval')`, act.OrgID, id); err != nil {
+					return err
+				}
+			}
 			if status == "approved" {
 				event = auditEvent{Event: "approved", Payload: approvedPayload(act, kind, method, pk)}
 			} else {

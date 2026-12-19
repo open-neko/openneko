@@ -117,9 +117,14 @@ func TestActionRequestDecision(t *testing.T) {
 		t.Errorf("hidden request changed: %s", s)
 	}
 
+	seed(t, db, `insert into action_changeset (org_id, action_request_id, domain, operation_id, risk_class, idempotency_key, status)
+		values ('org', $1, 'catalog', 'product_update', 2, 'key-rejected', 'pending_approval')`, arRunless)
 	if code, body := patch(arRunless, `{"decision":"reject","reason":"Not now"}`, admin); code != 200 ||
 		body != `{"actionRequest":{"id":"`+arRunless+`","status":"rejected"}}` {
 		t.Fatalf("reject: %d %s", code, body)
+	}
+	if got := rowText(t, db, `select status from action_changeset where action_request_id = $1`, arRunless); got != "cancelled" {
+		t.Errorf("the change set of a rejected request: %s", got)
 	}
 	if s := row(arRunless); s != "rejected admin Not now true" {
 		t.Errorf("rejected row: %s", s)
