@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 )
 
@@ -39,13 +40,19 @@ type Compatibility struct {
 }
 
 type Input struct {
-	Key         string  `json:"key"`
-	Type        string  `json:"type"`
-	Required    *bool   `json:"required,omitempty"`
-	Default     any     `json:"default"`
-	Discover    *bool   `json:"discover,omitempty"`
-	Values      *[]any  `json:"values,omitempty"`
-	Description *string `json:"description,omitempty"`
+	Key           string         `json:"key"`
+	Type          string         `json:"type"`
+	Required      *bool          `json:"required,omitempty"`
+	Default       any            `json:"default"`
+	Discover      *bool          `json:"discover,omitempty"`
+	Values        *[]any         `json:"values,omitempty"`
+	Description   *string        `json:"description,omitempty"`
+	UpgradeChoice *UpgradeChoice `json:"upgradeChoice,omitempty"`
+}
+
+type UpgradeChoice struct {
+	Question string `json:"question"`
+	Line     string `json:"line"`
 }
 
 type Secret struct {
@@ -185,11 +192,15 @@ var (
 				opt("discover", boolean),
 				opt("values", array(scalar, 0)),
 				opt("description", str(0)),
+				opt("upgradeChoice", strictObj(req("question", strMax(1, 200)), req("line", strMax(1, 500)))),
 			)(v, path); err != nil {
 				return err
 			}
 			m := v.(map[string]any)
 			values, has := m["values"].([]any)
+			if _, asks := m["upgradeChoice"]; asks && (m["type"] != "enum" || !slices.Contains(values, any("ask")) || !slices.Contains(values, any("auto"))) {
+				return issue(join(path, "upgradeChoice"), "needs an enum input whose values hold ask and auto")
+			}
 			if m["type"] == "enum" && len(values) == 0 {
 				return issue(join(path, "values"), "enum inputs require values")
 			}

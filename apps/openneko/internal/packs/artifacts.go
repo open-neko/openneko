@@ -62,7 +62,7 @@ var (
 	apiActionRule = strictObj(append(baseFields,
 		req("kind", targetRef), req("description", str(1)),
 		req("readiness", strictObj(req("capability", str(1)), req("unavailableReasons", array(str(0), 1)))),
-		req("inputSchema", anyRecord), opt("example", anyRecord),
+		req("inputSchema", anyRecord), opt("example", anyRecord), opt("label", strMax(1, 80)), opt("bodyChecks", bodyChecksRule),
 		opt("targets", strictObj(req("fields", array(matches(fieldPathRe, "invalid field path"), 1)), opt("as", enum("value", "email_domain")))),
 		req("adapter", strictObj(
 			req("kind", literal("graphjin_api_operation")), req("source", str(1)), req("spec", str(1)),
@@ -174,6 +174,11 @@ func artifactRules() map[ArtifactKind]rule {
 
 // ValidateArtifactContent is validateArtifactContent().
 func ValidateArtifactContent(kind ArtifactKind, content any, path string) error {
+	if kind == KindAction {
+		if err := apiActionFieldsProblem(content); err != nil {
+			return fmt.Errorf("invalid %s artifact %s: %w", kind, path, err)
+		}
+	}
 	if r, ok := artifactRules()[kind]; ok {
 		if err := r(content, ""); err != nil {
 			return fmt.Errorf("invalid %s artifact %s: %w", kind, path, err)
