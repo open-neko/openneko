@@ -42,29 +42,31 @@ func (p *PGSecrets) Load(dir string) ([]byte, error) {
 func (p *PGSecrets) Update(dir string, change func([]byte) ([]byte, error)) error {
 	ctx, cancel := context.WithTimeout(context.Background(), secretsTimeout)
 	defer cancel()
-	return pgx.BeginFunc(ctx, p.Pool, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `insert into state_secret (name) values ($1) on conflict (name) do nothing`, secretsName); err != nil {
-			return err
-		}
-		var body string
-		if err := tx.QueryRow(ctx, `select body from state_secret where name = $1 for update`, secretsName).Scan(&body); err != nil {
-			return err
-		}
-		current, err := unseal(dir, body)
-		if err != nil {
-			return err
-		}
-		next, err := change(current)
-		if err != nil || next == nil {
-			return err
-		}
-		sealed, err := config.EncryptValue(dir, string(next))
-		if err != nil {
-			return err
-		}
-		_, err = tx.Exec(ctx, `update state_secret set body = $2, version = version + 1, updated_at = now() where name = $1`, secretsName, sealed)
+	return pgx.BeginFunc(ctx, p.Pool, func(tx pgx.Tx) error { return updateTx(ctx, tx, dir, change) })
+}
+
+func updateTx(ctx context.Context, tx pgx.Tx, dir string, change func([]byte) ([]byte, error)) error {
+	if _, err := tx.Exec(ctx, `insert into state_secret (name) values ($1) on conflict (name) do nothing`, secretsName); err != nil {
 		return err
-	})
+	}
+	var body string
+	if err := tx.QueryRow(ctx, `select body from state_secret where name = $1 for update`, secretsName).Scan(&body); err != nil {
+		return err
+	}
+	current, err := unseal(dir, body)
+	if err != nil {
+		return err
+	}
+	next, err := change(current)
+	if err != nil || next == nil {
+		return err
+	}
+	sealed, err := config.EncryptValue(dir, string(next))
+	if err != nil {
+		return err
+	}
+	_, err = tx.Exec(ctx, `update state_secret set body = $2, version = version + 1, updated_at = now() where name = $1`, secretsName, sealed)
+	return err
 }
 
 func (p *PGSecrets) Stamp(string) string {

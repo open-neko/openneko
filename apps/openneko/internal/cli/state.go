@@ -219,7 +219,7 @@ key as this install.`,
 			return nil
 		},
 	}
-	cmd.Flags().BoolVar(&replace, "replace", false, "Write over the saved settings and files that the shared stores already hold")
+	cmd.Flags().BoolVar(&replace, "replace", false, "Put the saved settings and files of this install in place of those that the shared stores hold")
 	cmd.Flags().StringVar(&agents, "agents-folder", webfront.OrgFoldersRoot(), "The agent folder of this install")
 	cmd.Flags().StringVar(&deeporg, "deeporg-folder", webfront.GraphjinFolder(), "The DeepORG folder of this install; empty copies none")
 	return cmd

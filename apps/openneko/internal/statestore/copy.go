@@ -1,8 +1,16 @@
 package statestore
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"fmt"
+	"io/fs"
+	"maps"
+	"path/filepath"
+	"strings"
+
+	"github.com/jackc/pgx/v5"
 
 	"github.com/open-neko/neko/apps/openneko/internal/secrets"
 )
@@ -18,14 +26,21 @@ type Copied struct {
 
 // CopyLocal copies the local secrets.json and the local folders into the
 // shared stores. The secrets keep their seal; the shared store then seals
-// the whole document again with the same key.
+// the whole document again with the same key. With replace, the copy first
+// checks that the key opens the saved settings, and then puts the local
+// state in place of the shared state in one transaction. It reads the
+// result back at the end.
 func (s *Shared) CopyLocal(ctx context.Context, dir string, replace bool) (Copied, error) {
 	out := Copied{Folders: map[string]Moved{}}
-	if !replace {
-		names := make([]string, 0, len(s.Folders.List))
-		for _, f := range s.Folders.List {
-			names = append(names, f.Name)
+	names := make([]string, 0, len(s.Folders.List))
+	for _, f := range s.Folders.List {
+		names = append(names, f.Name)
+	}
+	if replace {
+		if _, err := s.Secrets.Load(dir); err != nil {
+			return out, fmt.Errorf("the key of this install cannot open the saved settings in the database, so nothing was written: %w", err)
 		}
+	} else {
 		var held bool
 		if err := s.Secrets.Pool.QueryRow(ctx, `select exists(select 1 from state_secret where body <> '')
 			or exists(select 1 from state_file where folder = any($1) and not deleted)`, names).Scan(&held); err != nil {
@@ -39,26 +54,128 @@ func (s *Shared) CopyLocal(ctx context.Context, dir string, replace bool) (Copie
 	if err != nil {
 		return out, err
 	}
+	var local secrets.Store
 	if raw != nil {
-		store, err := secrets.ReadVia(secrets.FileBackend{}, dir)
-		if err != nil {
+		if local, err = secrets.ReadVia(secrets.FileBackend{}, dir); err != nil {
 			return out, err
 		}
-		for _, section := range store {
+		for _, section := range local {
 			out.Sections++
 			out.Values += len(section)
 		}
-		if err := s.Secrets.Update(dir, func([]byte) ([]byte, error) { return raw, nil }); err != nil {
-			return out, err
-		}
 	}
+	files := map[string][]change{}
 	for _, f := range s.Folders.List {
-		one := &Folders{Pool: s.Folders.Pool, Store: s.Folders.Store, List: []Folder{f}}
-		moved, err := one.Push(ctx)
-		out.Folders[f.Name] = moved
+		list, err := localFiles(f)
 		if err != nil {
-			return out, err
+			return out, fmt.Errorf("read the folder %s: %w", f.Name, err)
+		}
+		var moved Moved
+		for _, c := range list {
+			if err := s.Folders.upload(ctx, filepath.Join(f.Root, filepath.FromSlash(c.rel)), c.m.sum); err != nil {
+				return out, fmt.Errorf("%s: %w", c.rel, err)
+			}
+			moved.Files++
+			moved.Bytes += c.m.size
+		}
+		files[f.Name] = list
+		out.Folders[f.Name] = moved
+	}
+	err = pgx.BeginFunc(ctx, s.Secrets.Pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `select pg_advisory_xact_lock_shared(hashtextextended($1, 0))`, cleanLockKey); err != nil {
+			return err
+		}
+		if raw != nil || replace {
+			if err := updateTx(ctx, tx, dir, func([]byte) ([]byte, error) { return bytes.Clone(raw), nil }); err != nil {
+				return err
+			}
+			if raw == nil {
+				if _, err := tx.Exec(ctx, `update state_secret set body = '', version = version + 1, updated_at = now() where name = $1`, secretsName); err != nil {
+					return err
+				}
+			}
+		}
+		if _, err := tx.Exec(ctx, `delete from state_file where folder = any($1)`, names); err != nil {
+			return err
+		}
+		for name, list := range files {
+			for _, c := range list {
+				if _, err := s.Folders.Store.Stat(ctx, blobKey(c.m.sum)); err != nil {
+					return fmt.Errorf("%s: the bucket lost the content before the copy ended: %w", c.rel, err)
+				}
+				if _, err := tx.Exec(ctx, `insert into state_file (folder, path, sha256, size, mode, deleted, seq)
+					values ($1, $2, $3, $4, $5, false, nextval('state_file_seq'))`, name, c.rel, c.m.sum, c.m.size, c.mode); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return out, err
+	}
+	return out, s.verifyCopy(ctx, dir, local, files)
+}
+
+func (s *Shared) verifyCopy(ctx context.Context, dir string, local secrets.Store, files map[string][]change) error {
+	stored, err := secrets.ReadVia(s.Secrets, dir)
+	if err != nil {
+		return fmt.Errorf("the copied settings cannot be read back: %w", err)
+	}
+	if !maps.EqualFunc(stored, local, maps.Equal) && (len(stored) != 0 || len(local) != 0) {
+		return errors.New("the copied settings read back differ from the settings of this install")
+	}
+	for name, list := range files {
+		rows, err := s.Secrets.Pool.Query(ctx, `select path, sha256 from state_file where folder = $1 and not deleted`, name)
+		if err != nil {
+			return err
+		}
+		got := map[string]string{}
+		var rel, sum string
+		if _, err := pgx.ForEachRow(rows, []any{&rel, &sum}, func() error { got[rel] = sum; return nil }); err != nil {
+			return err
+		}
+		want := map[string]string{}
+		for _, c := range list {
+			want[c.rel] = c.m.sum
+		}
+		if !maps.Equal(got, want) {
+			return fmt.Errorf("the copied file list of the folder %s read back differs from this install", name)
 		}
 	}
-	return out, nil
+	return nil
+}
+
+func localFiles(fo Folder) ([]change, error) {
+	var list []change
+	err := filepath.WalkDir(fo.Root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			if errors.Is(err, fs.ErrNotExist) {
+				return nil
+			}
+			return err
+		}
+		if !d.Type().IsRegular() || strings.HasPrefix(d.Name(), tempPrefix) {
+			return nil
+		}
+		rel, err := filepath.Rel(fo.Root, p)
+		if err != nil {
+			return err
+		}
+		rel = filepath.ToSlash(rel)
+		if fo.Skip != nil && fo.Skip(rel) {
+			return nil
+		}
+		info, err := d.Info()
+		if err != nil {
+			return err
+		}
+		sum, err := fileSum(p)
+		if err != nil {
+			return err
+		}
+		list = append(list, change{rel: rel, m: mark{size: info.Size(), mod: info.ModTime(), sum: sum}, mode: int32(info.Mode().Perm())})
+		return nil
+	})
+	return list, err
 }
