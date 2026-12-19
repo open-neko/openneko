@@ -330,6 +330,9 @@ func TestSetupKeyWorksUntilAnAdministratorSignsIn(t *testing.T) {
 	if w := call(f, "GET", "/api/v1/admin/signin/status", "", withKey); w.Code != http.StatusOK {
 		t.Fatalf("the setup cookie while no administrator signed in: %d %s", w.Code, w.Body.String())
 	}
+	if status := decode(t, call(f, "GET", "/api/v1/admin/signin/status", "", withKey)); status["setupKeyOpen"] != true {
+		t.Fatalf("the notice while the setup key works: %v", status)
+	}
 	member := sessionCookie("member")
 	member["Cookie"] += "; " + SetupCookie + "=" + cookies[0].Value
 	if w := call(f, "GET", "/api/v1/admin/signin/status", "", member); w.Code != http.StatusForbidden {
@@ -340,6 +343,9 @@ func TestSetupKeyWorksUntilAnAdministratorSignsIn(t *testing.T) {
 	f.Gate.Reset()
 	if w := call(f, "GET", "/api/v1/admin/signin/status", "", withKey); w.Code == http.StatusOK {
 		t.Fatalf("the setup cookie after an administrator signed in: %d", w.Code)
+	}
+	if status := decode(t, call(f, "GET", "/api/v1/admin/signin/status", "", sessionCookie("admin"))); status["setupKeyOpen"] != false {
+		t.Fatalf("the notice after an administrator signed in: %v", status)
 	}
 	if w := enterSetupKey(f, testSetupKey, "192.0.2.1"); len(w.Result().Cookies()) != 0 {
 		t.Fatal("the setup key gives a cookie after an administrator signed in")

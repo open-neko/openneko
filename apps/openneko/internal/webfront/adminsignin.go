@@ -77,6 +77,7 @@ func (a *API) adminSigninStatus(w http.ResponseWriter, r *http.Request) {
 		SelfEmail      *string         `json:"selfEmail"`
 		SelfNeedsEmail bool            `json:"selfNeedsEmail"`
 		SignInRequired bool            `json:"signInRequired"`
+		SetupKeyOpen   bool            `json:"setupKeyOpen"`
 	}{
 		Provider:       rawOrNull(gate.Provider),
 		Pending:        rawOrNull(gate.Pending),
@@ -84,6 +85,7 @@ func (a *API) adminSigninStatus(w http.ResponseWriter, r *http.Request) {
 		SelfEmail:      self,
 		SelfNeedsEmail: self != nil && strings.HasSuffix(*self, soloEmailDomain),
 		SignInRequired: a.Gate.InSetupWindow(r),
+		SetupKeyOpen:   a.Gate.SetupKeyOpens(gate),
 	})
 }
 

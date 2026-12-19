@@ -11,6 +11,7 @@ import SetupWizard from "./SetupWizard";
 import ReleaseNotice from "./ReleaseNotice";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { SetupKeyNotice } from "./signin/SetupKeyNotice";
 
 type WizardInitial = Parameters<typeof SetupWizard>[0]["initial"];
 
@@ -239,6 +240,7 @@ function SettingsIndex({
           <h2 id={`settings-${group.title}`} className="settings-index-group-title">
             {group.title}
           </h2>
+          {group.title === "Access" && authGate.setupKeyOpen ? <SetupKeyNotice /> : null}
           <div className="settings-index-grid">
             {group.cards.map((card) => (
               <Card

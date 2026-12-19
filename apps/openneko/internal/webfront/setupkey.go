@@ -297,6 +297,12 @@ func (g *Gate) SetupGrant(r *http.Request) bool {
 	return reachable && status.Live() && !status.AdminSignedIn && g.setupCookieOnly(r)
 }
 
+// SetupKeyOpens is true while the setup key still opens this install with
+// sign-in live: no administrator signed in through the provider yet.
+func (g *Gate) SetupKeyOpens(status AuthStatus) bool {
+	return g.SetupKey != "" && (g.Exposed || g.CheckRequests) && status.Live() && !status.AdminSignedIn
+}
+
 // InSetupWindow is true for a request from another computer while no
 // sign-in provider is live.
 func (g *Gate) InSetupWindow(r *http.Request) bool {
