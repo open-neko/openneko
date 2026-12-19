@@ -167,10 +167,13 @@ With `OPENNEKO_STATE_STORE=shared`:
   saved settings at run time, each page and API call that needs sign-in
   gets the answer 503. The sign-in check never opens on an error.
 - **Clean-up**: the tick removes content under `blobs/` that no file names
-  and that is older than 24 hours, at most 1000 items in one pass. A send
-  holds a shared database lock and checks its content in the bucket under
-  it; the clean-up holds the same lock alone. So a clean-up never removes
-  content that a send names.
+  and that is older than 24 hours, at most 1000 items in one pass, in
+  batches of 50. A send holds a shared database lock and checks its content
+  in the bucket under it; the clean-up holds the same lock alone, for one
+  batch at a time. So a clean-up never removes content that a send names.
+  A send waits at most 15 seconds for the lock. The local folders are not
+  locked during calls to the bucket or the database, so a turn waits for
+  the other copies' changes only up to its own time limit.
 - **Rebuilt at each start**: the agent run folders, the file index and the
   serve login. They stay in the in-memory folder.
 

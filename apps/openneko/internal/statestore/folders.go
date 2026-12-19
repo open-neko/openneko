@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -20,7 +21,10 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-const tempPrefix = ".openneko-sync-"
+const (
+	tempPrefix = ".openneko-sync-"
+	lockWait   = "15s"
+)
 
 // Folder is one local folder that the bucket keeps. Skip leaves out a file
 // by its path inside the folder, with forward slashes.
@@ -50,6 +54,9 @@ type Folders struct {
 	mu      sync.Mutex
 	state   map[string]*folderState
 	skipped map[string]bool
+
+	slots            sync.Once
+	pulling, pushing chan struct{}
 }
 
 type folderState struct {
@@ -100,10 +107,14 @@ func (f *Folders) Sync(ctx context.Context) (got, sent Moved, err error) {
 
 // Pull writes into the local folders each change that another copy sent
 // since the last pull. A local file that changed since the last pass keeps
-// its content; the next push sends it.
+// its content; the next push sends it. Pull waits for another pull at most
+// until ctx ends.
 func (f *Folders) Pull(ctx context.Context) (Moved, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
+	release, err := f.enter(ctx, &f.pulling)
+	if err != nil {
+		return Moved{}, err
+	}
+	defer release()
 	var total Moved
 	for _, fo := range f.List {
 		moved, err := f.pull(ctx, fo)
@@ -115,6 +126,21 @@ func (f *Folders) Pull(ctx context.Context) (Moved, error) {
 	return total, nil
 }
 
+// enter takes one of the two pass slots, or returns when ctx ends first.
+func (f *Folders) enter(ctx context.Context, slot *chan struct{}) (func(), error) {
+	f.slots.Do(func() {
+		f.pulling = make(chan struct{}, 1)
+		f.pushing = make(chan struct{}, 1)
+	})
+	ch := *slot
+	select {
+	case ch <- struct{}{}:
+		return func() { <-ch }, nil
+	case <-ctx.Done():
+		return nil, fmt.Errorf("another pass of the shared folders still runs: %w", ctx.Err())
+	}
+}
+
 type fileRow struct {
 	path, sum string
 	size      int64
@@ -123,10 +149,17 @@ type fileRow struct {
 	seq       int64
 }
 
+type skipNote struct {
+	path string
+	err  error
+}
+
 func (f *Folders) pull(ctx context.Context, fo Folder) (Moved, error) {
-	st := f.folder(fo.Name)
+	f.mu.Lock()
+	seen := f.folder(fo.Name).seen
+	f.mu.Unlock()
 	rows, err := f.Pool.Query(ctx, `select path, sha256, size, mode, deleted, seq from state_file
-		where folder = $1 and seq > $2 order by seq`, fo.Name, st.seen)
+		where folder = $1 and seq > $2 order by seq`, fo.Name, seen)
 	if err != nil {
 		return Moved{}, err
 	}
@@ -138,113 +171,185 @@ func (f *Folders) pull(ctx context.Context, fo Folder) (Moved, error) {
 		return Moved{}, err
 	}
 	var moved Moved
-	skip := func(r fileRow, err error) {
-		moved.Skipped++
-		st.seen = r.seq
-		f.noteSkipped(ctx, fo.Name, r.path, err)
-	}
+	var notes []skipNote
+	var fetched []string
+	defer func() {
+		for _, n := range notes {
+			f.noteSkipped(ctx, fo.Name, n.path, n.err)
+		}
+		for _, rel := range fetched {
+			f.clearSkipped(ctx, fo.Name, rel)
+		}
+	}()
 	for _, r := range list {
 		local, ok := localPath(fo.Root, r.path)
 		if !ok {
-			skip(r, errors.New("the path leaves the folder"))
+			f.skip(fo.Name, r, &moved, &notes, errors.New("the path leaves the folder"))
 			continue
 		}
-		known, had := st.files[r.path]
-		info, statErr := os.Lstat(local)
-		exists := statErr == nil && info.Mode().IsRegular()
-		if exists && (!had || info.Size() != known.size || !info.ModTime().Equal(known.mod)) {
-			sum, err := fileSum(local)
-			if err != nil {
-				skip(r, err)
-				continue
-			}
-			st.seen = r.seq
-			if sum == r.sum {
-				st.files[r.path] = mark{size: info.Size(), mod: info.ModTime(), sum: sum}
-			}
+		before, need := f.settle(fo.Name, local, r, &moved, &notes)
+		if !need {
 			continue
 		}
-		if had && statErr != nil && errors.Is(statErr, fs.ErrNotExist) {
-			st.seen = r.seq
-			continue
-		}
-		if r.deleted {
-			if exists {
-				if err := os.Remove(local); err != nil && !errors.Is(err, fs.ErrNotExist) {
-					skip(r, err)
-					continue
-				}
-				moved.Removed++
-			}
-			delete(st.files, r.path)
-			st.seen = r.seq
-			continue
-		}
-		if had && exists && known.sum == r.sum {
-			st.seen = r.seq
-			continue
-		}
-		m, err := f.fetch(ctx, local, r)
+		tmp, err := f.fetch(ctx, local, r)
 		if errors.Is(err, errBadRow) {
-			skip(r, err)
+			f.skip(fo.Name, r, &moved, &notes, err)
 			continue
 		}
 		if err != nil {
 			return moved, fmt.Errorf("%s: %w", r.path, err)
 		}
-		f.clearSkipped(ctx, fo.Name, r.path)
-		st.files[r.path] = m
+		if err := f.place(fo.Name, local, tmp, before, r); errors.Is(err, errBadRow) {
+			f.skip(fo.Name, r, &moved, &notes, err)
+			continue
+		} else if err != nil {
+			return moved, fmt.Errorf("%s: %w", r.path, err)
+		}
+		fetched = append(fetched, r.path)
 		moved.Files++
 		moved.Bytes += r.size
-		st.seen = r.seq
 	}
 	return moved, nil
 }
 
-func (f *Folders) fetch(ctx context.Context, local string, r fileRow) (mark, error) {
+func (f *Folders) skip(folder string, r fileRow, moved *Moved, notes *[]skipNote, err error) {
+	f.mu.Lock()
+	f.folder(folder).seen = r.seq
+	f.mu.Unlock()
+	moved.Skipped++
+	*notes = append(*notes, skipNote{path: r.path, err: err})
+}
+
+// localStat is what pull saw of a local file before it fetched new content.
+type localStat struct {
+	exists bool
+	size   int64
+	mod    time.Time
+}
+
+// settle handles a row that needs no content from the bucket, and reports
+// whether the row needs a fetch.
+func (f *Folders) settle(folder, local string, r fileRow, moved *Moved, notes *[]skipNote) (localStat, bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	st := f.folder(folder)
+	known, had := st.files[r.path]
+	info, statErr := os.Lstat(local)
+	exists := statErr == nil && info.Mode().IsRegular()
+	advance := func() { st.seen = r.seq }
+	if exists && (!had || info.Size() != known.size || !info.ModTime().Equal(known.mod)) {
+		sum, err := fileSum(local)
+		if err != nil {
+			advance()
+			moved.Skipped++
+			*notes = append(*notes, skipNote{path: r.path, err: err})
+			return localStat{}, false
+		}
+		advance()
+		if sum == r.sum {
+			st.files[r.path] = mark{size: info.Size(), mod: info.ModTime(), sum: sum}
+		}
+		return localStat{}, false
+	}
+	if had && statErr != nil && errors.Is(statErr, fs.ErrNotExist) {
+		advance()
+		return localStat{}, false
+	}
+	if r.deleted {
+		if exists {
+			if err := os.Remove(local); err != nil && !errors.Is(err, fs.ErrNotExist) {
+				advance()
+				moved.Skipped++
+				*notes = append(*notes, skipNote{path: r.path, err: err})
+				return localStat{}, false
+			}
+			moved.Removed++
+		}
+		delete(st.files, r.path)
+		advance()
+		return localStat{}, false
+	}
+	if had && exists && known.sum == r.sum {
+		advance()
+		return localStat{}, false
+	}
+	if exists {
+		return localStat{exists: true, size: info.Size(), mod: info.ModTime()}, true
+	}
+	return localStat{}, true
+}
+
+// place moves fetched content into place when the local file did not
+// change during the fetch.
+func (f *Folders) place(folder, local, tmp string, before localStat, r fileRow) error {
+	defer os.Remove(tmp)
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	st := f.folder(folder)
+	info, statErr := os.Lstat(local)
+	now := localStat{}
+	if statErr == nil && info.Mode().IsRegular() {
+		now = localStat{exists: true, size: info.Size(), mod: info.ModTime()}
+	}
+	if now != before {
+		st.seen = r.seq
+		return nil
+	}
+	if err := os.Rename(tmp, local); err != nil {
+		return fmt.Errorf("%w: %w", errBadRow, err)
+	}
+	info, err := os.Stat(local)
+	if err != nil {
+		return err
+	}
+	st.files[r.path] = mark{size: info.Size(), mod: info.ModTime(), sum: r.sum}
+	st.seen = r.seq
+	return nil
+}
+
+// fetch writes the content of a row into a new file beside local and
+// returns its path.
+func (f *Folders) fetch(ctx context.Context, local string, r fileRow) (string, error) {
 	body, _, err := f.Store.Get(ctx, blobKey(r.sum))
 	if errors.Is(err, fstable.ErrNotFound) {
-		return mark{}, fmt.Errorf("%w: the bucket does not hold its content", errBadRow)
+		return "", fmt.Errorf("%w: the bucket does not hold its content", errBadRow)
 	}
 	if err != nil {
-		return mark{}, err
+		return "", err
 	}
 	defer body.Close()
 	if err := os.MkdirAll(filepath.Dir(local), 0o755); err != nil {
-		return mark{}, fmt.Errorf("%w: %w", errBadRow, err)
+		return "", fmt.Errorf("%w: %w", errBadRow, err)
 	}
 	tmp, err := os.CreateTemp(filepath.Dir(local), tempPrefix+"*")
 	if err != nil {
-		return mark{}, fmt.Errorf("%w: %w", errBadRow, err)
+		return "", fmt.Errorf("%w: %w", errBadRow, err)
 	}
-	defer os.Remove(tmp.Name())
 	h := sha256.New()
 	_, err = io.Copy(io.MultiWriter(tmp, h), body)
 	if cerr := tmp.Close(); err == nil {
 		err = cerr
 	}
-	if err != nil {
-		return mark{}, err
+	if err == nil && hex.EncodeToString(h.Sum(nil)) != r.sum {
+		err = fmt.Errorf("%w: the bucket holds other content than the database names", errBadRow)
 	}
-	if hex.EncodeToString(h.Sum(nil)) != r.sum {
-		return mark{}, fmt.Errorf("%w: the bucket holds other content than the database names", errBadRow)
+	if err != nil {
+		_ = os.Remove(tmp.Name())
+		return "", err
 	}
 	_ = os.Chmod(tmp.Name(), fs.FileMode(r.mode)&fs.ModePerm)
-	if err := os.Rename(tmp.Name(), local); err != nil {
-		return mark{}, fmt.Errorf("%w: %w", errBadRow, err)
-	}
-	info, err := os.Stat(local)
-	if err != nil {
-		return mark{}, err
-	}
-	return mark{size: info.Size(), mod: info.ModTime(), sum: r.sum}, nil
+	return tmp.Name(), nil
 }
 
 // Push sends each local file that changed since the last pass, and marks
-// each local file that went away as removed.
+// each local file that went away as removed. Push waits for another push
+// at most until ctx ends.
 func (f *Folders) Push(ctx context.Context) (Moved, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
+	release, err := f.enter(ctx, &f.pushing)
+	if err != nil {
+		return Moved{}, err
+	}
+	defer release()
 	var total Moved
 	for _, fo := range f.List {
 		moved, err := f.push(ctx, fo)
@@ -263,8 +368,10 @@ type change struct {
 }
 
 func (f *Folders) push(ctx context.Context, fo Folder) (Moved, error) {
-	st := f.folder(fo.Name)
-	var changed []change
+	f.mu.Lock()
+	snapshot := maps.Clone(f.folder(fo.Name).files)
+	f.mu.Unlock()
+	var walked []change
 	present := map[string]bool{}
 	err := filepath.WalkDir(fo.Root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -292,7 +399,7 @@ func (f *Folders) push(ctx context.Context, fo Folder) (Moved, error) {
 			return err
 		}
 		present[rel] = true
-		known, had := st.files[rel]
+		known, had := snapshot[rel]
 		if had && info.Size() == known.size && info.ModTime().Equal(known.mod) {
 			return nil
 		}
@@ -304,30 +411,47 @@ func (f *Folders) push(ctx context.Context, fo Folder) (Moved, error) {
 			}
 			return err
 		}
-		m := mark{size: info.Size(), mod: info.ModTime(), sum: sum}
-		if had && known.sum == sum {
-			st.files[rel] = m
-			return nil
-		}
-		if err := f.upload(ctx, p, sum); err != nil {
-			return fmt.Errorf("%s: %w", rel, err)
-		}
-		changed = append(changed, change{rel: rel, m: m, mode: int32(info.Mode().Perm())})
+		walked = append(walked, change{rel: rel, m: mark{size: info.Size(), mod: info.ModTime(), sum: sum}, mode: int32(info.Mode().Perm())})
 		return nil
 	})
 	if err != nil {
 		return Moved{}, err
 	}
+	var changed []change
 	var gone []string
-	for rel := range st.files {
-		if !present[rel] {
-			gone = append(gone, rel)
+	f.mu.Lock()
+	st := f.folder(fo.Name)
+	for _, c := range walked {
+		current, had := st.files[c.rel]
+		if current != snapshot[c.rel] {
+			continue
+		}
+		if had && current.sum == c.m.sum {
+			st.files[c.rel] = c.m
+			continue
+		}
+		changed = append(changed, c)
+	}
+	for rel, m := range st.files {
+		if !present[rel] && snapshot[rel] == m {
+			if _, err := os.Lstat(filepath.Join(fo.Root, filepath.FromSlash(rel))); errors.Is(err, fs.ErrNotExist) {
+				gone = append(gone, rel)
+			}
 		}
 	}
+	f.mu.Unlock()
 	if len(changed) == 0 && len(gone) == 0 {
 		return Moved{}, nil
 	}
+	for _, c := range changed {
+		if err := f.upload(ctx, filepath.Join(fo.Root, filepath.FromSlash(c.rel)), c.m.sum); err != nil {
+			return Moved{}, fmt.Errorf("%s: %w", c.rel, err)
+		}
+	}
 	err = pgx.BeginFunc(ctx, f.Pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `set local lock_timeout = '`+lockWait+`'`); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(ctx, `select pg_advisory_xact_lock_shared(hashtextextended($1, 0))`, cleanLockKey); err != nil {
 			return err
 		}
@@ -359,15 +483,21 @@ func (f *Folders) push(ctx context.Context, fo Folder) (Moved, error) {
 		return Moved{}, err
 	}
 	var moved Moved
+	f.mu.Lock()
 	for _, c := range changed {
-		st.files[c.rel] = c.m
+		if st.files[c.rel] == snapshot[c.rel] {
+			st.files[c.rel] = c.m
+		}
 		moved.Files++
 		moved.Bytes += c.m.size
 	}
 	for _, rel := range gone {
-		delete(st.files, rel)
+		if st.files[rel] == snapshot[rel] {
+			delete(st.files, rel)
+		}
 		moved.Removed++
 	}
+	f.mu.Unlock()
 	return moved, nil
 }
 
