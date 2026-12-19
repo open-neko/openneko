@@ -214,6 +214,12 @@ func TestLoopbackInstallJudgesEachRequest(t *testing.T) {
 		{name: "a client address", peer: "127.0.0.1:50000", host: "localhost:3000", header: map[string]string{"X-Client-IP": "203.0.113.5"}},
 		{name: "a proxy server", peer: "127.0.0.1:50000", host: "localhost:3000", header: map[string]string{"X-Forwarded-Server": "edge"}},
 		{name: "a hosting edge", peer: "127.0.0.1:50000", host: "localhost:3000", header: map[string]string{"Fly-Client-IP": "203.0.113.5"}},
+		{name: "a page of this app", peer: "127.0.0.1:50000", host: "localhost:3000", header: map[string]string{"Origin": "http://localhost:3000", "Sec-Fetch-Site": "same-origin"}, local: true},
+		{name: "the dev server", peer: "127.0.0.1:50000", host: "localhost:5173", header: map[string]string{"Origin": "http://localhost:5173", "Sec-Fetch-Site": "same-origin"}, local: true},
+		{name: "a page on a loopback address", peer: "[::1]:50000", host: "[::1]:3000", header: map[string]string{"Origin": "http://[::1]:3000"}, local: true},
+		{name: "a GET with a null origin", peer: "127.0.0.1:50000", host: "localhost:3000", header: map[string]string{"Origin": "null"}, local: true},
+		{name: "a page of another site", peer: "127.0.0.1:50000", host: "localhost:3000", header: map[string]string{"Origin": "https://evil.example"}},
+		{name: "a cross-site request", peer: "127.0.0.1:50000", host: "localhost:3000", header: map[string]string{"Sec-Fetch-Site": "cross-site"}},
 	} {
 		w := callFrom(f, "GET", "/api/v1/auth/session", c.peer, c.host, c.header)
 		if c.local && w.Code != http.StatusOK {
@@ -221,6 +227,15 @@ func TestLoopbackInstallJudgesEachRequest(t *testing.T) {
 		}
 		if !c.local && (w.Code != http.StatusUnauthorized || !strings.Contains(w.Body.String(), "openneko setup-key")) {
 			t.Errorf("%s: %d %s", c.name, w.Code, w.Body.String())
+		}
+	}
+	for name, header := range map[string]map[string]string{
+		"a null origin":     {"Origin": "null"},
+		"another site":      {"Origin": "https://evil.example"},
+		"a cross-site form": {"Sec-Fetch-Site": "cross-site"},
+	} {
+		if w := callFrom(f, "POST", "/api/v1/settings/finish", "127.0.0.1:50000", "localhost:3000", header); w.Code != http.StatusUnauthorized {
+			t.Errorf("a change from %s: %d %s", name, w.Code, w.Body.String())
 		}
 	}
 	page := callFrom(f, "GET", "/admin/settings", "192.0.2.1:50000", "openneko.example.com", nil)

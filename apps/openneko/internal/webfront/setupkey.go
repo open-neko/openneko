@@ -332,7 +332,7 @@ var forwardHeaders = []string{"Forwarded", "X-Forwarded-For", "X-Forwarded-Host"
 
 // localRequest is true for a request that this computer sends straight to
 // web: from a loopback address or the local socket, to a loopback host, with
-// no proxy header.
+// no proxy header, and from no page of another site.
 func (g *Gate) localRequest(r *http.Request) bool {
 	if !g.PeerUnknown {
 		host, _, err := net.SplitHostPort(r.RemoteAddr)
@@ -355,7 +355,29 @@ func (g *Gate) localRequest(r *http.Request) bool {
 			return false
 		}
 	}
-	return true
+	return localOrigin(r)
+}
+
+// localOrigin is false for a browser request that a page of another site
+// sends.
+func localOrigin(r *http.Request) bool {
+	if strings.EqualFold(r.Header.Get("Sec-Fetch-Site"), "cross-site") {
+		return false
+	}
+	origins, ok := r.Header["Origin"]
+	if !ok {
+		return true
+	}
+	origin := strings.TrimSpace(strings.Join(origins, ","))
+	if origin == "null" {
+		switch r.Method {
+		case http.MethodGet, http.MethodHead, http.MethodOptions:
+			return true
+		}
+		return false
+	}
+	u, err := url.Parse(origin)
+	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && LoopbackHost(u.Hostname())
 }
 
 // fromOtherComputer is true when the request needs the setup key or sign-in:
