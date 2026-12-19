@@ -98,9 +98,14 @@ func truncateUTF16Units(s string, maxUnits int) string {
 	return string(utf16.Decode(units[:maxUnits]))
 }
 
-func (a *API) handleExternalEventMatch(ctx context.Context, sub externalEventSubscription, event externalEventMatch) (externalEventDecision, error) {
+type txQuerier interface {
+	querier
+	Begin(ctx context.Context) (pgx.Tx, error)
+}
+
+func (a *API) handleExternalEventMatch(ctx context.Context, db txQuerier, sub externalEventSubscription, event externalEventMatch) (externalEventDecision, error) {
 	var inFlight int
-	if err := a.DB.QueryRow(ctx, `
+	if err := db.QueryRow(ctx, `
 		select count(*)::int from workflow_run
 		where triggered_by_subscription_id = $1 and status = 'running'`, sub.ID).Scan(&inFlight); err != nil {
 		return externalEventDecision{}, err
@@ -114,7 +119,7 @@ func (a *API) handleExternalEventMatch(ctx context.Context, sub externalEventSub
 	}
 
 	var dailyBudget *int
-	err := a.DB.QueryRow(ctx, `
+	err := db.QueryRow(ctx, `
 		select daily_run_budget from workflow_definition
 		where org_id = $1 and id = $2`, sub.OrgID, sub.WorkflowID).Scan(&dailyBudget)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
@@ -123,7 +128,7 @@ func (a *API) handleExternalEventMatch(ctx context.Context, sub externalEventSub
 	if dailyBudget != nil {
 		startOfToday := time.Now().UTC().Truncate(24 * time.Hour)
 		var ranToday int
-		if err := a.DB.QueryRow(ctx, `
+		if err := db.QueryRow(ctx, `
 			select count(*)::int from workflow_run
 			where org_id = $1 and workflow_id = $2 and created_at >= $3`,
 			sub.OrgID, sub.WorkflowID, startOfToday).Scan(&ranToday); err != nil {
@@ -146,7 +151,7 @@ func (a *API) handleExternalEventMatch(ctx context.Context, sub externalEventSub
 	body := truncateUTF16Units(jsStringify(event.Payload, false), 4000)
 
 	var obsID string
-	if err := a.DB.QueryRow(ctx, `
+	if err := db.QueryRow(ctx, `
 		insert into observation (org_id, source_output_id, consumer_kind, consumer_workflow_id, subscription_id, title, body, mood)
 		values ($1, null, 'workflow', $2, $3, $4, $5, null)
 		returning id::text`,
@@ -169,7 +174,7 @@ func (a *API) handleExternalEventMatch(ctx context.Context, sub externalEventSub
 			"payload", event.Payload,
 		), false))
 		var jid string
-		err := pgx.BeginFunc(ctx, a.DB, func(tx pgx.Tx) error {
+		err := pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
 			var err error
 			jid, err = a.enqueueWorkflowRunFire(ctx, tx, jobs.WorkflowRunFireArgs{
 				OrgID:                     sub.OrgID,
@@ -230,7 +235,7 @@ func (a *API) dispatchExternalEvent(ctx context.Context, orgID string, event ext
 	decisions := make([]externalEventDecision, 0, len(subs))
 	enqueued := 0
 	for _, sub := range subs {
-		d, err := a.handleExternalEventMatch(ctx, sub, event)
+		d, err := a.handleExternalEventMatch(ctx, a.DB, sub, event)
 		if err != nil {
 			return externalEventDispatchResult{}, err
 		}

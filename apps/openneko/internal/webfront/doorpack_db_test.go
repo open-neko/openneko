@@ -397,3 +397,30 @@ func TestPackServiceKeyReadsOnlyItsOwnTasks(t *testing.T) {
 		t.Fatalf("another key continued the task: %s", doorText(res))
 	}
 }
+
+func TestPackEventKeptWhenDispatchFails(t *testing.T) {
+	f, db, _, _ := packDoorFront(t)
+	minted := mintPackKey(t, f, "service-door", `{"op":"create","people":["m@example.com"]}`)
+	token, _ := minted["token"].(string)
+	secret, _ := minted["signingSecret"].(string)
+	seed(t, db, `insert into subscription (org_id, workflow_id, source_kind, filter) values ('org', $1, 'external_event', '{"name":"call.ended"}')`, doorFlowA)
+	seed(t, db, `create function refuse_observation() returns trigger language plpgsql as $$ begin raise exception 'observation store is down'; end $$`)
+	seed(t, db, `create trigger refuse_observation before insert on observation for each row execute function refuse_observation()`)
+	body := `{"event":"call.ended","data":{"caller":"Pune"}}`
+	send := func() (int, map[string]any) {
+		now := strconv.FormatInt(time.Now().Unix(), 10)
+		header := map[string]string{"Authorization": "Bearer " + token, "X-OpenNeko-Event-Id": "call-9", "X-OpenNeko-Timestamp": now,
+			"X-OpenNeko-Signature": signPackEvent(secret, now, "call-9", body), "Content-Type": "application/json"}
+		w := call(f, "POST", packEventsPath+"service-door", body, header)
+		out, _ := jsParse(w.Body.Bytes())
+		m, _ := plainJSON(out).(map[string]any)
+		return w.Code, m
+	}
+	if code, out := send(); code < 500 {
+		t.Fatalf("a failed dispatch: %d %v", code, out)
+	}
+	seed(t, db, `drop trigger refuse_observation on observation`)
+	if code, out := send(); code != 200 || out["duplicate"] != false || out["matched"] != float64(1) {
+		t.Fatalf("the retry: %d %v", code, out)
+	}
+}

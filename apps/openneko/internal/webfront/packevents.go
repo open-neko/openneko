@@ -13,6 +13,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/open-neko/neko/apps/openneko/internal/packs"
 )
 
@@ -90,19 +92,27 @@ func (a *API) packEvent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_, _ = a.DB.Exec(ctx, `delete from pack_service_event where received_at < now() - interval '1 day'`)
-	tag, err := a.DB.Exec(ctx, `insert into pack_service_event (key_id, event_id) values ($1, $2) on conflict do nothing`, k.ID, eventID)
-	if err != nil {
-		a.fail(w, r, err)
-		return
-	}
-	if tag.RowsAffected() == 0 {
+	source := k.PackID
+	var result externalEventDispatchResult
+	duplicate := false
+	work := context.WithoutCancel(ctx)
+	err = pgx.BeginFunc(work, a.DB, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(work, `insert into pack_service_event (key_id, event_id) values ($1, $2) on conflict do nothing`, k.ID, eventID)
+		if err != nil {
+			return err
+		}
+		if duplicate = tag.RowsAffected() == 0; duplicate {
+			return nil
+		}
+		result, err = a.dispatchPackEvent(work, tx, k, externalEventMatch{Name: name, Source: &source,
+			Payload: event.vals["data"], DedupeKey: k.ID + ":" + eventID})
+		return err
+	})
+	if duplicate {
 		a.packKeyAudit(ctx, k, "send_event", "", doorRefusal("a second copy of event "+eventID))
 		sendJSON(w, http.StatusOK, map[string]any{"duplicate": true, "matched": 0, "enqueued": 0})
 		return
 	}
-	source := k.PackID
-	result, err := a.dispatchPackEvent(context.WithoutCancel(ctx), k, externalEventMatch{Name: name, Source: &source,
-		Payload: event.vals["data"], DedupeKey: k.ID + ":" + eventID})
 	a.packKeyAudit(ctx, k, "send_event", "", err)
 	if err != nil {
 		a.fail(w, r, err)
@@ -124,7 +134,7 @@ func packEventSigned(secret []byte, stamp, eventID string, body []byte, header s
 
 // dispatchPackEvent gives an event of a pack's service to the enabled
 // event subscriptions of the pack's own workflows.
-func (a *API) dispatchPackEvent(ctx context.Context, k *packKey, event externalEventMatch) (externalEventDispatchResult, error) {
+func (a *API) dispatchPackEvent(ctx context.Context, tx pgx.Tx, k *packKey, event externalEventMatch) (externalEventDispatchResult, error) {
 	held, err := a.heldItems(ctx, actor{OrgID: k.OrgID, PackID: k.PackID}, "workflow")
 	if err != nil {
 		return externalEventDispatchResult{}, err
@@ -156,7 +166,7 @@ func (a *API) dispatchPackEvent(ctx context.Context, k *packKey, event externalE
 	}
 	out := externalEventDispatchResult{Matched: len(subs), Decisions: []externalEventDecision{}}
 	for _, sub := range subs {
-		d, err := a.handleExternalEventMatch(ctx, sub, event)
+		d, err := a.handleExternalEventMatch(ctx, tx, sub, event)
 		if err != nil {
 			return externalEventDispatchResult{}, err
 		}
