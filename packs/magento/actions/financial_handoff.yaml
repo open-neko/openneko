@@ -17,5 +17,5 @@ inputSchema:
     draft: { type: object }
     evidence: { type: object }
 adapter:
-  kind: magento_financial_handoff
+  kind: handoff
   handoffKinds: [online_refund, return_approval, financial_configuration, store_credit_over_cap]

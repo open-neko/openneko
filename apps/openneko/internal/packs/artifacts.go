@@ -114,10 +114,7 @@ var (
 				opt("minimizePreview", boolean),
 			),
 			strictObj(req("kind", literal("changeset_undo"))),
-			strictObj(
-				req("kind", literal("magento_financial_handoff")),
-				req("handoffKinds", array(enum("online_refund", "return_approval", "financial_configuration", "store_credit_over_cap"), 1)),
-			),
+			strictObj(req("kind", literal("handoff")), req("handoffKinds", array(str(1), 1))),
 		)),
 	)...)
 

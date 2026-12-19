@@ -220,6 +220,15 @@ record must contain every expected value.
 A `changeset_undo` action takes `changeset_id` and `idempotency_key`. It finds
 the inverse operation in the pack's other changeset actions.
 
+### Handoffs
+
+A `handoff` action stores evidence for a person and never runs the change. Use
+it for work that a person must finish outside OpenNeko, such as a refund. The
+adapter lists its `handoffKinds`. The request gives `handoff_kind`,
+`entity_ref`, `draft` and `evidence`; OpenNeko refuses a kind that the adapter
+does not list. The result tells the person to finish the work in the place that
+`completeIn` in the controls file names.
+
 ### Controls, caps and automatic rules
 
 A changeset needs the pack's controls file. When the file or its `capRules` is

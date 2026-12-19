@@ -139,17 +139,22 @@ type changesetDefinition struct {
 		Roles           map[string]string             `json:"roles"`
 		Receipt         *changesetReceipt             `json:"receipt"`
 		MinimizePreview bool                          `json:"minimizePreview"`
+		HandoffKinds    []string                      `json:"handoffKinds"`
 	} `json:"adapter"`
 }
 
 // role is the general adapter kind. Rows stored before the general names
 // still carry the old names.
 func (d *changesetDefinition) role() string {
-	switch d.Adapter.Kind {
+	return adapterRole(d.Adapter.Kind, len(d.Adapter.Operations))
+}
+
+func adapterRole(kind string, operations int) string {
+	switch kind {
 	case adapterChangeset, adapterChangesetUndo, adapterHandoff:
-		return d.Adapter.Kind
+		return kind
 	case "magento_changeset":
-		if len(d.Adapter.Operations) == 0 {
+		if operations == 0 {
 			return adapterChangesetUndo
 		}
 		return adapterChangeset
@@ -2005,32 +2010,46 @@ func (a *API) executeChangeset(ctx context.Context, req *actionRequestRecord) (*
 
 var changesetAsyncPoll = time.Second
 
-var magentoHandoffKinds = []string{"online_refund", "return_approval", "financial_configuration", "store_credit_over_cap"}
-
-// executeMagentoFinancialHandoff stores the handoff for a person to finish
-// in Magento admin. It never calls Magento.
-func (a *API) executeMagentoFinancialHandoff(ctx context.Context, req *actionRequestRecord) (*actionExecutionOutcome, error) {
+// executePackHandoff stores evidence for a person to finish the operation
+// outside OpenNeko. It never calls the source.
+func (a *API) executePackHandoff(ctx context.Context, req *actionRequestRecord) (*actionExecutionOutcome, error) {
+	def, err := a.changesetDefinitionFor(ctx, req.OrgID, req.Kind)
+	if err != nil {
+		return nil, err
+	}
+	packID, err := a.actionPackID(ctx, req.OrgID, req.Kind)
+	if err != nil {
+		return nil, err
+	}
+	pack, err := a.loadInstalledPack(ctx, req.OrgID, packID)
+	if err != nil {
+		return nil, err
+	}
+	completeIn := pack.name
+	if pack.bundle.Controls != nil && pack.bundle.Controls.CompleteIn != "" {
+		completeIn = pack.bundle.Controls.CompleteIn
+	}
 	kind, _ := req.Payload.vals["handoff_kind"].(string)
 	entityRef, _ := req.Payload.vals["entity_ref"].(string)
 	draft, evidence := asJSObj(req.Payload.vals["draft"]), asJSObj(req.Payload.vals["evidence"])
-	if !slices.Contains(magentoHandoffKinds, kind) || entityRef == "" || draft == nil || evidence == nil {
-		return nil, errors.New("Magento financial handoff payload is invalid")
+	if def == nil || !slices.Contains(def.Adapter.HandoffKinds, kind) || entityRef == "" || draft == nil || evidence == nil {
+		return nil, errors.New("The handoff needs a known kind, a record reference, a draft and evidence. Prepare it again with all four.")
 	}
 	var id string
 	if err := a.DB.QueryRow(ctx, `
 		insert into pack_handoff (org_id, pack_id, action_request_id, kind, entity_ref, status, draft, evidence)
 		values ($1, $7, $2::uuid, $3, $4, 'ready_for_human', $5::jsonb, $6::jsonb)
-		returning id::text`, req.OrgID, req.ID, kind, entityRef, jsStringify(draft, false), jsStringify(evidence, false), magentoPackID).Scan(&id); err != nil {
+		returning id::text`, req.OrgID, req.ID, kind, entityRef, jsStringify(draft, false), jsStringify(evidence, false), packID).Scan(&id); err != nil {
 		return nil, err
 	}
 	a.recordAudit(ctx, auditEvent{
 		OrgID:      req.OrgID,
-		EntityKind: "magento_financial_handoff",
+		EntityKind: "pack_handoff",
 		EntityID:   id,
 		Event:      "ready_for_human",
-		Payload:    map[string]any{"kind": kind, "entityRef": entityRef, "executePath": false},
+		Payload:    map[string]any{"packId": packID, "kind": kind, "entityRef": entityRef, "executePath": false},
 	})
-	command := "magento_admin_handoff"
+	command := packID + "_admin_handoff"
 	return &actionExecutionOutcome{
 		Status:             "succeeded",
 		CommandOrOperation: &command,
@@ -2039,7 +2058,7 @@ func (a *API) executeMagentoFinancialHandoff(ctx context.Context, req *actionReq
 			"handoff_id", id,
 			"status", "ready_for_human",
 			"execute_path", false,
-			"next_step", "A human completes this operation in Magento admin.",
+			"next_step", "A person completes this operation in "+completeIn+".",
 		),
 	}, nil
 }

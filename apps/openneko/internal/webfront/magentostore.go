@@ -225,12 +225,18 @@ func (a *API) readMagentoStoreManagement(ctx context.Context, orgID string) (*js
 		reason    *string
 	}
 	readinessByDomain := map[string]domainReadiness{}
+	handoffKinds := []any{}
 	for _, action := range actionDefs {
 		adapter, ok := action.definition.vals["adapter"].(*jsObj)
 		if !ok {
 			continue
 		}
-		if adapter.vals["kind"] == "magento_financial_handoff" {
+		if adapterRole(jsStringOrEmpty(adapter.vals["kind"]), 1) == adapterHandoff {
+			for _, kind := range jsArray(adapter.vals["handoffKinds"]) {
+				if k, ok := kind.(string); ok && !slices.Contains(handoffKinds, any(k)) {
+					handoffKinds = append(handoffKinds, k)
+				}
+			}
 			continue
 		}
 		domain := jsStringOrEmpty(action.definition.vals["domain"])
@@ -415,12 +421,7 @@ func (a *API) readMagentoStoreManagement(ctx context.Context, orgID string) (*js
 		"operations", operations,
 		"handoffOnly", jsObjOf(
 			"executePath", false,
-			"handoffKinds", []any{
-				"online_refund",
-				"return_approval",
-				"financial_configuration",
-				"store_credit_over_cap",
-			},
+			"handoffKinds", handoffKinds,
 		),
 	), nil
 }

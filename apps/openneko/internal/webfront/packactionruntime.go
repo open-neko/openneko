@@ -877,7 +877,7 @@ func (a *API) goActionAdapter(ctx context.Context, orgID, actionRequestID string
 		if def != nil {
 			switch def.role() {
 			case adapterHandoff:
-				return a.executeMagentoFinancialHandoff, nil
+				return a.executePackHandoff, nil
 			case adapterChangeset, adapterChangesetUndo:
 				return a.executeChangeset, nil
 			}

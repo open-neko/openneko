@@ -486,6 +486,18 @@ func TestMagentoChangesetRuntime(t *testing.T) {
 		join action_execution e on e.external_ref = h.id::text join action_request r on r.id = h.action_request_id where r.id = $1::uuid and h.pack_id = 'magento'`, handoffID); got != "ready_for_human|online_refund|magento_admin_handoff|false|executed" {
 		t.Fatalf("handoff: %s", got)
 	}
+	if got := text(`select count(*)::text from audit_chain where org_id = 'org' and entity_kind = 'pack_handoff' and event = 'ready_for_human'`); got != "1" {
+		t.Fatalf("handoff audit: %s", got)
+	}
+	refusedID, _, err := create("magento.financial_handoff", "pending_approval",
+		`{"handoff_kind":"price_change","entity_ref":"order:63","draft":{"amount":12.5},"evidence":{"reason":"damaged"}}`)
+	if err == nil {
+		approve(refusedID)
+		_ = a.ActionExecute(ctx, "org", refusedID)
+	}
+	if got := text(`select count(*)::text from pack_handoff where kind = 'price_change'`); got != "0" {
+		t.Fatalf("an undeclared handoff kind was stored")
+	}
 
 	seed(t, db, `create function refuse_applied_row() returns trigger language plpgsql as $$
 		begin if new.status = 'applied' then raise exception 'row store down'; end if; return new; end $$`)
