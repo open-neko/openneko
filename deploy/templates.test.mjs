@@ -14,7 +14,7 @@ const templates = {
     .map((f) => read("gcp", "cloud-run", f))
     .join("\n"),
   aws: read("aws", "openneko.yaml"),
-  azure: read("azure", "main.bicep"),
+  azure: [read("azure", "main.bicep"), ...readdirSync(join(here, "azure", "modules")).map((f) => read("azure", "modules", f))].join("\n"),
 };
 
 const sectionsOf = (text, level) => {

@@ -66,7 +66,7 @@ resource vnet 'Microsoft.Network/virtualNetworks@2024-01-01' = {
       {
         name: 'apps'
         properties: {
-          addressPrefix: '10.50.0.0/23'
+          addressPrefix: appsPrefix
           delegations: [
             {
               name: 'apps'
@@ -96,8 +96,150 @@ resource vnet 'Microsoft.Network/virtualNetworks@2024-01-01' = {
           ]
         }
       }
+      {
+        name: 'runner'
+        properties: {
+          addressPrefix: runnerPrefix
+          delegations: [
+            {
+              name: 'runner'
+              properties: {
+                serviceName: 'Microsoft.App/environments'
+              }
+            }
+          ]
+          networkSecurityGroup: {
+            id: runnerRules.id
+          }
+        }
+      }
     ]
   }
+}
+
+var appsPrefix = '10.50.0.0/23'
+var runnerPrefix = '10.50.6.0/24'
+
+resource runnerRules 'Microsoft.Network/networkSecurityGroups@2024-01-01' = {
+  name: '${namePrefix}-runner-rules'
+  location: location
+  properties: {
+    securityRules: [
+      {
+        name: 'web-to-runner'
+        properties: {
+          priority: 100
+          direction: 'Inbound'
+          access: 'Allow'
+          protocol: 'Tcp'
+          sourceAddressPrefix: appsPrefix
+          sourcePortRange: '*'
+          destinationAddressPrefix: runnerPrefix
+          destinationPortRange: '8095'
+        }
+      }
+      {
+        name: 'inside-runner-in'
+        properties: {
+          priority: 110
+          direction: 'Inbound'
+          access: 'Allow'
+          protocol: '*'
+          sourceAddressPrefix: runnerPrefix
+          sourcePortRange: '*'
+          destinationAddressPrefix: runnerPrefix
+          destinationPortRange: '*'
+        }
+      }
+      {
+        name: 'no-other-network-in'
+        properties: {
+          priority: 4000
+          direction: 'Inbound'
+          access: 'Deny'
+          protocol: '*'
+          sourceAddressPrefix: 'VirtualNetwork'
+          sourcePortRange: '*'
+          destinationAddressPrefix: '*'
+          destinationPortRange: '*'
+        }
+      }
+      {
+        name: 'inside-runner-out'
+        properties: {
+          priority: 100
+          direction: 'Outbound'
+          access: 'Allow'
+          protocol: '*'
+          sourceAddressPrefix: runnerPrefix
+          sourcePortRange: '*'
+          destinationAddressPrefix: runnerPrefix
+          destinationPortRange: '*'
+        }
+      }
+      {
+        name: 'no-data-ports'
+        properties: {
+          priority: 200
+          direction: 'Outbound'
+          access: 'Deny'
+          protocol: '*'
+          sourceAddressPrefix: '*'
+          sourcePortRange: '*'
+          destinationAddressPrefix: '*'
+          destinationPortRanges: [
+            '5432'
+            '8081'
+            '8090'
+          ]
+        }
+      }
+      {
+        name: 'no-other-network-out'
+        properties: {
+          priority: 210
+          direction: 'Outbound'
+          access: 'Deny'
+          protocol: '*'
+          sourceAddressPrefix: '*'
+          sourcePortRange: '*'
+          destinationAddressPrefix: 'VirtualNetwork'
+          destinationPortRange: '*'
+        }
+      }
+      {
+        name: 'no-storage'
+        properties: {
+          priority: 220
+          direction: 'Outbound'
+          access: 'Deny'
+          protocol: '*'
+          sourceAddressPrefix: '*'
+          sourcePortRange: '*'
+          destinationAddressPrefix: 'Storage'
+          destinationPortRange: '*'
+        }
+      }
+      {
+        name: 'no-key-vault'
+        properties: {
+          priority: 230
+          direction: 'Outbound'
+          access: 'Deny'
+          protocol: '*'
+          sourceAddressPrefix: '*'
+          sourcePortRange: '*'
+          destinationAddressPrefix: 'AzureKeyVault'
+          destinationPortRange: '*'
+        }
+      }
+    ]
+  }
+}
+
+resource runnerSubnet 'Microsoft.Network/virtualNetworks/subnets@2024-01-01' existing = {
+  parent: vnet
+  name: 'runner'
 }
 
 resource appsSubnet 'Microsoft.Network/virtualNetworks/subnets@2024-01-01' existing = {
@@ -129,11 +271,6 @@ resource databaseZoneLink 'Microsoft.Network/privateDnsZones/virtualNetworkLinks
 
 resource webIdentity 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' = {
   name: '${namePrefix}-web'
-  location: location
-}
-
-resource runnerIdentity 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' = {
-  name: '${namePrefix}-runner'
   location: location
 }
 
@@ -293,7 +430,7 @@ var secretReaders = {
   'db-password': ['web', 'data']
   'secret-key': ['web', 'data']
   'tick-token': ['web', 'tick']
-  'runner-secret': ['web', 'runner']
+  'runner-secret': ['web']
   'data-secret': ['web', 'data']
   'storage-key': ['web', 'data']
 }
@@ -313,7 +450,7 @@ resource readSecrets 'Microsoft.Authorization/roleAssignments@2022-04-01' = [for
   name: guid(vault.id, grant.secret, grant.role, secretsUser)
   properties: {
     roleDefinitionId: secretsUser
-    principalId: grant.role == 'web' ? webIdentity.properties.principalId : grant.role == 'data' ? dataIdentity.properties.principalId : grant.role == 'runner' ? runnerIdentity.properties.principalId : tickIdentity.properties.principalId
+    principalId: grant.role == 'web' ? webIdentity.properties.principalId : grant.role == 'data' ? dataIdentity.properties.principalId : tickIdentity.properties.principalId
     principalType: 'ServicePrincipal'
   }
   dependsOn: [
@@ -345,6 +482,41 @@ resource environment 'Microsoft.App/managedEnvironments@2024-03-01' = {
     ]
   }
 }
+
+resource runnerEnvironment 'Microsoft.App/managedEnvironments@2024-03-01' = {
+  name: '${namePrefix}-runner-env'
+  location: location
+  properties: {
+    appLogsConfiguration: {
+      destination: 'log-analytics'
+      logAnalyticsConfiguration: {
+        customerId: logs.properties.customerId
+        sharedKey: logs.listKeys().primarySharedKey
+      }
+    }
+    vnetConfiguration: {
+      infrastructureSubnetId: runnerSubnet.id
+      internal: true
+    }
+    workloadProfiles: [
+      {
+        name: 'Consumption'
+        workloadProfileType: 'Consumption'
+      }
+    ]
+  }
+}
+
+module runnerDns 'modules/runnerdns.bicep' = {
+  name: 'openneko-runner-dns'
+  params: {
+    zoneName: runnerEnvironment.properties.defaultDomain
+    staticIp: runnerEnvironment.properties.staticIp
+    vnetId: vnet.id
+  }
+}
+
+var runnerUrl = 'http://${runnerName}.${runnerEnvironment.properties.defaultDomain}:8095'
 
 var appUrl = 'https://${webName}.${environment.properties.defaultDomain}'
 var publicUrl = empty(customDomain) ? appUrl : 'https://${customDomain}'
@@ -510,7 +682,7 @@ resource web 'Microsoft.App/containerApps@2024-03-01' = {
             }
             {
               name: 'OPENNEKO_RUNNER_URL'
-              value: 'http://${runnerName}:8095'
+              value: runnerUrl
             }
             {
               name: 'OPENNEKO_RUNNER_SECRET'
@@ -544,70 +716,23 @@ resource web 'Microsoft.App/containerApps@2024-03-01' = {
   dependsOn: [
     readSecrets
     data
+    runner
+    runnerDns
   ]
 }
 
-resource runner 'Microsoft.App/containerApps@2024-03-01' = {
-  name: runnerName
-  location: location
-  identity: {
-    type: 'UserAssigned'
-    userAssignedIdentities: {
-      '${runnerIdentity.id}': {}
-    }
-  }
-  properties: {
-    environmentId: environment.id
-    workloadProfileName: 'Consumption'
-    configuration: {
-      activeRevisionsMode: 'Single'
-      ingress: {
-        external: false
-        transport: 'tcp'
-        targetPort: 8095
-        exposedPort: 8095
-      }
-      secrets: [
-        vaultSecret(vault.properties.vaultUri, 'runner-secret', runnerIdentity.id)
-      ]
-    }
-    template: {
-      terminationGracePeriodSeconds: 30
-      containers: [
-        {
-          name: 'runner'
-          image: images.serve
-          args: [
-            'runner'
-          ]
-          resources: {
-            cpu: json('1')
-            memory: '2Gi'
-          }
-          env: [
-            {
-              name: 'OPENNEKO_RUNNER_ADDR'
-              value: '0.0.0.0:8095'
-            }
-            {
-              name: 'OPENNEKO_AGENT_RUNS_DIR'
-              value: agentRuns
-            }
-            {
-              name: 'OPENNEKO_RUNNER_SECRET'
-              secretRef: 'runner-secret'
-            }
-          ]
-        }
-      ]
-      scale: {
-        minReplicas: 1
-        maxReplicas: 3
-      }
-    }
+module runner 'modules/runner.bicep' = {
+  name: 'openneko-runner'
+  params: {
+    name: runnerName
+    location: location
+    environmentId: runnerEnvironment.id
+    image: images.serve
+    agentRuns: agentRuns
+    runnerSecret: vaultRef.getSecret('runner-secret')
   }
   dependsOn: [
-    readSecrets
+    makeSecrets
   ]
 }
 

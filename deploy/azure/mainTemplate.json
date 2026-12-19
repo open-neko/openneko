@@ -6,7 +6,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.50.24.23643",
-      "templateHash": "56470411663730374"
+      "templateHash": "3646177506217459684"
     }
   },
   "functions": [
@@ -104,6 +104,8 @@
     ],
     "secretsUser": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '4633458b-17de-408a-b874-0445c86b69e6')]",
     "secretsOfficer": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', 'b86a8fe4-44ce-4948-aee5-eccb2c155cd7')]",
+    "appsPrefix": "10.50.0.0/23",
+    "runnerPrefix": "10.50.6.0/24",
     "secretReaders": {
       "db-password": [
         "web",
@@ -118,8 +120,7 @@
         "tick"
       ],
       "runner-secret": [
-        "web",
-        "runner"
+        "web"
       ],
       "data-secret": [
         "web",
@@ -184,7 +185,7 @@
           {
             "name": "apps",
             "properties": {
-              "addressPrefix": "10.50.0.0/23",
+              "addressPrefix": "[variables('appsPrefix')]",
               "delegations": [
                 {
                   "name": "apps",
@@ -213,9 +214,156 @@
                 }
               ]
             }
+          },
+          {
+            "name": "runner",
+            "properties": {
+              "addressPrefix": "[variables('runnerPrefix')]",
+              "delegations": [
+                {
+                  "name": "runner",
+                  "properties": {
+                    "serviceName": "Microsoft.App/environments"
+                  }
+                }
+              ],
+              "networkSecurityGroup": {
+                "id": "[resourceId('Microsoft.Network/networkSecurityGroups', format('{0}-runner-rules', parameters('namePrefix')))]"
+              }
+            }
+          }
+        ]
+      },
+      "dependsOn": [
+        "runnerRules"
+      ]
+    },
+    "runnerRules": {
+      "type": "Microsoft.Network/networkSecurityGroups",
+      "apiVersion": "2024-01-01",
+      "name": "[format('{0}-runner-rules', parameters('namePrefix'))]",
+      "location": "[parameters('location')]",
+      "properties": {
+        "securityRules": [
+          {
+            "name": "web-to-runner",
+            "properties": {
+              "priority": 100,
+              "direction": "Inbound",
+              "access": "Allow",
+              "protocol": "Tcp",
+              "sourceAddressPrefix": "[variables('appsPrefix')]",
+              "sourcePortRange": "*",
+              "destinationAddressPrefix": "[variables('runnerPrefix')]",
+              "destinationPortRange": "8095"
+            }
+          },
+          {
+            "name": "inside-runner-in",
+            "properties": {
+              "priority": 110,
+              "direction": "Inbound",
+              "access": "Allow",
+              "protocol": "*",
+              "sourceAddressPrefix": "[variables('runnerPrefix')]",
+              "sourcePortRange": "*",
+              "destinationAddressPrefix": "[variables('runnerPrefix')]",
+              "destinationPortRange": "*"
+            }
+          },
+          {
+            "name": "no-other-network-in",
+            "properties": {
+              "priority": 4000,
+              "direction": "Inbound",
+              "access": "Deny",
+              "protocol": "*",
+              "sourceAddressPrefix": "VirtualNetwork",
+              "sourcePortRange": "*",
+              "destinationAddressPrefix": "*",
+              "destinationPortRange": "*"
+            }
+          },
+          {
+            "name": "inside-runner-out",
+            "properties": {
+              "priority": 100,
+              "direction": "Outbound",
+              "access": "Allow",
+              "protocol": "*",
+              "sourceAddressPrefix": "[variables('runnerPrefix')]",
+              "sourcePortRange": "*",
+              "destinationAddressPrefix": "[variables('runnerPrefix')]",
+              "destinationPortRange": "*"
+            }
+          },
+          {
+            "name": "no-data-ports",
+            "properties": {
+              "priority": 200,
+              "direction": "Outbound",
+              "access": "Deny",
+              "protocol": "*",
+              "sourceAddressPrefix": "*",
+              "sourcePortRange": "*",
+              "destinationAddressPrefix": "*",
+              "destinationPortRanges": [
+                "5432",
+                "8081",
+                "8090"
+              ]
+            }
+          },
+          {
+            "name": "no-other-network-out",
+            "properties": {
+              "priority": 210,
+              "direction": "Outbound",
+              "access": "Deny",
+              "protocol": "*",
+              "sourceAddressPrefix": "*",
+              "sourcePortRange": "*",
+              "destinationAddressPrefix": "VirtualNetwork",
+              "destinationPortRange": "*"
+            }
+          },
+          {
+            "name": "no-storage",
+            "properties": {
+              "priority": 220,
+              "direction": "Outbound",
+              "access": "Deny",
+              "protocol": "*",
+              "sourceAddressPrefix": "*",
+              "sourcePortRange": "*",
+              "destinationAddressPrefix": "Storage",
+              "destinationPortRange": "*"
+            }
+          },
+          {
+            "name": "no-key-vault",
+            "properties": {
+              "priority": 230,
+              "direction": "Outbound",
+              "access": "Deny",
+              "protocol": "*",
+              "sourceAddressPrefix": "*",
+              "sourcePortRange": "*",
+              "destinationAddressPrefix": "AzureKeyVault",
+              "destinationPortRange": "*"
+            }
           }
         ]
       }
+    },
+    "runnerSubnet": {
+      "existing": true,
+      "type": "Microsoft.Network/virtualNetworks/subnets",
+      "apiVersion": "2024-01-01",
+      "name": "[format('{0}/{1}', format('{0}-net', parameters('namePrefix')), 'runner')]",
+      "dependsOn": [
+        "vnet"
+      ]
     },
     "appsSubnet": {
       "existing": true,
@@ -261,12 +409,6 @@
       "type": "Microsoft.ManagedIdentity/userAssignedIdentities",
       "apiVersion": "2023-01-31",
       "name": "[format('{0}-web', parameters('namePrefix'))]",
-      "location": "[parameters('location')]"
-    },
-    "runnerIdentity": {
-      "type": "Microsoft.ManagedIdentity/userAssignedIdentities",
-      "apiVersion": "2023-01-31",
-      "name": "[format('{0}-runner', parameters('namePrefix'))]",
       "location": "[parameters('location')]"
     },
     "dataIdentity": {
@@ -445,13 +587,12 @@
       "name": "[guid(resourceId('Microsoft.KeyVault/vaults', variables('vaultName')), variables('secretGrants')[copyIndex()].secret, variables('secretGrants')[copyIndex()].role, variables('secretsUser'))]",
       "properties": {
         "roleDefinitionId": "[variables('secretsUser')]",
-        "principalId": "[if(equals(variables('secretGrants')[copyIndex()].role, 'web'), reference('webIdentity').principalId, if(equals(variables('secretGrants')[copyIndex()].role, 'data'), reference('dataIdentity').principalId, if(equals(variables('secretGrants')[copyIndex()].role, 'runner'), reference('runnerIdentity').principalId, reference('tickIdentity').principalId)))]",
+        "principalId": "[if(equals(variables('secretGrants')[copyIndex()].role, 'web'), reference('webIdentity').principalId, if(equals(variables('secretGrants')[copyIndex()].role, 'data'), reference('dataIdentity').principalId, reference('tickIdentity').principalId))]",
         "principalType": "ServicePrincipal"
       },
       "dependsOn": [
         "dataIdentity",
         "makeSecrets",
-        "runnerIdentity",
         "storageKey",
         "tickIdentity",
         "vault",
@@ -474,6 +615,35 @@
         "vnetConfiguration": {
           "infrastructureSubnetId": "[resourceId('Microsoft.Network/virtualNetworks/subnets', format('{0}-net', parameters('namePrefix')), 'apps')]",
           "internal": false
+        },
+        "workloadProfiles": [
+          {
+            "name": "Consumption",
+            "workloadProfileType": "Consumption"
+          }
+        ]
+      },
+      "dependsOn": [
+        "logs",
+        "vnet"
+      ]
+    },
+    "runnerEnvironment": {
+      "type": "Microsoft.App/managedEnvironments",
+      "apiVersion": "2024-03-01",
+      "name": "[format('{0}-runner-env', parameters('namePrefix'))]",
+      "location": "[parameters('location')]",
+      "properties": {
+        "appLogsConfiguration": {
+          "destination": "log-analytics",
+          "logAnalyticsConfiguration": {
+            "customerId": "[reference('logs').customerId]",
+            "sharedKey": "[listKeys('logs', '2023-09-01').primarySharedKey]"
+          }
+        },
+        "vnetConfiguration": {
+          "infrastructureSubnetId": "[resourceId('Microsoft.Network/virtualNetworks/subnets', format('{0}-net', parameters('namePrefix')), 'runner')]",
+          "internal": true
         },
         "workloadProfiles": [
           {
@@ -593,7 +763,7 @@
                   "failureThreshold": 3
                 }
               ],
-              "env": "[concat(createArray(createObject('name', 'NEKO_PG_HOST', 'value', reference('postgres').outputs.fqdn.value), createObject('name', 'NEKO_PG_PORT', 'value', '5432'), createObject('name', 'NEKO_PG_USER', 'value', 'neko'), createObject('name', 'NEKO_PG_DATABASE', 'value', reference('postgres').outputs.databaseName.value), createObject('name', 'NEKO_PG_SSLMODE', 'value', 'require'), createObject('name', 'NEKO_PG_PASSWORD', 'secretRef', 'db-password'), createObject('name', 'OPENNEKO_SECRET_KEY', 'secretRef', 'secret-key')), variables('stateEnv'), createArray(createObject('name', 'OPENNEKO_INSTALL_KIND', 'value', 'azure-marketplace'), createObject('name', 'OPENNEKO_SCHEDULER', 'value', 'external'), createObject('name', 'OPENNEKO_WEB_JOBS', 'value', 'true'), createObject('name', 'OPENNEKO_PUBLIC_URL', 'value', if(empty(parameters('customDomain')), format('https://{0}.{1}', variables('webName'), reference('environment').defaultDomain), format('https://{0}', parameters('customDomain')))), createObject('name', 'OPENNEKO_JOBS_WAKE_TOKEN', 'secretRef', 'tick-token'), createObject('name', 'OPENNEKO_RUNNER_URL', 'value', format('http://{0}:8095', variables('runnerName'))), createObject('name', 'OPENNEKO_RUNNER_SECRET', 'secretRef', 'runner-secret'), createObject('name', 'OPENNEKO_SERVE_URL', 'value', format('http://{0}:8090', variables('dataName'))), createObject('name', 'OPENNEKO_BUILTIN_GRAPHJIN_URL', 'value', format('http://{0}:8081', variables('dataName'))), createObject('name', 'OPENNEKO_DATA_SECRET', 'secretRef', 'data-secret'), createObject('name', 'OPENNEKO_GRAPHJIN_CONFIG', 'value', variables('graphjinConfig'))))]"
+              "env": "[concat(createArray(createObject('name', 'NEKO_PG_HOST', 'value', reference('postgres').outputs.fqdn.value), createObject('name', 'NEKO_PG_PORT', 'value', '5432'), createObject('name', 'NEKO_PG_USER', 'value', 'neko'), createObject('name', 'NEKO_PG_DATABASE', 'value', reference('postgres').outputs.databaseName.value), createObject('name', 'NEKO_PG_SSLMODE', 'value', 'require'), createObject('name', 'NEKO_PG_PASSWORD', 'secretRef', 'db-password'), createObject('name', 'OPENNEKO_SECRET_KEY', 'secretRef', 'secret-key')), variables('stateEnv'), createArray(createObject('name', 'OPENNEKO_INSTALL_KIND', 'value', 'azure-marketplace'), createObject('name', 'OPENNEKO_SCHEDULER', 'value', 'external'), createObject('name', 'OPENNEKO_WEB_JOBS', 'value', 'true'), createObject('name', 'OPENNEKO_PUBLIC_URL', 'value', if(empty(parameters('customDomain')), format('https://{0}.{1}', variables('webName'), reference('environment').defaultDomain), format('https://{0}', parameters('customDomain')))), createObject('name', 'OPENNEKO_JOBS_WAKE_TOKEN', 'secretRef', 'tick-token'), createObject('name', 'OPENNEKO_RUNNER_URL', 'value', format('http://{0}.{1}:8095', variables('runnerName'), reference('runnerEnvironment').defaultDomain)), createObject('name', 'OPENNEKO_RUNNER_SECRET', 'secretRef', 'runner-secret'), createObject('name', 'OPENNEKO_SERVE_URL', 'value', format('http://{0}:8090', variables('dataName'))), createObject('name', 'OPENNEKO_BUILTIN_GRAPHJIN_URL', 'value', format('http://{0}:8081', variables('dataName'))), createObject('name', 'OPENNEKO_DATA_SECRET', 'secretRef', 'data-secret'), createObject('name', 'OPENNEKO_GRAPHJIN_CONFIG', 'value', variables('graphjinConfig'))))]"
             }
           ],
           "scale": {
@@ -607,77 +777,12 @@
         "environment",
         "postgres",
         "readSecrets",
+        "runner",
+        "runnerDns",
+        "runnerEnvironment",
         "storage",
         "vault",
         "webIdentity"
-      ]
-    },
-    "runner": {
-      "type": "Microsoft.App/containerApps",
-      "apiVersion": "2024-03-01",
-      "name": "[variables('runnerName')]",
-      "location": "[parameters('location')]",
-      "identity": {
-        "type": "UserAssigned",
-        "userAssignedIdentities": {
-          "[format('{0}', resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-runner', parameters('namePrefix'))))]": {}
-        }
-      },
-      "properties": {
-        "environmentId": "[resourceId('Microsoft.App/managedEnvironments', format('{0}-env', parameters('namePrefix')))]",
-        "workloadProfileName": "Consumption",
-        "configuration": {
-          "activeRevisionsMode": "Single",
-          "ingress": {
-            "external": false,
-            "transport": "tcp",
-            "targetPort": 8095,
-            "exposedPort": 8095
-          },
-          "secrets": [
-            "[__bicep.vaultSecret(reference('vault').vaultUri, 'runner-secret', resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-runner', parameters('namePrefix'))))]"
-          ]
-        },
-        "template": {
-          "terminationGracePeriodSeconds": 30,
-          "containers": [
-            {
-              "name": "runner",
-              "image": "[variables('images').serve]",
-              "args": [
-                "runner"
-              ],
-              "resources": {
-                "cpu": "[json('1')]",
-                "memory": "2Gi"
-              },
-              "env": [
-                {
-                  "name": "OPENNEKO_RUNNER_ADDR",
-                  "value": "0.0.0.0:8095"
-                },
-                {
-                  "name": "OPENNEKO_AGENT_RUNS_DIR",
-                  "value": "[variables('agentRuns')]"
-                },
-                {
-                  "name": "OPENNEKO_RUNNER_SECRET",
-                  "secretRef": "runner-secret"
-                }
-              ]
-            }
-          ],
-          "scale": {
-            "minReplicas": 1,
-            "maxReplicas": 3
-          }
-        }
-      },
-      "dependsOn": [
-        "environment",
-        "readSecrets",
-        "runnerIdentity",
-        "vault"
       ]
     },
     "data": {
@@ -1060,6 +1165,252 @@
         "databaseZoneLink",
         "makeSecrets",
         "vnet"
+      ]
+    },
+    "runnerDns": {
+      "type": "Microsoft.Resources/deployments",
+      "apiVersion": "2025-04-01",
+      "name": "openneko-runner-dns",
+      "properties": {
+        "expressionEvaluationOptions": {
+          "scope": "inner"
+        },
+        "mode": "Incremental",
+        "parameters": {
+          "zoneName": {
+            "value": "[reference('runnerEnvironment').defaultDomain]"
+          },
+          "staticIp": {
+            "value": "[reference('runnerEnvironment').staticIp]"
+          },
+          "vnetId": {
+            "value": "[resourceId('Microsoft.Network/virtualNetworks', format('{0}-net', parameters('namePrefix')))]"
+          }
+        },
+        "template": {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "contentVersion": "1.0.0.0",
+          "metadata": {
+            "_generator": {
+              "name": "bicep",
+              "version": "0.50.24.23643",
+              "templateHash": "3504038319739674602"
+            }
+          },
+          "parameters": {
+            "zoneName": {
+              "type": "string",
+              "metadata": {
+                "description": "The default domain of the runner environment."
+              }
+            },
+            "staticIp": {
+              "type": "string",
+              "metadata": {
+                "description": "The private address of the runner environment."
+              }
+            },
+            "vnetId": {
+              "type": "string",
+              "metadata": {
+                "description": "The network of web."
+              }
+            }
+          },
+          "resources": [
+            {
+              "type": "Microsoft.Network/privateDnsZones",
+              "apiVersion": "2024-06-01",
+              "name": "[parameters('zoneName')]",
+              "location": "global"
+            },
+            {
+              "type": "Microsoft.Network/privateDnsZones/A",
+              "apiVersion": "2024-06-01",
+              "name": "[format('{0}/{1}', parameters('zoneName'), '*')]",
+              "properties": {
+                "ttl": 300,
+                "aRecords": [
+                  {
+                    "ipv4Address": "[parameters('staticIp')]"
+                  }
+                ]
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.Network/privateDnsZones', parameters('zoneName'))]"
+              ]
+            },
+            {
+              "type": "Microsoft.Network/privateDnsZones/virtualNetworkLinks",
+              "apiVersion": "2024-06-01",
+              "name": "[format('{0}/{1}', parameters('zoneName'), 'openneko')]",
+              "location": "global",
+              "properties": {
+                "registrationEnabled": false,
+                "virtualNetwork": {
+                  "id": "[parameters('vnetId')]"
+                }
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.Network/privateDnsZones', parameters('zoneName'))]"
+              ]
+            }
+          ]
+        }
+      },
+      "dependsOn": [
+        "runnerEnvironment",
+        "vnet"
+      ]
+    },
+    "runner": {
+      "type": "Microsoft.Resources/deployments",
+      "apiVersion": "2025-04-01",
+      "name": "openneko-runner",
+      "properties": {
+        "expressionEvaluationOptions": {
+          "scope": "inner"
+        },
+        "mode": "Incremental",
+        "parameters": {
+          "name": {
+            "value": "[variables('runnerName')]"
+          },
+          "location": {
+            "value": "[parameters('location')]"
+          },
+          "environmentId": {
+            "value": "[resourceId('Microsoft.App/managedEnvironments', format('{0}-runner-env', parameters('namePrefix')))]"
+          },
+          "image": {
+            "value": "[variables('images').serve]"
+          },
+          "agentRuns": {
+            "value": "[variables('agentRuns')]"
+          },
+          "runnerSecret": {
+            "reference": {
+              "keyVault": {
+                "id": "[resourceId('Microsoft.KeyVault/vaults', variables('vaultName'))]"
+              },
+              "secretName": "runner-secret"
+            }
+          }
+        },
+        "template": {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "contentVersion": "1.0.0.0",
+          "metadata": {
+            "_generator": {
+              "name": "bicep",
+              "version": "0.50.24.23643",
+              "templateHash": "9145491831416915153"
+            }
+          },
+          "parameters": {
+            "name": {
+              "type": "string",
+              "metadata": {
+                "description": "The name of the runner app."
+              }
+            },
+            "location": {
+              "type": "string",
+              "metadata": {
+                "description": "The region of the runner app."
+              }
+            },
+            "environmentId": {
+              "type": "string",
+              "metadata": {
+                "description": "The Container Apps environment of the runner. Only web reaches it."
+              }
+            },
+            "image": {
+              "type": "string",
+              "metadata": {
+                "description": "The image of the runner."
+              }
+            },
+            "agentRuns": {
+              "type": "string",
+              "metadata": {
+                "description": "The folder for the turn folders."
+              }
+            },
+            "runnerSecret": {
+              "type": "securestring",
+              "metadata": {
+                "description": "The secret that web and the runner share."
+              }
+            }
+          },
+          "resources": [
+            {
+              "type": "Microsoft.App/containerApps",
+              "apiVersion": "2024-03-01",
+              "name": "[parameters('name')]",
+              "location": "[parameters('location')]",
+              "properties": {
+                "environmentId": "[parameters('environmentId')]",
+                "workloadProfileName": "Consumption",
+                "configuration": {
+                  "activeRevisionsMode": "Single",
+                  "ingress": {
+                    "external": false,
+                    "transport": "tcp",
+                    "targetPort": 8095,
+                    "exposedPort": 8095
+                  },
+                  "secrets": [
+                    {
+                      "name": "runner-secret",
+                      "value": "[parameters('runnerSecret')]"
+                    }
+                  ]
+                },
+                "template": {
+                  "terminationGracePeriodSeconds": 30,
+                  "containers": [
+                    {
+                      "name": "runner",
+                      "image": "[parameters('image')]",
+                      "args": [
+                        "runner"
+                      ],
+                      "resources": {
+                        "cpu": "[json('1')]",
+                        "memory": "2Gi"
+                      },
+                      "env": [
+                        {
+                          "name": "OPENNEKO_RUNNER_ADDR",
+                          "value": "0.0.0.0:8095"
+                        },
+                        {
+                          "name": "OPENNEKO_AGENT_RUNS_DIR",
+                          "value": "[parameters('agentRuns')]"
+                        },
+                        {
+                          "name": "OPENNEKO_RUNNER_SECRET",
+                          "secretRef": "runner-secret"
+                        }
+                      ]
+                    }
+                  ],
+                  "scale": {
+                    "minReplicas": 1,
+                    "maxReplicas": 3
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "dependsOn": [
+        "makeSecrets",
+        "runnerEnvironment"
       ]
     }
   },

@@ -19,12 +19,18 @@ bicep build main.bicep --outfile mainTemplate.json
 
 - A Container Apps environment in its own virtual network, with logs to a
   Log Analytics workspace (30 days).
-- Three container apps:
+- Two container apps in that environment:
   - `web` (`openneko web`) with external https ingress on 8080. Startup and
     readiness probe `GET /readyz`.
-  - `runner` (`openneko runner`) with internal TCP ingress on 8095.
   - `data` (`openneko serve` with DeepORG) with internal TCP ingress on 8090
     and 8081. Max 1 replica.
+- The `runner` app (`openneko runner`) in a second, internal environment
+  in a subnet of its own, with internal TCP ingress on 8095. Web reaches it
+  at `http://<prefix>-runner.<runner environment domain>:8095` through a
+  private DNS zone. The network rules of that subnet let in only web on
+  port 8095. They stop the runner from reaching the rest of the network,
+  ports 5432, 8081 and 8090, Azure Storage and Key Vault. The runner has no
+  managed identity; it gets its one secret from the deployment.
 - Init containers: `openneko migrate` in web and data, then
   `openneko serve-init` in data. A database lock lets one replica at a time
   run the migration.
@@ -38,7 +44,8 @@ bicep build main.bicep --outfile mainTemplate.json
 - A Key Vault with RBAC. A deployment script makes the secrets once: the
   database password, the install secret key, the tick token, the runner
   secret and the data secret. A second deployment keeps them.
-- A managed identity for each part. Each reads only its own secrets.
+- A managed identity for web, data, the tick job and the setup script. Each
+  reads only its own secrets.
 
 `OPENNEKO_INSTALL_KIND` is `azure-marketplace`, so the update notice shows
 the Azure update steps.
