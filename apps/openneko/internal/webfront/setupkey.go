@@ -51,14 +51,26 @@ func LoopbackHost(host string) bool {
 }
 
 // ReachableURL is true when the host of a public URL is not this computer
-// only, so other computers open OpenNeko at that address.
+// only, so other computers open OpenNeko at that address. A URL that
+// OpenNeko cannot read counts as reachable, except a loopback host and port
+// with no scheme.
 func ReachableURL(raw string) bool {
-	normalized, ok := normalizePublicURL(raw)
-	if !ok {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
 		return false
 	}
+	normalized, ok := normalizePublicURL(raw)
+	if !ok && !strings.Contains(raw, "://") {
+		if bare, bareOK := normalizePublicURL("http://" + raw); bareOK && loopbackURL(bare) {
+			return false
+		}
+	}
+	return !ok || !loopbackURL(normalized)
+}
+
+func loopbackURL(normalized string) bool {
 	u, err := url.Parse(normalized)
-	return err == nil && !LoopbackHost(u.Hostname())
+	return err == nil && LoopbackHost(u.Hostname())
 }
 
 // DemoStack is true for the demo of `openneko start --mode demo`. The demo

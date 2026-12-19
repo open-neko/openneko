@@ -113,6 +113,29 @@ func TestLoopbackInstallWithoutSignInNeedsNoSetupKey(t *testing.T) {
 	}
 }
 
+func TestReachableURL(t *testing.T) {
+	for raw, want := range map[string]bool{
+		"":                                     false,
+		"  ":                                   false,
+		"http://localhost:3000":                false,
+		"http://127.0.0.1:3000/":               false,
+		"http://[::1]:3000":                    false,
+		"https://openneko.example.com":         true,
+		"openneko.example.com":                 true,
+		"localhost:3000":                       false,
+		"127.0.0.1:3000":                       false,
+		"openneko.example.com:443":             true,
+		"ftp://openneko.example.com":           true,
+		"https://user:pw@openneko.example.com": true,
+		"https://openneko.example.com/?a=1":    true,
+		"http://":                              true,
+	} {
+		if got := ReachableURL(raw); got != want {
+			t.Errorf("%q: got %v, want %v", raw, got, want)
+		}
+	}
+}
+
 func TestCheckSetupKey(t *testing.T) {
 	off, on, unread := AuthStatus{}, AuthStatus{Provider: []byte(`{"pluginName":"scalekit"}`)}, AuthStatus{Unknown: true}
 	for _, c := range []struct {
