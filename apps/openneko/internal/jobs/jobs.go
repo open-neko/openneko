@@ -58,6 +58,9 @@ type Queue struct {
 	ChannelDeliver func(ctx context.Context, args ChannelDeliverArgs) error
 	WebPush        func(ctx context.Context, args WebPushArgs) error
 	Embedding      Embedding
+	// External leaves the cron jobs to an outside scheduler that calls
+	// Wake; Start then schedules no job.
+	External bool
 }
 
 func (q *Queue) schema() string {
@@ -224,7 +227,7 @@ type Runner struct {
 // leader among running clients inserts the scheduled jobs.
 func (q *Queue) Start(ctx context.Context) (*Runner, error) {
 	config := q.config()
-	config.PeriodicJobs = periodicJobs(q.cronJobs())
+	config.PeriodicJobs = q.periodic()
 	client, err := river.NewClient(riverpgxv5.New(q.Pool), config)
 	if err != nil {
 		return nil, err
@@ -303,6 +306,13 @@ func (q *Queue) cronJobs() []cronJob {
 		out = append(out, c)
 	}
 	return out
+}
+
+func (q *Queue) periodic() []*river.PeriodicJob {
+	if q.External {
+		return nil
+	}
+	return periodicJobs(q.cronJobs())
 }
 
 func periodicJobs(list []cronJob) []*river.PeriodicJob {

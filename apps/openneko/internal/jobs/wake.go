@@ -128,7 +128,7 @@ wait:
 	}
 	stop, cancelStop := context.WithTimeout(context.WithoutCancel(ctx), wakeStopGrace)
 	defer cancelStop()
-	if res.TimedOut {
+	if res.TimedOut || ctx.Err() != nil {
 		_ = client.StopAndCancel(stop)
 	} else if err := client.Stop(stop); err != nil {
 		_ = client.StopAndCancel(stop)
