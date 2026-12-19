@@ -69,6 +69,7 @@ You can place the runner and the data role in two ways:
 | `OPENNEKO_BUILTIN_GRAPHJIN_URL` | The DeepORG that core manages: `http://127.0.0.1:8081` beside web, or the DeepORG address of the data service. |
 | `OPENNEKO_GRAPHJIN_CONFIG` | The config file path in the DeepORG folder. |
 | `OPENNEKO_DATA_SECRET` | The secret that web and the data service share. Set it when serve runs in another container. Secret. |
+| `OPENNEKO_INSTALL_KIND` | How the install was made: `gcp-marketplace`, `aws-marketplace` or `azure-marketplace`. The update notice shows the update steps of that kind. The templates in `deploy/` set it. |
 | Model provider keys | Web only. |
 
 ### Runner service (`openneko runner`)
