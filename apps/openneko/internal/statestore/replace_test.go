@@ -2,6 +2,7 @@ package statestore
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/open-neko/neko/apps/openneko/internal/config"
@@ -29,7 +30,7 @@ func TestReplaceWritesOverTheSharedStoresWhole(t *testing.T) {
 	}
 	writeFile(t, root, "org/memory/new.md", "new\n", 0o644)
 	shared := &Shared{Secrets: &PGSecrets{Pool: pool}, Folders: &Folders{Pool: pool, Store: bucket, List: []Folder{{Name: "agents", Root: root}}}}
-	if _, err := shared.CopyLocal(ctx, dir, true); err != nil {
+	if _, err := shared.CopyLocal(ctx, dir, true, false); err != nil {
 		t.Fatal(err)
 	}
 	var paths []string
@@ -52,11 +53,34 @@ func TestReplaceWritesOverTheSharedStoresWhole(t *testing.T) {
 
 	t.Setenv(config.SecretKeyEnv, "another-key")
 	writeFile(t, root, "org/memory/late.md", "late\n", 0o644)
-	if _, err := shared.CopyLocal(ctx, dir, true); err == nil {
+	if _, err := shared.CopyLocal(ctx, dir, true, false); err == nil {
 		t.Fatal("a replace with a key that cannot open the saved settings went on")
 	}
 	var n int
 	if err := pool.QueryRow(ctx, `select count(*) from state_file where path = 'org/memory/late.md'`).Scan(&n); err != nil || n != 0 {
 		t.Fatalf("the refused replace wrote %d file rows: %v", n, err)
+	}
+}
+
+func TestReplaceFromAnInstallWithNoSettingsNeedsTheFlag(t *testing.T) {
+	t.Setenv(config.SecretKeyEnv, "test-install-key")
+	pool := testpg.Pool(t, migration)
+	ctx := context.Background()
+	if err := setValue(&PGSecrets{Pool: pool}, t.TempDir(), "signin", "PROVIDER", "google"); err != nil {
+		t.Fatal(err)
+	}
+	shared := &Shared{Secrets: &PGSecrets{Pool: pool}, Folders: &Folders{Pool: pool, Store: fakeBucket(t), List: []Folder{{Name: "agents", Root: t.TempDir()}}}}
+	if _, err := shared.CopyLocal(ctx, t.TempDir(), true, false); !errors.Is(err, ErrNoLocalSettings) {
+		t.Fatalf("a replace with no local settings: %v", err)
+	}
+	store, err := secrets.ReadVia(&PGSecrets{Pool: pool}, t.TempDir())
+	if err != nil || store["signin"]["PROVIDER"] != "google" {
+		t.Fatalf("the refused replace changed the settings: %v %v", store, err)
+	}
+	if _, err := shared.CopyLocal(ctx, t.TempDir(), true, true); err != nil {
+		t.Fatal(err)
+	}
+	if store, err := secrets.ReadVia(&PGSecrets{Pool: pool}, t.TempDir()); err != nil || len(store) != 0 {
+		t.Fatalf("the replace with the flag: %v %v", store, err)
 	}
 }

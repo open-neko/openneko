@@ -174,6 +174,8 @@ with exit code 0, so its supervisor starts it again.`,
 			gate := &webfront.Gate{SecretsDir: secretsDir, DB: pool}
 			if shared == nil {
 				gate.ModeCheck = guard.Check
+			} else {
+				gate.Shared = true
 			}
 			api := newWebAPI(gate, pool, webfront.AppVersion(dir, version.Version), secretsDir, stop, inserter, trace, cmd.ErrOrStderr())
 			if shared != nil {

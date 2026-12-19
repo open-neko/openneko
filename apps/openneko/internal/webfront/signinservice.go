@@ -192,6 +192,15 @@ func (g *Gate) fetchStatus(ctx context.Context) (AuthStatus, error) {
 	}
 	id := store[signInSectionName]["PROVIDER"]
 	spec, ok := signInProviders[id]
+	if !ok && len(store) == 0 {
+		saved, err := g.settingsWereSaved(ctx)
+		if err != nil {
+			return AuthStatus{}, err
+		}
+		if saved {
+			return AuthStatus{}, errSettingsLost
+		}
+	}
 	if !ok {
 		return AuthStatus{}, nil
 	}
@@ -251,6 +260,23 @@ func (g *Gate) fetchStatus(ctx context.Context) (AuthStatus, error) {
 		return AuthStatus{}, err
 	}
 	return AuthStatus{Pending: raw}, nil
+}
+
+var errSettingsLost = errors.New("the saved settings are empty, but this install had sign-in settings before")
+
+func (g *Gate) settingsWereSaved(ctx context.Context) (bool, error) {
+	if g.readMarker().provider != nil {
+		return true, nil
+	}
+	if g.DB == nil {
+		return false, nil
+	}
+	var saved bool
+	err := g.DB.QueryRow(ctx, `
+		select exists (select 1 from app_user where last_login_at is not null)
+		    or exists (select 1 from sso_group)
+		    or ($1 and exists (select 1 from state_secret where name = 'secrets' and version > 0))`, g.Shared).Scan(&saved)
+	return saved, err
 }
 
 func (g *Gate) soloAdminNeedsEmail(ctx context.Context) (bool, error) {

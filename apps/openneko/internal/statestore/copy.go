@@ -18,6 +18,9 @@ import (
 // ErrNotEmpty stops a copy into shared stores that already hold state.
 var ErrNotEmpty = errors.New("the shared stores already hold saved settings or files; add --replace to write over them")
 
+// ErrNoLocalSettings stops a replace from an install with no saved settings.
+var ErrNoLocalSettings = errors.New("this install has no saved settings in secrets.json, so --replace would clear the saved settings of the shared install, sign-in included; run the copy from the install that holds the settings, or add --replace-empty-settings to clear them")
+
 // Copied is what CopyLocal copied.
 type Copied struct {
 	Sections, Values int
@@ -28,9 +31,10 @@ type Copied struct {
 // shared stores. The secrets keep their seal; the shared store then seals
 // the whole document again with the same key. With replace, the copy first
 // checks that the key opens the saved settings, and then puts the local
-// state in place of the shared state in one transaction. It reads the
-// result back at the end.
-func (s *Shared) CopyLocal(ctx context.Context, dir string, replace bool) (Copied, error) {
+// state in place of the shared state in one transaction. A replace from an
+// install with no saved settings needs emptySettings. It reads the result
+// back at the end.
+func (s *Shared) CopyLocal(ctx context.Context, dir string, replace, emptySettings bool) (Copied, error) {
 	out := Copied{Folders: map[string]Moved{}}
 	names := make([]string, 0, len(s.Folders.List))
 	for _, f := range s.Folders.List {
@@ -63,6 +67,9 @@ func (s *Shared) CopyLocal(ctx context.Context, dir string, replace bool) (Copie
 			out.Sections++
 			out.Values += len(section)
 		}
+	}
+	if replace && len(local) == 0 && !emptySettings {
+		return out, ErrNoLocalSettings
 	}
 	files := map[string][]change{}
 	for _, f := range s.Folders.List {

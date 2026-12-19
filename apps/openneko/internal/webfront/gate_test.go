@@ -268,7 +268,9 @@ func TestGateMarker(t *testing.T) {
 		t.Error("a new install with no saved settings must reach the setup pages")
 	}
 
-	seedSignInSecrets(t, g.SecretsDir, `{"provider":null}`)
+	if err := secrets.Write(secrets.Store{signInProviderSection(scalekitPlugin): {"SCALEKIT_CLIENT_ID": "cid"}}, g.SecretsDir); err != nil {
+		t.Fatal(err)
+	}
 	g.provider = nil
 	if _, ok := run(g, "GET", "/chat", nil); !ok {
 		t.Error("sign-in turned off: the gate must open")
@@ -462,5 +464,51 @@ func TestGateWaitsForTheStateStoreModeCheck(t *testing.T) {
 	answer = statestore.ErrMarkedShared
 	if w, ok := run(g, "GET", "/chat", nil); ok || w.Code != 503 {
 		t.Errorf("the database marks the install as shared: the gate must refuse at once, got %d", w.Code)
+	}
+}
+
+func TestGateRefusesEmptySettingsOfAConfiguredInstall(t *testing.T) {
+	marked := newGate(t)
+	if err := os.WriteFile(marked.MarkerPath, []byte(`{"provider":{"pluginName":"scalekit"}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if w, ok := run(marked, "GET", "/chat", nil); ok || w.Code != 503 {
+		t.Errorf("empty settings and a marker that names a provider: %d", w.Code)
+	}
+	if raw, _ := os.ReadFile(marked.MarkerPath); string(raw) != `{"provider":{"pluginName":"scalekit"}}` {
+		t.Errorf("the marker changed: %s", raw)
+	}
+
+	db := testpg.Migrated(t)
+	seedOrg(t, db)
+	laptop := newGate(t)
+	laptop.DB = db
+	if _, ok := run(laptop, "GET", "/admin/settings", nil); !ok {
+		t.Fatal("a new laptop install must reach the setup pages")
+	}
+	shared := newGate(t)
+	shared.DB, shared.Shared = db, true
+	if _, ok := run(shared, "GET", "/admin/settings", nil); !ok {
+		t.Fatal("a new shared install must reach the setup pages")
+	}
+
+	seed(t, db, `insert into state_secret (name, body, version) values ('secrets', '', 2)`)
+	shared.Reset()
+	if w, ok := run(shared, "GET", "/admin/settings", nil); ok || w.Code != 503 {
+		t.Errorf("shared settings written and then emptied: %d", w.Code)
+	}
+	laptop.Reset()
+	if _, ok := run(laptop, "GET", "/admin/settings", nil); !ok {
+		t.Error("the shared store row must not close a laptop install")
+	}
+
+	seed(t, db, `update app_user set last_login_at = now() where id = 'member'`)
+	signedIn := newGate(t)
+	signedIn.DB = db
+	if w, ok := run(signedIn, "GET", "/admin/settings", nil); ok || w.Code != 503 {
+		t.Errorf("empty settings on a database with signed-in people: %d", w.Code)
+	}
+	if _, err := os.Stat(signedIn.MarkerPath); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("a marker was written for an unknown state: %v", err)
 	}
 }

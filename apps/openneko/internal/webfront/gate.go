@@ -58,6 +58,8 @@ type Gate struct {
 	// settings. Its refusal closes the gate; until it passes, the gate keeps
 	// no answer.
 	ModeCheck func(context.Context) error
+	// Shared is true when the saved settings live in the shared stores.
+	Shared bool
 
 	mu       sync.Mutex
 	provider *providerProbe
@@ -366,7 +368,12 @@ func (g *Gate) Status(ctx context.Context) AuthStatus {
 		return status
 	}
 	status, err := g.fetchStatus(ctx)
-	if err != nil {
+	if errors.Is(err, errSettingsLost) {
+		status = AuthStatus{Unknown: true}
+		if !failedBefore {
+			log.Printf("sign-in settings cannot be read: %v", err)
+		}
+	} else if err != nil {
 		if provider := g.readMarker().provider; provider != nil {
 			status = AuthStatus{Provider: provider}
 		} else {
