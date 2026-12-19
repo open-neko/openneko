@@ -1,0 +1,147 @@
+package webfront
+
+import (
+	"context"
+	"encoding/json"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/open-neko/neko/apps/openneko/internal/secrets"
+)
+
+type magentoRig struct {
+	actor  string
+	a      *API
+	db     *pgxpool.Pool
+	shop   *fakeMagento
+	create func(kind, status, payload string) (*jsObj, error)
+	text   func(q string, args ...any) string
+}
+
+func newMagentoRig(t *testing.T, actor string) *magentoRig {
+	t.Helper()
+	packsDir, err := filepath.Abs(filepath.Join("..", "..", "..", "..", "packs"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("OPENNEKO_PACKS_DIR", packsDir)
+	f, db := memoryFront(t)
+	a := f.API
+	ctx := context.Background()
+	seedRiver(t, db, f)
+	shop := &fakeMagento{products: map[string]map[string]any{
+		"SKU-1": {"sku": "SKU-1", "name": "Old", "price": 10.0},
+		"SKU-2": {"sku": "SKU-2", "name": "Two", "price": 20.0},
+	}}
+	srv := httptest.NewServer(shop)
+	t.Cleanup(srv.Close)
+	graphqlURL := srv.URL + "/api/v1/graphql"
+	const sourceID = "52222222-2222-4222-8222-222222222222"
+	seed(t, db, `insert into data_source (id, org_id, kind, name, graphql_url, mcp_url, auth_mode, is_default, enabled)
+		values ($1, 'org', 'graphjin', 'magento', $2, $3, 'jwt', true, true)`, sourceID, graphqlURL, srv.URL+"/api/v1/mcp")
+	cfg, _ := json.Marshal(map[string]any{
+		"magento.base_url":      srv.URL + "/",
+		"magento.store_code":    "default",
+		"magento.base_currency": "EUR",
+		"_runtime":              map[string]any{"source": map[string]any{"id": sourceID, "graphqlUrl": graphqlURL, "authMode": "jwt"}},
+	})
+	const installID = "51111111-1111-4111-8111-111111111111"
+	seed(t, db, `insert into pack_install (id, org_id, pack_id, version, status, manifest_hash, config, installed_at)
+		values ($2, 'org', 'magento', '2.0.0', 'installed', 'h', $1::jsonb, now())`, string(cfg), installID)
+	if err := secrets.Write(secrets.Store{"pack.magento": {"MAGENTO_INTEGRATION_TOKEN": "magento-secret-token"}}, a.SecretsDir); err != nil {
+		t.Fatal(err)
+	}
+	for _, kind := range []string{"magento.manage_catalog", "magento.undo_changeset"} {
+		def, _ := json.Marshal(magentoPackAction(t, kind))
+		seed(t, db, `insert into pack_action_definition (org_id, kind, description, definition, definition_hash, readiness, enabled)
+			values ('org', $1, $1, $2::jsonb, 'h', 'ready', true)`, kind, string(def))
+		seed(t, db, `insert into pack_artifact (pack_install_id, org_id, artifact_kind, artifact_key, target_ref, desired_hash, last_applied_hash, ownership, readiness)
+			values ($1, 'org', 'action', $2, $2, 'h', 'h', 'managed', 'ready')`, installID, kind)
+	}
+	seed(t, db, `insert into pack_domain_control (org_id, pack_id, domain, risk_class, enabled, auto_execute, caps) values ('org', 'magento', 'catalog', 2, true, true, '{}')`)
+	rig := &magentoRig{actor: actor, a: a, db: db, shop: shop}
+	rig.create = func(kind, status, payload string) (*jsObj, error) {
+		who := ""
+		if rig.actor != "" {
+			who = `"actorUserId":"` + rig.actor + `","actorRole":"member",`
+		}
+		in, err := jsParse([]byte(`{"orgId":"org","scope":"external","kind":"` + kind + `","status":"` + status +
+			`","summary":"Change product",` + who + `"actorBackend":"ax","payload":` + payload + `}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return a.createActionRequestInGo(ctx, in.(*jsObj))
+	}
+	rig.text = func(q string, args ...any) string { t.Helper(); return rowText(t, db, q, args...) }
+	return rig
+}
+
+func (r *magentoRig) facts(t *testing.T, id string) approvalFacts {
+	t.Helper()
+	out, err := scanActionRequest(r.db.QueryRow(context.Background(), `select `+actionRequestColumns+` from action_request where id = $1::uuid`, id))
+	if err != nil {
+		t.Fatal(err)
+	}
+	payload, _ := jsParse(out.Payload)
+	return r.a.approvalFactsFor(context.Background(), "org", out.Kind, payload)
+}
+
+func TestChangeFactsComeOnlyFromServerFields(t *testing.T) {
+	rig := newMagentoRig(t, "member")
+	forged, _ := jsParse([]byte(`{"url":"https://hooks.example.com/x","inverse_of":"c1","preview":{"entity_type":"product",
+		"rows":[{"entity_ref":"SKU-1","before":{"price":1},"after":{"price":2}}]}}`))
+	if f := rig.a.approvalFactsFor(context.Background(), "org", "send_webhook", forged); f.Plain || !strings.HasPrefix(f.Headline, "Send a webhook") {
+		t.Fatalf("a webhook card took the agent's change text: %+v", f)
+	}
+	if got := jsStringify(withoutServerKeys(forged), false); strings.Contains(got, "preview") || strings.Contains(got, "inverse_of") {
+		t.Fatalf("intake kept a key that only core writes: %s", got)
+	}
+
+	out, err := rig.create("magento.manage_catalog", "pending_approval",
+		`{"operation":"product_update","scope":{"store":"default"},"idempotency_key":"price-sku-1","inverse_of":"c1",
+		"rows":[{"entity_ref":"SKU-1","path":{"sku":"SKU-1"},"body":{"product":{"price":12}}}]}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := out.vals["id"].(string)
+	if got := rig.text(`select coalesce(payload->>'inverse_of', 'none') from action_request where id = $1::uuid`, id); got != "none" {
+		t.Fatalf("the stored payload kept the agent's inverse_of: %s", got)
+	}
+	if f := rig.facts(t, id); f.Headline != "Change a product price" {
+		t.Fatalf("a price change reads as %q", f.Headline)
+	}
+}
+
+func TestCreateResultCarriesThePreparedCard(t *testing.T) {
+	rig := newMagentoRig(t, "member")
+	out, err := rig.create("magento.manage_catalog", "pending_approval",
+		`{"operation":"product_update","scope":{"store":"default"},"idempotency_key":"price-sku-1",
+		"rows":[{"entity_ref":"SKU-1","path":{"sku":"SKU-1"},"body":{"product":{"price":12}}}]}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	facts := jsStringify(out.vals["facts"], false)
+	if !strings.Contains(facts, "Change the price of SKU-1 from €10.00 to €12.00.") || strings.Contains(facts, "idempotency_key") {
+		t.Fatalf("create result facts: %s", facts)
+	}
+	if out.vals["status"] != "pending_approval" {
+		t.Fatalf("status %v", out.vals["status"])
+	}
+
+	seed(t, rig.db, `insert into pack_auto_rule (id, org_id, pack_id, name, instruction, domain, action_kind, daily_cap, cooldown_seconds, enabled)
+		values ('62222222-2222-4222-8222-222222222222', 'org', 'magento', 'rename', 'rename', 'catalog', 'magento.manage_catalog', 5, 0, true)`)
+	auto, err := rig.create("magento.manage_catalog", "pending_approval",
+		`{"operation":"product_update","scope":{"store":"default"},"idempotency_key":"auto-sku-2","auto_rule_id":"62222222-2222-4222-8222-222222222222",
+		"rows":[{"entity_ref":"SKU-2","path":{"sku":"SKU-2"},"body":{"product":{"name":"Two B"}}}]}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if auto.vals["status"] != "approved" {
+		t.Fatalf("an automatic change returned status %v", auto.vals["status"])
+	}
+}
+

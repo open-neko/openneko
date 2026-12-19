@@ -1138,6 +1138,25 @@ func (a *API) packDomainControl(ctx context.Context, orgID, packID, packName, do
 	return control, nil
 }
 
+// changesetServerKeys are the payload keys that only core writes.
+var changesetServerKeys = []string{"preview", "inverse_of"}
+
+func withoutServerKeys(payload any) any {
+	switch p := payload.(type) {
+	case *jsObj:
+		if p != nil {
+			return dropKeysOf(p, changesetServerKeys...)
+		}
+	case map[string]any:
+		out := maps.Clone(p)
+		for _, k := range changesetServerKeys {
+			delete(out, k)
+		}
+		return out
+	}
+	return payload
+}
+
 func parseChangesetPayload(packName string, p *jsObj) (*changesetChangePayload, error) {
 	operation, _ := p.vals["operation"].(string)
 	operation = strings.TrimSpace(operation)

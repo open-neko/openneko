@@ -293,7 +293,7 @@ func (a *API) createActionRequestInGo(ctx context.Context, in *jsObj) (*jsObj, e
 	target := optString(in.vals["target"])
 	riskLevel := optString(in.vals["riskLevel"])
 	policyID := optString(in.vals["policyId"])
-	payloadVal := in.vals["payload"]
+	payloadVal := withoutServerKeys(in.vals["payload"])
 
 	spec, err := a.actionTargetSpec(ctx, orgID, kind)
 	if err != nil {
@@ -484,7 +484,7 @@ func (a *API) createActionRequestInGo(ctx context.Context, in *jsObj) (*jsObj, e
 		return nil, err
 	}
 
-	facts := a.approvalFactsFor(ctx, orgID, kind, payloadObj)
+	facts := a.approvalFactsFor(ctx, orgID, kind, record.Payload)
 	return jsObjOf("id", record.ID, "status", record.Status, "facts", jsFromGo(facts)), nil
 }
 
