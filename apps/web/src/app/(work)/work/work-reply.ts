@@ -31,7 +31,7 @@ export function isSavedMessage(message: MessageRecord): boolean {
 }
 
 export function quoteOf(message: MessageRecord, author: string): MessageQuote {
-  return { id: message.id, role: message.role, author, excerpt: messageExcerpt(message.content) };
+  return { id: message.id, role: message.role === "assistant" ? "assistant" : "user", author, excerpt: messageExcerpt(message.content) };
 }
 
 /** The reaction after a pick: the same emoji again removes it. */

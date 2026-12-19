@@ -12,6 +12,7 @@ import { Field, Input, NativeSelect } from "@/components/ui/field";
 import { LocalDateTime } from "@/components/ui/local-date-time";
 import { Badge } from "@/components/ui/badge";
 import { newRequestId } from "@/lib/request-id";
+import PackServiceAccess from "@/components/admin/PackServiceAccess";
 
 type Value = string | number | boolean;
 export type PackOperation = "install" | "configure" | "upgrade";
@@ -28,6 +29,7 @@ type Inspection = {
     secrets: Array<{ key: string; purpose: string; required?: boolean }>;
     oauth: Array<{ experience?: { description: string; setupInstructions?: string; helpUrl?: string }; scope?: "user" | "deployment"; key: string; providerLabel: string; clientIdInput: string; clientSecret: string; scopes: string[] }>;
     artifacts: { graphjin?: unknown };
+    service?: { label?: string; access: string[]; events?: string[] };
   };
   bindingRequirements: Array<{ key: string; name: string }>;
   permissions: Record<string, string>;
@@ -308,6 +310,7 @@ export default function PackSetup({ packId, variant = "settings", onChanged, onD
       <Button variant="primary" disabled={busy !== null || review.result.plan.entries.some(entry => entry.action === "conflict")} onClick={() => void apply()}>{busy === operation ? "Applying…" : operation === "install" ? "Approve and install" : "Approve and apply changes"}</Button>
       {review.result.plan.entries.some(entry => entry.action === "conflict") ? <p role="alert">Resolve the conflicting changes, then review again.</p> : null}
     </section> : null}
+    {!chat && status?.status === "installed" && detail.manifest.service ? <PackServiceAccess packId={packId} /> : null}
     {chat ? null : errorBlock}
   </Card>;
 }

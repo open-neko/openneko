@@ -21,7 +21,8 @@ export type MessageQuote = {
 export type MessageRecord = {
   id: string;
   runId: string | null;
-  role: "user" | "assistant";
+  /** "service" marks a message that a pack's outside service posted. */
+  role: "user" | "assistant" | "service";
   content: string;
   createdAt: string;
   authorBotId?: string | null;

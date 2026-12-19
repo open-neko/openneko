@@ -20,6 +20,7 @@ import {
   useSearchParams,
 } from "next/navigation";
 import BriefingCard from "@/components/BriefingCard";
+import { Card } from "@/components/ui/card";
 import WorkHistoryDrawer from "@/components/WorkHistoryDrawer";
 import BotGreeting from "@/components/chat/BotGreeting";
 import { useThreadBot } from "@/components/chat/useThreadBot";
@@ -1755,6 +1756,16 @@ export default function WorkScreen() {
                       ) : undefined
                     }
                   />
+                </div>
+              );
+            }
+            if (message.role === "service") {
+              return (
+                <div key={`${message.id}-${index}`} data-message-id={message.id} className="flex flex-col gap-2.5">
+                  <p className="chat-author-label">From a connected service</p>
+                  <Card variant="inset" padding="compact">
+                    <p className="whitespace-pre-wrap break-words text-ui-body-sm">{message.content}</p>
+                  </Card>
                 </div>
               );
             }
