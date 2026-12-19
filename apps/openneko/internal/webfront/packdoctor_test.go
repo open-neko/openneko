@@ -414,3 +414,18 @@ func TestMagentoPreflightDatabase(t *testing.T) {
 		t.Errorf("write grant: %v", err)
 	}
 }
+
+func TestPackGraphjinCheckReadsTheConfigList(t *testing.T) {
+	f, _, _ := packCatalogFront(t)
+	if err := os.WriteFile(filepath.Join(f.API.SecretsDir, "secret-key"), []byte("doctor-test-key\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	gj := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, `{"data":{"gj_config":[{"catalog_revision":"rev-1"}]}}`)
+	}))
+	t.Cleanup(gj.Close)
+	revision, err := f.API.packGraphjinCheck(context.Background(), gj.URL+"/api/v1/graphql", "org", nil)
+	if err != nil || revision != "rev-1" {
+		t.Fatalf("revision %q, %v", revision, err)
+	}
+}

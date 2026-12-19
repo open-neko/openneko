@@ -343,7 +343,11 @@ func (a *API) packGraphjinCheck(ctx context.Context, endpoint, orgID string, pro
 	if err != nil {
 		return "", err
 	}
-	revision := jsGet(jsGet(data, "gj_config"), "catalog_revision")
+	config := jsGet(data, "gj_config")
+	if rows := jsArray(config); len(rows) > 0 {
+		config = rows[0]
+	}
+	revision := jsGet(config, "catalog_revision")
 	if !packTruthy(revision) {
 		return "", errors.New("catalog revision unavailable")
 	}
