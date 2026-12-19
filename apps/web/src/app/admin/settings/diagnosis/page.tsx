@@ -17,16 +17,16 @@ const HOLDS = [
   "The health of each part of OpenNeko and of the scheduler",
   "The database update level",
   "The installed packs, their versions and their health",
-  "The number of waiting and failed jobs, and short error lines",
+  "The number of waiting and failed jobs, and the class of each recent error",
   "The names of the AI model providers and whether OpenNeko can reach them",
   "Counts, such as the number of users and data sources",
 ];
 
-const OMITS = [
-  "Passwords, keys, tokens and connection addresses",
-  "Customer data, chat messages and file contents",
-  "The names and email addresses of people",
-  "The names of your company systems. Each one shows as a short code, such as host-1a2b3c.",
+const REMOVES = [
+  "The passwords, keys, tokens and connection addresses that it finds",
+  "Email addresses, quoted text and data in brackets",
+  "The text of an error that does not have a known safe form. The report keeps only the class of the error and the number of times.",
+  "The names and addresses of your company systems. Each one shows as a short code, such as host-1a2b3c.",
 ];
 
 export function DiagnosisPanel({
@@ -62,10 +62,10 @@ export function DiagnosisPanel({
     <>
       <Card as="section" className="settings-card" aria-labelledby="diagnosis-what">
         <h2 id="diagnosis-what" className="settings-card-title">
-          Nothing in this report can sign in to your systems.
+          OpenNeko removes secrets and customer data that it finds.
         </h2>
         <p className="settings-card-copy">
-          OpenNeko makes the report on this install and sends it nowhere. You read it, and then you choose whether to send it to support.
+          OpenNeko makes the report on this install and sends it nowhere. Read all of it before you send it, and then you choose whether to send it to support.
         </p>
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
           <div>
@@ -77,9 +77,9 @@ export function DiagnosisPanel({
             </ul>
           </div>
           <div>
-            <h3 className="font-display text-ui-body-sm font-bold text-text">What the report never holds</h3>
+            <h3 className="font-display text-ui-body-sm font-bold text-text">What OpenNeko removes</h3>
             <ul className="mt-2 grid list-disc gap-1 pl-5 text-ui-body-sm text-text2">
-              {OMITS.map((line) => (
+              {REMOVES.map((line) => (
                 <li key={line}>{line}</li>
               ))}
             </ul>

@@ -50,13 +50,14 @@ describe("ReleaseNoticeCard", () => {
 });
 
 describe("DiagnosisPanel", () => {
-  it("says what the report holds and what it never holds before it exists", () => {
+  it("says what the report holds and what OpenNeko removes before it exists", () => {
     const html = renderToStaticMarkup(
       createElement(DiagnosisPanel, { create: async () => ({ report: "", fileName: "x.txt" }) }),
     );
-    expect(html).toContain("Nothing in this report can sign in to your systems.");
+    expect(html).toContain("OpenNeko removes secrets and customer data that it finds.");
+    expect(html).not.toContain("never holds");
     expect(html).toContain("Create a diagnosis report");
-    expect(html).toContain("Passwords, keys, tokens and connection addresses");
+    expect(html).toContain("The passwords, keys, tokens and connection addresses that it finds");
     expect(html).toContain("No report yet. Create one to see it here.");
     expect(html).not.toContain("Download the report");
   });
