@@ -621,6 +621,8 @@ func rawMIMEProblem(v any, fields []string) string {
 
 var errRawNotBase64 = errors.New("the raw message is not base64")
 
+var mimeCharsets = []string{"utf-8", "us-ascii", "iso-8859-1"}
+
 func decodeRawMessage(raw string) (*mail.Message, error) {
 	data, err := base64.RawURLEncoding.DecodeString(strings.TrimRight(strings.TrimSpace(raw), "="))
 	if err != nil {
@@ -658,6 +660,14 @@ func mimePartProblem(contentType, encoding string, body io.Reader, depth int) st
 		body = quotedprintable.NewReader(body)
 	case "base64":
 		body = base64.NewDecoder(base64.StdEncoding, &newlineStripper{r: body})
+	}
+	if strings.HasPrefix(media, "text/") {
+		if media == "text/x-amp-html" {
+			return "the raw message holds an AMP part; OpenNeko sends no AMP email"
+		}
+		if charset := strings.ToLower(strings.TrimSpace(params["charset"])); charset != "" && !slices.Contains(mimeCharsets, charset) {
+			return "the raw message has a text part in the character set " + charset + "; use utf-8"
+		}
 	}
 	switch {
 	case strings.HasPrefix(media, "multipart/"):

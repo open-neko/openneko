@@ -224,3 +224,28 @@ func TestPackHTMLCheckSeesInsideNoscript(t *testing.T) {
 		}
 	}
 }
+
+func TestPackRawMessageCharset(t *testing.T) {
+	raw := func(part string) string {
+		return base64.RawURLEncoding.EncodeToString([]byte("To: a@acme.com\r\nSubject: s\r\nMIME-Version: 1.0\r\n" + part))
+	}
+	for name, part := range map[string]string{
+		"utf-7":  "Content-Type: text/html; charset=UTF-7\r\n\r\n+ADw-img src=+ACI-https://attacker.example/p.gif+ACI-+AD4-",
+		"utf-16": "Content-Type: text/plain; charset=utf-16\r\n\r\nhi",
+		"amp":    "Content-Type: multipart/alternative; boundary=b\r\n\r\n--b\r\nContent-Type: text/x-amp-html\r\n\r\n<p>hi</p>\r\n--b--\r\n",
+		"nested": "Content-Type: multipart/alternative; boundary=b\r\n\r\n--b\r\nContent-Type: text/plain; charset=utf-7\r\n\r\nhi\r\n--b--\r\n",
+	} {
+		if why := mimeMessageProblem(raw(part)); why == "" {
+			t.Errorf("%s: the raw message passed", name)
+		}
+	}
+	for _, charset := range []string{"utf-8", "US-ASCII", "iso-8859-1", ""} {
+		part := "Content-Type: text/plain\r\n\r\nhi"
+		if charset != "" {
+			part = "Content-Type: text/plain; charset=" + charset + "\r\n\r\nhi"
+		}
+		if why := mimeMessageProblem(raw(part)); why != "" {
+			t.Errorf("%q: %s", charset, why)
+		}
+	}
+}
