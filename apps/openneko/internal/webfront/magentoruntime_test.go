@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -180,6 +181,16 @@ func TestMagentoReadBoundaries(t *testing.T) {
 	if err != nil || jsStringify(derived, false) != `{"parentId":2,"position":1}` {
 		t.Fatalf("first position: %s %v", jsStringify(derived, false), err)
 	}
+	if _, _, err := changesetGet(ctx, rt, "http://other.example/rest/default/V1/products/a", time.Second); err == nil ||
+		err.Error() != "Magento reads only from the address of its API source" {
+		t.Fatalf("a read left the source: %v", err)
+	}
+	metadata := *rt
+	metadata.baseURL = "http://169.254.169.254"
+	product := magentoPackOperation(t, "magentoUpdateProduct")
+	if _, err := readChangesetEntity(ctx, &metadata, product, jsObjOf("sku", "a"), emptyJSObj(), nil); err == nil || !strings.Contains(err.Error(), "link-local") {
+		t.Fatalf("a read reached a link-local address: %v", err)
+	}
 	path, err := changesetNormalizePath(rt, order, jsObjOf("id", "63"))
 	if err != nil || jsStringify(path, false) != `{"storeCode":"default","id":63}` {
 		t.Fatalf("normalized path: %s %v", jsStringify(path, false), err)
@@ -217,6 +228,7 @@ type fakeMagento struct {
 	calls    []map[string]any
 	roles    []string
 	bulk     string
+	readAuth []string
 }
 
 func (m *fakeMagento) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -260,6 +272,7 @@ func (m *fakeMagento) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`{"data":{"` + field + `":{"ok":true,"status_code":200,"operation_id":"op","request_id":"req-1","response_json":` + response + `}}}`))
 		return
 	}
+	m.readAuth = append(m.readAuth, r.Header.Get("Authorization"))
 	if strings.HasPrefix(r.URL.Path, "/rest/default/V1/bulk/") {
 		_, _ = w.Write([]byte(m.bulk))
 		return
@@ -500,6 +513,12 @@ func TestMagentoChangesetRuntime(t *testing.T) {
 		t.Fatalf("rejected request became %s", got)
 	}
 
+	shop.mu.Lock()
+	reads := slices.Compact(slices.Clone(shop.readAuth))
+	shop.mu.Unlock()
+	if len(reads) != 1 || reads[0] != "Bearer magento-secret-token" {
+		t.Fatalf("reads sent %q, want the declared secret", reads)
+	}
 	if got := text(`select count(*)::text from audit_chain where org_id = 'org' and payload::text like '%magento-secret-token%'`); got != "0" {
 		t.Fatalf("the integration token reached the audit chain")
 	}

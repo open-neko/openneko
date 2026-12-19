@@ -392,13 +392,29 @@ func (a *API) loadChangesetRuntime(ctx context.Context, orgID string, pack *inst
 	if err != nil {
 		return nil, err
 	}
-	token := store["pack."+pack.id]["MAGENTO_INTEGRATION_TOKEN"]
+	values := map[string]string{}
+	for _, s := range pack.bundle.Manifest.Secrets {
+		values[s.Key] = store["pack."+pack.id][secretEnvKey(s.Key)]
+	}
+	auth, _ := source["auth"].(map[string]any)
+	token := ""
+	if auth["type"] == "bearer" {
+		resolved, err := packValue(auth["token"], inputs, values)
+		if err != nil {
+			return nil, err
+		}
+		token = jsValueString(resolved)
+	}
 	if token == "" {
 		return nil, fmt.Errorf("%s has no access token. Add the token in the pack settings, then retry.", name)
 	}
 	base, err := packValue(source["base_url"], inputs, nil)
 	if err != nil {
 		return nil, err
+	}
+	baseURL, err := url.Parse(strings.TrimRight(jsValueString(base), "/"))
+	if err != nil || (baseURL.Scheme != "http" && baseURL.Scheme != "https") || baseURL.Host == "" || baseURL.User != nil {
+		return nil, fmt.Errorf("%s needs a web address for its API source. Check the pack settings, then retry.", name)
 	}
 	prefix, err := renderPathTemplate(def.Adapter.ReadPrefix, inputs)
 	if err != nil {
@@ -416,7 +432,7 @@ func (a *API) loadChangesetRuntime(ctx context.Context, orgID string, pack *inst
 	return &changesetRuntime{
 		packID:           pack.id,
 		packName:         name,
-		baseURL:          strings.TrimRight(jsValueString(base), "/"),
+		baseURL:          baseURL.String(),
 		readPrefix:       prefix,
 		pathDefaults:     defaults,
 		graphjinEndpoint: graphjinGraphQLEndpoint(graphqlURL),
@@ -471,7 +487,16 @@ func changesetSearchParams(query *jsObj) string {
 	return strings.Join(parts, "&")
 }
 
+// changesetClient reads only through the egress guard, and a redirect comes
+// back as the reply, so a read cannot leave the declared source.
+var changesetClient = packProbeClient
+
 func changesetGet(ctx context.Context, rt *changesetRuntime, target string, timeout time.Duration) (int, any, error) {
+	base, errBase := url.Parse(rt.baseURL)
+	read, errRead := url.Parse(target)
+	if errBase != nil || errRead != nil || read.Scheme != base.Scheme || read.Host != base.Host || read.User != nil {
+		return 0, nil, fmt.Errorf("%s reads only from the address of its API source", rt.packName)
+	}
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
@@ -479,7 +504,7 @@ func changesetGet(ctx context.Context, rt *changesetRuntime, target string, time
 		return 0, nil, err
 	}
 	req.Header.Set("authorization", "Bearer "+rt.token)
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := changesetClient.Do(req)
 	if err != nil {
 		return 0, nil, fmt.Errorf("fetch failed: %w", err)
 	}

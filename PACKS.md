@@ -173,7 +173,10 @@ the write it reads the record and checks the declared values. An undo makes a ne
 draft with the old values, and a person approves it like any change.
 
 The adapter names an API source of the pack. A changeset cannot name a database
-source: OpenNeko writes only to API sources, and only after approval.
+source: OpenNeko writes only to API sources, and only after approval. Writes go
+through DeepORG. Reads go to the source's `base_url` only, through the egress
+guard, with the bearer token that the source's `auth` names from the pack's
+secrets. A read does not follow a redirect.
 
 | Adapter field | What it does |
 |---|---|
