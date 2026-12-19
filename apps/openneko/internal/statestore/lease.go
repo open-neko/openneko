@@ -2,29 +2,32 @@ package statestore
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // HoldLease runs start each time this copy takes the named lease, and ends
-// the context it gave start when the copy loses the lease. Postgres keeps
-// the lease as a session lock on a connection of its own, so the lease ends
-// when the copy stops or loses that connection. Another copy then takes it
-// within every. HoldLease returns when ctx ends.
+// the context it gave start when the copy loses the lease. The lease is a
+// row in install_state that the holder renews every interval; it ends three
+// intervals after the last renewal. Each step is one statement, so the
+// lease works behind a pooler in transaction mode. HoldLease returns when
+// ctx ends.
 func HoldLease(ctx context.Context, pool *pgxpool.Pool, name string, every time.Duration, start func(context.Context)) {
+	id := make([]byte, 8)
+	_, _ = rand.Read(id)
+	holder := hex.EncodeToString(id)
+	row := "lease:" + name
 	for {
-		conn, held := takeLease(ctx, pool, name)
-		if held {
+		if takeLease(ctx, pool, row, holder, 3*every) {
 			runCtx, cancel := context.WithCancel(ctx)
 			start(runCtx)
-			keepLease(ctx, conn, every)
+			keepLease(ctx, pool, row, holder, every)
 			cancel()
-		}
-		if conn != nil {
-			closeCtx, done := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-			_ = conn.Close(closeCtx)
+			end, done := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+			_, _ = pool.Exec(end, `delete from install_state where name = $1 and value->>'holder' = $2`, row, holder)
 			done()
 		}
 		select {
@@ -35,20 +38,17 @@ func HoldLease(ctx context.Context, pool *pgxpool.Pool, name string, every time.
 	}
 }
 
-func takeLease(ctx context.Context, pool *pgxpool.Pool, name string) (*pgx.Conn, bool) {
-	conn, err := pgx.ConnectConfig(ctx, pool.Config().ConnConfig.Copy())
-	if err != nil {
-		return nil, false
-	}
-	var held bool
-	if err := conn.QueryRow(ctx, `select pg_try_advisory_lock(hashtextextended($1, 0))`, "openneko.lease:"+name).Scan(&held); err != nil {
-		return conn, false
-	}
-	return conn, held
+func takeLease(ctx context.Context, pool *pgxpool.Pool, row, holder string, ttl time.Duration) bool {
+	tag, err := pool.Exec(ctx, `insert into install_state (name, value, updated_at) values ($1, jsonb_build_object('holder', $2::text), now())
+		on conflict (name) do update set value = excluded.value, updated_at = now()
+		where install_state.value->>'holder' = $2 or install_state.updated_at < now() - make_interval(secs => $3)`,
+		row, holder, ttl.Seconds())
+	return err == nil && tag.RowsAffected() == 1
 }
 
-// keepLease returns when ctx ends or the lease's connection stops answering.
-func keepLease(ctx context.Context, conn *pgx.Conn, every time.Duration) {
+// keepLease renews the lease every interval. It returns when ctx ends or
+// a renewal fails.
+func keepLease(ctx context.Context, pool *pgxpool.Pool, row, holder string, every time.Duration) {
 	tick := time.NewTicker(every)
 	defer tick.Stop()
 	for {
@@ -57,10 +57,10 @@ func keepLease(ctx context.Context, conn *pgx.Conn, every time.Duration) {
 			return
 		case <-tick.C:
 		}
-		pingCtx, cancel := context.WithTimeout(ctx, every)
-		err := conn.Ping(pingCtx)
+		renewCtx, cancel := context.WithTimeout(ctx, every)
+		tag, err := pool.Exec(renewCtx, `update install_state set updated_at = now() where name = $1 and value->>'holder' = $2`, row, holder)
 		cancel()
-		if err != nil {
+		if err != nil || tag.RowsAffected() != 1 {
 			return
 		}
 	}

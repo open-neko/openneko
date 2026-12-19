@@ -10,7 +10,7 @@ import (
 )
 
 func TestOneCopyHoldsTheLeaseAndAnotherTakesItOver(t *testing.T) {
-	pool := testpg.Pool(t)
+	pool := testpg.Pool(t, "0185_install_state.sql")
 	ctx := context.Background()
 	var running, starts, holder atomic.Int32
 	copyOf := func(id int32) context.CancelFunc {
@@ -31,6 +31,10 @@ func TestOneCopyHoldsTheLeaseAndAnotherTakesItOver(t *testing.T) {
 	if starts.Load() != 1 || running.Load() != 1 {
 		t.Fatalf("two copies hold the lease: starts=%d running=%d", starts.Load(), running.Load())
 	}
+	var rows int
+	if err := pool.QueryRow(ctx, `select count(*) from install_state where name = $1 and value ? 'holder'`, "lease:"+t.Name()).Scan(&rows); err != nil || rows != 1 {
+		t.Fatalf("the lease is not a row of the database: %d %v", rows, err)
+	}
 	first := holder.Load()
 	stops[first]()
 	waitFor(t, &starts, &running, func() bool { return starts.Load() == 2 && running.Load() == 1 })
@@ -47,5 +51,24 @@ func waitFor(t *testing.T, starts, running *atomic.Int32, ok func() bool) {
 			t.Fatalf("timed out: starts=%d running=%d", starts.Load(), running.Load())
 		}
 		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+func TestALeaseThatIsNotRenewedEnds(t *testing.T) {
+	pool := testpg.Pool(t, "0185_install_state.sql")
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	ended := make(chan struct{})
+	go HoldLease(ctx, pool, t.Name(), 50*time.Millisecond, func(run context.Context) {
+		go func() { <-run.Done(); close(ended) }()
+	})
+	time.Sleep(200 * time.Millisecond)
+	if _, err := pool.Exec(ctx, `update install_state set value = '{"holder":"another copy"}' where name = $1`, "lease:"+t.Name()); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-ended:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the copy kept running after it lost the lease")
 	}
 }

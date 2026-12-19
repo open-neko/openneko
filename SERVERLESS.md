@@ -303,9 +303,10 @@ Why this is safe:
 - **Saved settings**: a row lock for each change. No change is lost.
 - **Live connections**: in shared mode one copy at a time runs the chat app
   connections, the data change triggers, the knowledge refresh and (with
-  the internal scheduler) the timed loops. Postgres keeps that lease as a
-  session lock on a connection of its own. When that copy stops or loses
-  the connection, another copy takes the lease within about 10 seconds.
+  the internal scheduler) the timed loops. That lease is a row in the
+  table `install_state`, and the copy renews it every 10 seconds. When the
+  copy stops, it gives the lease back, and another copy takes it within 10
+  seconds. When the copy stops renewing, the lease ends after 30 seconds.
   So one copy follows each trigger, and the same trigger does not run
   twice. For the short time after a lost connection when two copies can
   both follow a trigger, the queue drops a second workflow run with the
@@ -450,7 +451,9 @@ and the secret key. Serve does not. The runner needs no serve-init.
 
 ### All platforms
 
-- Postgres 16 with `vector`.
+- Postgres 16 with `vector`. The database address must be a direct
+  connection or a pooler in session mode, not a transaction pooler: the
+  migrations, the DeepORG settings and pack changes hold session locks.
 - The migrate job before each new release, and the serve-init container
   before each start of serve.
 - The scheduler job: each minute, POST `/internal/tick`, header

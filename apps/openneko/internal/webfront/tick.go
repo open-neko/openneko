@@ -59,27 +59,26 @@ type TickSweep struct {
 // TickSweeps does once the timed work that web does on its own timers when
 // no outside scheduler calls it: the stale-run sweep, the pack OAuth
 // refresh, the retry and prune of inbound channel messages, the clean-up of
-// the shared bucket, and the daily update check. A lock in the database lets one tick at a time do them;
-// another tick skips them.
+// the shared bucket, and the daily update check. A lock in a database
+// transaction lets one tick at a time do them; another tick skips them.
 func (a *API) TickSweeps(ctx context.Context, now time.Time) (TickSweep, error) {
 	var out TickSweep
-	conn, err := a.DB.Acquire(ctx)
+	tx, err := a.DB.Begin(ctx)
 	if err != nil {
 		return out, err
 	}
-	defer conn.Release()
+	defer func() {
+		end, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		defer cancel()
+		_ = tx.Rollback(end)
+	}()
 	var locked bool
-	if err := conn.QueryRow(ctx, `select pg_try_advisory_lock(hashtext($1))`, tickLockKey).Scan(&locked); err != nil {
+	if err := tx.QueryRow(ctx, `select pg_try_advisory_xact_lock(hashtext($1))`, tickLockKey).Scan(&locked); err != nil {
 		return out, err
 	}
 	if !locked {
 		return out, nil
 	}
-	defer func() {
-		unlock, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
-		defer cancel()
-		_, _ = conn.Exec(unlock, `select pg_advisory_unlock(hashtext($1))`, tickLockKey)
-	}()
 	out.Ran = true
 	fail := func(what string, err error) {
 		log.Printf("[tick] %s failed: %v", what, err)
