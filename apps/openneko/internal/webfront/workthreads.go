@@ -1415,6 +1415,9 @@ func (a *API) approveRunAction(w http.ResponseWriter, r *http.Request) {
 		if next == "approved" {
 			return a.enqueueActionExecute(ctx, tx, act.OrgID, id)
 		}
+		if err := cancelWaitingChangeset(ctx, tx, act.OrgID, id); err != nil {
+			return err
+		}
 		event := map[string]any{"type": "action_request_result", "action_request_id": id, "kind": kind, "status": "rejected"}
 		if reason != nil && *reason != "" {
 			event["rejection_reason"] = *reason

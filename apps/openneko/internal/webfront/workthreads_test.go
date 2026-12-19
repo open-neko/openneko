@@ -463,6 +463,8 @@ func TestApproveRunAction(t *testing.T) {
 	const arShown = "e3000000-0000-4000-8000-000000000006"
 	seed(t, db, `insert into action_request (id, org_id, scope, kind, status, payload, actor_user_id) values ($1, 'org', 'internal', 'note', 'pending_approval', '{}', 'member')`, arShown)
 	seed(t, db, `insert into work_run_event (org_id, thread_id, run_id, kind, payload) values ('org', $1, $2, 'action_request_emit', jsonb_build_object('action_request_id', $3::text))`, thA, ru2, arShown)
+	seed(t, db, `insert into action_changeset (org_id, action_request_id, domain, operation_id, risk_class, idempotency_key, status, cap_snapshot)
+		values ('org', $1, 'catalog', 'product_update', 2, 'thread-reject-1', 'pending_approval', '{}')`, arChat2)
 	member := sessionCookie("member")
 	post := func(thread, run, body string, who map[string]string) (int, string) {
 		w := call(f, "POST", "/api/v1/work/threads/"+thread+"/runs/"+run+"/approve-action", body, who)
@@ -501,6 +503,10 @@ func TestApproveRunAction(t *testing.T) {
 	_ = db.QueryRow(ctx, `select status || ' ' || approved_by_user_id || ' ' || rejection_reason from action_request where id = $1`, arChat2).Scan(&row)
 	if row != "rejected member Not now" {
 		t.Errorf("rejected row: %s", row)
+	}
+	_ = db.QueryRow(ctx, `select status from action_changeset where action_request_id = $1`, arChat2).Scan(&row)
+	if row != "cancelled" {
+		t.Errorf("the change set of a rejected request is %s", row)
 	}
 	if got := lastAudit(t, db, arChat); got != `approved {"kind": "note", "method": "session", "approvedBy": "member", "soloOperator": false}` {
 		t.Errorf("approve audit: %s", got)
