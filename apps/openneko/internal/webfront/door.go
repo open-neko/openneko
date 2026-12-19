@@ -57,6 +57,10 @@ type doorNoInput struct{}
 // door answers one MCP request. Each request gets its own server, bound to
 // the person behind the request.
 func (a *API) door(w http.ResponseWriter, r *http.Request) {
+	if packKeyBearer.MatchString(r.Header.Get("Authorization")) {
+		a.packDoor(w, r)
+		return
+	}
 	act, err := a.currentActor(r.Context(), r)
 	if err != nil {
 		a.fail(w, r, err)

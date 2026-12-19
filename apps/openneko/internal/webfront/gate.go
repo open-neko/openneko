@@ -120,6 +120,9 @@ func (g *Gate) Allow(w http.ResponseWriter, r *http.Request) bool {
 	if userID == "" {
 		userID = g.deviceUserID(r.Context(), authorization)
 	}
+	if userID == "" && pathname == doorPath && packKeyBearer.MatchString(authorization) {
+		return true
+	}
 	if userID == "" && pathname == doorPath {
 		w.Header().Set("WWW-Authenticate", doorChallenge(requestBaseURL(r.Context(), g.DB, g.PublicURL, r), authorization != ""))
 		writeJSON(w, http.StatusUnauthorized, "sign in first")

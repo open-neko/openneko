@@ -17,8 +17,8 @@ const (
 )
 
 var (
-	packReadActions  = []string{"inspect", "plan", "status", "doctor"}
-	packWriteActions = []string{"review", "install", "configure", "upgrade", "uninstall"}
+	packReadActions  = []string{"inspect", "plan", "status", "doctor", "access"}
+	packWriteActions = []string{"review", "install", "configure", "upgrade", "uninstall", "access"}
 	errPackTooLarge  = errors.New("request is too large")
 )
 
@@ -109,6 +109,10 @@ func (a *API) packRead(w http.ResponseWriter, r *http.Request, act actor) {
 		sendError(w, http.StatusNotFound, "unknown pack operation")
 		return
 	}
+	if action == "access" {
+		a.servePackAccess(w, r, act, packID)
+		return
+	}
 	a.servePackRead(w, r, act, packID, action)
 }
 
@@ -124,6 +128,10 @@ func (a *API) packWrite(w http.ResponseWriter, r *http.Request, act actor) {
 	}
 	if action == "review" {
 		a.servePackReview(w, r, act, packID, body)
+		return
+	}
+	if action == "access" {
+		a.servePackAccessWrite(w, r, act, packID, body)
 		return
 	}
 	body.set("actorUserId", nullable(act.UserID))

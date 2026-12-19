@@ -91,6 +91,9 @@ type API struct {
 	orgMu       sync.Mutex
 	orgID       string
 
+	packDoorOnce    sync.Once
+	packDoorHandler http.Handler
+
 	hookWaiters atomic.Int64
 	runs        runRegistry
 	slots       agentSlots
@@ -214,6 +217,7 @@ var GoRoutes = map[string][]string{
 	"/api/v1/workflow-runs":                                       {"GET"},
 	"/api/v1/hooks/{workflowId}":                                  {"POST"},
 	"/api/v1/hooks/{workflowId}/result/{runId}":                   {"GET"},
+	"/api/v1/hooks/packs/{packId}":                                {"POST"},
 	"/api/v1/channels/{channelId}/inbound":                        {"POST"},
 	"/api/v1/workflow-runs/{workflowRunId}":                       {"GET"},
 	"/api/v1/workflow-runs/{workflowRunId}/artifact":              {"GET"},
@@ -419,6 +423,7 @@ func (a *API) table() map[string]map[string]http.HandlerFunc {
 			"/api/v1/workflow-runs/{workflowRunId}/artifact":       {"GET": a.workflowRunArtifact},
 			"/api/v1/hooks/{workflowId}":                           {"POST": a.hookStart},
 			"/api/v1/hooks/{workflowId}/result/{runId}":            {"GET": a.hookResult},
+			"/api/v1/hooks/packs/{packId}":                         {"POST": a.packEvent},
 			"/api/v1/channels/{channelId}/inbound":                 {"POST": a.channelWebhook},
 			"/api/v1/workflows/{workflowId}/runs":                  {"POST": a.workflowAPIStart},
 			"/api/v1/workflows/{workflowId}/runs/{runId}":          {"GET": a.workflowAPIRun},

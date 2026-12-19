@@ -51,6 +51,11 @@ components:
       type: http
       scheme: bearer
       description: A workflow API key
+    packKey:
+      type: http
+      scheme: bearer
+      description: An access key (onk_pak_...) of a pack's outside service. It works only on the door and on
+        the pack's event route, with the rights that an administrator gave it.
     webhookToken:
       type: apiKey
       in: header
@@ -3475,6 +3480,11 @@ paths:
                   entries: {}
                   hash: {}
                   checks: {}
+                  service: {}
+                  keys: {}
+                  people: {}
+                  endpoint: {}
+                  eventsEndpoint: {}
         '400':
           description: The pack cannot be read
           content:
@@ -3564,6 +3574,23 @@ paths:
                   type: object
                 reviewHash:
                   type: string
+                op:
+                  type: string
+                  description: For access; create, rotate, revoke or people
+                keyId:
+                  type: string
+                name:
+                  type: string
+                rights:
+                  type: array
+                  items:
+                    type: string
+                people:
+                  type: array
+                  items:
+                    type: string
+                expiresAt:
+                  type: string
       responses:
         '200':
           description: The review, or the pack status after install, configure, upgrade or uninstall, from the Go server
@@ -3593,6 +3620,12 @@ paths:
                   installedAt: {}
                   lastError: {}
                   configuration: {}
+                  ok: {}
+                  key: {}
+                  token: {}
+                  signingSecret: {}
+                  endpoint: {}
+                  eventsEndpoint: {}
         '400':
           description: The body is not a valid JSON object, or the pack review, install, configure, upgrade or uninstall failed
           content:
@@ -7704,6 +7737,94 @@ paths:
                 properties:
                   error:
                     type: string
+  /hooks/packs/{packId}:
+    post:
+      operationId: postHooksPacksByPackId
+      tags:
+      - hooks
+      summary: Receive a signed event from the outside service of a pack
+      x-access: token
+      security:
+      - packKey: []
+      parameters:
+      - name: packId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: X-OpenNeko-Event-Id
+        in: header
+        required: true
+        schema:
+          type: string
+        description: The id of the event; a second copy of an id starts no run
+      - name: X-OpenNeko-Timestamp
+        in: header
+        required: true
+        schema:
+          type: string
+        description: Seconds since 1970; at most five minutes from the server time
+      - name: X-OpenNeko-Signature
+        in: header
+        required: true
+        schema:
+          type: string
+        description: sha256= and the hex HMAC-SHA256 of timestamp.eventId.body with the key's signing secret
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                event:
+                  type: string
+                data: {}
+      responses:
+        '200':
+          description: The event reached the subscriptions of the pack's workflows, or it is a second copy
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  duplicate:
+                    type: boolean
+                  matched:
+                    type: integer
+                  enqueued:
+                    type: integer
+        '400':
+          description: The event id, time or body is not valid, or the pack does not declare the event
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: The key, the time or the signature is not valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The key cannot send events
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '413':
+          description: The event is larger than 64 KB
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: The key sent too many requests in this minute
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /hooks/{workflowId}/result/{runId}:
     get:
       operationId: getHooksByWorkflowIdResultByRunId
@@ -8289,7 +8410,8 @@ paths:
       security:
       - session: []
       - deviceToken: []
-      description: The MCP endpoint of the server (streamable HTTP, stateless). Each tool call acts with the rights of the signed-in person. A tool call that starts a run answers with an event stream and sends each step and each part of the answer as an MCP progress message.
+      - packKey: []
+      description: The MCP endpoint of the server (streamable HTTP, stateless). Each tool call acts with the rights of the signed-in person. A pack access key gets only the tools of its rights; it acts as the pack, or for one listed person who is not an administrator. A tool call that starts a run answers with an event stream and sends each step and each part of the answer as an MCP progress message.
       requestBody:
         required: true
         content:
