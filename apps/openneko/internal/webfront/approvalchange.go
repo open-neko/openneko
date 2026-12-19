@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 )
 
 type changeDiff struct {
@@ -212,6 +213,28 @@ func changeRowSentence(ref, effect string, entity string, diffs []changeDiff, f 
 	return "Change " + ref + ": " + strings.Join(parts, "; ") + "."
 }
 
+func changeRestoreSentence(ref string, diffs []changeDiff, f changeFormat, when string) string {
+	text := "Restore " + ref
+	if len(diffs) == 1 {
+		if to := f.value(diffs[0].key, diffs[0].after); to != "" {
+			text = "Restore the " + diffs[0].attr + " of " + ref + " to " + to
+		}
+	} else if len(diffs) > 1 {
+		parts := make([]string, len(diffs))
+		for i, d := range diffs {
+			parts[i] = d.attr
+			if to := f.value(d.key, d.after); to != "" {
+				parts[i] += " to " + to
+			}
+		}
+		text += ": " + strings.Join(parts, "; ")
+	}
+	if when != "" {
+		text += " (changed " + when + ")"
+	}
+	return text + "."
+}
+
 func changeDoneSentence(ref string, diffs []changeDiff, f changeFormat) string {
 	if len(diffs) == 1 {
 		if to := f.value(diffs[0].key, diffs[0].after); to != "" {
@@ -262,6 +285,10 @@ func changesetFacts(payload any) (approvalFacts, bool) {
 	effect := jsStringOrEmpty(preview.vals["effect"])
 	undo := jsGet(payload, "inverse_of") != nil
 	units := asJSObj(preview.vals["units"])
+	when := ""
+	if at, err := time.Parse(time.RFC3339, jsStringOrEmpty(preview.vals["changed_at"])); err == nil {
+		when = changeTime(at, jsStringOrEmpty(preview.vals["timezone"]), time.Now())
+	}
 	f := approvalFacts{Lines: []string{}, Flags: []string{}, Plain: true}
 	var first []changeDiff
 	for i, row := range rows {
@@ -271,8 +298,14 @@ func changesetFacts(payload any) (approvalFacts, bool) {
 		if i == 0 {
 			first = diffs
 		}
-		if len(f.Lines) < factLinesMax {
-			f.Lines = append(f.Lines, changeRowSentence(ref, effect, entity, diffs, changeFormat{units, before, after}))
+		if len(f.Lines) >= factLinesMax {
+			continue
+		}
+		format := changeFormat{units, before, after}
+		if undo && effect == "" && after != nil {
+			f.Lines = append(f.Lines, changeRestoreSentence(ref, diffs, format, when))
+		} else {
+			f.Lines = append(f.Lines, changeRowSentence(ref, effect, entity, diffs, format))
 		}
 	}
 	if len(rows) > factLinesMax {

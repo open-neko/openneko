@@ -3,6 +3,7 @@ package webfront
 import (
 	"slices"
 	"testing"
+	"time"
 )
 
 func TestChangesetFactsUseBusinessWords(t *testing.T) {
@@ -21,8 +22,14 @@ func TestChangesetFactsUseBusinessWords(t *testing.T) {
 	}
 	undo := parse(`{"inverse_of":"c1","preview":{"entity_type":"product","rows":[{"entity_ref":"SKU-1","before":{"sku":"SKU-1","price":7854},"after":{"sku":"SKU-1","price":7700}}]}}`)
 	if f = buildApprovalFacts("shop.undo_changeset", undo, nil, nil); f.Headline != "Undo a product price change" ||
-		!slices.Equal(f.Lines, []string{"Change the price of SKU-1 from 7,854 to 7,700."}) {
+		!slices.Equal(f.Lines, []string{"Restore the price of SKU-1 to 7,700."}) {
 		t.Errorf("undo %+v", f)
+	}
+	undoMoney := parse(`{"inverse_of":"c1","preview":{"entity_type":"product","changed_at":"2025-03-03T20:12:00.000Z","timezone":"America/New_York",
+		"units":{"price":{"unit":"money","currency":"EUR"}},"rows":[{"entity_ref":"SKU-1","before":{"price":7854,"name":"B"},"after":{"price":7700,"name":"A"}}]}}`)
+	if f = buildApprovalFacts("shop.undo_changeset", undoMoney, nil, nil); f.Headline != "Undo a product change" || !slices.Equal(f.Lines,
+		[]string{"Restore SKU-1: price to €7,700.00; name to A (changed Mar 3, 2025 at 3:12 PM EST)."}) {
+		t.Errorf("undo with money %+v", f)
 	}
 	many := parse(`{"preview":{"entity_type":"source_item","rows":[{"entity_ref":"A","before":{"quantity":1.5,"status":true},"after":{"quantity":3,"status":false}},
 		{"entity_ref":"B","attributes":["quantity"],"data_minimized":true}]}}`)
@@ -109,6 +116,25 @@ func TestChangesetFactsShowMoneyAsMoney(t *testing.T) {
 	for _, u := range []*jsObj{units, aed} {
 		if n, bad := unmatchedAgentNumber(body, []string{"The new price is " + changeFormat{units: u}.value("price", 7979.0) + "."}); bad {
 			t.Errorf("the number guard refused the formatted amount %q", n)
+		}
+	}
+}
+
+func TestChangeTimeSaysWhenInPlainWords(t *testing.T) {
+	now := time.Date(2026, 12, 19, 15, 0, 0, 0, time.UTC)
+	for _, c := range []struct {
+		at   time.Time
+		tz   string
+		want string
+	}{
+		{time.Date(2026, 12, 19, 9, 44, 0, 0, time.UTC), "UTC", "today at 9:44 AM UTC"},
+		{time.Date(2026, 12, 19, 9, 44, 0, 0, time.UTC), "America/New_York", "today at 4:44 AM EST"},
+		{time.Date(2026, 12, 18, 23, 0, 0, 0, time.UTC), "UTC", "yesterday at 11:00 PM UTC"},
+		{time.Date(2026, 3, 2, 8, 5, 0, 0, time.UTC), "", "Mar 2 at 8:05 AM UTC"},
+		{time.Date(2025, 3, 2, 8, 5, 0, 0, time.UTC), "Nowhere/Else", "Mar 2, 2025 at 8:05 AM UTC"},
+	} {
+		if got := changeTime(c.at, c.tz, now); got != c.want {
+			t.Errorf("%s %s: %q, want %q", c.at, c.tz, got, c.want)
 		}
 	}
 }

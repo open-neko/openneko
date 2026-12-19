@@ -220,8 +220,13 @@ operation, a list body does not confirm.
 | `anyItem: {read, field}` | One item of the list `read` has the expected text in `field` |
 | `eachItem: {read, expected, keys}` | Each expected item has a match in the list `read` on all `keys` |
 
-A `changeset_undo` action takes `changeset_id` and `idempotency_key`. It finds
-the inverse operation in the pack's other changeset actions.
+A `changeset_undo` action finds the inverse operation in the pack's other
+changeset actions. It takes `changeset_id`, or `entity_ref` for the latest
+applied change of one record, or neither for the latest applied change. With
+neither, and recent changes of different records, OpenNeko lists those changes
+and asks which one to undo. It takes only changes of its own pack that the
+person may see. `idempotency_key` is optional. A change that a pack can undo
+reports so in its result.
 
 ### Handoffs
 

@@ -1562,18 +1562,30 @@ func (a *API) loadChangesetRows(ctx context.Context, changesetID string) ([]chan
 func (a *API) prepareChangesetUndo(ctx context.Context, req *actionRequestRecord, pack *installedPack) error {
 	packID, packName := pack.id, pack.name
 	originalID, _ := req.Payload.vals["changeset_id"].(string)
+	entityRef, _ := req.Payload.vals["entity_ref"].(string)
+	originalID, entityRef = strings.TrimSpace(originalID), strings.TrimSpace(entityRef)
+	if originalID != "" && !isUUID(originalID) && entityRef == "" {
+		originalID, entityRef = "", originalID
+	}
 	key, _ := req.Payload.vals["idempotency_key"].(string)
-	key = strings.TrimSpace(key)
-	if originalID == "" || utf16Len(key) < 8 {
-		return fmt.Errorf("To undo a %s change, give the change (changeset_id) and a new change key (idempotency_key).", packName)
+	if key = strings.TrimSpace(key); utf16Len(key) < 8 {
+		key = "undo-" + req.ID
+	}
+	if originalID == "" {
+		found, err := a.resolveUndoTarget(ctx, req, pack, entityRef)
+		if err != nil {
+			return err
+		}
+		originalID = found
 	}
 	var domain, summary, status, owner string
 	var risk int
 	var scope []byte
+	var changedAt time.Time
 	err := a.DB.QueryRow(ctx, `
-		select domain, summary, status, risk_class, scope, coalesce(pack_id, '')
+		select domain, summary, status, risk_class, scope, coalesce(pack_id, ''), coalesce(executed_at, updated_at)
 		  from action_changeset where id::text = $1 and org_id = $2 limit 1`, originalID, req.OrgID).
-		Scan(&domain, &summary, &status, &risk, &scope, &owner)
+		Scan(&domain, &summary, &status, &risk, &scope, &owner, &changedAt)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return err
 	}
@@ -1716,6 +1728,8 @@ func (a *API) prepareChangesetUndo(ctx context.Context, req *actionRequestRecord
 		"effect", inverseRows[0].inverse.Effect,
 		"row_count", float64(len(inverseRows)),
 		"rows", previewRows,
+		"changed_at", isoMillis(changedAt),
+		"timezone", packTimezone(pack),
 	))
 	if units := changesetUnits(inverseRows[0].inverse, pack.inputs); units != nil && !minimize {
 		asJSObj(next.vals["preview"]).set("units", units)
@@ -1801,12 +1815,12 @@ func (a *API) executeChangeset(ctx context.Context, req *actionRequestRecord) (*
 	if changesetID == "" {
 		return nil, fmt.Errorf("This %s request has no prepared change. Ask for the change again.", pack.name)
 	}
-	var requestID, status, operationID string
+	var requestID, status, operationID, inverseOf string
 	var risk int
 	err = a.DB.QueryRow(ctx, `
-		select coalesce(action_request_id::text, ''), status, operation_id, risk_class
+		select coalesce(action_request_id::text, ''), status, operation_id, risk_class, coalesce(inverse_of_id::text, '')
 		  from action_changeset where id::text = $1 and org_id = $2 limit 1`, changesetID, req.OrgID).
-		Scan(&requestID, &status, &operationID, &risk)
+		Scan(&requestID, &status, &operationID, &risk, &inverseOf)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return nil, err
 	}
@@ -2105,7 +2119,12 @@ func (a *API) executeChangeset(ctx context.Context, req *actionRequestRecord) (*
 	}
 	result.set("retry", "never")
 	if final == "applied" {
-		result.set("message", changesetDoneMessage(op, rows, def.Adapter.MinimizePreview, changesetUnits(op, pack.inputs)))
+		message := changesetDoneMessage(op, rows, def.Adapter.MinimizePreview, changesetUnits(op, pack.inputs))
+		if inverseOf == "" && op.Reversible && op.InverseOperation != "" && a.packHasUndo(ctx, req.OrgID, packID) {
+			message += " You can undo this change."
+			result.set("undo", "Ask to undo this change with the undo action of the pack and this changeset_id.")
+		}
+		result.set("message", message)
 	}
 	return &actionExecutionOutcome{
 		Status:             outcomeStatus,

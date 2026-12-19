@@ -421,6 +421,29 @@ func TestMagentoChangesetRuntime(t *testing.T) {
 		t.Fatalf("undo of another pack's change: %v", err)
 	}
 	seed(t, db, `update action_changeset set pack_id = 'magento' where id = $1::uuid`, changeset)
+	if got := text(`select e.result->>'message' from action_execution e where e.action_request_id = $1::uuid`, reqID); got != "The name of SKU-1 is now New. You can undo this change." {
+		t.Fatalf("done message: %s", got)
+	}
+	latestID, _, err := create("magento.undo_changeset", "pending_approval", `{"entity_ref":"sku-1"}`)
+	if err != nil {
+		t.Fatalf("undo of the latest change of a record: %v", err)
+	}
+	if got := text(`select c.inverse_of_id::text from action_request r join action_changeset c on c.id = (r.payload->>'changeset_id')::uuid where r.id = $1::uuid`, latestID); got != changeset {
+		t.Fatalf("the undo found %s, want %s", got, changeset)
+	}
+	var latest actionRequestOut
+	if latest, err = scanActionRequest(db.QueryRow(ctx, `select `+actionRequestColumns+` from action_request where id = $1::uuid`, latestID)); err != nil {
+		t.Fatal(err)
+	}
+	latestPayload, _ := jsParse(latest.Payload)
+	if facts := buildApprovalFacts(latest.Kind, latestPayload, nil, nil); facts.Headline != "Undo a product name change" || len(facts.Lines) != 1 ||
+		!strings.HasPrefix(facts.Lines[0], "Restore the name of SKU-1 to Old (changed today at ") {
+		t.Fatalf("undo card: %+v", facts)
+	}
+	if _, _, err := create("magento.undo_changeset", "pending_approval", `{"entity_ref":"SKU-9"}`); err == nil ||
+		err.Error() != "OpenNeko finds no applied Magento change of SKU-9 that it can undo." {
+		t.Fatalf("undo of a record with no change: %v", err)
+	}
 	undoID, _, err := create("magento.undo_changeset", "pending_approval", `{"changeset_id":"`+changeset+`","idempotency_key":"undo-rename-sku-1"}`)
 	if err != nil {
 		t.Fatalf("create undo: %v", err)
@@ -510,6 +533,14 @@ func TestMagentoChangesetRuntime(t *testing.T) {
 		t.Fatalf("bulk call: %s %s", bulkCall, bulkRole)
 	}
 
+	if _, _, err := create("magento.undo_changeset", "pending_approval", `{}`); err == nil ||
+		!strings.HasPrefix(err.Error(), "Several Magento changes can be undone. Ask which one to undo, then give its record in entity_ref: The name of SKU-2 is now Two D (changed today at ") ||
+		!strings.Contains(err.Error(), "The name of SKU-1 is now New (changed today at ") {
+		t.Fatalf("undo with no record: %v", err)
+	}
+	if _, _, err := create("magento.undo_changeset", "pending_approval", `{"changeset_id":"SKU-2"}`); err != nil {
+		t.Fatalf("undo with a record in place of the change: %v", err)
+	}
 	handoffID, _, err := create("magento.financial_handoff", "pending_approval",
 		`{"handoff_kind":"online_refund","entity_ref":"order:63","draft":{"amount":12.5},"evidence":{"reason":"damaged"}}`)
 	if err != nil {

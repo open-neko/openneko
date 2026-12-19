@@ -37,8 +37,8 @@ statuses and then read every product back. If any row drifts after preview,
 submit nothing. If reconciliation is ambiguous, report `reconcile_required`
 and never retry automatically.
 
-Undo is a new `magento.undo_changeset` request. Generate it only for an applied,
-reversible change-set and only after the current value still matches the
-recorded reconciled image.
+To undo an earlier change, call `magento.undo_changeset` with the product SKU
+in `entity_ref`. OpenNeko finds the latest applied change of that product,
+checks that its value did not change since, and prepares the undo for approval.
 
 Boundary: Never bypass `magento.manage_catalog` or `magento.undo_changeset` with SQL, raw GraphQL, raw REST, `curl`, or a terminal, and never describe a preview or bulk submission as an applied change.
