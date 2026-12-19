@@ -62,6 +62,15 @@ func (FileBackend) Load(dir string) ([]byte, error) {
 func (f FileBackend) Update(dir string, change func([]byte) ([]byte, error)) error {
 	fileMu.Lock()
 	defer fileMu.Unlock()
+	file := Path(dir)
+	if err := ownonly.Mkdir(filepath.Dir(file)); err != nil {
+		return err
+	}
+	unlock, err := lockStore(file)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	current, err := f.Load(dir)
 	if err != nil {
 		return err
@@ -70,11 +79,33 @@ func (f FileBackend) Update(dir string, change func([]byte) ([]byte, error)) err
 	if err != nil || next == nil {
 		return err
 	}
-	file := Path(dir)
-	if err := ownonly.Mkdir(filepath.Dir(file)); err != nil {
-		return err
-	}
 	return replaceFile(file, next)
+}
+
+var swept sync.Map
+
+// lockStore holds the lock file of the secrets document, so that two
+// processes never change the document at the same time. The first holder
+// in a process removes the temporary files of a writer that stopped.
+func lockStore(file string) (func(), error) {
+	if target, err := filepath.EvalSymlinks(file); err == nil {
+		file = target
+	}
+	lock, err := os.OpenFile(file+".lock", os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	if err := lockFile(lock); err != nil {
+		_ = lock.Close()
+		return nil, fmt.Errorf("lock the saved settings: %w", err)
+	}
+	if _, done := swept.LoadOrStore(file, true); !done {
+		stale, _ := filepath.Glob(filepath.Join(filepath.Dir(file), "."+StoreFilename+".*.tmp"))
+		for _, name := range stale {
+			_ = os.Remove(name)
+		}
+	}
+	return func() { _ = lock.Close() }, nil
 }
 
 // replaceFile writes body to a new file in the same folder and renames it
@@ -110,7 +141,7 @@ func replaceFile(file string, body []byte) (err error) {
 	if err = ownonly.Set(name); err != nil {
 		return err
 	}
-	if err = os.Rename(name, file); err != nil {
+	if err = renameOver(name, file); err != nil {
 		return err
 	}
 	if runtime.GOOS != "windows" {

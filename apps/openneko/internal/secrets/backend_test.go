@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"testing"
+	"time"
 )
 
 func TestFileBackendReplacesTheFileWhole(t *testing.T) {
@@ -36,8 +37,10 @@ func TestFileBackendReplacesTheFileWhole(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(entries) != 1 {
-		t.Errorf("the folder holds %d files, want only %s", len(entries), StoreFilename)
+	for _, e := range entries {
+		if e.Name() != StoreFilename && e.Name() != StoreFilename+".lock" {
+			t.Errorf("the folder holds %s", e.Name())
+		}
 	}
 	got, err := Read(dir)
 	if err != nil || got["a"]["K"] != "two" {
@@ -61,5 +64,45 @@ func TestChangeRawRefusesADamagedDocument(t *testing.T) {
 	}
 	if raw, _ := os.ReadFile(file); string(raw) != "{" {
 		t.Errorf("the damaged document changed: %q", raw)
+	}
+}
+
+func TestFileBackendWaitsForTheLockOfAnotherProcess(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("OPENNEKO_SECRET_KEY", "test-key")
+	if err := Write(Store{"a": {"K": "one"}}, dir); err != nil {
+		t.Fatal(err)
+	}
+	stale := filepath.Join(filepath.Dir(Path(dir)), "."+StoreFilename+".123.tmp")
+	if err := os.WriteFile(stale, []byte(`{"a":{"K":"leaked"}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	swept.Delete(Path(dir))
+	held, err := os.OpenFile(Path(dir)+".lock", os.O_RDWR, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := lockFile(held); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- Write(Store{"a": {"K": "two"}}, dir) }()
+	select {
+	case err := <-done:
+		t.Fatalf("the write did not wait for the lock: %v", err)
+	case <-time.After(200 * time.Millisecond):
+	}
+	_ = held.Close()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if got, err := Read(dir); err != nil || got["a"]["K"] != "two" {
+		t.Fatalf("got %v %v", got, err)
+	}
+	if _, err := os.Stat(stale); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the temporary file of a stopped writer stays: %v", err)
+	}
+	if info, err := os.Stat(Path(dir)); err != nil || runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
+		t.Errorf("mode %v %v", info, err)
 	}
 }
