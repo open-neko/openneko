@@ -265,3 +265,19 @@ func TestChangeCardReadsUnitsFromTheRecord(t *testing.T) {
 		}
 	}
 }
+
+func TestPackTableOwnershipIgnoresLetterCase(t *testing.T) {
+	existing := []any{jsObjOf("name", "Orders"), jsObjOf("name", "items", "source", "shop_db")}
+	if err := assertPackOwnsTables([]any{jsObjOf("name", "orders")}, existing, map[string]bool{}, map[string]bool{}); err == nil {
+		t.Error("a pack took a table that differs only in case")
+	}
+	if err := assertPackOwnsTables([]any{jsObjOf("name", "ORDERS")}, existing, map[string]bool{"orders": true}, nil); err != nil {
+		t.Errorf("a pack's own table: %v", err)
+	}
+	if err := assertPackOwnsTables([]any{jsObjOf("name", "Items")}, existing, map[string]bool{}, map[string]bool{"Shop_DB": true}); err != nil {
+		t.Errorf("a table of the pack's own source: %v", err)
+	}
+	if err := assertPackOwnsSources([]any{jsObjOf("name", "SHOP_DB")}, map[string]bool{"shop_db": true}, map[string]bool{}); err == nil {
+		t.Error("a pack took a source that differs only in case")
+	}
+}

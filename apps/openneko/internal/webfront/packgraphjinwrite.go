@@ -145,10 +145,19 @@ func objectNames(list []any) map[string]bool {
 	return names
 }
 
+func foldedHas(set map[string]bool, name string) bool {
+	for k, v := range set {
+		if v && strings.EqualFold(k, name) {
+			return true
+		}
+	}
+	return false
+}
+
 func assertPackOwnsSources(requested []any, current map[string]bool, owned map[string]bool) error {
 	for _, item := range requested {
 		name := jsStr(item.(*jsObj).vals["name"])
-		if name != "" && current[name] && !owned[name] {
+		if name != "" && foldedHas(current, name) && !foldedHas(owned, name) {
 			return fmt.Errorf("DeepORG source %s already exists and is not owned by this pack", name)
 		}
 	}
@@ -156,8 +165,8 @@ func assertPackOwnsSources(requested []any, current map[string]bool, owned map[s
 }
 
 // assertPackOwnsTables refuses a requested table name that an existing table
-// holds, unless the pack's earlier install made that table: its name is in
-// owned, or it reads from a source the pack owns.
+// holds in any letter case, unless the pack's earlier install made that
+// table: its name is in owned, or it reads from a source the pack owns.
 func assertPackOwnsTables(requested, existing []any, owned, ownedSources map[string]bool) error {
 	if owned == nil {
 		return nil
@@ -166,10 +175,10 @@ func assertPackOwnsTables(requested, existing []any, owned, ownedSources map[str
 		name := jsStr(item.(*jsObj).vals["name"])
 		for _, e := range existing {
 			table := e.(*jsObj)
-			if jsStr(table.vals["name"]) != name || owned[name] {
+			if !strings.EqualFold(jsStr(table.vals["name"]), name) || foldedHas(owned, name) {
 				continue
 			}
-			if source := jsStr(table.vals["source"]); source == "" || !ownedSources[source] {
+			if source := jsStr(table.vals["source"]); source == "" || !foldedHas(ownedSources, source) {
 				return fmt.Errorf("DeepORG table %s already exists and is not owned by this pack", name)
 			}
 		}
