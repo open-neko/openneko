@@ -73,6 +73,9 @@ You can place the runner and the data role in two ways:
 | `OPENNEKO_GRAPHJIN_CONFIG` | The config file path in the DeepORG folder. |
 | `OPENNEKO_DATA_SECRET` | The secret that web and the data service share. Set it when serve runs in another container. Secret. |
 | `OPENNEKO_INSTALL_KIND` | How the install was made: `gcp-marketplace`, `aws-marketplace` or `azure-marketplace`. The update notice shows the update steps of that kind. The templates in `deploy/` set it. |
+| `OPENNEKO_UPDATE_CHECK` | `off` stops the daily check for a new release. Empty keeps the check. |
+| `OPENNEKO_UPDATE_FEED` | Optional. Another release feed, such as a private mirror. Empty uses the public releases. |
+| `OPENNEKO_PACK_KEY_RATE_PER_MINUTE` | Optional. The requests that one pack service key may send in a minute (default 60). |
 | Model provider keys | Web only. |
 
 ### Runner service (`openneko runner`)

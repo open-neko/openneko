@@ -184,11 +184,16 @@ func TestWebReadsIsComplete(t *testing.T) {
 		"HARNESS_MODEL_API_KEY":              "agent runner",
 		"HARNESS_FALLBACK_API_KEY":           "agent runner",
 		"HARNESS_EMBEDDING_API_KEY":          "agent runner",
+		"GJ_SECRETS_KEYSTORE_KEY":            "the DeepORG import commands; serve gets it on stdin",
+		"OPENNEKO_SECRETS_ON_STDIN":          "the start command sets it",
+		"OPENNEKO_SERVE_CREDENTIALS":         "serve; the start command sets it",
 	}
 	envName := regexp.MustCompile(`^[A-Z][A-Z0-9_]{2,}$`)
 	readers := map[string]bool{"behaviorLimit": true, "readLimitInt": true, "assetsRoot": true, "runtimeDir": true, "Get": true, "suppliedSecret": true}
 	fset := token.NewFileSet()
 	found := map[string]string{}
+	files := map[string]*ast.File{}
+	consts := map[string]string{}
 	err := filepath.WalkDir("..", func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") || strings.Contains(path, "testdata") {
 			return err
@@ -196,6 +201,55 @@ func TestWebReadsIsComplete(t *testing.T) {
 		f, err := parser.ParseFile(fset, path, nil, 0)
 		if err != nil {
 			return err
+		}
+		files[path] = f
+		for _, decl := range f.Decls {
+			gen, ok := decl.(*ast.GenDecl)
+			if !ok || gen.Tok != token.CONST {
+				continue
+			}
+			for _, spec := range gen.Specs {
+				vs := spec.(*ast.ValueSpec)
+				for i, name := range vs.Names {
+					if i < len(vs.Values) {
+						if lit, ok := vs.Values[i].(*ast.BasicLit); ok && lit.Kind == token.STRING {
+							consts[f.Name.Name+"."+name.Name], _ = strconv.Unquote(lit.Value)
+						}
+					}
+				}
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range files {
+		var value func(ast.Expr) (string, bool)
+		value = func(e ast.Expr) (string, bool) {
+			switch e := e.(type) {
+			case *ast.BasicLit:
+				if e.Kind != token.STRING {
+					return "", false
+				}
+				v, err := strconv.Unquote(e.Value)
+				return v, err == nil
+			case *ast.Ident:
+				v, ok := consts[f.Name.Name+"."+e.Name]
+				return v, ok
+			case *ast.SelectorExpr:
+				if pkg, ok := e.X.(*ast.Ident); ok {
+					v, ok := consts[pkg.Name+"."+e.Sel.Name]
+					return v, ok
+				}
+			case *ast.BinaryExpr:
+				if e.Op == token.ADD {
+					x, okX := value(e.X)
+					y, okY := value(e.Y)
+					return x + y, okX && okY
+				}
+			}
+			return "", false
 		}
 		ast.Inspect(f, func(n ast.Node) bool {
 			call, ok := n.(*ast.CallExpr)
@@ -209,20 +263,15 @@ func TestWebReadsIsComplete(t *testing.T) {
 			case *ast.SelectorExpr:
 				name = fn.Sel.Name
 			}
-			lit, ok := call.Args[0].(*ast.BasicLit)
-			if !ok || lit.Kind != token.STRING || name == "Setenv" || name == "Unsetenv" || !(readers[name] || strings.Contains(strings.ToLower(name), "env")) {
+			v, ok := value(call.Args[0])
+			if !ok || name == "Setenv" || name == "Unsetenv" || !(readers[name] || strings.Contains(strings.ToLower(name), "env")) {
 				return true
 			}
-			v, _ := strconv.Unquote(lit.Value)
 			if envName.MatchString(v) && secretenv.SecretName(v) && !strings.HasPrefix(v, "OPENNEKO_TEST_") {
-				found[v] = fset.Position(lit.Pos()).String()
+				found[v] = fset.Position(call.Args[0].Pos()).String()
 			}
 			return true
 		})
-		return nil
-	})
-	if err != nil {
-		t.Fatal(err)
 	}
 	if len(found) < 10 {
 		t.Fatalf("the scan found %d secret-named variables: %v", len(found), found)
@@ -235,6 +284,44 @@ func TestWebReadsIsComplete(t *testing.T) {
 	for v := range webReads {
 		if _, ok := found[v]; !ok && !strings.HasSuffix(v, "_FILE") && !strings.HasSuffix(v, "_COMMAND") && v != "OPENNEKO_AGENT_MODEL_KEY_ENV" {
 			t.Errorf("webReads holds %s, which no code reads", v)
+		}
+	}
+}
+
+func TestTheServerlessSecretsReachOnlyTheirReaders(t *testing.T) {
+	env := []string{"OPENNEKO_RUNNER_SECRET=rs", "OPENNEKO_DATA_SECRET=ds", "OPENNEKO_STATE_BUCKET_KEY_ID=bk", "OPENNEKO_STATE_BUCKET_SECRET=bs",
+		"OPENNEKO_STATE_STORE=shared", "OPENNEKO_STATE_BUCKET=s3://b/state", "OPENNEKO_RUNNER_URL=https://runner.internal"}
+	procs := Procs(Layout{Root: "/srv/on"}, Options{Exe: "x", Env: env})
+	var serveHanded, webHanded map[string]string
+	if err := json.Unmarshal(procs[0].Stdin, &serveHanded); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(procs[1].Stdin, &webHanded); err != nil {
+		t.Fatal(err)
+	}
+	serve, web := envMap(procs[0].Env), envMap(procs[1].Env)
+	for _, name := range []string{"OPENNEKO_RUNNER_SECRET", "OPENNEKO_DATA_SECRET", "OPENNEKO_STATE_BUCKET_KEY_ID", "OPENNEKO_STATE_BUCKET_SECRET"} {
+		if _, ok := web[name]; ok {
+			t.Errorf("web holds %s in its environment", name)
+		}
+		if _, ok := serve[name]; ok {
+			t.Errorf("serve holds %s in its environment", name)
+		}
+		if webHanded[name] == "" {
+			t.Errorf("web's stdin lost %s", name)
+		}
+	}
+	for _, name := range []string{"OPENNEKO_DATA_SECRET", "OPENNEKO_STATE_BUCKET_KEY_ID", "OPENNEKO_STATE_BUCKET_SECRET"} {
+		if serveHanded[name] == "" {
+			t.Errorf("serve's stdin lost %s", name)
+		}
+	}
+	if _, ok := serveHanded["OPENNEKO_RUNNER_SECRET"]; ok {
+		t.Error("serve gets the runner secret")
+	}
+	for _, name := range []string{"OPENNEKO_STATE_STORE", "OPENNEKO_STATE_BUCKET", "OPENNEKO_RUNNER_URL"} {
+		if web[name] == "" {
+			t.Errorf("web lost %s", name)
 		}
 	}
 }
