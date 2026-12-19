@@ -1,0 +1,35 @@
+title: Bike rentals
+description: Choose what OpenNeko may change in the booking system, and see what it changed.
+
+shortcuts:
+  title: Use your bike rentals pack
+  items:
+    - {place: chat, title: Ask about rentals, text: Open a chat and ask which bikes are due back today.}
+    - {place: actions, title: Review proposed changes, text: Approve or reject a day-rate change that OpenNeko prepared.}
+
+cards:
+  - title: Change access
+    description: Each change waits for approval unless an area allows routine changes to run automatically.
+    sections:
+      - kind: domainControls
+        eligible: Routine day-rate changes in this area can run automatically.
+        approvalOnly: An administrator approves every change in this area.
+        automatic: Routine changes run automatically
+        approval: Every change waits for approval
+        autoLabel: Allow routine changes to run automatically
+        summary: Up to {maxRowsPerChangeset} bikes per change.
+        caps:
+          - {key: maxRowsPerChangeset, label: Bikes per change}
+          - {key: maxRateDeltaPercent, label: Rate change before approval (%), domains: [rates]}
+      - kind: notice
+        title: What OpenNeko will not do
+        text: OpenNeko never pays out a refund. It prepares the evidence, and a person finishes the refund in the booking system.
+      - kind: activity
+        title: Recent activity
+        empty: No changes yet.
+        limit: 8
+  - title: Health
+    sections:
+      - kind: checks
+        items:
+          changes: {label: Booking system changes, readyStatus: Changes available, notReadyStatus: View only}

@@ -1,0 +1,11 @@
+sources:
+  - key: source.mysystem
+    name: mysystem
+    kind: api
+    base_url: "{{mysystem.base_url}}"
+    openapi: graphjin/specs/mysystem.yaml
+    operations:
+      listItems: { expose_top_level: true }
+    auth:
+      type: bearer
+      token: "{{secret.mysystem.api_token}}"

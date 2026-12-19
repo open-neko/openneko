@@ -1,0 +1,38 @@
+key: action.add_booking_note
+targetRef: bike-rentals.add_booking_note
+kind: bike_rentals.add_booking_note
+description: Add a short note to one booking, for example to record a late return.
+label: Add a booking note
+bodyChecks:
+  - check: textLimit
+    field: text
+    max: 1000
+    label: note
+    owner: booking
+readiness:
+  capability: operator
+  unavailableReasons: [token_missing]
+inputSchema:
+  type: object
+  additionalProperties: false
+  required: [operation, path, body]
+  properties:
+    operation: { type: string, enum: [add_note] }
+    path: { type: object }
+    body: { type: object }
+example:
+  operation: add_note
+  path: { bookingId: BK-1042 }
+  body: { text: The bike came back two hours late. }
+adapter:
+  kind: graphjin_api_operation
+  source: rentals
+  spec: rentals
+  operations:
+    add_note:
+      operationId: addBookingNote
+      mutationRoot: rentals_add_booking_note
+      reversible: false
+      idempotencyHeader: Idempotency-Key
+  ambiguousOutcome: reconcile_required
+  retry: never

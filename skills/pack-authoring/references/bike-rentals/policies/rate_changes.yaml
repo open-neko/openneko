@@ -1,0 +1,13 @@
+key: policy.rate_changes
+targetRef: bike-rentals.policy.rate_changes
+name: Bike rental changes
+description: A person approves each day-rate change, each undo and each booking note.
+appliesToKinds: [bike_rentals.change_day_rates, bike_rentals.undo_change, bike_rentals.add_booking_note]
+appliesToScopes: [external]
+mode: ask
+approverRole: admin
+priority: 10
+enabled: true
+allowedTargets: {}
+limits:
+  retry: never

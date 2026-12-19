@@ -1,0 +1,23 @@
+sources:
+  - key: source.rentals
+    name: rentals
+    kind: api
+    base_url: "{{rentals.base_url}}"
+    openapi: graphjin/specs/rentals.yaml
+    operations:
+      listBikes: { expose_top_level: true }
+      getBike: { expose_top_level: true }
+      listBookings: { expose_top_level: true }
+    auth:
+      type: bearer
+      token: "{{secret.rentals.api_token}}"
+    read_only: false
+    capabilities: { api.read: true, api.write: true, api.delete: false }
+    executor:
+      root_prefix: rentals_
+      roles:
+        - name: rentals_routine_executor
+          comment: Runs routine changes within the caps
+          classes: [2]
+        - name: rentals_approved_executor
+          comment: Runs changes after a person approves them

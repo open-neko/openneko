@@ -1,0 +1,27 @@
+probes:
+  - id: rentals-reachable
+    source: rentals
+    http:
+      path: /bikes?limit=1
+      auth: true
+    messages:
+      status: "The booking system answered with HTTP {{status}}. Check the address and the API token."
+
+gates:
+  - name: operator
+    source: rentals
+    parts:
+      - name: rates
+        path: /bikes?limit=1
+    missingAuth: token_missing
+    readyStatus: [2xx]
+    reasons: {"401": token_invalid, "403": token_invalid}
+    otherwise: token_invalid
+    unreachable: token_invalid
+    overall: [token_invalid]
+    check: changes
+    messages:
+      ready: Day-rate changes are available.
+      token_missing: View only. Add the booking system API token to allow day-rate changes.
+      token_invalid: View only, because the booking system refused the API token.
+      unknown: OpenNeko could not check the booking system.

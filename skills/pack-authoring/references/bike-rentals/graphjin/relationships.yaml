@@ -1,0 +1,4 @@
+key: relationships.rentals
+targetRef: rentals
+source: rentals
+relationships: []

@@ -1,0 +1,21 @@
+key: action.refund_handoff
+targetRef: bike-rentals.refund_handoff
+kind: bike_rentals.refund_handoff
+description: Prepare the evidence for a booking refund. A person finishes the refund in the booking system.
+domain: rates
+readiness:
+  capability: operator
+  domain: rates
+  unavailableReasons: [token_missing]
+inputSchema:
+  type: object
+  additionalProperties: false
+  required: [handoff_kind, entity_ref, draft, evidence]
+  properties:
+    handoff_kind: { type: string, enum: [booking_refund] }
+    entity_ref: { type: string, minLength: 1, maxLength: 255 }
+    draft: { type: object }
+    evidence: { type: object }
+adapter:
+  kind: handoff
+  handoffKinds: [booking_refund]
