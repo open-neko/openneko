@@ -15,6 +15,7 @@ import (
 	"github.com/open-neko/neko/apps/openneko/internal/compose"
 	"github.com/open-neko/neko/apps/openneko/internal/config"
 	"github.com/open-neko/neko/apps/openneko/internal/db"
+	"github.com/open-neko/neko/apps/openneko/internal/secretenv"
 	"github.com/open-neko/neko/apps/openneko/internal/webfront"
 )
 
@@ -52,16 +53,36 @@ func webGate(secretsDir string, pool *pgxpool.Pool, reachable, demo, inContainer
 }
 
 // webAccessNote is the start line that tells who can open web, or "".
-func webAccessNote(reachable, demo, live bool, setupKey string) string {
+func webAccessNote(reachable, demo, live bool) string {
 	switch {
 	case reachable || live:
 		return ""
 	case demo:
 		return "openneko web: WARNING: this demo is open to anyone who can reach its address, and each visitor acts as the administrator."
-	case setupKey == "":
-		return "openneko web: OpenNeko refuses requests from other computers until you set a setup key or turn on sign-in."
 	}
-	return ""
+	return "openneko web: until sign-in is on, people on other computers need the setup key. Run `openneko setup-key` on this computer to see it."
+}
+
+func newSetupKeyCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "setup-key",
+		Short: "Show the setup key that lets people on other computers open OpenNeko until sign-in is on",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if code, proxied := MaybeProxyToWeb(cmd); proxied {
+				return WithExit(code, nil)
+			}
+			key := strings.TrimSpace(secretenv.Get(webfront.SetupKeyEnv))
+			if key == "" {
+				var err error
+				if key, err = webfront.LocalSetupKey(config.Dir("")); err != nil {
+					return err
+				}
+			}
+			_, err := fmt.Fprintln(cmd.OutOrStdout(), key)
+			return err
+		},
+	}
 }
 
 func signInLive(ctx context.Context, pool *pgxpool.Pool) bool {

@@ -101,6 +101,10 @@ type AuthStatus struct {
 	// live provider once. Until then, the setup key still opens a
 	// reachable install.
 	AdminSignedIn bool
+	// SavedURLReach is true when the public URL that an admin saved names a
+	// host that other computers can open. A proxy can then make each visitor
+	// look local.
+	SavedURLReach bool
 	// SignInStamp changes with each change of the sign-in settings.
 	SignInStamp string
 }

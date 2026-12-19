@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -211,24 +212,40 @@ func TestWebReachableFollowsThePublicAddress(t *testing.T) {
 }
 
 func TestWebAccessNote(t *testing.T) {
-	if got := webAccessNote(false, true, false, ""); !strings.Contains(got, "open to anyone") || !strings.Contains(got, "administrator") {
+	if got := webAccessNote(false, true, false); !strings.Contains(got, "open to anyone") || !strings.Contains(got, "administrator") {
 		t.Errorf("open demo: %q", got)
 	}
-	if got := webAccessNote(false, false, false, ""); !strings.Contains(got, "refuses requests from other computers") {
-		t.Errorf("laptop with no key: %q", got)
+	if got := webAccessNote(false, false, false); !strings.Contains(got, "openneko setup-key") {
+		t.Errorf("laptop: %q", got)
 	}
-	for _, c := range []struct {
-		reachable, demo, live bool
-		key                   string
-	}{
-		{reachable: true},
-		{live: true},
-		{demo: true, live: true},
-		{key: "kx7Qp2mV9sLw4Rt8Yb3Nc6Hd1Fg5Jz0Ae"},
-	} {
-		if got := webAccessNote(c.reachable, c.demo, c.live, c.key); got != "" {
-			t.Errorf("%+v: %q", c, got)
+	for _, c := range [][3]bool{{true, false, false}, {false, false, true}, {false, true, true}} {
+		if got := webAccessNote(c[0], c[1], c[2]); got != "" {
+			t.Errorf("%v: %q", c, got)
 		}
+	}
+}
+
+func TestSetupKeyCommand(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	run := func() string {
+		root := NewRoot()
+		var out bytes.Buffer
+		root.SetOut(&out)
+		root.SetErr(&out)
+		root.SetArgs([]string{"--local", "setup-key"})
+		if err := root.Execute(); err != nil {
+			t.Fatal(err)
+		}
+		return strings.TrimSpace(out.String())
+	}
+	t.Setenv(webfront.SetupKeyEnv, "")
+	made := run()
+	if len(made) < 48 || run() != made {
+		t.Fatalf("the made key: %d", len(made))
+	}
+	t.Setenv(webfront.SetupKeyEnv, "kx7Qp2mV9sLw4Rt8Yb3Nc6Hd1Fg5Jz0Ae")
+	if got := run(); got != "kx7Qp2mV9sLw4Rt8Yb3Nc6Hd1Fg5Jz0Ae" {
+		t.Fatalf("the configured key does not win: %d", len(got))
 	}
 }
 

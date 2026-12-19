@@ -153,6 +153,17 @@ func (a *API) now() time.Time {
 // storedPublicURL returns the public URL that an admin saved, or "" when
 // none is saved.
 func storedPublicURL(ctx context.Context, db *pgxpool.Pool) (string, error) {
+	saved, err := savedPublicURL(ctx, db)
+	if err != nil || saved == "" {
+		return "", err
+	}
+	if normalized, ok := normalizePublicURL(saved); ok {
+		return normalized, nil
+	}
+	return "", nil
+}
+
+func savedPublicURL(ctx context.Context, db *pgxpool.Pool) (string, error) {
 	if db == nil {
 		return "", nil
 	}
@@ -161,19 +172,20 @@ func storedPublicURL(ctx context.Context, db *pgxpool.Pool) (string, error) {
 		select config->>'url' from llm_provider_config
 		where org_id = (select id from organization order by created_at, id limit 1)
 		  and scope = $1`, publicURLScope).Scan(&saved)
-	if errors.Is(err, pgx.ErrNoRows) {
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && saved == nil) {
 		return "", nil
 	}
 	if err != nil {
 		return "", err
 	}
-	if saved == nil {
-		return "", nil
-	}
-	if normalized, ok := normalizePublicURL(*saved); ok {
-		return normalized, nil
-	}
-	return "", nil
+	return *saved, nil
+}
+
+// savedURLReach is true when the public URL that an admin saved names a host
+// that other computers can open. A read that fails counts as reachable.
+func savedURLReach(ctx context.Context, db *pgxpool.Pool) bool {
+	saved, err := savedPublicURL(ctx, db)
+	return err != nil || ReachableURL(saved)
 }
 
 func (g *Gate) publicURL(ctx context.Context) (string, error) {
@@ -203,6 +215,7 @@ func (g *Gate) fetchProvider(ctx context.Context) (AuthStatus, error) {
 	if err != nil {
 		return status, err
 	}
+	status.SavedURLReach = savedURLReach(ctx, g.DB)
 	return g.recordLive(store, status), nil
 }
 

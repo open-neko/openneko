@@ -20,6 +20,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/open-neko/neko/apps/openneko/internal/secrets"
 )
 
 const (
@@ -36,7 +38,7 @@ const (
 const SetupWrongDelay = time.Second
 
 const (
-	setupKeyAsk         = "Enter the setup key to open OpenNeko."
+	setupKeyAsk         = "Enter the setup key to open OpenNeko. On the computer that runs OpenNeko, the command openneko setup-key shows it."
 	setupKeyMissing     = "This OpenNeko waits for its owner to finish the setup with a setup key."
 	setupKeyWrongCode   = "wrong"
 	setupKeyMissingCode = "missing"
@@ -73,6 +75,32 @@ func ReachableURL(raw string) bool {
 func loopbackURL(normalized string) bool {
 	u, err := url.Parse(normalized)
 	return err == nil && LoopbackHost(u.Hostname())
+}
+
+const (
+	localSetupKeySection = "install.setup"
+	localSetupKeyName    = "SETUP_KEY"
+)
+
+// LocalSetupKey returns the setup key that this install made for itself in
+// its local secret store, and makes one the first time.
+func LocalSetupKey(dir string) (string, error) {
+	var key string
+	err := secrets.Change(dir, func(store secrets.Store) (secrets.Store, error) {
+		if key = store[localSetupKeySection][localSetupKeyName]; len(key) >= SetupKeyMinLength {
+			return nil, nil
+		}
+		made, err := randomURL(36)
+		if err != nil {
+			return nil, err
+		}
+		key = made
+		return secrets.Set(store, localSetupKeySection, localSetupKeyName, key)
+	})
+	if err != nil {
+		return "", err
+	}
+	return key, nil
 }
 
 // DemoStack is true for the demo of `openneko start --mode demo`. The demo
@@ -287,12 +315,6 @@ func (g *Gate) allowSetup(w http.ResponseWriter, r *http.Request, isAPI bool) bo
 	if g.SetupKey == "" {
 		message = setupKeyMissing
 	}
-	if g.SetupKey == "" && !isAPI {
-		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-		w.WriteHeader(http.StatusForbidden)
-		_, _ = w.Write([]byte(message + "\n"))
-		return false
-	}
 	if isAPI || (r.Method != http.MethodGet && r.Method != http.MethodHead) {
 		writeJSON(w, http.StatusUnauthorized, message)
 		return false
@@ -305,7 +327,8 @@ func (g *Gate) allowSetup(w http.ResponseWriter, r *http.Request, isAPI bool) bo
 	return false
 }
 
-var forwardHeaders = []string{"Forwarded", "X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto", "X-Real-Ip"}
+var forwardHeaders = []string{"Forwarded", "X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto", "X-Real-Ip",
+	"Via", "Cf-Connecting-Ip", "True-Client-Ip", "X-Client-Ip", "X-Forwarded-Server", "Fly-Client-Ip"}
 
 // localRequest is true for a request that this computer sends straight to
 // web: from a loopback address or the local socket, to a loopback host, with
@@ -337,9 +360,12 @@ func (g *Gate) localRequest(r *http.Request) bool {
 
 // fromOtherComputer is true when the request needs the setup key or sign-in:
 // other computers reach the whole install, or this request does not come
-// from this computer.
+// from this computer, or a saved public URL lets a proxy in.
 func (g *Gate) fromOtherComputer(r *http.Request) bool {
-	return g.Exposed || (g.CheckRequests && !g.localRequest(r))
+	if g.Exposed {
+		return true
+	}
+	return g.CheckRequests && (!g.localRequest(r) || g.Status(r.Context()).SavedURLReach)
 }
 
 func (g *Gate) reachableStatus(r *http.Request) (AuthStatus, bool) {

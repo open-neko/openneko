@@ -26,7 +26,10 @@ function SetupKeyBody() {
       <div className="entry-section-head">
         <p className="entry-section-kicker">First setup</p>
         <h2>Enter the setup key</h2>
-        <p>Enter the setup key from the place where you installed OpenNeko. Then turn on sign-in to finish setup.</p>
+        <p>
+          Enter the setup key. On the computer that runs OpenNeko, the command <code>openneko setup-key</code> shows it.
+          On a cloud install, the key is in your secret store. Then turn on sign-in to finish setup.
+        </p>
       </div>
 
       {error ? (

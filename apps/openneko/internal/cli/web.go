@@ -176,15 +176,20 @@ with exit code 0, so its supervisor starts it again.`,
 				return err
 			}
 			demo := webfront.DemoStack()
-			reachable := webReachable(listen, inContainer, os.Getenv(webPublishedAddressEnv), os.Getenv("OPENNEKO_PUBLIC_URL"), os.Getenv("OPENNEKO_APP_URL"), demo)
+			reachable := webReachable(listen, inContainer, os.Getenv(webPublishedAddressEnv), os.Getenv("OPENNEKO_PUBLIC_URL"), os.Getenv("OPENNEKO_APP_URL"), demo) || shared != nil
 			setupKey, err := webfront.CheckSetupKey(reachable, status, strings.TrimSpace(secretenv.Get(webfront.SetupKeyEnv)))
 			if err != nil {
 				return err
 			}
+			if !reachable && !demo && setupKey == "" {
+				if setupKey, err = webfront.LocalSetupKey(config.Dir("")); err != nil {
+					return fmt.Errorf("make the setup key of this install: %w", err)
+				}
+			}
 			if note != "" {
 				fmt.Fprintln(cmd.ErrOrStderr(), note)
 			}
-			if access := webAccessNote(reachable, demo, live, setupKey); access != "" {
+			if access := webAccessNote(reachable, demo, live); access != "" {
 				fmt.Fprintln(cmd.ErrOrStderr(), access)
 			}
 			ln, err := net.Listen("tcp", listen)
