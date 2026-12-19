@@ -150,39 +150,48 @@ func (a *API) now() time.Time {
 	return time.Now()
 }
 
-func storedPublicURL(ctx context.Context, db *pgxpool.Pool) string {
+// storedPublicURL returns the public URL that an admin saved, or "" when
+// none is saved.
+func storedPublicURL(ctx context.Context, db *pgxpool.Pool) (string, error) {
 	if db == nil {
-		return ""
+		return "", nil
 	}
 	var saved *string
 	err := db.QueryRow(ctx, `
 		select config->>'url' from llm_provider_config
 		where org_id = (select id from organization order by created_at, id limit 1)
 		  and scope = $1`, publicURLScope).Scan(&saved)
-	if err != nil || saved == nil {
-		return ""
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	if saved == nil {
+		return "", nil
 	}
 	if normalized, ok := normalizePublicURL(*saved); ok {
-		return normalized
+		return normalized, nil
 	}
-	return ""
+	return "", nil
 }
 
-func (g *Gate) publicURL(ctx context.Context) string {
+func (g *Gate) publicURL(ctx context.Context) (string, error) {
 	if g == nil {
-		return ""
+		return "", nil
 	}
-	if saved := storedPublicURL(ctx, g.DB); saved != "" {
-		return saved
+	saved, err := storedPublicURL(ctx, g.DB)
+	if err != nil || saved != "" {
+		return saved, err
 	}
 	configured := g.PublicURL
 	if configured == "" {
 		configured = os.Getenv("OPENNEKO_PUBLIC_URL")
 	}
 	if normalized, ok := normalizePublicURL(configured); ok {
-		return normalized
+		return normalized, nil
 	}
-	return ""
+	return "", nil
 }
 
 func (g *Gate) fetchStatus(ctx context.Context) (AuthStatus, error) {
@@ -215,7 +224,11 @@ func (g *Gate) fetchStatus(ctx context.Context) (AuthStatus, error) {
 		}
 	}
 	if id == magicLinkPlugin {
-		if g.publicURL(ctx) != "" {
+		public, err := g.publicURL(ctx)
+		if err != nil {
+			return AuthStatus{}, err
+		}
+		if public != "" {
 			configuredEnv = append(configuredEnv, "OPENNEKO_PUBLIC_URL")
 		} else {
 			missingEnv = append(missingEnv, "OPENNEKO_PUBLIC_URL")

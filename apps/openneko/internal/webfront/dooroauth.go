@@ -50,7 +50,7 @@ var (
 
 // requestBaseURL is the address that outside callers use for this install.
 func requestBaseURL(ctx context.Context, db *pgxpool.Pool, configured string, r *http.Request) string {
-	if saved := storedPublicURL(ctx, db); saved != "" {
+	if saved, _ := storedPublicURL(ctx, db); saved != "" {
 		return saved
 	}
 	if configured == "" {

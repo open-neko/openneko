@@ -705,7 +705,7 @@ func (a *API) configuredPublicURL() string {
 }
 
 func (a *API) publicURL(ctx context.Context) string {
-	if saved := storedPublicURL(ctx, a.DB); saved != "" {
+	if saved, _ := storedPublicURL(ctx, a.DB); saved != "" {
 		return saved
 	}
 	if normalized, ok := normalizePublicURL(a.configuredPublicURL()); ok {
