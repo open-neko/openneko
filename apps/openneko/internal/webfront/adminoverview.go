@@ -61,7 +61,7 @@ func (a *API) adminOverview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if source != nil {
-		o.DataReady = len(dataSourceDraft{source.graphqlURL, source.mcpURL, source.label}.problems()) == 0
+		o.DataReady = len(dataSourceDraft{graphqlURL: source.graphqlURL, mcpURL: source.mcpURL, label: source.label}.problems()) == 0
 	}
 	if o.PrimaryReady, err = llm.SetupComplete(ctx, a.DB, a.SecretsDir, act.OrgID); err != nil {
 		a.fail(w, r, err)
