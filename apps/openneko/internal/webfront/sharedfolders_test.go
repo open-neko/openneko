@@ -7,8 +7,9 @@ import (
 
 type countedFolders struct{ pulls, kicks int }
 
-func (c *countedFolders) Pull(context.Context) error { c.pulls++; return nil }
-func (c *countedFolders) Kick()                      { c.kicks++ }
+func (c *countedFolders) Pull(context.Context) error         { c.pulls++; return nil }
+func (c *countedFolders) Kick()                              { c.kicks++ }
+func (c *countedFolders) Clean(context.Context) (int, error) { return 0, nil }
 
 func TestSharedFoldersAreUsedOnlyWhenSet(t *testing.T) {
 	laptop := &API{}

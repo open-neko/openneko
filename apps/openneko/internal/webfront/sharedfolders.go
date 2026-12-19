@@ -7,10 +7,12 @@ import (
 )
 
 // SharedFolders keeps the agent folder of this copy of web in step with the
-// other copies: Pull gets their changes, Kick sends this copy's changes soon.
+// other copies: Pull gets their changes, Kick sends this copy's changes soon,
+// and Clean removes old content that no file names from the bucket.
 type SharedFolders interface {
 	Pull(ctx context.Context) error
 	Kick()
+	Clean(ctx context.Context) (int, error)
 }
 
 const sharedPullWait = 10 * time.Second

@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -18,9 +19,12 @@ import (
 )
 
 const (
-	leaseCheck     = 10 * time.Second
-	stateSyncEvery = 5 * time.Second
-	stateLastPush  = 1500 * time.Millisecond
+	stateCleanEvery = time.Hour
+	stateCleanGrace = 24 * time.Hour
+	stateCleanLimit = 1000
+	leaseCheck      = 10 * time.Second
+	stateSyncEvery  = 5 * time.Second
+	stateLastPush   = 1500 * time.Millisecond
 )
 
 // stateFolders are the local folders that the shared stores keep: the agent
@@ -39,6 +43,9 @@ type sharedState struct {
 	store *statestore.Shared
 	kick  chan struct{}
 	done  chan struct{}
+
+	cleanMu   sync.Mutex
+	lastClean time.Time
 }
 
 // startSharedState does nothing on a laptop. In shared mode it makes the
@@ -96,6 +103,19 @@ func (s *sharedState) Kick() {
 	case s.kick <- struct{}{}:
 	default:
 	}
+}
+
+// Clean removes old bucket content that no file names, at most once an
+// hour on each copy.
+func (s *sharedState) Clean(ctx context.Context) (int, error) {
+	s.cleanMu.Lock()
+	if time.Since(s.lastClean) < stateCleanEvery {
+		s.cleanMu.Unlock()
+		return 0, nil
+	}
+	s.lastClean = time.Now()
+	s.cleanMu.Unlock()
+	return s.store.Folders.Clean(ctx, stateCleanGrace, stateCleanLimit)
 }
 
 // leadLoops runs the loops on one copy of web at a time. The copy that holds

@@ -52,13 +52,14 @@ type TickSweep struct {
 	StaleRuns      int      `json:"staleRuns"`
 	OAuthRefreshed int      `json:"oauthRefreshed"`
 	InboundPruned  int64    `json:"inboundPruned"`
+	BucketRemoved  int      `json:"bucketRemoved,omitempty"`
 	Errors         []string `json:"errors,omitempty"`
 }
 
 // TickSweeps does once the timed work that web does on its own timers when
 // no outside scheduler calls it: the stale-run sweep, the pack OAuth
-// refresh, the retry and prune of inbound channel messages, and the daily
-// update check. A lock in the database lets one tick at a time do them;
+// refresh, the retry and prune of inbound channel messages, the clean-up of
+// the shared bucket, and the daily update check. A lock in the database lets one tick at a time do them;
 // another tick skips them.
 func (a *API) TickSweeps(ctx context.Context, now time.Time) (TickSweep, error) {
 	var out TickSweep
@@ -93,6 +94,11 @@ func (a *API) TickSweeps(ctx context.Context, now time.Time) (TickSweep, error) 
 	a.retryPendingInbound(ctx)
 	if out.InboundPruned, err = a.pruneInboundDedup(ctx, now); err != nil {
 		fail("inbound prune", err)
+	}
+	if a.Shared != nil {
+		if out.BucketRemoved, err = a.Shared.Clean(ctx); err != nil {
+			fail("shared bucket clean-up", err)
+		}
 	}
 	if err := a.recordTick(ctx, now); err != nil {
 		fail("tick record", err)

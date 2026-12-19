@@ -310,8 +310,16 @@ func (f *Folders) push(ctx context.Context, fo Folder) (Moved, error) {
 		return Moved{}, nil
 	}
 	err = pgx.BeginFunc(ctx, f.Pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `select pg_advisory_xact_lock_shared(hashtextextended($1, 0))`, cleanLockKey); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(ctx, `select pg_advisory_xact_lock(hashtextextended($1, 0))`, "openneko.state_file:"+fo.Name); err != nil {
 			return err
+		}
+		for _, c := range changed {
+			if _, err := f.Store.Stat(ctx, blobKey(c.m.sum)); err != nil {
+				return fmt.Errorf("%s: the bucket lost the content before the send ended; the next send tries again: %w", c.rel, err)
+			}
 		}
 		for _, c := range changed {
 			if _, err := tx.Exec(ctx, `insert into state_file (folder, path, sha256, size, mode, deleted, seq)

@@ -130,7 +130,18 @@ func TestTickSweepsSkipWhileAnotherTickHoldsThem(t *testing.T) {
 	if got, err := a.TickSweeps(ctx, time.Now()); err != nil || !got.Ran {
 		t.Fatalf("a tick alone = %+v, %v; want ran", got, err)
 	}
+	a.Shared = &cleaningFolders{removed: 3}
+	if got, err := a.TickSweeps(ctx, time.Now()); err != nil || got.BucketRemoved != 3 {
+		t.Fatalf("a tick of a shared install = %+v, %v; want the bucket clean-up", got, err)
+	}
 }
+
+type cleaningFolders struct {
+	countedFolders
+	removed int
+}
+
+func (c *cleaningFolders) Clean(context.Context) (int, error) { return c.removed, nil }
 
 func TestReady(t *testing.T) {
 	db := testpg.Migrated(t)
