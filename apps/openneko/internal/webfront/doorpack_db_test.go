@@ -226,6 +226,12 @@ func TestPackServiceDoor(t *testing.T) {
 		if lines := formatTranscript([]promptMessage{{Role: "service", Content: messages[i].Content}}); !strings.HasPrefix(lines, "1. Service: A message from") {
 			t.Fatalf("prompt %q", lines)
 		}
+		bundle := decode(t, call(f, "GET", "/api/v1/work/threads/"+threadMine, "", sessionCookie("member")))
+		shown, _ := bundle["messages"].([]any)
+		j := slices.IndexFunc(shown, func(m any) bool { return m.(map[string]any)["id"] == messageID })
+		if j < 0 || shown[j].(map[string]any)["authorPackLabel"] != "Call desk" || shown[j].(map[string]any)["authorPackId"] != "service-door" {
+			t.Fatalf("chat %v", shown)
+		}
 		for _, args := range []map[string]any{
 			{"person": "m@example.com", "thread_id": doorThreadB, "text": "Hello"},
 			{"person": "m@example.com", "thread_id": threadOther, "text": "Hello"},

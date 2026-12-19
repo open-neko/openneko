@@ -4,6 +4,7 @@ import {
   messageExcerpt,
   nextReaction,
   quoteOf,
+  serviceAuthor,
   withReaction,
   withReactionsOf,
 } from "../src/app/(work)/work/work-reply";
@@ -73,5 +74,14 @@ describe("reply and reaction helpers", () => {
     const next = withReactionsOf(bundle, page);
     expect(next.messages[0].botReactions).toEqual([chip]);
     expect(withReactionsOf(next, page)).toBe(next);
+  });
+});
+
+describe("serviceAuthor", () => {
+  it("names the pack's service and never a person", () => {
+    expect(serviceAuthor({ authorPackLabel: "Magento" })).toBe("From the Magento service");
+    expect(serviceAuthor({ authorPackLabel: "Call desk service" })).toBe("From the Call desk service");
+    expect(serviceAuthor({ authorPackLabel: "  " })).toBe("From a connected service");
+    expect(serviceAuthor({})).toBe("From a connected service");
   });
 });

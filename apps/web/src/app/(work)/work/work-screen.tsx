@@ -91,7 +91,7 @@ import {
   runWasCancelled,
   withAssistantTimelinePlaceholders,
 } from "./work-thread";
-import { isSavedMessage, quoteOf, withReaction, withReactionsOf } from "./work-reply";
+import { isSavedMessage, quoteOf, serviceAuthor, withReaction, withReactionsOf } from "./work-reply";
 import { seenMessageId } from "./work-seen";
 import type {
   ActiveRunStream,
@@ -1762,7 +1762,7 @@ export default function WorkScreen() {
             if (message.role === "service") {
               return (
                 <div key={`${message.id}-${index}`} data-message-id={message.id} className="flex flex-col gap-2.5">
-                  <p className="chat-author-label">From a connected service</p>
+                  <p className="chat-author-label">{serviceAuthor(message)}</p>
                   <Card variant="inset" padding="compact">
                     <p className="whitespace-pre-wrap break-words text-ui-body-sm">{message.content}</p>
                   </Card>

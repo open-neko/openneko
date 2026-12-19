@@ -26,6 +26,9 @@ export type MessageRecord = {
   content: string;
   createdAt: string;
   authorBotId?: string | null;
+  /** The pack whose outside service posted a service message, and the pack's own name for that service. */
+  authorPackId?: string | null;
+  authorPackLabel?: string | null;
   replyTo?: MessageQuote | null;
   /** The reader's emoji on a bot message. */
   reaction?: string | null;
