@@ -392,6 +392,9 @@ func validateReferences(artifacts []Artifact) error {
 			}
 			err = requireQuery(a, record["query"])
 		case KindAction:
+			if IsCoreActionKind(jsString(record["kind"])) {
+				return fmt.Errorf("action artifact %s uses the kind %s, which OpenNeko keeps for its own actions", a.Path, jsString(record["kind"]))
+			}
 			adapter, _ := record["adapter"].(map[string]any)
 			if src, has := adapter["source"]; has {
 				err = requireSource(a, src)

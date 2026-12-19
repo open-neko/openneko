@@ -291,6 +291,9 @@ func (a *API) actionPackID(ctx context.Context, orgID, kind string) (string, err
 // changesetDefinitionFor is the stored definition of an action kind when it
 // uses a changeset or handoff adapter.
 func (a *API) changesetDefinitionFor(ctx context.Context, orgID, kind string) (*changesetDefinition, error) {
+	if packs.IsCoreActionKind(kind) {
+		return nil, nil
+	}
 	var raw []byte
 	err := a.DB.QueryRow(ctx, `select definition from pack_action_definition where org_id = $1 and kind = $2 and enabled limit 1`,
 		orgID, kind).Scan(&raw)

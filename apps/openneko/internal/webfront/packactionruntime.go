@@ -869,20 +869,6 @@ func (a *API) goActionAdapter(ctx context.Context, orgID, actionRequestID string
 	if err != nil {
 		return nil, err
 	}
-	if owned {
-		def, err := a.changesetDefinitionFor(ctx, orgID, kind)
-		if err != nil {
-			return nil, err
-		}
-		if def != nil {
-			switch def.role() {
-			case adapterHandoff:
-				return a.executePackHandoff, nil
-			case adapterChangeset, adapterChangesetUndo:
-				return a.executeChangeset, nil
-			}
-		}
-	}
 	switch {
 	case kind == "send_webhook":
 		return a.executeSendWebhook, nil
@@ -911,7 +897,19 @@ func (a *API) goActionAdapter(ctx context.Context, orgID, actionRequestID string
 				Result:             jsObjOf("mocked", true),
 			}, nil
 		}, nil
-	case owned:
+	case owned && !packs.IsCoreActionKind(kind):
+		def, err := a.changesetDefinitionFor(ctx, orgID, kind)
+		if err != nil {
+			return nil, err
+		}
+		if def != nil {
+			switch def.role() {
+			case adapterHandoff:
+				return a.executePackHandoff, nil
+			case adapterChangeset, adapterChangesetUndo:
+				return a.executeChangeset, nil
+			}
+		}
 		return a.executeDeclarativePackAction, nil
 	}
 	return func(context.Context, *actionRequestRecord) (*actionExecutionOutcome, error) {
