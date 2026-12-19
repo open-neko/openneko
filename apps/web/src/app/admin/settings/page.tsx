@@ -8,6 +8,7 @@ import SectionNav from "@/components/SectionNav";
 import AdminLoad from "@/app/admin/AdminLoad";
 import type { AdminOverview, SigninStatus } from "@/app/admin/page";
 import SetupWizard from "./SetupWizard";
+import ReleaseNotice from "./ReleaseNotice";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 
@@ -207,6 +208,16 @@ function SettingsIndex({
         },
       ],
     },
+    {
+      title: "Support",
+      cards: [
+        {
+          href: "/admin/settings/diagnosis",
+          title: "Diagnosis report",
+          copy: "A file that helps support find a fault. It holds no passwords, keys or customer data, and you read it before you send it.",
+        },
+      ],
+    },
   ];
 
   return (
@@ -216,8 +227,10 @@ function SettingsIndex({
       </AppHeader>
       <PageHeading
         title="Workspace settings"
-        description="Connections, the agent, sign-in, and spending for this workspace."
+        description="Connections, the agent, sign-in, spending and support for this workspace."
       />
+
+      <ReleaseNotice />
 
       {groups.map((group) => (
         <section key={group.title} className="settings-index-group" aria-labelledby={`settings-${group.title}`}>
