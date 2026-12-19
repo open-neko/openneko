@@ -13,7 +13,11 @@ func TestTheRunnerDropsEverySecretOfWebAndServe(t *testing.T) {
 		t.Setenv(k, v)
 	}
 	t.Setenv("OPENNEKO_RUNNER_SECRET", "kept")
-	names := dropRunnerSecrets(os.Environ())
+	environ := []string{"OPENNEKO_RUNNER_SECRET=kept"}
+	for k, v := range planted {
+		environ = append(environ, k+"="+v)
+	}
+	names := dropRunnerSecrets(environ)
 	for k := range planted {
 		if os.Getenv(k) != "" || !slices.Contains(names, k) {
 			t.Errorf("the runner kept %s", k)
