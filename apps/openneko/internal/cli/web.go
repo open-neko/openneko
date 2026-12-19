@@ -86,7 +86,7 @@ or OPENNEKO_APP_URL, web lets in only a person who enters OPENNEKO_SETUP_KEY
 (at least 32 characters) on the setup key page until the first administrator
 signs in, and refuses to start when the key is not set. On a loopback
 address, a request from this computer to a loopback host, with no proxy
-header and from no page of another site, is local. A saved public URL with a
+header and from no page of another origin, is local. A saved public URL with a
 host for other computers makes no request local. Every request that is not
 local needs the key. The setup key page, the version and health checks,
 sign-in, webhooks, pack events, the workflow run API, the pack door with an

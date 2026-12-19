@@ -220,6 +220,16 @@ func TestLoopbackInstallJudgesEachRequest(t *testing.T) {
 		{name: "a GET with a null origin", peer: "127.0.0.1:50000", host: "localhost:3000", header: map[string]string{"Origin": "null"}, local: true},
 		{name: "a page of another site", peer: "127.0.0.1:50000", host: "localhost:3000", header: map[string]string{"Origin": "https://evil.example"}},
 		{name: "a cross-site request", peer: "127.0.0.1:50000", host: "localhost:3000", header: map[string]string{"Sec-Fetch-Site": "cross-site"}},
+		{name: "a page on another local port", peer: "127.0.0.1:50000", host: "localhost:3000", header: map[string]string{"Origin": "http://localhost:5173", "Sec-Fetch-Site": "same-site"}},
+		{name: "another local port with no fetch mark", peer: "127.0.0.1:50000", host: "localhost:3000", header: map[string]string{"Origin": "http://localhost:5173"}},
+		{name: "a same-site request with no origin", peer: "127.0.0.1:50000", host: "localhost:3000", header: map[string]string{"Sec-Fetch-Site": "same-site", "Sec-Fetch-Mode": "cors"}},
+		{name: "another loopback name", peer: "127.0.0.1:50000", host: "localhost:3000", header: map[string]string{"Origin": "http://127.0.0.1:3000"}},
+		{name: "another scheme", peer: "127.0.0.1:50000", host: "localhost:3000", header: map[string]string{"Origin": "https://localhost:3000"}},
+		{name: "an origin with a path", peer: "127.0.0.1:50000", host: "localhost:3000", header: map[string]string{"Origin": "http://localhost:3000/x"}},
+		{name: "the default port", peer: "127.0.0.1:50000", host: "localhost", header: map[string]string{"Origin": "http://LocalHost:80"}, local: true},
+		{name: "a typed address", peer: "127.0.0.1:50000", host: "127.0.0.1:3000", header: map[string]string{"Sec-Fetch-Site": "none", "Sec-Fetch-Mode": "navigate"}, local: true},
+		{name: "a link from another site", peer: "127.0.0.1:50000", host: "localhost:3000", header: map[string]string{"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "navigate"}, local: true},
+		{name: "a link from another local port", peer: "[::1]:50000", host: "[::1]:3000", header: map[string]string{"Sec-Fetch-Site": "same-site", "Sec-Fetch-Mode": "navigate"}, local: true},
 	} {
 		w := callFrom(f, "GET", "/api/v1/auth/session", c.peer, c.host, c.header)
 		if c.local && w.Code != http.StatusOK {
@@ -230,12 +240,21 @@ func TestLoopbackInstallJudgesEachRequest(t *testing.T) {
 		}
 	}
 	for name, header := range map[string]map[string]string{
-		"a null origin":     {"Origin": "null"},
-		"another site":      {"Origin": "https://evil.example"},
-		"a cross-site form": {"Sec-Fetch-Site": "cross-site"},
+		"a null origin":                {"Origin": "null"},
+		"another site":                 {"Origin": "https://evil.example"},
+		"a cross-site form":            {"Sec-Fetch-Site": "cross-site"},
+		"another local port":           {"Origin": "http://localhost:5173", "Sec-Fetch-Site": "same-site"},
+		"a form of another local port": {"Origin": "http://127.0.0.1:8080", "Sec-Fetch-Site": "same-site", "Sec-Fetch-Mode": "navigate"},
+		"a same-site form":             {"Sec-Fetch-Site": "same-site", "Sec-Fetch-Mode": "navigate"},
 	} {
 		if w := callFrom(f, "POST", "/api/v1/settings/finish", "127.0.0.1:50000", "localhost:3000", header); w.Code != http.StatusUnauthorized {
 			t.Errorf("a change from %s: %d %s", name, w.Code, w.Body.String())
+		}
+	}
+	for _, host := range []string{"localhost:3000", "127.0.0.1:3000", "[::1]:3000"} {
+		own := map[string]string{"Origin": "http://" + host, "Sec-Fetch-Site": "same-origin", "Sec-Fetch-Mode": "cors"}
+		if w := callFrom(f, "POST", "/api/v1/settings/finish", "127.0.0.1:50000", host, own); w.Code == http.StatusUnauthorized {
+			t.Errorf("a change from this app at %s: %d %s", host, w.Code, w.Body.String())
 		}
 	}
 	page := callFrom(f, "GET", "/admin/settings", "192.0.2.1:50000", "openneko.example.com", nil)

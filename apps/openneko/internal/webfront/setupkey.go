@@ -328,7 +328,7 @@ var forwardHeaders = []string{"Forwarded", "X-Forwarded-For", "X-Forwarded-Host"
 
 // localRequest is true for a request that this computer sends straight to
 // web: from a loopback address or the local socket, to a loopback host, with
-// no proxy header, and from no page of another site.
+// no proxy header, and from no page of another origin.
 func (g *Gate) localRequest(r *http.Request) bool {
 	if !g.PeerUnknown {
 		host, _, err := net.SplitHostPort(r.RemoteAddr)
@@ -354,11 +354,19 @@ func (g *Gate) localRequest(r *http.Request) bool {
 	return localOrigin(r)
 }
 
-// localOrigin is false for a browser request that a page of another site
-// sends.
+// localOrigin is true for a request that no other page sends: a request
+// with no browser marks, a page of this exact origin, or a page load that
+// the person starts.
 func localOrigin(r *http.Request) bool {
-	if strings.EqualFold(r.Header.Get("Sec-Fetch-Site"), "cross-site") {
-		return false
+	safe := r.Method == http.MethodGet || r.Method == http.MethodHead
+	if sites, ok := r.Header["Sec-Fetch-Site"]; ok {
+		switch strings.ToLower(strings.TrimSpace(strings.Join(sites, ","))) {
+		case "same-origin", "none":
+		default:
+			if !safe || !strings.EqualFold(r.Header.Get("Sec-Fetch-Mode"), "navigate") {
+				return false
+			}
+		}
 	}
 	origins, ok := r.Header["Origin"]
 	if !ok {
@@ -366,14 +374,39 @@ func localOrigin(r *http.Request) bool {
 	}
 	origin := strings.TrimSpace(strings.Join(origins, ","))
 	if origin == "null" {
-		switch r.Method {
-		case http.MethodGet, http.MethodHead, http.MethodOptions:
-			return true
-		}
-		return false
+		return safe || r.Method == http.MethodOptions
 	}
 	u, err := url.Parse(origin)
-	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && LoopbackHost(u.Hostname())
+	if err != nil || u.User != nil || u.Path != "" || u.RawQuery != "" || u.Fragment != "" {
+		return false
+	}
+	scheme := "http"
+	if r.TLS != nil {
+		scheme = "https"
+	}
+	if !strings.EqualFold(u.Scheme, scheme) {
+		return false
+	}
+	own := originHostPort(r.Host, scheme)
+	return own != "" && originHostPort(u.Host, scheme) == own
+}
+
+func originHostPort(hostPort, scheme string) string {
+	host, port, err := net.SplitHostPort(hostPort)
+	if err != nil {
+		host, port = hostPort, ""
+	}
+	if port == "" {
+		port = "80"
+		if scheme == "https" {
+			port = "443"
+		}
+	}
+	host = strings.ToLower(strings.Trim(host, "[]"))
+	if host == "" {
+		return ""
+	}
+	return net.JoinHostPort(host, port)
 }
 
 // fromOtherComputer is true when the request needs the setup key or sign-in:
