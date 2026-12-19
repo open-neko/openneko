@@ -165,15 +165,15 @@ func TestMagentoPackApplyRoute(t *testing.T) {
 		strings.Split(got, ",")[1]+",m2_,EUR,Europe/Berlin" || !strings.Contains("mysql mariadb", strings.Split(got, ",")[1]) {
 		t.Errorf("config %s", got)
 	}
-	if got := scalar(`select string_agg(domain || '=' || enabled::text || ':' || risk_class::text, ',' order by domain) from magento_store_control`); got !=
+	if got := scalar(`select string_agg(domain || '=' || enabled::text || ':' || risk_class::text, ',' order by domain) from pack_domain_control where pack_id = 'magento'`); got !=
 		"catalog=true:2,content=true:2,customers=false:1,inventory=true:2,orders=true:2,promotions=true:1" {
 		t.Errorf("controls %s", got)
 	}
 	if got := scalar(`select (caps->>'maxStoreCredit') || ',' || jsonb_array_length(scope->'stores')::text || ',' || (scope->'stores'->1->>'code')
-		from magento_store_control where domain = 'catalog'`); got != "50,2,de" {
+		from pack_domain_control where pack_id = 'magento' and domain = 'catalog'`); got != "50,2,de" {
 		t.Errorf("caps and scope %s", got)
 	}
-	if got := scalar(`select count(*)::text from magento_attribute_classification where pack_default and reviewed`); got != fmt.Sprint(len(magentoPackClassifications)) {
+	if got := scalar(`select count(*)::text from pack_attribute_classification where pack_id = 'magento' and pack_default and reviewed`); got != fmt.Sprint(len(magentoPackClassifications)) {
 		t.Errorf("classifications %s", got)
 	}
 	if got := scalar(`select (definition_json->'execution'->'runtime'->>'storeIds') || ',' || (definition_json->'execution'->'runtime'->>'currency')
@@ -239,7 +239,7 @@ func TestMagentoPackApplyRoute(t *testing.T) {
 	if w := call(f, "POST", "/api/v1/admin/packs/magento/configure", string(reconfigure), admin); w.Code != 200 {
 		t.Fatalf("configure: %d %s", w.Code, w.Body.String())
 	}
-	if got := scalar(`select enabled::text from magento_store_control where domain = 'customers'`); got != "true" {
+	if got := scalar(`select enabled::text from pack_domain_control where pack_id = 'magento' and domain = 'customers'`); got != "true" {
 		t.Errorf("customers after configure %s", got)
 	}
 	if got := scalar(`select readiness from pack_action_definition where kind = 'magento.manage_customers'`); got != "ready" {

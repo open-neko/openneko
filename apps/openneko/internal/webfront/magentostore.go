@@ -14,6 +14,8 @@ import (
 	"github.com/open-neko/neko/apps/openneko/internal/packs"
 )
 
+const magentoPackID = "magento"
+
 var allowedMagentoCapKeys = map[string]bool{
 	"maxRowsPerChangeset":  true,
 	"maxPriceDeltaPercent": true,
@@ -38,7 +40,7 @@ func (a *API) readMagentoStoreManagement(ctx context.Context, orgID string) (*js
 	}
 	var controls []controlRow
 	rows, err := a.DB.Query(ctx, `select domain, risk_class, enabled, auto_execute, caps::text, scope::text, updated_at
-		from magento_store_control where org_id = $1 order by domain`, orgID)
+		from pack_domain_control where org_id = $1 and pack_id = $2 order by domain`, orgID, magentoPackID)
 	if err != nil {
 		return nil, err
 	}
@@ -74,7 +76,7 @@ func (a *API) readMagentoStoreManagement(ctx context.Context, orgID string) (*js
 	var rules []ruleRow
 	rows, err = a.DB.Query(ctx, `select id::text, name, instruction, domain, action_kind, compiled_policy::text,
 		daily_cap, cooldown_seconds, enabled, suspended_reason, last_fired_at
-		from magento_auto_rule where org_id = $1 order by updated_at desc`, orgID)
+		from pack_auto_rule where org_id = $1 and pack_id = $2 order by updated_at desc`, orgID, magentoPackID)
 	if err != nil {
 		return nil, err
 	}
@@ -178,7 +180,7 @@ func (a *API) readMagentoStoreManagement(ctx context.Context, orgID string) (*js
 	}
 	var handoffs []handoffRow
 	rows, err = a.DB.Query(ctx, `select id::text, kind, entity_ref, status, draft::text, evidence::text, created_at, completed_at
-		from magento_financial_handoff where org_id = $1 order by created_at desc limit 20`, orgID)
+		from pack_handoff where org_id = $1 and pack_id = $2 order by created_at desc limit 20`, orgID, magentoPackID)
 	if err != nil {
 		return nil, err
 	}
@@ -452,7 +454,7 @@ func (a *API) updateMagentoStoreManagement(ctx context.Context, orgID string, in
 		var enabled, autoExecute bool
 		var rawCaps []byte
 		err := a.DB.QueryRow(ctx, `select risk_class, enabled, auto_execute, caps::text
-			from magento_store_control where org_id = $1 and domain = $2 limit 1`, orgID, domain).
+			from pack_domain_control where org_id = $1 and pack_id = $3 and domain = $2 limit 1`, orgID, domain, magentoPackID).
 			Scan(&riskClass, &enabled, &autoExecute, &rawCaps)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, fmt.Errorf("Magento %s control is not installed", domain)
@@ -487,10 +489,10 @@ func (a *API) updateMagentoStoreManagement(ctx context.Context, orgID string, in
 				capsObj.set(key, num)
 			}
 		}
-		if _, err := a.DB.Exec(ctx, `update magento_store_control
+		if _, err := a.DB.Exec(ctx, `update pack_domain_control
 			set enabled = $3, auto_execute = $4, caps = $5::jsonb, updated_by_user_id = $6, updated_at = now()
-			where org_id = $1 and domain = $2`,
-			orgID, domain, enabled, autoExecute, jsStringify(capsObj, false), actorUserID); err != nil {
+			where org_id = $1 and pack_id = $7 and domain = $2`,
+			orgID, domain, enabled, autoExecute, jsStringify(capsObj, false), actorUserID, magentoPackID); err != nil {
 			return nil, err
 		}
 
@@ -526,7 +528,7 @@ func (a *API) updateMagentoStoreManagement(ctx context.Context, orgID string, in
 		var ctrlRisk int
 		var rawCaps []byte
 		err := a.DB.QueryRow(ctx, `select enabled, auto_execute, risk_class, caps::text
-			from magento_store_control where org_id = $1 and domain = $2 limit 1`, orgID, domain).
+			from pack_domain_control where org_id = $1 and pack_id = $3 and domain = $2 limit 1`, orgID, domain, magentoPackID).
 			Scan(&ctrlEnabled, &ctrlAuto, &ctrlRisk, &rawCaps)
 		if errors.Is(err, pgx.ErrNoRows) || (err == nil && (!ctrlEnabled || !ctrlAuto || ctrlRisk != 2)) {
 			return nil, fmt.Errorf("Magento %s automatic execution is not enabled", domain)
@@ -564,10 +566,10 @@ func (a *API) updateMagentoStoreManagement(ctx context.Context, orgID string, in
 			"cooldownSeconds", int(cooldownSeconds),
 		)
 		ruleEnabled := packTruthy(input.vals["enabled"])
-		if _, err := a.DB.Exec(ctx, `insert into magento_auto_rule
-			(org_id, name, instruction, domain, action_kind, compiled_policy, daily_cap, cooldown_seconds, enabled, created_by_user_id)
-			values ($1, $2, $3, $4, $5, $6::jsonb, $7, $8, $9, $10)
-			on conflict (org_id, name) do update set
+		if _, err := a.DB.Exec(ctx, `insert into pack_auto_rule
+			(org_id, pack_id, name, instruction, domain, action_kind, compiled_policy, daily_cap, cooldown_seconds, enabled, created_by_user_id)
+			values ($1, $11, $2, $3, $4, $5, $6::jsonb, $7, $8, $9, $10)
+			on conflict (org_id, pack_id, name) do update set
 				instruction = excluded.instruction,
 				domain = excluded.domain,
 				action_kind = excluded.action_kind,
@@ -578,7 +580,7 @@ func (a *API) updateMagentoStoreManagement(ctx context.Context, orgID string, in
 				suspended_reason = null,
 				updated_at = now()`,
 			orgID, name, instruction, domain, actionKind, jsStringify(compiledPolicy, false),
-			int(dailyCap), int(cooldownSeconds), ruleEnabled, actorUserID); err != nil {
+			int(dailyCap), int(cooldownSeconds), ruleEnabled, actorUserID, magentoPackID); err != nil {
 			return nil, err
 		}
 
@@ -593,9 +595,9 @@ func (a *API) updateMagentoStoreManagement(ctx context.Context, orgID string, in
 			s := "suspended_by_admin"
 			suspended = &s
 		}
-		if _, err := a.DB.Exec(ctx, `update magento_auto_rule
+		if _, err := a.DB.Exec(ctx, `update pack_auto_rule
 			set enabled = $3, suspended_reason = $4, updated_at = now()
-			where id::text = $1 and org_id = $2`, ruleID, orgID, ruleEnabled, suspended); err != nil {
+			where id::text = $1 and org_id = $2 and pack_id = $5`, ruleID, orgID, ruleEnabled, suspended, magentoPackID); err != nil {
 			return nil, err
 		}
 

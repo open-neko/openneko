@@ -244,20 +244,20 @@ func (p *packApplyRun) writeMagentoControls(ctx context.Context, tx pgx.Tx, inpu
 		if control.domain == "customers" {
 			enabled = packTruthy(inputs["magento.customers_enabled"])
 		}
-		if _, err := tx.Exec(ctx, `insert into magento_store_control (org_id, domain, risk_class, enabled, auto_execute, caps, scope)
-			values ($1, $2, $3, $4, false, $5::jsonb, $6::jsonb)
-			on conflict (org_id, domain) do update set enabled = excluded.enabled, caps = excluded.caps, scope = excluded.scope, updated_at = now()`,
-			p.orgID, control.domain, control.riskClass, enabled, caps, scope); err != nil {
+		if _, err := tx.Exec(ctx, `insert into pack_domain_control (org_id, pack_id, domain, risk_class, enabled, auto_execute, caps, scope)
+			values ($1, $7, $2, $3, $4, false, $5::jsonb, $6::jsonb)
+			on conflict (org_id, pack_id, domain) do update set enabled = excluded.enabled, caps = excluded.caps, scope = excluded.scope, updated_at = now()`,
+			p.orgID, control.domain, control.riskClass, enabled, caps, scope, magentoPackID); err != nil {
 			return err
 		}
 	}
 	for _, c := range magentoPackClassifications {
-		if _, err := tx.Exec(ctx, `insert into magento_attribute_classification (org_id, domain, entity_type, attribute, risk_class, category,
+		if _, err := tx.Exec(ctx, `insert into pack_attribute_classification (org_id, pack_id, domain, entity_type, attribute, risk_class, category,
 			rationale, reviewed, pack_default)
-			values ($1, $2, $3, $4, $5, $6, $7, true, true)
-			on conflict (org_id, domain, entity_type, attribute) do update set risk_class = excluded.risk_class, category = excluded.category,
+			values ($1, $8, $2, $3, $4, $5, $6, $7, true, true)
+			on conflict (org_id, pack_id, domain, entity_type, attribute) do update set risk_class = excluded.risk_class, category = excluded.category,
 			rationale = excluded.rationale, reviewed = true, pack_default = true, updated_at = now()`,
-			p.orgID, c.Domain, c.EntityType, c.Attribute, c.RiskClass, c.Category, c.Rationale); err != nil {
+			p.orgID, c.Domain, c.EntityType, c.Attribute, c.RiskClass, c.Category, c.Rationale, magentoPackID); err != nil {
 			return err
 		}
 	}

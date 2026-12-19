@@ -60,6 +60,7 @@ const M_0064 = join(
   "0064_magento_store_management_v2.sql",
 );
 const M_0065 = join(REPO_ROOT, "db", "migrations", "0065_skill_usage.sql");
+const M_0180 = join(REPO_ROOT, "db", "migrations", "0180_pack_controls.sql");
 const M_0066 = join(REPO_ROOT, "db", "migrations", "0066_skill_learn.sql");
 const M_0067 = join(REPO_ROOT, "db", "migrations", "0067_workflow_api.sql");
 
@@ -576,6 +577,49 @@ describeIfDb("schema migrations", () => {
          where changeset_id = '10000000-0000-0000-0000-000000000064'
       `);
       expect(linked.rows[0]?.count).toBe("1");
+    });
+  });
+
+  it("0180 copies the Magento controls into the general pack tables", async () => {
+    await withTempDb(async (client) => {
+      for (const path of [M_0001, M_0006, M_0009, M_0010, M_0011, M_0064]) {
+        await applyFile(client, path);
+      }
+      await client.query(`
+        insert into organization (id, name) values ('pack-org', 'Pack Org');
+        insert into magento_store_control (org_id, domain, risk_class, enabled, auto_execute, caps)
+        values ('pack-org', 'catalog', 2, true, true, '{"maxRowsPerChangeset":50}');
+        insert into magento_attribute_classification (org_id, domain, entity_type, attribute, risk_class, category)
+        values ('pack-org', 'catalog', 'product', 'cost', 1, 'financial');
+        insert into magento_auto_rule (id, org_id, name, instruction, domain, action_kind, daily_cap)
+        values ('00000000-0000-0000-0000-000000000180', 'pack-org', 'rename', 'Rename', 'catalog', 'magento.manage_catalog', 3);
+        insert into magento_financial_handoff (org_id, kind, entity_ref, status)
+        values ('pack-org', 'online_refund', 'order:1', 'ready_for_human');
+      `);
+      await applyFile(client, M_0180);
+      await applyFile(client, M_0180);
+
+      const copied = await client.query<{ name: string; pack_id: string }>(`
+        select 'pack_domain_control' as name, pack_id from pack_domain_control
+        union all select 'pack_attribute_classification', pack_id from pack_attribute_classification
+        union all select 'pack_auto_rule', pack_id from pack_auto_rule
+          where id = '00000000-0000-0000-0000-000000000180'
+        union all select 'pack_handoff', pack_id from pack_handoff
+        order by name
+      `);
+      expect(copied.rows).toEqual([
+        { name: "pack_attribute_classification", pack_id: "magento" },
+        { name: "pack_auto_rule", pack_id: "magento" },
+        { name: "pack_domain_control", pack_id: "magento" },
+        { name: "pack_handoff", pack_id: "magento" },
+      ]);
+      const kept = await client.query<{ count: string }>(`
+        select ((select count(*) from magento_store_control)
+          + (select count(*) from magento_attribute_classification)
+          + (select count(*) from magento_auto_rule)
+          + (select count(*) from magento_financial_handoff))::text as count
+      `);
+      expect(kept.rows[0]?.count).toBe("4");
     });
   });
 

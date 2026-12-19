@@ -164,9 +164,9 @@ func TestMagentoStoreManagement(t *testing.T) {
 	ctx := context.Background()
 	db := f.API.DB
 
-	seed(t, db, `insert into magento_store_control (org_id, domain, risk_class, enabled, auto_execute, caps, scope) values
-		('org', 'catalog', 2, true, false, '{"maxRowsPerChangeset":50,"maxDailyAutoActions":10,"skuCooldownSeconds":3600}'::jsonb, '{"storeCode":"all"}'::jsonb),
-		('org', 'promotions', 1, false, false, '{"maxRowsPerChangeset":10,"maxDiscountPercent":25}'::jsonb, '{}'::jsonb)`)
+	seed(t, db, `insert into pack_domain_control (org_id, pack_id, domain, risk_class, enabled, auto_execute, caps, scope) values
+		('org', 'magento', 'catalog', 2, true, false, '{"maxRowsPerChangeset":50,"maxDailyAutoActions":10,"skuCooldownSeconds":3600}'::jsonb, '{"storeCode":"all"}'::jsonb),
+		('org', 'magento', 'promotions', 1, false, false, '{"maxRowsPerChangeset":10,"maxDiscountPercent":25}'::jsonb, '{}'::jsonb)`)
 	seed(t, db, `insert into pack_action_definition (org_id, kind, definition, definition_hash, enabled, readiness, readiness_reason) values
 		('org', 'magento.manage_catalog', '{"kind":"magento.manage_catalog","domain":"catalog","adapter":{"kind":"magento_changeset","operations":{"product_update":{"operationId":"magentoUpdateProduct","defaultClass":2,"reversible":true,"resultMode":"sync"}}}}'::jsonb, 'h1', true, 'ready', 'ready'),
 		('org', 'magento.financial_handoff', '{"kind":"magento.financial_handoff","domain":"orders","adapter":{"kind":"magento_financial_handoff"}}'::jsonb, 'h2', true, 'ready', 'ready')`)
@@ -177,8 +177,8 @@ func TestMagentoStoreManagement(t *testing.T) {
 	}
 	seed(t, db, `insert into action_changeset_row (changeset_id, row_index, entity_ref, operation_id, before_image, expected_current, after_image, status)
 		values ($1, 0, 'SKU-1', 'product_update', '{"price":100}'::jsonb, '{"price":100}'::jsonb, '{"product":{"price":105}}'::jsonb, 'applied')`, csID)
-	seed(t, db, `insert into magento_financial_handoff (org_id, kind, entity_ref, status, draft, evidence)
-		values ('org', 'online_refund', '000000101', 'ready_for_human', '{"amount":50}'::jsonb, '{"reason":"damaged"}'::jsonb)`)
+	seed(t, db, `insert into pack_handoff (org_id, pack_id, kind, entity_ref, status, draft, evidence)
+		values ('org', 'magento', 'online_refund', '000000101', 'ready_for_human', '{"amount":50}'::jsonb, '{"reason":"damaged"}'::jsonb)`)
 
 	w := call(f, "GET", "/api/v1/admin/packs/magento/store-management", "", admin)
 	if w.Code != 200 {
@@ -211,7 +211,7 @@ func TestMagentoStoreManagement(t *testing.T) {
 		t.Fatalf("POST update_domain: %d %s", w.Code, w.Body.String())
 	}
 	var updatedBy string
-	if err := db.QueryRow(ctx, `select updated_by_user_id from magento_store_control where org_id = 'org' and domain = 'catalog'`).Scan(&updatedBy); err != nil || updatedBy != "admin" {
+	if err := db.QueryRow(ctx, `select updated_by_user_id from pack_domain_control where org_id = 'org' and pack_id = 'magento' and domain = 'catalog'`).Scan(&updatedBy); err != nil || updatedBy != "admin" {
 		t.Errorf("updated_by_user_id = %q (%v)", updatedBy, err)
 	}
 

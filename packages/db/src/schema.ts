@@ -2725,6 +2725,153 @@ export const magento_financial_handoff = pgTable(
   }),
 );
 
+export const pack_domain_control = pgTable(
+  "pack_domain_control",
+  {
+    org_id: text("org_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    pack_id: text("pack_id").notNull(),
+    domain: text("domain").notNull(),
+    risk_class: smallint("risk_class").notNull(),
+    enabled: boolean("enabled").notNull().default(true),
+    auto_execute: boolean("auto_execute").notNull().default(false),
+    caps: jsonb("caps")
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default(sql`'{}'::jsonb`),
+    scope: jsonb("scope")
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default(sql`'{}'::jsonb`),
+    updated_by_user_id: text("updated_by_user_id").references(
+      () => app_user.id,
+      { onDelete: "set null" },
+    ),
+    created_at: ts("created_at").notNull().defaultNow(),
+    updated_at: ts("updated_at").notNull().defaultNow(),
+  },
+  (t) => ({
+    pk: primaryKey({ columns: [t.org_id, t.pack_id, t.domain] }),
+  }),
+);
+
+export const pack_attribute_classification = pgTable(
+  "pack_attribute_classification",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    org_id: text("org_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    pack_id: text("pack_id").notNull(),
+    domain: text("domain").notNull(),
+    entity_type: text("entity_type").notNull(),
+    attribute: text("attribute").notNull(),
+    risk_class: smallint("risk_class").notNull(),
+    category: text("category").notNull(),
+    rationale: text("rationale").notNull().default(""),
+    reviewed: boolean("reviewed").notNull().default(true),
+    pack_default: boolean("pack_default").notNull().default(true),
+    created_at: ts("created_at").notNull().defaultNow(),
+    updated_at: ts("updated_at").notNull().defaultNow(),
+  },
+  (t) => ({
+    identity_unique: uniqueIndex(
+      "pack_attribute_classification_identity_unique",
+    ).on(t.org_id, t.pack_id, t.domain, t.entity_type, t.attribute),
+    lookup_idx: index("pack_attribute_classification_lookup_idx").on(
+      t.org_id,
+      t.pack_id,
+      t.domain,
+      t.entity_type,
+    ),
+  }),
+);
+
+export const pack_auto_rule = pgTable(
+  "pack_auto_rule",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    org_id: text("org_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    pack_id: text("pack_id").notNull(),
+    name: text("name").notNull(),
+    instruction: text("instruction").notNull(),
+    domain: text("domain").notNull(),
+    action_kind: text("action_kind").notNull(),
+    compiled_policy: jsonb("compiled_policy")
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default(sql`'{}'::jsonb`),
+    daily_cap: integer("daily_cap").notNull(),
+    cooldown_seconds: integer("cooldown_seconds").notNull().default(0),
+    enabled: boolean("enabled").notNull().default(false),
+    suspended_reason: text("suspended_reason"),
+    last_fired_at: ts("last_fired_at"),
+    created_by_user_id: text("created_by_user_id").references(
+      () => app_user.id,
+      { onDelete: "set null" },
+    ),
+    created_at: ts("created_at").notNull().defaultNow(),
+    updated_at: ts("updated_at").notNull().defaultNow(),
+  },
+  (t) => ({
+    org_name_unique: uniqueIndex("pack_auto_rule_org_name_unique").on(
+      t.org_id,
+      t.pack_id,
+      t.name,
+    ),
+    active_idx: index("pack_auto_rule_active_idx").on(
+      t.org_id,
+      t.pack_id,
+      t.enabled,
+      t.domain,
+    ),
+  }),
+);
+
+export const pack_handoff = pgTable(
+  "pack_handoff",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    org_id: text("org_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    pack_id: text("pack_id").notNull(),
+    action_request_id: uuid("action_request_id").references(
+      () => action_request.id,
+      { onDelete: "set null" },
+    ),
+    kind: text("kind").notNull(),
+    entity_ref: text("entity_ref").notNull(),
+    status: text("status").notNull().default("draft"),
+    draft: jsonb("draft")
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default(sql`'{}'::jsonb`),
+    evidence: jsonb("evidence")
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default(sql`'{}'::jsonb`),
+    completed_by_user_id: text("completed_by_user_id").references(
+      () => app_user.id,
+      { onDelete: "set null" },
+    ),
+    completed_at: ts("completed_at"),
+    created_at: ts("created_at").notNull().defaultNow(),
+    updated_at: ts("updated_at").notNull().defaultNow(),
+  },
+  (t) => ({
+    org_status_idx: index("pack_handoff_org_status_idx").on(
+      t.org_id,
+      t.pack_id,
+      t.status,
+      t.created_at.desc(),
+    ),
+  }),
+);
+
 // Solution packs are organization-scoped, versioned bundles. The provenance
 // rows make install/upgrade/uninstall drift-aware without claiming a database
 // transaction can also cover DeepORG config files.

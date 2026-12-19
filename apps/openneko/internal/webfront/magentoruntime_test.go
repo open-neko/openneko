@@ -241,7 +241,7 @@ func TestMagentoChangesetRuntime(t *testing.T) {
 		seed(t, db, `insert into pack_artifact (pack_install_id, org_id, artifact_kind, artifact_key, target_ref, desired_hash, last_applied_hash, ownership, readiness)
 			values ($1, 'org', 'action', $2, $2, 'h', 'h', 'managed', 'ready')`, installID, kind)
 	}
-	seed(t, db, `insert into magento_store_control (org_id, domain, risk_class, enabled, auto_execute, caps) values ('org', 'catalog', 2, true, true, '{}')`)
+	seed(t, db, `insert into pack_domain_control (org_id, pack_id, domain, risk_class, enabled, auto_execute, caps) values ('org', 'magento', 'catalog', 2, true, true, '{}')`)
 
 	create := func(kind, status, payload string) (string, string, error) {
 		in, _ := jsParse([]byte(`{"orgId":"org","scope":"external","kind":"` + kind + `","status":"` + status +
@@ -328,8 +328,8 @@ func TestMagentoChangesetRuntime(t *testing.T) {
 		t.Fatalf("cost change without a person: %v", err)
 	}
 
-	seed(t, db, `insert into magento_auto_rule (id, org_id, name, instruction, domain, action_kind, daily_cap, enabled)
-		values ('62222222-2222-4222-8222-222222222222', 'org', 'rename', 'rename', 'catalog', 'magento.manage_catalog', 1, true)`)
+	seed(t, db, `insert into pack_auto_rule (id, org_id, pack_id, name, instruction, domain, action_kind, daily_cap, enabled)
+		values ('62222222-2222-4222-8222-222222222222', 'org', 'magento', 'rename', 'rename', 'catalog', 'magento.manage_catalog', 1, true)`)
 	autoID, autoStatus, err := create("magento.manage_catalog", "pending_approval",
 		`{"operation":"product_update","scope":{"store":"default"},"idempotency_key":"auto-sku-2","auto_rule_id":"62222222-2222-4222-8222-222222222222","rows":[{"entity_ref":"SKU-2","path":{"sku":"SKU-2"},"body":{"product":{"name":"Two B"}}}]}`)
 	if err != nil || autoStatus != "approved" {
@@ -344,7 +344,7 @@ func TestMagentoChangesetRuntime(t *testing.T) {
 		join action_changeset_row cr on cr.changeset_id = c.id where r.id = $1::uuid`, autoID); got != "succeeded|applied|req-1|applied|62222222-2222-4222-8222-222222222222" {
 		t.Fatalf("automatic change: %s", got)
 	}
-	if got := text(`select (last_fired_at is not null)::text from magento_auto_rule where name = 'rename'`); got != "true" {
+	if got := text(`select (last_fired_at is not null)::text from pack_auto_rule where pack_id = 'magento' and name = 'rename'`); got != "true" {
 		t.Fatalf("rule last fired: %s", got)
 	}
 	if _, _, err := create("magento.manage_catalog", "pending_approval",
@@ -352,7 +352,7 @@ func TestMagentoChangesetRuntime(t *testing.T) {
 		err.Error() != "Magento automatic rule daily cap of 1 is exhausted" {
 		t.Fatalf("daily cap: %v", err)
 	}
-	if got := text(`select enabled::text || '|' || suspended_reason from magento_auto_rule where name = 'rename'`); got != "false|daily_cap_exhausted" {
+	if got := text(`select enabled::text || '|' || suspended_reason from pack_auto_rule where pack_id = 'magento' and name = 'rename'`); got != "false|daily_cap_exhausted" {
 		t.Fatalf("rule suspended: %s", got)
 	}
 
@@ -388,8 +388,8 @@ func TestMagentoChangesetRuntime(t *testing.T) {
 	if err := a.ActionExecute(ctx, "org", handoffID); err != nil {
 		t.Fatal(err)
 	}
-	if got := text(`select h.status || '|' || h.kind || '|' || e.command_or_operation || '|' || (e.result->>'execute_path') || '|' || r.status from magento_financial_handoff h
-		join action_execution e on e.external_ref = h.id::text join action_request r on r.id = h.action_request_id where r.id = $1::uuid`, handoffID); got != "ready_for_human|online_refund|magento_admin_handoff|false|executed" {
+	if got := text(`select h.status || '|' || h.kind || '|' || e.command_or_operation || '|' || (e.result->>'execute_path') || '|' || r.status from pack_handoff h
+		join action_execution e on e.external_ref = h.id::text join action_request r on r.id = h.action_request_id where r.id = $1::uuid and h.pack_id = 'magento'`, handoffID); got != "ready_for_human|online_refund|magento_admin_handoff|false|executed" {
 		t.Fatalf("handoff: %s", got)
 	}
 

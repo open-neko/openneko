@@ -742,8 +742,8 @@ func (a *API) magentoIndexerReceipt(ctx context.Context, rt *magentoRuntime, org
 func (a *API) magentoDomainControl(ctx context.Context, orgID, domain string) (*magentoStoreControl, error) {
 	var enabled, autoExecute bool
 	var rawCaps []byte
-	err := a.DB.QueryRow(ctx, `select enabled, auto_execute, caps from magento_store_control where org_id = $1 and domain = $2 limit 1`,
-		orgID, domain).Scan(&enabled, &autoExecute, &rawCaps)
+	err := a.DB.QueryRow(ctx, `select enabled, auto_execute, caps from pack_domain_control where org_id = $1 and pack_id = $3 and domain = $2 limit 1`,
+		orgID, domain, magentoPackID).Scan(&enabled, &autoExecute, &rawCaps)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return nil, err
 	}
@@ -833,8 +833,8 @@ func (a *API) assertMagentoAutoRule(ctx context.Context, req *actionRequestRecor
 	var dailyCap, cooldown int
 	err := a.DB.QueryRow(ctx, `
 		select id::text, enabled, domain, action_kind, daily_cap, cooldown_seconds
-		  from magento_auto_rule where id::text = $1 and org_id = $2 limit 1`,
-		payload.autoRuleID, req.OrgID).Scan(&ruleID, &enabled, &ruleDomain, &actionKind, &dailyCap, &cooldown)
+		  from pack_auto_rule where id::text = $1 and org_id = $2 and pack_id = $3 limit 1`,
+		payload.autoRuleID, req.OrgID, magentoPackID).Scan(&ruleID, &enabled, &ruleDomain, &actionKind, &dailyCap, &cooldown)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return nil, err
 	}
@@ -873,7 +873,7 @@ func (a *API) assertMagentoAutoRule(ctx context.Context, req *actionRequestRecor
 		check.cooldownBreaches = append(check.cooldownBreaches, breaches...)
 	}
 	if ruleCount >= dailyCap {
-		if _, err := a.DB.Exec(ctx, `update magento_auto_rule set enabled = false, suspended_reason = 'daily_cap_exhausted', updated_at = now() where id::text = $1`, ruleID); err != nil {
+		if _, err := a.DB.Exec(ctx, `update pack_auto_rule set enabled = false, suspended_reason = 'daily_cap_exhausted', updated_at = now() where id::text = $1`, ruleID); err != nil {
 			return nil, err
 		}
 		return nil, fmt.Errorf("Magento automatic rule daily cap of %d is exhausted", dailyCap)
@@ -884,8 +884,8 @@ func (a *API) assertMagentoAutoRule(ctx context.Context, req *actionRequestRecor
 func (a *API) magentoClassifications(ctx context.Context, orgID, domain, entityType string) ([]packs.MagentoAttributeClassification, error) {
 	rows, err := a.DB.Query(ctx, `
 		select domain, entity_type, attribute, risk_class, category, rationale
-		  from magento_attribute_classification
-		 where org_id = $1 and domain = $2 and entity_type = $3`, orgID, domain, entityType)
+		  from pack_attribute_classification
+		 where org_id = $1 and pack_id = $4 and domain = $2 and entity_type = $3`, orgID, domain, entityType, magentoPackID)
 	if err != nil {
 		return nil, err
 	}
@@ -1630,8 +1630,8 @@ func (a *API) executeMagentoChangeset(ctx context.Context, req *actionRequestRec
 	})
 	if ruleID, _ := req.Payload.vals["auto_rule_id"].(string); ruleID != "" && final != "failed" {
 		if _, err := a.DB.Exec(ctx, `
-			update magento_auto_rule set last_fired_at = now(), updated_at = now()
-			 where id::text = $1 and org_id = $2`, ruleID, req.OrgID); err != nil {
+			update pack_auto_rule set last_fired_at = now(), updated_at = now()
+			 where id::text = $1 and org_id = $2 and pack_id = $3`, ruleID, req.OrgID, magentoPackID); err != nil {
 			return nil, err
 		}
 	}
@@ -1684,9 +1684,9 @@ func (a *API) executeMagentoFinancialHandoff(ctx context.Context, req *actionReq
 	}
 	var id string
 	if err := a.DB.QueryRow(ctx, `
-		insert into magento_financial_handoff (org_id, action_request_id, kind, entity_ref, status, draft, evidence)
-		values ($1, $2::uuid, $3, $4, 'ready_for_human', $5::jsonb, $6::jsonb)
-		returning id::text`, req.OrgID, req.ID, kind, entityRef, jsStringify(draft, false), jsStringify(evidence, false)).Scan(&id); err != nil {
+		insert into pack_handoff (org_id, pack_id, action_request_id, kind, entity_ref, status, draft, evidence)
+		values ($1, $7, $2::uuid, $3, $4, 'ready_for_human', $5::jsonb, $6::jsonb)
+		returning id::text`, req.OrgID, req.ID, kind, entityRef, jsStringify(draft, false), jsStringify(evidence, false), magentoPackID).Scan(&id); err != nil {
 		return nil, err
 	}
 	a.recordAudit(ctx, auditEvent{
