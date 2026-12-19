@@ -114,24 +114,42 @@ func TestLoopbackInstallWithoutSignInNeedsNoSetupKey(t *testing.T) {
 }
 
 func TestCheckSetupKey(t *testing.T) {
+	off, on, unread := AuthStatus{}, AuthStatus{Provider: []byte(`{"pluginName":"scalekit"}`)}, AuthStatus{Unknown: true}
 	for _, c := range []struct {
-		exposed, live bool
-		key           string
-		refused       bool
+		reachable bool
+		status    AuthStatus
+		key, uses string
+		refused   string
 	}{
-		{exposed: false, live: false, key: ""},
-		{exposed: true, live: true, key: ""},
-		{exposed: true, live: false, key: "", refused: true},
-		{exposed: true, live: false, key: "q7v9", refused: true},
-		{exposed: false, live: false, key: "q7v9", refused: true},
-		{exposed: true, live: false, key: testSetupKey},
+		{reachable: false, status: off},
+		{reachable: true, status: on},
+		{reachable: true, status: on, key: "q7v9"},
+		{reachable: true, status: on, key: testSetupKey, uses: testSetupKey},
+		{reachable: true, status: off, refused: "sign-in is off"},
+		{reachable: true, status: unread, refused: "cannot read its saved settings"},
+		{reachable: true, status: off, key: "q7v9", refused: "too short"},
+		{reachable: false, status: off, key: "q7v9", refused: "too short"},
+		{reachable: true, status: off, key: testSetupKey, uses: testSetupKey},
 	} {
-		err := CheckSetupKey(c.exposed, c.live, c.key)
-		if (err != nil) != c.refused {
+		uses, err := CheckSetupKey(c.reachable, c.status, c.key)
+		if c.refused == "" && (err != nil || uses != c.uses) {
+			t.Errorf("%+v: %q %v", c, uses, err)
+		}
+		if c.refused != "" && (err == nil || !strings.Contains(err.Error(), c.refused)) {
 			t.Errorf("%+v: %v", c, err)
 		}
-		if err != nil && strings.Contains(err.Error(), c.key) && c.key != "" {
+		if err != nil && c.key != "" && strings.Contains(err.Error(), c.key) {
 			t.Errorf("%+v: the message holds the key", c)
+		}
+	}
+}
+
+func TestSetupKeyPagesNameNoSetting(t *testing.T) {
+	f := setupKeyFront(t, `{"provider":null}`, true)
+	f.Gate.SetupKey = ""
+	for _, p := range []string{"/api/v1/auth/session", "/api/v1/admin/signin/status"} {
+		if w := call(f, "GET", p, "", nil); w.Code != http.StatusUnauthorized || strings.Contains(w.Body.String(), SetupKeyEnv) || strings.Contains(w.Body.String(), "cloud console") {
+			t.Errorf("%s: %d %s", p, w.Code, w.Body.String())
 		}
 	}
 }

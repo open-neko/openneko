@@ -172,8 +172,8 @@ with exit code 0, so its supervisor starts it again.`,
 			}
 			exposed := webReachable(listen, llm.InContainer(), os.Getenv(webPublishedAddressEnv), os.Getenv("OPENNEKO_PUBLIC_URL"), os.Getenv("OPENNEKO_APP_URL"))
 			demo := webfront.DemoStack()
-			setupKey := strings.TrimSpace(secretenv.Get(webfront.SetupKeyEnv))
-			if err := webfront.CheckSetupKey(!demo && (exposed || status.PublicReach), live, setupKey); err != nil {
+			setupKey, err := webfront.CheckSetupKey(!demo && (exposed || status.PublicReach), status, strings.TrimSpace(secretenv.Get(webfront.SetupKeyEnv)))
+			if err != nil {
 				return err
 			}
 			if note != "" {

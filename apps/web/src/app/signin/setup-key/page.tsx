@@ -26,7 +26,7 @@ function SetupKeyBody() {
       <div className="entry-section-head">
         <p className="entry-section-kicker">First setup</p>
         <h2>Enter the setup key</h2>
-        <p>Enter the setup key from your cloud console. Then turn on sign-in to finish setup.</p>
+        <p>Enter the setup key from the place where you installed OpenNeko. Then turn on sign-in to finish setup.</p>
       </div>
 
       {error ? (
@@ -44,7 +44,7 @@ function SetupKeyBody() {
         />
         <FieldInput
           label="Setup key"
-          hint="Your cloud console keeps it with the other OpenNeko secrets. The key stops working when sign-in is on."
+          hint="The place where you installed OpenNeko keeps it with its other secrets. The key stops working after the first administrator signs in."
           type="password"
           name="key"
           value={key}

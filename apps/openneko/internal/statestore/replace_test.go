@@ -124,7 +124,9 @@ func TestReplaceRefusesToTurnSignInOff(t *testing.T) {
 	if _, err := shared.CopyLocal(ctx, dir, CopyOptions{Replace: true, SignInOff: true, Report: func(l string) { plan = append(plan, l) }}); err != nil {
 		t.Fatal(err)
 	}
-	if !slices.ContainsFunc(plan, func(l string) bool { return strings.Contains(l, "Sign-in goes off") }) {
+	if !slices.ContainsFunc(plan, func(l string) bool {
+		return strings.Contains(l, "Sign-in goes off") && strings.Contains(l, "setup key")
+	}) {
 		t.Fatalf("the plan did not say that sign-in goes off: %v", plan)
 	}
 }

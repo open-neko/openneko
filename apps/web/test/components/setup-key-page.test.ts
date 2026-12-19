@@ -17,7 +17,8 @@ describe("Setup key page", () => {
     expect(html).toContain('type="password"');
     expect(html).toContain('name="key"');
     expect(html).toContain('value="/admin/settings"');
-    expect(html).toContain("Enter the setup key from your cloud console");
+    expect(html).toContain("Enter the setup key from the place where you installed OpenNeko");
+    expect(html).not.toContain("cloud console");
     expect(html).toContain("That setup key is not correct.");
   });
 

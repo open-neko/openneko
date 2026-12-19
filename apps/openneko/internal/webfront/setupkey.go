@@ -33,8 +33,8 @@ const (
 var setupWrongDelay = time.Second
 
 const (
-	setupKeyAsk         = "Enter the setup key from your cloud console to open OpenNeko."
-	setupKeyMissing     = "Sign-in is off and other computers can reach this OpenNeko, but no setup key is set. Restart OpenNeko to use it on this computer only, or set OPENNEKO_SETUP_KEY."
+	setupKeyAsk         = "Enter the setup key to open OpenNeko."
+	setupKeyMissing     = "This OpenNeko waits for its owner to finish the setup with a setup key."
 	setupKeyWrongCode   = "wrong"
 	setupKeyMissingCode = "missing"
 	setupKeyNotInUse    = "Sign-in is on. Sign in to open OpenNeko."
@@ -65,17 +65,26 @@ func ReachableURL(raw string) bool {
 // holds sample data only and stays open to every visitor.
 func DemoStack() bool { return os.Getenv("OPENNEKO_STACK_MODE") == "demo" }
 
-// CheckSetupKey refuses a setup key that is too short, and refuses to start
-// a web that other computers can reach while sign-in is off and no setup
-// key is set.
-func CheckSetupKey(exposed, live bool, key string) error {
+// CheckSetupKey refuses to start a web that other computers can reach while
+// sign-in is not on and no good setup key is set. With sign-in on, it
+// ignores the key. It returns the key that web uses.
+func CheckSetupKey(reachable bool, status AuthStatus, key string) (string, error) {
+	if status.Live() {
+		if len(key) < SetupKeyMinLength {
+			return "", nil
+		}
+		return key, nil
+	}
 	if key != "" && len(key) < SetupKeyMinLength {
-		return fmt.Errorf("%s is too short: use at least %d characters", SetupKeyEnv, SetupKeyMinLength)
+		return "", fmt.Errorf("%s is too short: use at least %d characters", SetupKeyEnv, SetupKeyMinLength)
 	}
-	if exposed && !live && key == "" {
-		return fmt.Errorf("sign-in is off and other computers can reach this address, so web needs %s: set it from your secret store, or listen on 127.0.0.1", SetupKeyEnv)
+	if reachable && key == "" {
+		if status.Unknown {
+			return "", fmt.Errorf("OpenNeko cannot read its saved settings, so it cannot tell whether sign-in is on, and other computers can reach this install by its address or its public URL; set %s to a key of %d or more characters from your secret store, then start again", SetupKeyEnv, SetupKeyMinLength)
+		}
+		return "", fmt.Errorf("sign-in is off and other computers can reach this install by its address or its public URL, so web needs %s: set it to a key of %d or more characters from your secret store, then start again", SetupKeyEnv, SetupKeyMinLength)
 	}
-	return nil
+	return key, nil
 }
 
 type setupFails struct {
