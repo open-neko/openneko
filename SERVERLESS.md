@@ -206,6 +206,21 @@ With `OPENNEKO_STATE_STORE=shared`:
 - **Sign-in when the settings cannot be read**: when web cannot read the
   saved settings at run time, each page and API call that needs sign-in
   gets the answer 503. The sign-in check never opens on an error.
+- **Empty settings after a sign-in**: when the saved settings are empty but
+  the install had settings before, web cannot tell a loss from a choice, so
+  it refuses each request that needs sign-in. First try to restore the
+  settings with `openneko migrate state --replace` from an install that
+  holds them. When the settings are empty on purpose, a person with the
+  database login and the secret key runs:
+
+  ```
+  OPENNEKO_STATE_STORE=shared OPENNEKO_SECRET_KEY=... \
+  OPENNEKO_DATABASE_URL=postgres://... openneko migrate state accept-empty
+  ```
+
+  The command says what it does, then records that the settings are empty
+  on purpose. Sign-in goes off, so web asks for the setup key until someone
+  turns sign-in on. It changes nothing when the settings hold values.
 - **Clean-up**: the tick removes content under `blobs/` that no file names
   and that is older than 24 hours, at most 1000 items in one pass, in
   batches of 50. A send holds a shared database lock and checks its content

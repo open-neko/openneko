@@ -253,10 +253,52 @@ key as this install.`,
 			return nil
 		},
 	}
+	cmd.AddCommand(newAcceptEmptySettingsCmd())
 	cmd.Flags().BoolVar(&replace, "replace", false, "Put the saved settings and files of this install in place of those that the shared stores hold")
 	cmd.Flags().BoolVar(&emptySettings, "replace-empty-settings", false, "With --replace, clear the saved settings of the shared stores when this install has none")
 	cmd.Flags().BoolVar(&signInOff, "allow-sign-in-off", false, "With --replace, turn sign-in off when the shared install has it on and this install has none")
 	cmd.Flags().StringVar(&agents, "agents-folder", webfront.OrgFoldersRoot(), "The agent folder of this install")
 	cmd.Flags().StringVar(&deeporg, "deeporg-folder", webfront.GraphjinFolder(), "The DeepORG folder of this install; empty copies none")
 	return cmd
+}
+
+func newAcceptEmptySettingsCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "accept-empty",
+		Short: "Record that the empty saved settings of the shared stores are empty on purpose",
+		Long: `When the saved settings in the database are empty but this install had
+settings before, web refuses every request that needs sign-in, because it
+cannot tell a loss from a choice. This command records that the settings
+are empty on purpose. Sign-in is then off. A web that other computers can
+reach then asks for the setup key until someone turns sign-in on. Run it
+with OPENNEKO_STATE_STORE=shared, the database of the install and its
+secret key. It changes nothing when the saved settings hold values.`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			ctx := cmd.Context()
+			out := cmd.OutOrStdout()
+			c, err := statestore.FromEnv(os.Getenv)
+			if err != nil {
+				return err
+			}
+			if !c.Shared {
+				return fmt.Errorf("set %s=shared: this command changes the saved settings in the database", statestore.ModeEnv)
+			}
+			target, err := defaultConn()
+			if err != nil {
+				return err
+			}
+			pool, err := db.Open(ctx, target, "openneko migrate state accept-empty", nil)
+			if err != nil {
+				return err
+			}
+			defer pool.Close()
+			fmt.Fprintln(out, "This records that the saved settings in the database are empty on purpose. Sign-in goes off. Until someone turns sign-in on, a web that other computers can reach asks for the setup key.")
+			if err := (&statestore.PGSecrets{Pool: pool}).AcceptEmpty("", time.Now()); err != nil {
+				return err
+			}
+			fmt.Fprintln(out, "Done. Restart web, or wait a second, then open OpenNeko and turn sign-in on.")
+			return nil
+		},
+	}
 }

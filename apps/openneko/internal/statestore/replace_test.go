@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/open-neko/neko/apps/openneko/internal/config"
 	"github.com/open-neko/neko/apps/openneko/internal/secrets"
@@ -125,5 +126,32 @@ func TestReplaceRefusesToTurnSignInOff(t *testing.T) {
 	}
 	if !slices.ContainsFunc(plan, func(l string) bool { return strings.Contains(l, "Sign-in goes off") }) {
 		t.Fatalf("the plan did not say that sign-in goes off: %v", plan)
+	}
+}
+
+func TestAcceptEmptyEndsTheLockOfEmptySettings(t *testing.T) {
+	t.Setenv(config.SecretKeyEnv, "test-install-key")
+	pool := testpg.Pool(t, migration)
+	ctx := context.Background()
+	store := &PGSecrets{Pool: pool}
+	if err := setValue(store, t.TempDir(), "signin", "PROVIDER", "magic-link"); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.AcceptEmpty(t.TempDir(), time.Now()); !errors.Is(err, ErrSettingsNotEmpty) {
+		t.Fatalf("accept-empty on saved settings: %v", err)
+	}
+	if err := secrets.ChangeVia(store, t.TempDir(), func(secrets.Store) (secrets.Store, error) { return secrets.Store{}, nil }); err != nil {
+		t.Fatal(err)
+	}
+	var version int64
+	if err := pool.QueryRow(ctx, `select version from state_secret where name = 'secrets'`).Scan(&version); err != nil || version == 0 {
+		t.Fatalf("version %d %v", version, err)
+	}
+	if err := store.AcceptEmpty(t.TempDir(), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	got, err := secrets.ReadVia(store, t.TempDir())
+	if err != nil || len(got) != 1 || got["signin"]["CLEARED_AT"] == "" || got["signin"]["PROVIDER"] != "" {
+		t.Fatalf("after accept-empty: %v %v", got, err)
 	}
 }

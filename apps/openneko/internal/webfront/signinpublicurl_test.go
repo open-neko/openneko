@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/open-neko/neko/apps/openneko/internal/secrets"
 	"github.com/open-neko/neko/apps/openneko/internal/testpg"
 )
 
@@ -29,5 +30,23 @@ func TestPublicURLReadErrorKeepsSignInOn(t *testing.T) {
 	raw, err := os.ReadFile(g.MarkerPath)
 	if err != nil || !strings.Contains(string(raw), "magic-link") {
 		t.Fatalf("the marker after a failed read: %s %v", raw, err)
+	}
+}
+
+func TestSettingsClearedOnPurposeTurnSignInOff(t *testing.T) {
+	db := testpg.Migrated(t)
+	seedOrg(t, db)
+	seed(t, db, `update app_user set last_login_at = now() where id = 'admin'`)
+	g := newGate(t)
+	g.DB = db
+	if s := g.Status(t.Context()); !s.Unknown {
+		t.Fatalf("empty settings after a sign-in: %+v", s)
+	}
+	if err := secrets.Write(secrets.Store{"signin": {"CLEARED_AT": "2026-12-20T00:00:00Z"}}, g.SecretsDir); err != nil {
+		t.Fatal(err)
+	}
+	g.Reset()
+	if s := g.Status(t.Context()); s.Unknown || s.Live() {
+		t.Fatalf("settings cleared on purpose: %+v", s)
 	}
 }

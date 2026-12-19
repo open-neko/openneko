@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/open-neko/neko/apps/openneko/internal/config"
+	"github.com/open-neko/neko/apps/openneko/internal/secrets"
 )
 
 const (
@@ -91,4 +92,19 @@ func unseal(dir, body string) ([]byte, error) {
 		return nil, fmt.Errorf("the saved settings in the database: %w", err)
 	}
 	return []byte(plain), nil
+}
+
+// ErrSettingsNotEmpty stops AcceptEmpty when the saved settings hold values.
+var ErrSettingsNotEmpty = errors.New("the saved settings in the database are not empty, so nothing changed")
+
+// AcceptEmpty records that the empty saved settings are empty on purpose.
+// Sign-in is then off, and the gate answers again in place of refusing
+// every request.
+func (p *PGSecrets) AcceptEmpty(dir string, now time.Time) error {
+	return secrets.ChangeVia(p, dir, func(s secrets.Store) (secrets.Store, error) {
+		if len(s) != 0 {
+			return nil, ErrSettingsNotEmpty
+		}
+		return secrets.Set(secrets.Store{}, signInSection, "CLEARED_AT", now.UTC().Format(time.RFC3339))
+	})
 }
