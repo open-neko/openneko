@@ -398,12 +398,11 @@ func (u *packUninstallRun) run(ctx context.Context, bundle *packs.Bundle, usesGr
 	if err != nil {
 		return nil, err
 	}
-	next := maps.Clone(store)
-	delete(next, "pack."+packID)
-	if err := secrets.Write(next, a.SecretsDir); err != nil {
+	if err := putSecretsSection(a.SecretsDir, "pack."+packID, nil); err != nil {
 		return nil, err
 	}
-	u.secrets = func() error { return secrets.Write(store, a.SecretsDir) }
+	previous := store["pack."+packID]
+	u.secrets = func() error { return putSecretsSection(a.SecretsDir, "pack."+packID, previous) }
 
 	retired := map[string]string{}
 	var target *packs.GraphjinTarget

@@ -8,10 +8,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"net/http"
 	"net/url"
-	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -208,46 +206,29 @@ func (a *API) disconnectConnector(name string) (bool, error) {
 }
 
 func removeDeploymentCredential(overrideDir, name string) (bool, error) {
-	file := secrets.Path(overrideDir)
-	raw, err := os.ReadFile(file)
-	if errors.Is(err, fs.ErrNotExist) {
-		return false, nil
-	} else if err != nil {
-		return false, err
-	}
-	full := map[string]json.RawMessage{}
-	if json.Unmarshal(raw, &full) != nil {
-		return false, nil
-	}
-	operators := map[string]map[string]json.RawMessage{}
-	if opRaw, ok := full[secrets.OperatorsKey]; !ok || json.Unmarshal(opRaw, &operators) != nil {
-		return false, nil
-	}
-	slot := operators[scalekitDeploymentOperatorID]
-	if _, ok := slot[name]; !ok {
-		return false, nil
-	}
-	delete(slot, name)
-	if len(slot) == 0 {
-		delete(operators, scalekitDeploymentOperatorID)
-	}
-	opBytes, err := json.Marshal(operators)
-	if err != nil {
-		return false, err
-	}
-	full[secrets.OperatorsKey] = opBytes
-	out, err := json.MarshalIndent(full, "", "  ")
-	if err != nil {
-		return false, err
-	}
-	tmp := fmt.Sprintf("%s.tmp.%d", file, os.Getpid())
-	if err := os.WriteFile(tmp, append(out, '\n'), 0o600); err != nil {
-		return false, err
-	}
-	if err := os.Rename(tmp, file); err != nil {
-		return false, err
-	}
-	return true, nil
+	removed := false
+	err := secrets.ChangeRaw(overrideDir, func(full map[string]json.RawMessage) (bool, error) {
+		operators := map[string]map[string]json.RawMessage{}
+		if opRaw, ok := full[secrets.OperatorsKey]; !ok || json.Unmarshal(opRaw, &operators) != nil {
+			return false, nil
+		}
+		slot := operators[scalekitDeploymentOperatorID]
+		if _, ok := slot[name]; !ok {
+			return false, nil
+		}
+		delete(slot, name)
+		if len(slot) == 0 {
+			delete(operators, scalekitDeploymentOperatorID)
+		}
+		opBytes, err := json.Marshal(operators)
+		if err != nil {
+			return false, err
+		}
+		full[secrets.OperatorsKey] = opBytes
+		removed = true
+		return true, nil
+	})
+	return removed && err == nil, err
 }
 
 type mcpAuthorizationServer struct {

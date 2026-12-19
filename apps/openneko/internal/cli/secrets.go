@@ -115,24 +115,15 @@ func newSecretsSetCmd() *cobra.Command {
 				}
 				value = v
 			}
-			s, err := secrets.Read("")
+			verb := "set"
+			err := secrets.Change("", func(s secrets.Store) (secrets.Store, error) {
+				if _, ok := s[section][key]; ok {
+					verb = "updated"
+				}
+				return secrets.Set(s, section, key, value)
+			})
 			if err != nil {
 				return err
-			}
-			existing := map[string]bool{}
-			for _, k := range secrets.ListKeysForSection(s, section) {
-				existing[k] = true
-			}
-			next, err := secrets.Set(s, section, key, value)
-			if err != nil {
-				return err
-			}
-			if err := secrets.Write(next, ""); err != nil {
-				return err
-			}
-			verb := "updated"
-			if !existing[key] {
-				verb = "set"
 			}
 			fmt.Fprintf(cmd.OutOrStdout(), "%s %s/%s\n", verb, section, key)
 			return nil
@@ -154,18 +145,21 @@ func newSecretsUnsetCmd() *cobra.Command {
 			if section == "" || key == "" {
 				return WithExit(2, errors.New("secrets unset: section and key required"))
 			}
-			s, err := secrets.Read("")
+			removed := false
+			err := secrets.Change("", func(s secrets.Store) (secrets.Store, error) {
+				next, ok := secrets.Unset(s, section, key)
+				if removed = ok; !ok {
+					return nil, nil
+				}
+				return next, nil
+			})
 			if err != nil {
 				return err
 			}
-			next, removed := secrets.Unset(s, section, key)
 			out := cmd.OutOrStdout()
 			if !removed {
 				fmt.Fprintf(out, "%s/%s was not set\n", section, key)
 				return nil
-			}
-			if err := secrets.Write(next, ""); err != nil {
-				return err
 			}
 			fmt.Fprintf(out, "unset %s/%s\n", section, key)
 			return nil

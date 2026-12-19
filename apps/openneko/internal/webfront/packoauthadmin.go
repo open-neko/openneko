@@ -68,7 +68,20 @@ func (p *packOAuth) section(store secrets.Store) map[string]string {
 
 func (p *packOAuth) writeSection(store secrets.Store, section map[string]string) error {
 	store["pack."+p.packID] = section
-	return secrets.Write(store, p.a.SecretsDir)
+	return putSecretsSection(p.a.SecretsDir, "pack."+p.packID, section)
+}
+
+// putSecretsSection replaces one section and keeps the others as the store
+// holds them now; a nil section removes it.
+func putSecretsSection(dir, name string, section map[string]string) error {
+	return secrets.Change(dir, func(store secrets.Store) (secrets.Store, error) {
+		if section == nil {
+			delete(store, name)
+		} else {
+			store[name] = section
+		}
+		return store, nil
+	})
 }
 
 func (p *packOAuth) clientIDKey() string     { return oauthStateKey(p.conn.Key, "CLIENT_ID") }

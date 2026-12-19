@@ -18,7 +18,6 @@ import (
 
 	"github.com/open-neko/neko/apps/openneko/internal/jobs"
 	"github.com/open-neko/neko/apps/openneko/internal/packs"
-	"github.com/open-neko/neko/apps/openneko/internal/secrets"
 )
 
 type priorPackInstall struct {
@@ -444,15 +443,11 @@ func (p *packApplyRun) run(ctx context.Context) (*jsObj, error) {
 	for k, v := range secretValues {
 		nextSection[secretEnvKey(k)] = v
 	}
-	nextStore := maps.Clone(store)
-	if nextStore == nil {
-		nextStore = secrets.Store{}
-	}
-	nextStore[section] = nextSection
-	if err := secrets.Write(nextStore, a.SecretsDir); err != nil {
+	if err := putSecretsSection(a.SecretsDir, section, nextSection); err != nil {
 		return nil, err
 	}
-	p.secrets = func() error { return secrets.Write(store, a.SecretsDir) }
+	previous := store[section]
+	p.secrets = func() error { return putSecretsSection(a.SecretsDir, section, previous) }
 
 	usesGraphjin := bundle.Manifest.Artifacts.GraphJin != nil
 	selection, _ := runtime.vals["source"].(*jsObj)

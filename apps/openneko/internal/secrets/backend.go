@@ -1,0 +1,89 @@
+package secrets
+
+import (
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"sync"
+
+	"github.com/open-neko/neko/apps/openneko/internal/ownonly"
+)
+
+// Backend holds the secrets document: secrets.json on the local disk by
+// default, or a shared store that more than one copy of web can use.
+type Backend interface {
+	// Load returns the document, or nil when there is none.
+	Load(dir string) ([]byte, error)
+	// Update runs change on the current document and saves its result while
+	// no other writer can change the document. A nil result saves nothing.
+	Update(dir string, change func(current []byte) ([]byte, error)) error
+	// Stamp changes each time the document changes.
+	Stamp(dir string) string
+}
+
+var (
+	backendMu sync.RWMutex
+	backend   Backend = FileBackend{}
+)
+
+// Use makes b the backend of this process; nil restores the local file.
+func Use(b Backend) {
+	if b == nil {
+		b = FileBackend{}
+	}
+	backendMu.Lock()
+	backend = b
+	backendMu.Unlock()
+}
+
+// Current is the backend of this process.
+func Current() Backend {
+	backendMu.RLock()
+	defer backendMu.RUnlock()
+	return backend
+}
+
+// FileBackend keeps the document in secrets.json in the config folder.
+type FileBackend struct{}
+
+var fileMu sync.Mutex
+
+func (FileBackend) Load(dir string) ([]byte, error) {
+	raw, err := os.ReadFile(Path(dir))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	return raw, err
+}
+
+func (f FileBackend) Update(dir string, change func([]byte) ([]byte, error)) error {
+	fileMu.Lock()
+	defer fileMu.Unlock()
+	current, err := f.Load(dir)
+	if err != nil {
+		return err
+	}
+	next, err := change(current)
+	if err != nil || next == nil {
+		return err
+	}
+	file := Path(dir)
+	if err := ownonly.Mkdir(filepath.Dir(file)); err != nil {
+		return err
+	}
+	if err := os.WriteFile(file, next, 0o600); err != nil {
+		return err
+	}
+	_ = os.Chmod(file, 0o600)
+	return nil
+}
+
+func (FileBackend) Stamp(dir string) string {
+	info, err := os.Stat(Path(dir))
+	if err != nil {
+		return ""
+	}
+	return fmt.Sprintf("%d:%d", info.ModTime().UnixNano(), info.Size())
+}

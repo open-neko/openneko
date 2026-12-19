@@ -3,17 +3,13 @@ package secrets
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
 	"fmt"
-	"io/fs"
 	"maps"
-	"os"
 	"path/filepath"
 	"regexp"
 	"sort"
 
 	"github.com/open-neko/neko/apps/openneko/internal/config"
-	"github.com/open-neko/neko/apps/openneko/internal/ownonly"
 )
 
 const StoreFilename = "secrets.json"
@@ -30,19 +26,27 @@ func Path(overrideDir string) string {
 }
 
 func Read(overrideDir string) (Store, error) {
-	file := Path(overrideDir)
-	raw, err := os.ReadFile(file)
+	return ReadVia(Current(), overrideDir)
+}
+
+// ReadVia reads the store from one backend.
+func ReadVia(b Backend, overrideDir string) (Store, error) {
+	raw, err := b.Load(overrideDir)
 	if err != nil {
-		if errors.Is(err, fs.ErrNotExist) {
-			return Store{}, nil
-		}
 		return nil, err
+	}
+	return parse(overrideDir, raw)
+}
+
+func parse(overrideDir string, raw []byte) (Store, error) {
+	out := Store{}
+	if len(raw) == 0 {
+		return out, nil
 	}
 	var parsed map[string]map[string]any
 	if err := json.Unmarshal(raw, &parsed); err != nil {
-		return nil, fmt.Errorf("secrets store at %s is invalid JSON: %w", file, err)
+		return nil, fmt.Errorf("secrets store at %s is invalid JSON: %w", Path(overrideDir), err)
 	}
-	out := Store{}
 	for pkg, env := range parsed {
 		if pkg == OperatorsKey {
 			continue
@@ -62,6 +66,13 @@ func Read(overrideDir string) (Store, error) {
 	return out, nil
 }
 
+// LoadRaw returns the whole document, with the operator sections; nil when
+// there is none.
+func LoadRaw(overrideDir string) ([]byte, error) { return Current().Load(overrideDir) }
+
+// Stamp changes each time the store changes.
+func Stamp(overrideDir string) string { return Current().Stamp(overrideDir) }
+
 func ReadSoft(overrideDir string, warn func(string)) Store {
 	s, err := Read(overrideDir)
 	if err != nil {
@@ -74,31 +85,70 @@ func ReadSoft(overrideDir string, warn func(string)) Store {
 }
 
 func Write(store Store, overrideDir string) error {
-	file := Path(overrideDir)
-	if err := ownonly.Mkdir(filepath.Dir(file)); err != nil {
-		return err
-	}
+	return Current().Update(overrideDir, func(current []byte) ([]byte, error) {
+		return render(store, overrideDir, current)
+	})
+}
 
-	// Sections this CLI doesn't own (the worker's _operators blobs, or
-	// anything a future writer adds) are carried over verbatim.
+// Change runs change on the current store and saves its result while no
+// other writer can change the store. A nil result saves nothing.
+func Change(overrideDir string, change func(Store) (Store, error)) error {
+	return ChangeVia(Current(), overrideDir, change)
+}
+
+// ChangeVia is Change on one backend.
+func ChangeVia(b Backend, overrideDir string, change func(Store) (Store, error)) error {
+	return b.Update(overrideDir, func(current []byte) ([]byte, error) {
+		store, err := parse(overrideDir, current)
+		if err != nil {
+			return nil, err
+		}
+		next, err := change(store)
+		if err != nil || next == nil {
+			return nil, err
+		}
+		return render(next, overrideDir, current)
+	})
+}
+
+// ChangeRaw runs change on the top sections of the whole document, with the
+// operator sections, and saves the result when change reports a change. A
+// document that is not valid JSON is left as it is.
+func ChangeRaw(overrideDir string, change func(full map[string]json.RawMessage) (bool, error)) error {
+	return Current().Update(overrideDir, func(current []byte) ([]byte, error) {
+		full := map[string]json.RawMessage{}
+		if len(current) > 0 && json.Unmarshal(current, &full) != nil {
+			return nil, nil
+		}
+		changed, err := change(full)
+		if err != nil || !changed {
+			return nil, err
+		}
+		out, err := json.MarshalIndent(full, "", "  ")
+		if err != nil {
+			return nil, err
+		}
+		return append(out, '\n'), nil
+	})
+}
+
+func render(store Store, overrideDir string, current []byte) ([]byte, error) {
 	preserved := map[string]json.RawMessage{}
-	if raw, err := os.ReadFile(file); err == nil {
+	if len(current) > 0 {
 		var full map[string]json.RawMessage
-		if jsonErr := json.Unmarshal(raw, &full); jsonErr == nil {
+		if jsonErr := json.Unmarshal(current, &full); jsonErr == nil {
 			for k, v := range full {
 				if k == OperatorsKey || !isAllStringObject(v) {
 					preserved[k] = v
 				}
 			}
 		}
-	} else if !errors.Is(err, fs.ErrNotExist) {
-		return err
 	}
 
 	pkgs := make([]string, 0, len(store))
 	for k := range store {
 		if _, taken := preserved[k]; taken {
-			return fmt.Errorf("secrets store section %q is not CLI-owned", k)
+			return nil, fmt.Errorf("secrets store section %q is not CLI-owned", k)
 		}
 		pkgs = append(pkgs, k)
 	}
@@ -135,7 +185,7 @@ func Write(store Store, overrideDir string) error {
 			buf.WriteString(": ")
 			enc, err := config.EncryptValue(overrideDir, inner[k])
 			if err != nil {
-				return fmt.Errorf("encrypt %s/%s: %w", pkg, k, err)
+				return nil, fmt.Errorf("encrypt %s/%s: %w", pkg, k, err)
 			}
 			writeQuoted(&buf, enc)
 		}
@@ -163,12 +213,7 @@ func Write(store Store, overrideDir string) error {
 		buf.WriteString("\n")
 	}
 	buf.WriteString("}\n")
-
-	if err := os.WriteFile(file, buf.Bytes(), 0o600); err != nil {
-		return err
-	}
-	_ = os.Chmod(file, 0o600)
-	return nil
+	return buf.Bytes(), nil
 }
 
 // isAllStringObject reports whether a raw JSON value is an object whose
@@ -276,17 +321,17 @@ func AllValues(store Store) []string {
 // AllValuesFull is allSecretValuesFull() in packages/secrets: every value of
 // the env sections and every string inside an operator credential's tokens.
 func AllValuesFull(overrideDir string) ([]string, error) {
-	store, err := Read(overrideDir)
+	raw, err := LoadRaw(overrideDir)
+	if err != nil {
+		return nil, err
+	}
+	store, err := parse(overrideDir, raw)
 	if err != nil {
 		return nil, err
 	}
 	set := map[string]struct{}{}
 	for _, v := range AllValues(store) {
 		set[v] = struct{}{}
-	}
-	raw, err := os.ReadFile(Path(overrideDir))
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return nil, err
 	}
 	var parsed struct {
 		Operators map[string]map[string]json.RawMessage `json:"_operators"`
