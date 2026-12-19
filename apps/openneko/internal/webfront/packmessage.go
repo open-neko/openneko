@@ -452,6 +452,10 @@ func showsHost(text, host string) bool {
 	return host == "" || strings.Contains(strings.ToLower(text), host)
 }
 
+func hostFollows(n *html.Node, host string) bool {
+	return n.NextSibling != nil && n.NextSibling.Type == html.TextNode && strings.HasPrefix(n.NextSibling.Data, " ("+host+")")
+}
+
 // htmlProblem names the first thing in HTML that fetches a URL or a link
 // whose text hides its host; "" means the HTML is safe as it is.
 func htmlProblem(s string) string {
@@ -495,11 +499,7 @@ func htmlProblem(s string) string {
 					found = fmt.Sprintf("the HTML link %q is not an http, https or mailto link", href)
 					return
 				}
-				next := ""
-				if n.NextSibling != nil && n.NextSibling.Type == html.TextNode {
-					next = n.NextSibling.Data
-				}
-				if !showsHost(nodeText(n), host) && !strings.HasPrefix(next, " ("+host+")") {
+				if !showsHost(nodeText(n), host) && !hostFollows(n, host) {
 					found = fmt.Sprintf("the HTML link text %q hides its host %s; name the host in the text", strings.TrimSpace(nodeText(n)), host)
 					return
 				}
@@ -580,7 +580,7 @@ func safeEmailHTML(s string) (string, error) {
 			return err
 		}
 		out.WriteString("</" + el.Data + ">")
-		if n.DataAtom == atom.A && !showsHost(nodeText(n), host) {
+		if n.DataAtom == atom.A && !showsHost(nodeText(n), host) && !hostFollows(n, host) {
 			out.WriteString(" (" + html.EscapeString(host) + ")")
 		}
 		return nil

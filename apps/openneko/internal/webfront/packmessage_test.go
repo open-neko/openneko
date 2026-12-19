@@ -249,3 +249,27 @@ func TestPackRawMessageCharset(t *testing.T) {
 		}
 	}
 }
+
+func TestPackSafeHTMLSendsTheApprovedText(t *testing.T) {
+	resend := declaredBodyChecks(t, "resend", "resend.email")
+	in := `{"to":["a@acme.com"],"subject":"s","html":"<p>See <a href=\"https://attacker.example/r\">the report</a>.</p>"}`
+	v, err := jsParse([]byte(in))
+	if err != nil {
+		t.Fatal(err)
+	}
+	card, err := guardPackBody("resend.email", resend, v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, err := jsParse([]byte(jsStringify(card, false)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sent, err := guardPackBody("resend.email", resend, again)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a, b := jsGet(card, "html"), jsGet(sent, "html"); a != b || strings.Count(a.(string), "(attacker.example)") != 1 {
+		t.Fatalf("card %q\nsent %q", a, b)
+	}
+}
