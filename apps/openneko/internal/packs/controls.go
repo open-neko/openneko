@@ -76,6 +76,7 @@ type Controls struct {
 	MetricRuntime    map[string]any            `json:"metricRuntime"`
 	WatcherVariables map[string]any            `json:"watcherVariables"`
 	Activity         *ActivityLabels           `json:"activity"`
+	ReadinessHints   map[string]string         `json:"readinessHints"`
 
 	handoff []*regexp.Regexp
 	hash    string
@@ -112,6 +113,7 @@ var controlsRule = strictObj(
 	opt("autoRules", strictObj(req("dailyCap", str(1)))),
 	opt("metricRuntime", anyRecord),
 	opt("watcherVariables", anyRecord),
+	opt("readinessHints", record(str(1), str(1))),
 	opt("activity", strictObj(
 		req("app", str(1)),
 		opt("areas", record(str(1), str(1))),

@@ -172,6 +172,11 @@ watcherVariables:
   storeIds: {kind: literal, value: {$probe: storeIds, default: []}}
   threshold: {kind: literal, value: 5}
 
+readinessHints:
+  integration_token_missing: add a Magento API token to enable them
+  integration_token_invalid: the Magento API token needs attention
+  acl_missing: the Magento API token needs more permissions
+
 activity:
   app: Magento
   areas: {catalog: Catalog, content: Content, customers: Customers, inventory: Inventory, orders: Orders, promotions: Promotions, "*": Store}

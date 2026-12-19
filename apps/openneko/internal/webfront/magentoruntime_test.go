@@ -201,6 +201,7 @@ func TestMagentoReadBoundaries(t *testing.T) {
 }
 
 func TestChangesetAdapterKinds(t *testing.T) {
+	t.Setenv("OPENNEKO_PACKS_DIR", filepath.Join("..", "..", "..", "..", "packs"))
 	for raw, want := range map[string]string{
 		`{"kind":"a.b","domain":"d","adapter":{"kind":"changeset","operations":{"x":{}}}}`:         adapterChangeset,
 		`{"kind":"a.b","domain":"d","adapter":{"kind":"changeset_undo"}}`:                          adapterChangesetUndo,
@@ -534,7 +535,7 @@ func TestMagentoChangesetRuntime(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(manifest, []byte(strings.Replace(string(rawManifest), "controls: controls.yaml\n", "", 1)), 0o644); err != nil {
+	if err := os.WriteFile(manifest, []byte(strings.NewReplacer("controls: controls.yaml\n", "", "  page: page.yaml\n", "", "management:\n  label: Manage store operations\n", "").Replace(string(rawManifest))), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("OPENNEKO_PACKS_DIR", bare)

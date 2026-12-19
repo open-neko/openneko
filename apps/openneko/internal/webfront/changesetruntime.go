@@ -10,10 +10,12 @@ import (
 	"math"
 	"net/http"
 	"net/url"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -153,15 +155,60 @@ func adapterRole(kind string, operations int) string {
 	switch kind {
 	case adapterChangeset, adapterChangesetUndo, adapterHandoff:
 		return kind
-	case "magento_changeset":
-		if operations == 0 {
-			return adapterChangesetUndo
-		}
+	}
+	roles := legacyAdapterRoles()[kind]
+	switch {
+	case roles[adapterChangesetUndo] && (operations == 0 || !roles[adapterChangeset]):
+		return adapterChangesetUndo
+	case roles[adapterChangeset]:
 		return adapterChangeset
-	case "magento_financial_handoff":
+	case roles[adapterHandoff]:
 		return adapterHandoff
 	}
 	return ""
+}
+
+var legacyRoles struct {
+	sync.Mutex
+	root  string
+	roles map[string]map[string]bool
+}
+
+// legacyAdapterRoles maps each old adapter name that a built-in pack's
+// action lists in legacyKinds to the adapter kinds that claim it.
+func legacyAdapterRoles() map[string]map[string]bool {
+	root := packsEmbeddedRoot()
+	legacyRoles.Lock()
+	defer legacyRoles.Unlock()
+	if legacyRoles.roles != nil && legacyRoles.root == root {
+		return legacyRoles.roles
+	}
+	out := map[string]map[string]bool{}
+	dirs, _ := embeddedPackDirs(root)
+	for _, id := range dirs {
+		bundle, err := packs.LoadBundle(filepath.Join(root, id))
+		if err != nil {
+			continue
+		}
+		for _, art := range bundle.Artifacts {
+			adapter, _ := art.Record()["adapter"].(map[string]any)
+			if art.Kind != packs.KindAction || adapter == nil {
+				continue
+			}
+			role, _ := adapter["kind"].(string)
+			legacy, _ := adapter["legacyKinds"].([]any)
+			for _, name := range legacy {
+				if n, ok := name.(string); ok {
+					if out[n] == nil {
+						out[n] = map[string]bool{}
+					}
+					out[n][role] = true
+				}
+			}
+		}
+	}
+	legacyRoles.root, legacyRoles.roles = root, out
+	return out
 }
 
 type changesetRuntime struct {

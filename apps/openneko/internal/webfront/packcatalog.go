@@ -134,12 +134,10 @@ func packBundle(orgID, packID, version string) (*packs.Bundle, error) {
 	if err != nil {
 		return nil, err
 	}
-	if packID != "magento" {
-		for i, a := range bundle.Artifacts {
-			v := a.Record()
-			if a.Kind == packs.KindSource && v["kind"] == "database" && !packTruthy(v["host"]) {
-				bundle.Artifacts[i].TargetRef = packID + ".binding." + packString(v["name"])
-			}
+	for i, a := range bundle.Artifacts {
+		v := a.Record()
+		if a.Kind == packs.KindSource && v["kind"] == "database" && !packTruthy(v["host"]) {
+			bundle.Artifacts[i].TargetRef = packID + ".binding." + packString(v["name"])
 		}
 	}
 	return bundle, nil
@@ -377,6 +375,23 @@ func (a *API) packStatus(ctx context.Context, orgID, packID string) (*jsObj, err
 	out.set("version", version)
 	out.set("status", status)
 	out.set("readiness", readiness)
+	if bundle, err := packBundle(orgID, packID, ""); err == nil && bundle.Controls != nil {
+		hints := &jsObj{vals: map[string]any{}}
+		for _, capability := range readiness.ordered() {
+			entry, _ := readiness.vals[capability].(*jsObj)
+			if entry == nil {
+				continue
+			}
+			if reason, ok := entry.vals["reason"].(string); ok {
+				if hint, ok := bundle.Controls.ReadinessHints[reason]; ok {
+					hints.set(reason, hint)
+				}
+			}
+		}
+		if len(hints.vals) > 0 {
+			out.set("readinessHints", hints)
+		}
+	}
 	if installedAt != nil {
 		out.set("installedAt", isoMillis(*installedAt))
 	} else {
@@ -421,7 +436,7 @@ func (a *API) servePackUpload(w http.ResponseWriter, r *http.Request, act actor,
 	if act.UserID != "" {
 		actorID = &act.UserID
 	}
-	upload, err := packs.StoreUpload(r.Context(), packUploadsRoot(act.OrgID), act.OrgID, data, append([]string{"magento"}, dirs...), actorID)
+	upload, err := packs.StoreUpload(r.Context(), packUploadsRoot(act.OrgID), act.OrgID, data, dirs, actorID)
 	if err != nil {
 		sendPackFailure(w, http.StatusBadRequest, err, "upload")
 		return

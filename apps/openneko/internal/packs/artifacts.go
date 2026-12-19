@@ -100,6 +100,7 @@ var (
 			req("statusFields", array(str(1), 1)), req("terminal", array(number, 1)), req("success", array(number, 1)),
 			opt("timeoutSeconds", integer(1)))),
 	)
+	legacyKinds         = array(matches(regexp.MustCompile(`^[a-z][a-z0-9_]*$`), "must be a lowercase adapter name"), 1)
 	changesetActionRule = strictObj(append(baseFields,
 		req("kind", targetRef), req("description", str(1)), req("domain", str(1)),
 		req("readiness", strictObj(req("capability", literal("operator")), req("domain", str(1)), req("unavailableReasons", array(str(0), 1)))),
@@ -111,10 +112,10 @@ var (
 				opt("readPrefix", str(0)), opt("pathDefaults", record(str(1), str(0))),
 				req("roles", strictObj(opt("1", gqlName), opt("2", gqlName))),
 				opt("receipt", strictObj(req("name", str(1)), req("query", str(1)), req("field", gqlName))),
-				opt("minimizePreview", boolean),
+				opt("minimizePreview", boolean), opt("legacyKinds", legacyKinds),
 			),
-			strictObj(req("kind", literal("changeset_undo"))),
-			strictObj(req("kind", literal("handoff")), req("handoffKinds", array(str(1), 1))),
+			strictObj(req("kind", literal("changeset_undo")), opt("legacyKinds", legacyKinds)),
+			strictObj(req("kind", literal("handoff")), req("handoffKinds", array(str(1), 1)), opt("legacyKinds", legacyKinds)),
 		)),
 	)...)
 

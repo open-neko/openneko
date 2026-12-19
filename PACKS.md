@@ -229,6 +229,13 @@ adapter lists its `handoffKinds`. The request gives `handoff_kind`,
 does not list. The result tells the person to finish the work in the place that
 `completeIn` in the controls file names.
 
+A `changeset`, `changeset_undo` or `handoff` adapter can list `legacyKinds`:
+the old adapter names that stored actions of an earlier pack version still
+carry. OpenNeko runs a stored action with such a name as the adapter that lists
+it. A name that both a `changeset` and a `changeset_undo` list runs as the undo
+when the stored action has no operations. Only built-in packs supply these
+names.
+
 ### Activity
 
 The `activity` section of the controls file gives the words that a person reads
@@ -266,6 +273,7 @@ missing, OpenNeko refuses to prepare the change.
 | `caps` | Each cap with its `key`, `default` and optional `input`. The administrator can change the values later |
 | `capRules` | The checks in order. Each names a `cap` and can limit itself to `domains` or skip `skipOperations` |
 | `autoRules.dailyCap` | The cap that limits automatic changes in one day. Without it, no change runs automatically |
+| `readinessHints` | A short next step for each readiness reason. `openneko pack status` shows it beside a blocked capability |
 | `metricRuntime`, `watcherVariables` | Values for the pack's metrics and watchers. `{$probe: name, default}` takes a probe output, `{$input: key, default}` an input |
 
 | Rule kind | What it checks |

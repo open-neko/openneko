@@ -16,3 +16,4 @@ inputSchema:
     idempotency_key: { type: string, minLength: 8, maxLength: 200 }
 adapter:
   kind: changeset_undo
+  legacyKinds: [magento_changeset]

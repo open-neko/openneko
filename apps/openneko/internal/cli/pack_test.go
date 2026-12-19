@@ -413,3 +413,22 @@ func TestPackCommandsNeedNoWorker(t *testing.T) {
 		t.Fatalf("%s: %v", output, err)
 	}
 }
+
+func TestPackStatusUsesDeclaredReadinessHints(t *testing.T) {
+	var response packStatusResponse
+	if err := json.Unmarshal([]byte(`{"packId":"shop","version":"1.0.0","status":"installed",
+		"readiness":{"operator":{"status":"blocked","reason":"token_missing"},"catalog":{"status":"blocked","reason":"graphjin_version_unsupported"}},
+		"readinessHints":{"token_missing":"add a store token to enable them"}}`), &response); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	writePackStatus(&out, response)
+	for _, want := range []string{
+		"write actions: optional — add a store token to enable them",
+		"catalog: blocked — available after the required DeepORG update",
+	} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("missing %q in %s", want, out.String())
+		}
+	}
+}

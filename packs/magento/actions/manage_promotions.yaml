@@ -19,6 +19,7 @@ inputSchema:
     idempotency_key: { type: string, minLength: 8, maxLength: 200 }
 adapter:
   kind: changeset
+  legacyKinds: [magento_changeset]
   source: magento_operator
   spec: magento-operator-v2
   ambiguousOutcome: reconcile_required

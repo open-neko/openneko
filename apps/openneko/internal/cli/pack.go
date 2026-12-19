@@ -33,8 +33,9 @@ type packStatusResponse struct {
 		Status string  `json:"status"`
 		Reason *string `json:"reason"`
 	} `json:"readiness"`
-	InstalledAt *string `json:"installedAt"`
-	LastError   *string `json:"lastError"`
+	ReadinessHints map[string]string `json:"readinessHints"`
+	InstalledAt    *string           `json:"installedAt"`
+	LastError      *string           `json:"lastError"`
 }
 
 type packDoctorResponse struct {
@@ -421,7 +422,7 @@ func addPackOutputFlag(cmd *cobra.Command, output *string) {
 
 func writePackStatus(out io.Writer, response packStatusResponse) {
 	fmt.Fprintf(out, "%s@%s: %s\n", response.PackID, response.Version, response.Status)
-	writePackReadiness(out, response.Readiness)
+	writePackReadiness(out, response.Readiness, response.ReadinessHints)
 	if response.LastError != nil && *response.LastError != "" {
 		fmt.Fprintf(out, "Last error: %s\n", *response.LastError)
 	}
@@ -430,7 +431,7 @@ func writePackStatus(out io.Writer, response packStatusResponse) {
 func writePackReadiness(out io.Writer, readiness map[string]struct {
 	Status string  `json:"status"`
 	Reason *string `json:"reason"`
-}) {
+}, hints map[string]string) {
 	keys := make([]string, 0, len(readiness))
 	for key := range readiness {
 		keys = append(keys, key)
@@ -444,7 +445,7 @@ func writePackReadiness(out io.Writer, readiness map[string]struct {
 		}
 		reason := ""
 		if value.Reason != nil && *value.Reason != "" {
-			reason = " — " + packReadinessReason(*value.Reason)
+			reason = " — " + packReadinessReason(*value.Reason, hints)
 		}
 		fmt.Fprintf(out, "  %s: %s%s\n", packCapabilityLabel(key), status, reason)
 	}
@@ -457,14 +458,11 @@ func packCapabilityLabel(value string) string {
 	return value
 }
 
-func packReadinessReason(reason string) string {
+func packReadinessReason(reason string, hints map[string]string) string {
+	if hint, ok := hints[reason]; ok {
+		return hint
+	}
 	switch reason {
-	case "integration_token_missing":
-		return "add a Magento API token to enable them"
-	case "integration_token_invalid":
-		return "the Magento API token needs attention"
-	case "acl_missing":
-		return "the Magento API token needs more permissions"
 	case "graphjin_version_unsupported":
 		return "available after the required DeepORG update"
 	default:
