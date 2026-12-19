@@ -13,9 +13,20 @@ interface ProviderInfo {
   loginHintRequired?: boolean;
 }
 
+const ERRORS: Record<string, string> = {
+  email: "Enter your email address to sign in.",
+  refused: "Your sign-in service did not let you in. Try again, or ask your administrator.",
+  expired: "The sign-in took too long. Start again.",
+  "not-added": "You have no account in this OpenNeko yet. Ask an administrator to add you.",
+  "other-account": "This email address belongs to another sign-in account. Ask an administrator to check it.",
+  failed: "The sign-in did not work. Try again.",
+  "signin-on": "Sign-in is on. Sign in to open OpenNeko.",
+};
+
 function SignInBody() {
   const params = useSearchParams();
-  const error = params.get("error");
+  const code = params.get("error");
+  const error = code && Object.hasOwn(ERRORS, code) ? ERRORS[code] : null;
   const notice = params.get("notice");
   const returnTo = params.get("returnTo") ?? "/";
   const [provider, setProvider] = useState<ProviderInfo | null>(null);

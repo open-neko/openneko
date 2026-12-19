@@ -39,7 +39,6 @@ const (
 	setupKeyMissing     = "This OpenNeko waits for its owner to finish the setup with a setup key."
 	setupKeyWrongCode   = "wrong"
 	setupKeyMissingCode = "missing"
-	setupKeyNotInUse    = "Sign-in is on. Sign in to open OpenNeko."
 )
 
 // LoopbackHost is true for a host name or an address of this computer only.
@@ -392,7 +391,7 @@ func (a *API) setupKeyEnter(w http.ResponseWriter, r *http.Request) {
 			http.Redirect(w, r, returnTo, http.StatusSeeOther)
 			return
 		}
-		http.Redirect(w, r, "/signin?error="+url.QueryEscape(setupKeyNotInUse), http.StatusSeeOther)
+		http.Redirect(w, r, signInErrorPath(signInErrorSignInOn), http.StatusSeeOther)
 		return
 	}
 	if g.SetupKey == "" {

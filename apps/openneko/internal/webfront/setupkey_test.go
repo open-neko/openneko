@@ -385,8 +385,8 @@ func TestSetupKeyWorksUntilAnAdministratorSignsIn(t *testing.T) {
 	if status := decode(t, call(f, "GET", "/api/v1/admin/signin/status", "", sessionCookie("admin"))); status["setupKeyOpen"] != false {
 		t.Fatalf("the notice after an administrator signed in: %v", status)
 	}
-	if w := enterSetupKey(f, testSetupKey, "192.0.2.1"); len(w.Result().Cookies()) != 0 {
-		t.Fatal("the setup key gives a cookie after an administrator signed in")
+	if w := enterSetupKey(f, testSetupKey, "192.0.2.1"); len(w.Result().Cookies()) != 0 || w.Header().Get("Location") != "/signin?error=signin-on" {
+		t.Fatalf("the setup key after an administrator signed in: %q", w.Header().Get("Location"))
 	}
 }
 

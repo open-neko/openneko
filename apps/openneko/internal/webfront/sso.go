@@ -67,7 +67,7 @@ func (a *API) authBegin(w http.ResponseWriter, r *http.Request) {
 	}
 	loginHint := strings.TrimFunc(q.Get("loginHint"), jsSpace)
 	if provider.LoginHintRequired && loginHint == "" {
-		appRedirect(w, "/signin?error=enter+your+email+address+to+sign+in")
+		appRedirect(w, signInErrorPath(signInErrorEmail))
 		return
 	}
 	manual := provider.Provisioning == "manual"
@@ -111,25 +111,21 @@ func (a *API) authCallback(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	q := r.URL.Query()
 	if e := q.Get("error"); e != "" {
-		description := e
-		if q.Has("error_description") {
-			description = q.Get("error_description")
-		}
-		appRedirect(w, "/signin?error="+encodeURIComponent(description))
+		appRedirect(w, signInErrorPath(signInErrorRefused))
 		return
 	}
 	code, state := q.Get("code"), q.Get("state")
 	if code == "" || state == "" {
-		appRedirect(w, "/signin?error=missing+code+or+state+on+callback")
+		appRedirect(w, signInErrorPath(signInErrorFailed))
 		return
 	}
 	storedState, returnPath, ok := a.readAndClearState(w, r)
 	if !ok {
-		appRedirect(w, "/signin?error=state+cookie+missing+or+expired")
+		appRedirect(w, signInErrorPath(signInErrorExpired))
 		return
 	}
 	if storedState != state {
-		appRedirect(w, "/signin?error=state+mismatch")
+		appRedirect(w, signInErrorPath(signInErrorFailed))
 		return
 	}
 	userID, err := a.completeSignIn(ctx, r, code, state)
@@ -137,7 +133,8 @@ func (a *API) authCallback(w http.ResponseWriter, r *http.Request) {
 		err = a.writeSession(w, r, userID)
 	}
 	if err != nil {
-		appRedirect(w, "/signin?error="+encodeURIComponent(err.Error()))
+		log.Printf("[auth] sign-in failed: %v", err)
+		appRedirect(w, signInErrorPath(signInErrorCode(err)))
 		return
 	}
 	appRedirect(w, returnPath)
@@ -351,10 +348,10 @@ func (a *API) upsertUser(ctx context.Context, orgID string, id identity) (string
 			return err
 		}
 		if match != "" {
-			return fmt.Errorf("app_user.email %s is already bound to a different SSO subject; remove the row or update sub manually before re-attempting", id.Email)
+			return fmt.Errorf("%w: app_user.email %s is already bound to a different SSO subject; remove the row or update sub manually before re-attempting", errOtherAccount, id.Email)
 		}
 		if info != nil && info.Provisioning == "manual" {
-			return fmt.Errorf("no user is provisioned for %s; ask an administrator to add you", id.Email)
+			return fmt.Errorf("%w: %s", errNotAdded, id.Email)
 		}
 		suffix, err := randomURL(9)
 		if err != nil {
@@ -382,6 +379,35 @@ func (a *API) upsertUser(ctx context.Context, orgID string, id identity) (string
 }
 
 var errLockout = errors.New("refusing to remove the last active administrator")
+
+var (
+	errNotAdded     = errors.New("no user is provisioned for this email address")
+	errOtherAccount = errors.New("the email address belongs to another sign-in account")
+)
+
+const (
+	signInErrorEmail        = "email"
+	signInErrorRefused      = "refused"
+	signInErrorExpired      = "expired"
+	signInErrorNotAdded     = "not-added"
+	signInErrorOtherAccount = "other-account"
+	signInErrorFailed       = "failed"
+	signInErrorSignInOn     = "signin-on"
+)
+
+// signInErrorPath is the sign-in page with an error code. The page shows a
+// fixed message for each code.
+func signInErrorPath(code string) string { return "/signin?error=" + code }
+
+func signInErrorCode(err error) string {
+	switch {
+	case errors.Is(err, errNotAdded):
+		return signInErrorNotAdded
+	case errors.Is(err, errOtherAccount):
+		return signInErrorOtherAccount
+	}
+	return signInErrorFailed
+}
 
 // syncIdentityGroups matches reconcileSignInGroups() in packages/db/src/groups.ts. A sync that would
 // remove the last administrator rolls back and keeps the previous groups.

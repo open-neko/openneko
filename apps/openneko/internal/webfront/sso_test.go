@@ -180,7 +180,7 @@ func TestAuthBeginManual(t *testing.T) {
 	seed(t, db, `insert into app_user (id, org_id, email, disabled_at) values ('u2', 'org', 'gone@example.com', now())`)
 	f, wk := newSSOFront(t, `{"provider":{"pluginName":"magic-link","provisioning":"manual","loginHintRequired":true}}`, db)
 
-	if w := call(f, "GET", "/api/v1/auth/begin", "", nil); w.Code != 302 || w.Header().Get("Location") != "/signin?error=enter+your+email+address+to+sign+in" {
+	if w := call(f, "GET", "/api/v1/auth/begin", "", nil); w.Code != 302 || w.Header().Get("Location") != "/signin?error=email" {
 		t.Errorf("no email: %d %q", w.Code, w.Header().Get("Location"))
 	}
 	for _, email := range []string{"stranger@example.com", "gone@example.com"} {
@@ -238,21 +238,21 @@ func TestAuthCallbackChecks(t *testing.T) {
 	f, wk := newSSOFront(t, `{"provider":{"pluginName":"scalekit"}}`, nil)
 	state := map[string]string{"Cookie": StateCookie + "=" + nodeStateCookie}
 	for target, want := range map[string]string{
-		"/api/v1/auth/callback?error=access_denied":                           "/signin?error=access_denied",
-		"/api/v1/auth/callback?error=x&error_description=consent%20denied%21": "/signin?error=consent%20denied!",
-		"/api/v1/auth/callback?code=c1":                                       "/signin?error=missing+code+or+state+on+callback",
-		"/api/v1/auth/callback?code=c1&state=other":                           "/signin?error=state+mismatch",
+		"/api/v1/auth/callback?error=access_denied":                           "/signin?error=refused",
+		"/api/v1/auth/callback?error=x&error_description=consent%20denied%21": "/signin?error=refused",
+		"/api/v1/auth/callback?code=c1":                                       "/signin?error=failed",
+		"/api/v1/auth/callback?code=c1&state=other":                           "/signin?error=failed",
 	} {
 		if w := call(f, "GET", target, "", state); w.Code != 302 || w.Header().Get("Location") != want {
 			t.Errorf("%s: %d %q", target, w.Code, w.Header().Get("Location"))
 		}
 	}
-	if w := call(f, "GET", "/api/v1/auth/callback?code=c1&state=abcState", "", nil); w.Header().Get("Location") != "/signin?error=state+cookie+missing+or+expired" {
+	if w := call(f, "GET", "/api/v1/auth/callback?code=c1&state=abcState", "", nil); w.Header().Get("Location") != "/signin?error=expired" {
 		t.Errorf("no cookie: %q", w.Header().Get("Location"))
 	}
 	wk.fail = true
 	w := call(f, "GET", "/api/v1/auth/callback?code=c1&state=abcState", "", state)
-	if loc := w.Header().Get("Location"); !strings.HasPrefix(loc, "/signin?error=Scalekit%20token%20exchange%20returned%20HTTP%20500") || cookieFrom(w, SessionCookie) != nil {
+	if loc := w.Header().Get("Location"); loc != "/signin?error=failed" || cookieFrom(w, SessionCookie) != nil {
 		t.Errorf("provider failure: %q", loc)
 	}
 	if wk.calls[0]["code"] != "c1" || wk.calls[0]["redirectUri"] != "https://neko.example/api/auth/callback" {
@@ -327,10 +327,10 @@ func TestAuthCallbackSignsIn(t *testing.T) {
 	}
 
 	w = signIn(t, f, wk, `{"sub":"sub-other","email":"ADA@example.com"}`)
-	if loc := w.Header().Get("Location"); !strings.HasPrefix(loc, "/signin?error=app_user.email%20ADA%40example.com%20is%20already%20bound") || cookieFrom(w, SessionCookie) != nil {
+	if loc := w.Header().Get("Location"); loc != "/signin?error=other-account" || cookieFrom(w, SessionCookie) != nil {
 		t.Errorf("bound email: %q", loc)
 	}
-	if w := signIn(t, f, wk, `{"sub":"","email":"x@example.com"}`); !strings.HasPrefix(w.Header().Get("Location"), "/signin?error=Scalekit%20userinfo%20returned%20no%20sub") {
+	if w := signIn(t, f, wk, `{"sub":"","email":"x@example.com"}`); w.Header().Get("Location") != "/signin?error=failed" {
 		t.Errorf("no subject: %q", w.Header().Get("Location"))
 	}
 }
@@ -367,7 +367,7 @@ func TestManualProvisioningRefusesNewUser(t *testing.T) {
 		t.Fatal(err)
 	}
 	w := call(f, "GET", "/api/v1/auth/callback?code="+token+"&state="+state, "", map[string]string{"Cookie": cookieFrom(begin, StateCookie).String()})
-	if loc := w.Header().Get("Location"); loc != "/signin?error="+encodeURIComponent("no user is provisioned for new@example.com; ask an administrator to add you") {
+	if loc := w.Header().Get("Location"); loc != "/signin?error=not-added" {
 		t.Errorf("got %q", loc)
 	}
 	var n int
