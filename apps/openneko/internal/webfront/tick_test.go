@@ -3,6 +3,7 @@ package webfront
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -209,5 +210,55 @@ func TestTickAddsTheDueJobsFirstAndKeepsItsSweepsOnACallerDrop(t *testing.T) {
 		if err := <-sweepErr; err != nil {
 			t.Fatalf("the sweeps stopped with the caller: %v", err)
 		}
+	}
+}
+
+func TestTickRunsOneDetachedSweepAndStopsItWithWeb(t *testing.T) {
+	ctx := context.Background()
+	db := testpg.Migrated(t)
+	var schema string
+	if err := db.QueryRow(ctx, `select current_schema()`).Scan(&schema); err != nil {
+		t.Fatal(err)
+	}
+	q := &jobs.Queue{Pool: db, Schema: schema + "_river", BossSchema: schema + "_boss", Logf: t.Logf, External: true,
+		CronSweep: func(context.Context) error { return nil }}
+	t.Cleanup(func() { db.Exec(context.Background(), "drop schema if exists "+q.Schema+" cascade") }) //nolint:errcheck
+	if err := q.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	stop, stopWeb := context.WithCancel(ctx)
+	var calls atomic.Int32
+	ended := make(chan error, 3)
+	h := &Wake{Token: "tick-secret", Queue: q, JobsOn: true, MaxSeconds: TickMaxSeconds, Stop: stop,
+		Sweep: func(ctx context.Context, _ time.Time) (TickSweep, error) {
+			calls.Add(1)
+			<-ctx.Done()
+			ended <- ctx.Err()
+			return TickSweep{}, ctx.Err()
+		}}
+	tick := func() {
+		r := httptest.NewRequest(http.MethodPost, TickPath+"?wait=false", nil)
+		r.Header.Set("Authorization", "Bearer tick-secret")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != http.StatusAccepted {
+			t.Fatalf("tick: %d %s", w.Code, w.Body.String())
+		}
+	}
+	for range 3 {
+		tick()
+	}
+	time.Sleep(100 * time.Millisecond)
+	if n := calls.Load(); n != 1 {
+		t.Fatalf("%d detached sweeps run at once, want 1", n)
+	}
+	stopWeb()
+	select {
+	case err := <-ended:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("the sweep ended with %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the detached sweep did not stop with web")
 	}
 }

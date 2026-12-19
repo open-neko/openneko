@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/open-neko/neko/apps/openneko/internal/jobs"
@@ -45,6 +46,8 @@ type Wake struct {
 	// Stop ends the queue work of a tick when web stops; the running jobs
 	// go back to the queue.
 	Stop context.Context
+
+	detached atomic.Bool
 }
 
 type wakeReply struct {
@@ -100,11 +103,15 @@ func (h *Wake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusAccepted)
 		_ = json.NewEncoder(w).Encode(wakeReply{WakeResult: jobs.WakeResult{Inserted: inserted}})
-		go h.after(now, limit)
+		if h.detached.CompareAndSwap(false, true) {
+			go h.after(now, limit)
+		} else {
+			log.Printf("[jobs-wake] the work of an earlier tick still runs; this tick only added the due jobs")
+		}
 		return
 	}
 	reply := wakeReply{}
-	sweep := h.sweep(r.Context(), now)
+	sweep := h.sweep(context.WithoutCancel(r.Context()), now)
 	reply.Sweep = &sweep
 	res := jobs.WakeResult{}
 	if !h.JobsOn {
@@ -120,9 +127,9 @@ func (h *Wake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(reply)
 }
 
-// sweep runs the sweeps on a context that the caller cannot cancel.
+// sweep runs the sweeps for at most tickSweepTimeout.
 func (h *Wake) sweep(parent context.Context, now time.Time) TickSweep {
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(parent), tickSweepTimeout)
+	ctx, cancel := context.WithTimeout(parent, tickSweepTimeout)
 	defer cancel()
 	out, err := h.Sweep(ctx, now)
 	if err != nil {
@@ -132,10 +139,12 @@ func (h *Wake) sweep(parent context.Context, now time.Time) TickSweep {
 	return out
 }
 
-// after does the work of a call that got its answer at once.
+// after does the work of a call that got its answer at once. Only one runs
+// at a time, and it ends when web stops.
 func (h *Wake) after(now time.Time, limit time.Duration) {
-	h.sweep(context.Background(), now)
-	if !h.JobsOn {
+	defer h.detached.Store(false)
+	h.sweep(h.stop(), now)
+	if !h.JobsOn && h.stop().Err() == nil {
 		if _, err := h.Queue.Drain(context.Background(), h.stop(), limit); err != nil {
 			log.Printf("[jobs-wake] %v", err)
 		}
