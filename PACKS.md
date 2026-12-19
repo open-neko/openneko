@@ -687,6 +687,73 @@ channels: [slack]
 OpenNeko accepts the field so older packs still validate, but it does not turn
 a channel on or off.
 
+## Outside service
+
+A pack holds configuration only. A capability that needs its own running code,
+such as a voice-call bridge, is an outside service in its own repository. The
+service and OpenNeko connect in three ways:
+
+1. OpenNeko calls the service through an approved pack action.
+2. The service calls the door, `<OPENNEKO_PUBLIC_URL>/api/v1/mcp`, with an
+   access key of its pack.
+3. The service sends signed events to
+   `<OPENNEKO_PUBLIC_URL>/api/v1/hooks/packs/<pack id>`.
+
+Declare the rights that the service needs. The list is closed:
+
+```yaml
+service:
+  label: Call desk
+  access:
+    - runWorkflows
+    - postMessages
+    - actForPeople
+    - sendEvents
+  events:
+    - call.ended
+```
+
+| Right | What the service can do |
+| --- | --- |
+| `runWorkflows` | List and run the workflows of its own pack, as the pack. It holds only the pack's items. |
+| `postMessages` | Post a message into a chat of a listed person, or into the chat of a bot of that person. The chat shows the message as from a service. The agent reads it as data, not as instructions. The message starts no run. |
+| `actForPeople` | Start and continue a task for one listed person. The agent uses exactly that person's rights. |
+| `sendEvents` | Send the events in `events`. Each event reaches only the event subscriptions of the pack's own workflows. |
+
+`label` is the name that people see; it defaults to the pack name. `events`
+is required with `sendEvents` and is not allowed without it. The fixture
+`apps/openneko/internal/packs/testdata/service-door` shows a full example.
+
+An administrator creates the key on the pack's settings page, under **Access
+for the <label> service**, or with `openneko pack access create <pack>`. The
+page and the command show the key once. OpenNeko keeps only its digest. A key
+belongs to one org and one pack, holds the rights that the administrator
+chose from the declared list, and can have an end date. `rotate` replaces the
+key and stops the old one at once; `revoke` stops it. A key that the pack no
+longer declares a right for loses that right at once.
+
+The administrator also lists the people that the service may act for. A call
+names the person by email. OpenNeko refuses a person who is not on the list,
+a person who cannot sign in, and every administrator. A key never opens a
+route other than the door and its pack's event route, so it cannot reach an
+admin route. Each use goes into the audit trail with the pack id, the person
+and the result. Each key may send 60 requests a minute;
+`OPENNEKO_PACK_KEY_RATE_PER_MINUTE` changes the limit.
+
+A key with `sendEvents` also gets a signing secret. Sign each event:
+
+- `Authorization: Bearer <key>`
+- `X-OpenNeko-Event-Id`: a unique id, up to 128 letters, digits, `.`, `:`,
+  `-` or `_`.
+- `X-OpenNeko-Timestamp`: seconds since 1970, at most five minutes from the
+  server time.
+- `X-OpenNeko-Signature`: `sha256=` and the hex HMAC-SHA256 of
+  `<timestamp>.<event id>.<body>` with the signing secret.
+
+The body is `{"event": "call.ended", "data": {...}}`. A second copy of an event
+id gets `"duplicate": true` and starts no run. A subscription filter can match
+the event name; the event source is the pack id.
+
 ## Personal and deployment OAuth
 
 Choose the connection scope explicitly:
