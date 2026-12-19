@@ -165,7 +165,7 @@ func TestPercentCeilingCheckFollowsTheFieldUnit(t *testing.T) {
 func TestMoneyFieldNamesADeclaredCurrencyInput(t *testing.T) {
 	for _, c := range []struct{ from, to, want string }{
 		{"currencyInput: magento.base_currency }", "currencyInput: magento.currency }", "units.price.currencyInput must name a declared input"},
-		{"price: { unit: money,", "price: { unit: euro,", "no union member matched"},
+		{"price: { unit: money,", "price: { unit: euro,", "adapter.operations.base_prices_set.units.price.unit: expected one of money, percent, count"},
 	} {
 		root := filepath.Join(t.TempDir(), "magento")
 		if err := os.CopyFS(root, os.DirFS(repoPath("packs", "magento"))); err != nil {
@@ -189,27 +189,35 @@ func TestMoneyFieldNamesADeclaredCurrencyInput(t *testing.T) {
 	}
 }
 
-func TestEachChangeOperationNamesItsRecord(t *testing.T) {
+func TestChangeActionErrorNamesTheRealField(t *testing.T) {
 	if _, err := LoadBundle(repoPath("packs", "magento")); err != nil {
 		t.Fatal(err)
 	}
-	root := filepath.Join(t.TempDir(), "magento")
-	if err := os.CopyFS(root, os.DirFS(repoPath("packs", "magento"))); err != nil {
-		t.Fatal(err)
-	}
-	path := filepath.Join(root, "actions", "manage_catalog.yaml")
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	text := strings.Replace(string(raw), "      recordLabel: base price\n", "", 1)
-	if text == string(raw) {
-		t.Fatal("the base price operation has no record label")
-	}
-	if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := LoadBundle(root); err == nil || !strings.Contains(err.Error(), "actions/manage_catalog.yaml") {
-		t.Fatalf("an operation with no record label loaded: %v", err)
+	for _, c := range []struct{ from, to, want string }{
+		{"      recordLabel: base price\n", "", "invalid action artifact actions/manage_catalog.yaml: The change operation 'base_prices_set' needs a record label."},
+		{"      defaultClass: 1\n      entityType: product\n      recordLabel: base price\n", "      defaultClass: 3\n      entityType: product\n      recordLabel: base price\n",
+			"adapter.operations.base_prices_set.defaultClass: expected 1 or 2"},
+		{"  kind: changeset\n", "  kind: change_set\n", "adapter.kind: expected one of changeset, changeset_undo, graphjin_api_operation, handoff"},
+	} {
+		root := filepath.Join(t.TempDir(), "magento")
+		if err := os.CopyFS(root, os.DirFS(repoPath("packs", "magento"))); err != nil {
+			t.Fatal(err)
+		}
+		path := filepath.Join(root, "actions", "manage_catalog.yaml")
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		text := strings.Replace(string(raw), c.from, c.to, 1)
+		if text == string(raw) {
+			t.Fatalf("the action lacks %q", c.from)
+		}
+		if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		_, err = LoadBundle(root)
+		if err == nil || !strings.Contains(err.Error(), c.want) || strings.Contains(err.Error(), "union") {
+			t.Fatalf("%q: %v", c.to, err)
+		}
 	}
 }

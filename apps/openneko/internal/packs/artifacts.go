@@ -3,6 +3,7 @@ package packs
 import (
 	"fmt"
 	"regexp"
+	"strings"
 )
 
 var (
@@ -40,11 +41,11 @@ var (
 		opt("readinessSignals", array(str(0), 0)), opt("variables", anyRecord),
 	)...)
 
-	mappingLeaf = union(
-		strictObj(req("input", str(1))),
-		strictObj(req("packInput", str(1))),
-		strictObj(req("const", nullable(scalar))),
-	)
+	mappingLeaf = keyed(map[string]rule{
+		"input":     strictObj(req("input", str(1))),
+		"packInput": strictObj(req("packInput", str(1))),
+		"const":     strictObj(req("const", nullable(scalar))),
+	})
 
 	legacyActionRule = strictObj(append(baseFields,
 		req("kind", targetRef), req("description", str(1)),
@@ -75,14 +76,14 @@ var (
 		)),
 	)...)
 
-	changesetPath  = matches(changesetPathRe, `must start with "/"`)
-	changeUnit     = enum("money", "percent", "count")
-	changesetMatch = strictObj(req("read", str(1)), opt("expected", str(1)), opt("value", nullable(scalar)))
-	changesetItems = strictObj(req("read", str(1)), opt("expected", str(1)), opt("field", str(1)), opt("keys", array(str(1), 1)))
-	changesetOp    = strictObj(
+	changesetPath     = matches(changesetPathRe, `must start with "/"`)
+	changeUnit        = enum("money", "percent", "count")
+	changesetMatch    = strictObj(req("read", str(1)), opt("expected", str(1)), opt("value", nullable(scalar)))
+	changesetItems    = strictObj(req("read", str(1)), opt("expected", str(1)), opt("field", str(1)), opt("keys", array(str(1), 1)))
+	changesetOpFields = strictObj(
 		req("operationId", str(1)), req("mutationRoot", gqlName), opt("readRoot", gqlName), opt("readOperationId", str(1)),
 		opt("readPath", changesetPath), opt("bodyKey", str(1)), opt("inverseOperation", str(1)), opt("entityIdField", str(1)),
-		req("defaultClass", union(literal(float64(1)), literal(float64(2)))), req("entityType", str(1)), req("reversible", boolean),
+		req("defaultClass", enum12), req("entityType", str(1)), req("reversible", boolean),
 		req("recordLabel", strMax(1, 40)),
 		opt("numericPathParams", array(str(1), 0)), opt("resultMode", enum("sync", "async_bulk")),
 		opt("effect", enum("create", "update", "delete")),
@@ -92,11 +93,11 @@ var (
 			req("query", array(strictObj(req("name", str(1)), req("value", str(1))), 1)))),
 		opt("confirm", strictObj(opt("ignore", array(str(1), 1)), opt("map", record(str(1), record(str(0), scalar))),
 			opt("rules", array(changesetRule, 1)))),
-		opt("expect", array(union(
-			strictObj(req("set", str(1)), req("fromPath", str(1))),
-			strictObj(req("set", str(1)), req("read", strictObj(req("path", changesetPath), req("param", str(1)), req("from", str(1)),
+		opt("expect", array(keyed(map[string]rule{
+			"fromPath": strictObj(req("set", str(1)), req("fromPath", str(1))),
+			"read": strictObj(req("set", str(1)), req("read", strictObj(req("path", changesetPath), req("param", str(1)), req("from", str(1)),
 				req("field", str(1)), opt("add", number))), req("otherwise", scalar)),
-		), 1)),
+		}), 1)),
 		opt("reread", changesetPath),
 		opt("async", strictObj(req("idFields", array(str(1), 1)), req("statusPath", changesetPath), req("listFields", array(str(1), 1)),
 			req("statusFields", array(str(1), 1)), req("terminal", array(number, 1)), req("success", array(number, 1)),
@@ -109,8 +110,8 @@ var (
 		req("kind", targetRef), req("description", str(1)), req("domain", str(1)),
 		req("readiness", strictObj(req("capability", str(1)), req("domain", str(1)), req("unavailableReasons", array(str(0), 1)))),
 		req("inputSchema", anyRecord),
-		req("adapter", union(
-			strictObj(
+		req("adapter", tagged("kind", map[string]rule{
+			"changeset": strictObj(
 				req("kind", literal("changeset")), req("source", str(1)), req("spec", str(1)), req("operations", record(str(1), changesetOp)),
 				req("ambiguousOutcome", literal("reconcile_required")), req("retry", literal("never")),
 				opt("readPrefix", str(0)), opt("pathDefaults", record(str(1), str(0))),
@@ -118,9 +119,9 @@ var (
 				opt("receipt", strictObj(req("name", str(1)), req("query", str(1)), req("field", gqlName))),
 				opt("minimizePreview", boolean), opt("legacyKinds", legacyKinds),
 			),
-			strictObj(req("kind", literal("changeset_undo")), opt("legacyKinds", legacyKinds)),
-			strictObj(req("kind", literal("handoff")), req("handoffKinds", array(str(1), 1)), opt("legacyKinds", legacyKinds)),
-		)),
+			"changeset_undo": strictObj(req("kind", literal("changeset_undo")), opt("legacyKinds", legacyKinds)),
+			"handoff":        strictObj(req("kind", literal("handoff")), req("handoffKinds", array(str(1), 1)), opt("legacyKinds", legacyKinds)),
+		})),
 	)...)
 
 	policyRule = strictObj(append(baseFields,
@@ -140,15 +141,44 @@ var (
 
 var changesetPathRe = regexp.MustCompile(`^/`)
 
+func changesetOp(v any, path string) error {
+	if m, ok := v.(map[string]any); ok {
+		if _, has := m["recordLabel"]; !has {
+			name := strings.TrimPrefix(path, "adapter.operations.")
+			return plainIssue(join(path, "recordLabel"), "The change operation '%s' needs a record label.", name)
+		}
+	}
+	return changesetOpFields(v, path)
+}
+
 func changesetRule(v any, path string) error {
-	return union(
-		strictObj(req("contains", literal(true))),
-		strictObj(req("equals", changesetMatch)),
-		strictObj(req("notEquals", changesetMatch)),
-		strictObj(req("anyOf", array(changesetRule, 2))),
-		strictObj(req("anyItem", changesetItems)),
-		strictObj(req("eachItem", changesetItems)),
-	)(v, path)
+	return keyed(map[string]rule{
+		"contains":  strictObj(req("contains", literal(true))),
+		"equals":    strictObj(req("equals", changesetMatch)),
+		"notEquals": strictObj(req("notEquals", changesetMatch)),
+		"anyOf":     strictObj(req("anyOf", array(changesetRule, 2))),
+		"anyItem":   strictObj(req("anyItem", changesetItems)),
+		"eachItem":  strictObj(req("eachItem", changesetItems)),
+	})(v, path)
+}
+
+// actionRule checks an action with the form that its adapter kind names.
+func actionRule(v any, path string) error {
+	m, _ := v.(map[string]any)
+	adapter, ok := m["adapter"].(map[string]any)
+	if !ok {
+		return union(legacyActionRule, apiActionRule, changesetActionRule)(v, path)
+	}
+	switch adapter["kind"] {
+	case "changeset", "changeset_undo", "handoff":
+		return changesetActionRule(v, path)
+	case "graphjin_api_operation":
+		if _, has := adapter["spec"]; has {
+			return apiActionRule(v, path)
+		}
+		return legacyActionRule(v, path)
+	}
+	return issue(join(path, "adapter.kind"), "expected one of changeset, changeset_undo, graphjin_api_operation, handoff")
 }
 
 func mapping(v any, path string) error {
@@ -167,7 +197,7 @@ func artifactRules() map[ArtifactKind]rule {
 		KindMetric:        metricRule,
 		KindWorkflow:      workflowRule,
 		KindWatcher:       watcherRule,
-		KindAction:        union(legacyActionRule, apiActionRule, changesetActionRule),
+		KindAction:        actionRule,
 		KindPolicy:        policyRule,
 		KindRelationships: relationshipsRule,
 	}

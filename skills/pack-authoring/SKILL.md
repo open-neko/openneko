@@ -184,7 +184,7 @@ These mistakes pass a quick read and fail in use.
   such as `http://localhost`. Templates fill the whole value:
   `"{{x.base_url}}/v1"` fails, so put the full address in the input.
 - **`label` belongs to API actions only.** A `label` on a change set, undo or
-  handoff action fails the check with `no union member matched`.
+  handoff action fails the check with `unrecognized key(s): label`.
 - **Body checks only add.** `bodyChecks` adds checks to the core checks. It
   cannot turn one off, and a check name that core does not know fails.
 - **Change set auth.** A change set source must use `bearer` auth. The check
@@ -193,9 +193,6 @@ These mistakes pass a quick read and fail in use.
   `readiness.capability`, the action installs blocked.
 - **Unreviewed fields.** A field that `classifications` does not list needs a
   person, also in a class-2 domain.
-- **Error text of a change set.** A missing operation field, such as
-  `recordLabel`, can show as `no union member matched (readiness:
-  unrecognized key(s): domain)`. Check every required operation field.
 - **Empty folders.** Each folder that the manifest names must exist. Leave out
   a folder and its entry when the pack has no such files.
 - **YAML flow maps.** Write `http:` with `path:` in block style. A `?` inside

@@ -2126,7 +2126,8 @@ common errors.
 | --- | --- | --- |
 | `unrecognized key(s): <name>` | A field is not in the schema | Remove the field, or fix its spelling. See the [field reference](#field-reference) |
 | `<field>: required` | A required field is missing | Add it. `inputs`, `secrets`, `artifacts.skills` and the four `health` fields are required, also when empty |
-| `no union member matched (readiness: unrecognized key(s): domain)` | A change set, undo or handoff action does not match its schema. The message names the first schema that OpenNeko tried, not the real field | Check each required operation field, most often `recordLabel`. Remove `label`, `bodyChecks` or `targets`, which only API actions take. Compare the file with [Change sets](#change-sets) |
+| `The change operation '<name>' needs a record label.` | A change set operation has no `recordLabel` | Add a business noun, such as `recordLabel: day rate` |
+| `adapter.kind: expected one of …` | The action adapter kind is not a known kind. The check reads the adapter kind first and then checks the action against the form of that kind | Use `changeset`, `changeset_undo`, `handoff` or `graphjin_api_operation` |
 | `pack directory and metadata.id must match` | The top folder of the archive has another name than `metadata.id` | Rename the folder to the pack id |
 | `lstat …/<folder>: no such file or directory` | The manifest names a folder or file that does not exist | Make the folder, or remove its entry |
 | `uses the kind <kind>, which OpenNeko keeps for its own actions` | The action kind is a core kind | Start the kind with the pack id |
