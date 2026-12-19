@@ -149,6 +149,9 @@ func TestCleanHidesEveryKnownSecretShape(t *testing.T) {
 
 func TestErrorLinesKeepOnlySafeForms(t *testing.T) {
 	rep := New()
+	for _, label := range []string{"workflow_run_fire", "bot_turn", "magento"} {
+		rep.Redactor().AllowLabel(label)
+	}
 	rep.Add("Jobs", "recent error", "workflow_run_fire: dial tcp 10.20.30.40:5432: connect: connection refused")
 	rep.Add("Jobs", "recent error", "workflow_run_fire: customer Rivera Logistics has no account")
 	rep.Add("Jobs", "recent error", "workflow_run_fire: customer Ana Silva has no account")
@@ -169,5 +172,33 @@ func TestErrorLinesKeepOnlySafeForms(t *testing.T) {
 		if !strings.Contains(text, want) {
 			t.Errorf("the report lacks %q:\n%s", want, text)
 		}
+	}
+}
+
+func TestErrorLinesDropCustomerWordsAndUnknownLabels(t *testing.T) {
+	rep := New()
+	rep.Redactor().AllowLabel("work_run")
+	rep.Add("Jobs", "recent error", "work_run: the payroll_salaries table is missing")
+	rep.Add("Jobs", "recent error", "payroll_salaries: context deadline exceeded")
+	rep.Add("Jobs", "recent error", "work_run: the ana silva notes cannot be read")
+	text := strings.SplitN(rep.Text(), "\n==", 2)[1]
+	for _, p := range []string{"payroll", "ana", "silva", "notes"} {
+		if strings.Contains(text, p) {
+			t.Errorf("the report holds %q:\n%s", p, text)
+		}
+	}
+	for _, want := range []string{
+		"recent error: work_run: other error: (a table) is missing",
+		"recent error: timeout error: context deadline exceeded",
+		"recent error: work_run: other error: (a part) cannot be read",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("the report lacks %q:\n%s", want, text)
+		}
+	}
+	again := New()
+	again.Merge(rep.Sections())
+	if got := strings.SplitN(again.Text(), "\n==", 2)[1]; got != text {
+		t.Errorf("a merge changed the lines:\n%s\nwant\n%s", got, text)
 	}
 }

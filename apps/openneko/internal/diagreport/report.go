@@ -76,6 +76,9 @@ func (rep *Report) Merge(sections []Section) {
 	for _, s := range sections {
 		title := rep.r.Clean(Fact, s.Title)
 		for _, l := range s.Lines {
+			if m := errorLabel.FindStringSubmatch(l.Value); Fields[l.Field] == Error && m != nil && cleanLine.MatchString(l.Value[len(m[0]):]) {
+				rep.r.AllowLabel(m[1])
+			}
 			for range max(l.Count, 1) {
 				rep.Add(title, l.Field, l.Value)
 			}

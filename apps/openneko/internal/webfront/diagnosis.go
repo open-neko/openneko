@@ -207,6 +207,7 @@ func (a *API) diagnosisPacks(ctx context.Context, rep *diagreport.Report, orgID 
 		}
 		rep.Add(s, "pack", fmt.Sprintf("%s %s: %s", name, version, status))
 		if lastError != nil {
+			rep.Redactor().AllowLabel(name)
 			rep.Add(s, "pack health", name+": "+*lastError)
 		}
 	}
@@ -246,6 +247,9 @@ func (a *API) diagnosisJobs(ctx context.Context, rep *diagreport.Report, now tim
 			}
 		}
 		rows.Close()
+	}
+	for _, kind := range jobs.Kinds() {
+		rep.Redactor().AllowLabel(kind)
 	}
 	rows, err = a.DB.Query(ctx, `select kind, coalesce(errors[array_length(errors, 1)]->>'error', '') from `+table+`
 		where state in ('discarded', 'retryable') and coalesce(finalized_at, attempted_at) > $1

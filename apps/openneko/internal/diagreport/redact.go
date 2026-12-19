@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"regexp"
 	"strings"
+	"sync"
 	"unicode/utf8"
 )
 
@@ -78,6 +79,20 @@ var (
 // Redactor is the one redaction pass. Its salt is new for each report.
 type Redactor struct {
 	salt []byte
+
+	mu     sync.Mutex
+	labels map[string]bool
+}
+
+// AllowLabel lets an error line keep label, a name that the code built,
+// such as a job kind or a pack name, before its first colon.
+func (r *Redactor) AllowLabel(label string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.labels == nil {
+		r.labels = map[string]bool{}
+	}
+	r.labels[label] = true
 }
 
 // NewRedactor makes a redactor with a random salt.
@@ -211,6 +226,15 @@ func ErrorClass(text string) string {
 	return "other"
 }
 
+// statusNouns are the class words that a status sentence keeps; the other
+// words of its subject can name customer data.
+var statusNouns = map[string]bool{
+	"bucket": true, "column": true, "database": true, "feed": true, "file": true, "folder": true, "host": true,
+	"key": true, "keys": true, "list": true, "model": true, "pack": true, "provider": true, "queue": true,
+	"scheduler": true, "server": true, "service": true, "setting": true, "settings": true, "source": true,
+	"table": true, "token": true, "url": true, "workflow": true,
+}
+
 const (
 	safeAddr = `(?:host-[0-9a-f]{6}|localhost|127\.0\.0\.1|\[::1\]|0\.0\.0\.0)(?::\d{1,5})?`
 	safeWord = `[a-z][a-z_]*`
@@ -218,13 +242,15 @@ const (
 
 var (
 	errorLabel = regexp.MustCompile(`^([A-Za-z0-9_.-]+(?: host-[0-9a-f]{6})?|uploaded pack host-[0-9a-f]{6}): `)
+	cleanLine  = regexp.MustCompile(`^(timeout|cancelled|name lookup|certificate|sign-in|rate limit|network|not found|permission|outside service|database|data format|other) error: (.+)$`)
+	statusOut  = regexp.MustCompile(`^\(a ([a-z]+)\) (?:cannot be read|is not reachable|did not answer|timed out|is not set|is missing)$`)
+	statusLine = regexp.MustCompile(`^(?:the )?(?:` + safeWord + ` ){0,4}(` + safeWord + `) (cannot be read|is not reachable|did not answer|timed out|is not set|is missing)$`)
 	safeShapes = []*regexp.Regexp{
 		regexp.MustCompile(`^(?:dial|read|write) (?:tcp|udp|unix)(?: ` + safeAddr + `)?(?:->` + safeAddr + `)?: (?:connect: )?(?:connection refused|connection reset by peer|i/o timeout|broken pipe|no route to host|network is unreachable)$`),
 		regexp.MustCompile(`^lookup ` + safeAddr + `(?: on ` + safeAddr + `)?: (?:no such host|i/o timeout|server misbehaving)$`),
 		regexp.MustCompile(`^context (?:deadline exceeded|canceled)$`),
 		regexp.MustCompile(`^(?:unexpected )?EOF$`),
 		regexp.MustCompile(`^(?:HTTP|status|status code) \d{3}(?: [A-Za-z ]{1,40})?$`),
-		regexp.MustCompile(`^(?:the )?` + safeWord + `(?: ` + safeWord + `){0,4} (?:cannot be read|is not reachable|did not answer|timed out|is not set|is missing)$`),
 		regexp.MustCompile(`^job (?:timed out|cancelled|was cancelled|panicked)$`),
 		regexp.MustCompile(`^(?:too many requests|rate limit exceeded|permission denied|not found|unauthorized|forbidden)$`),
 	}
@@ -236,15 +262,50 @@ var (
 func (r *Redactor) cleanError(value string) string {
 	label := ""
 	if m := errorLabel.FindStringSubmatch(value); m != nil {
-		label, value = r.Clean(Fact, m[1])+": ", value[len(m[0]):]
+		r.mu.Lock()
+		known := r.labels[m[1]]
+		r.mu.Unlock()
+		if known {
+			label = m[1] + ": "
+		}
+		value = value[len(m[0]):]
+	}
+	if m := cleanLine.FindStringSubmatch(value); m != nil && r.safeRest(m[2]) {
+		return label + value
 	}
 	sentence := strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(firstSentence.FindString(value)), "."))
 	clean := r.Clean(Text, sentence)
 	class := ErrorClass(value)
+	if m := statusLine.FindStringSubmatch(clean); m != nil {
+		noun := "part"
+		if statusNouns[m[1]] {
+			noun = m[1]
+		}
+		return label + class + " error: (a " + noun + ") " + m[2]
+	}
 	for _, shape := range safeShapes {
 		if shape.MatchString(clean) {
 			return label + class + " error: " + clean
 		}
 	}
 	return label + class + " error: (error text removed)"
+}
+
+// safeRest reports whether rest is a form that cleanError writes.
+func (r *Redactor) safeRest(rest string) bool {
+	if rest == "(error text removed)" {
+		return true
+	}
+	if m := statusOut.FindStringSubmatch(rest); m != nil {
+		return m[1] == "part" || statusNouns[m[1]]
+	}
+	if r.Clean(Text, rest) != rest {
+		return false
+	}
+	for _, shape := range safeShapes {
+		if shape.MatchString(rest) {
+			return true
+		}
+	}
+	return false
 }
