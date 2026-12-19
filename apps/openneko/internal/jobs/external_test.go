@@ -53,7 +53,7 @@ func TestTwoParallelWakesRunEachDueJobOnce(t *testing.T) {
 	}
 }
 
-func TestAStoppedWakeHandsItsJobBack(t *testing.T) {
+func TestAStoppedDrainHandsItsJobBack(t *testing.T) {
 	started := make(chan struct{}, 1)
 	q, _ := wakeQueue(t, func(ctx context.Context) error {
 		started <- struct{}{}
@@ -62,10 +62,10 @@ func TestAStoppedWakeHandsItsJobBack(t *testing.T) {
 	})
 	q.External = true
 	queueAction(t, q)
-	ctx, cancel := context.WithCancel(context.Background())
+	stop, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() {
-		_, err := q.Wake(ctx, time.Minute, true)
+		_, err := q.Drain(context.Background(), stop, time.Minute)
 		done <- err
 	}()
 	select {
@@ -78,12 +78,74 @@ func TestAStoppedWakeHandsItsJobBack(t *testing.T) {
 	select {
 	case <-done:
 	case <-time.After(wakeStopGrace + 5*time.Second):
-		t.Fatal("the stopped wake did not return")
+		t.Fatal("the stopped drain did not return")
 	}
 	if took := time.Since(at); took > wakeStopGrace {
-		t.Errorf("the stopped wake took %s", took)
+		t.Errorf("the stopped drain took %s", took)
 	}
 	if states := jobStates(t, q)[KindActionExecute]; states != "retryable " && states != "available " {
 		t.Errorf("the job is %q after the stop, want it back in the queue", states)
+	}
+}
+
+func TestADroppedCallerLetsTheRunningJobFinish(t *testing.T) {
+	started, release := make(chan struct{}, 1), make(chan struct{})
+	var cancelled error
+	q, _ := wakeQueue(t, func(ctx context.Context) error {
+		started <- struct{}{}
+		select {
+		case <-release:
+		case <-ctx.Done():
+			cancelled = ctx.Err()
+		}
+		return cancelled
+	})
+	q.External = true
+	queueAction(t, q)
+	caller, drop := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() {
+		_, err := q.Drain(caller, context.Background(), time.Minute)
+		done <- err
+	}()
+	<-started
+	drop()
+	time.Sleep(wakeStopGrace + time.Second)
+	close(release)
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if cancelled != nil {
+		t.Fatalf("the dropped caller cancelled the running job: %v", cancelled)
+	}
+	if states := jobStates(t, q)[KindActionExecute]; states != "completed " {
+		t.Errorf("the job is %q, want completed", states)
+	}
+}
+
+func TestAnInternalWakeKeepsItsGraceForTheRunningJob(t *testing.T) {
+	started := make(chan struct{}, 1)
+	var cancelled error
+	q, _ := wakeQueue(t, func(ctx context.Context) error {
+		started <- struct{}{}
+		select {
+		case <-time.After(time.Second):
+		case <-ctx.Done():
+			cancelled = ctx.Err()
+		}
+		return cancelled
+	})
+	queueAction(t, q)
+	caller, drop := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		_, _ = q.Wake(caller, time.Minute, true)
+		close(done)
+	}()
+	<-started
+	drop()
+	<-done
+	if cancelled != nil {
+		t.Fatalf("a dropped caller cancelled the job at once: %v", cancelled)
 	}
 }
