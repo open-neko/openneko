@@ -1,0 +1,161 @@
+// Package diagreport builds the diagnosis report: a plain text file that a
+// customer reads before they choose to send it to support. Every line goes
+// through one redaction pass, and only fields on the allowlist reach the file.
+package diagreport
+
+import (
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"regexp"
+	"strings"
+	"unicode/utf8"
+)
+
+// Kind tells the redaction pass how much text a field may keep.
+type Kind int
+
+const (
+	// Fact is a short value that the code builds: a version, a state, a count.
+	Fact Kind = iota
+	// Text is a message from a check or an error: it may quote outside text.
+	Text
+)
+
+const (
+	factLimit = 120
+	textLimit = 240
+)
+
+// Fields is the allowlist. A line with a field that is not here does not
+// reach the report.
+var Fields = map[string]Kind{
+	"version": Fact, "install kind": Fact, "scheduler": Fact, "state store": Fact,
+	"operating system": Fact, "architecture": Fact, "go": Fact, "created": Fact,
+	"database": Fact, "migrations applied": Fact, "last migration": Fact,
+	"migrations pending": Fact, "migrations unknown": Fact,
+	"core": Fact, "runner": Text, "data": Text, "file store": Text, "sandbox": Text,
+	"computer": Text, "embedding": Fact,
+	"scheduler state": Fact, "last success": Fact, "last tick": Fact,
+	"consecutive failures": Fact, "scheduler error": Text,
+	"pack": Fact, "pack health": Text,
+	"jobs waiting": Fact, "jobs running": Fact, "jobs retrying": Fact, "jobs scheduled": Fact,
+	"jobs failed (24h)": Fact, "failed job kind": Fact, "recent error": Text,
+	"provider": Fact, "provider reachable": Fact, "provider settings": Fact,
+	"organizations": Fact, "active users": Fact, "data sources": Fact,
+	"workflows": Fact, "bots": Fact,
+	"doctor": Text, "log": Text, "web": Text, "update check": Fact,
+}
+
+var (
+	credURL   = regexp.MustCompile(`(?i)\b[a-z][a-z0-9+.-]*://[^\s/@]*@[^\s]*`)
+	pemBlock  = regexp.MustCompile(`-----BEGIN [A-Z ]+-----[\s\S]*?(-----END [A-Z ]+-----|$)`)
+	bearer    = regexp.MustCompile(`(?i)\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]+`)
+	secretKV  = regexp.MustCompile(`(?i)\b([a-z_-]*(?:password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|credential|cookie|session|authorization)[a-z_-]*)(\s*[:=]\s*)("[^"]*"|'[^']*'|[^\s,;&]+)`)
+	keyShape  = regexp.MustCompile(`\b(sk-[A-Za-z0-9_-]{8,}|sk_(?:live|test)_[A-Za-z0-9]{8,}|gh[pousr]_[A-Za-z0-9]{16,}|github_pat_[A-Za-z0-9_]{20,}|xox[abprs]-[A-Za-z0-9-]{8,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{20,}|ya29\.[A-Za-z0-9._-]+|eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*)`)
+	email     = regexp.MustCompile(`(?i)[a-z0-9._%+-]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}`)
+	opaque    = regexp.MustCompile(`[A-Za-z0-9+/_-]{32,}={0,2}`)
+	quoted    = regexp.MustCompile("(^|[^A-Za-z])(\"[^\"]*\"|'[^']*'|`[^`]*`|“[^”]*”|‘[^’]*’|«[^»]*»)")
+	jsonish   = regexp.MustCompile(`[\[{][^\[\]{}]*[\]}]`)
+	homePath  = regexp.MustCompile(`(?i)(/Users|/home|[A-Z]:\\Users)[/\\][^/\\\s:]+`)
+	anyURL    = regexp.MustCompile(`(?i)\b([a-z][a-z0-9+.-]*)://([^\s/:?#]+)(:\d+)?[^\s]*`)
+	ipv4      = regexp.MustCompile(`\b(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})\b`)
+	hostname  = regexp.MustCompile(`(?i)\b([a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+([a-z][a-z0-9-]*[a-z])\b`)
+	spaces    = regexp.MustCompile(`\s+`)
+	fileTypes = map[string]bool{"yaml": true, "yml": true, "json": true, "go": true, "sql": true, "md": true,
+		"txt": true, "log": true, "sock": true, "js": true, "mjs": true, "ts": true, "tsx": true,
+		"html": true, "css": true, "env": true, "pem": true, "key": true, "toml": true, "sh": true, "token": true}
+)
+
+// Redactor is the one redaction pass. Its salt is new for each report, so a
+// host has the same code in one report and a different code in the next.
+type Redactor struct {
+	salt []byte
+}
+
+// NewRedactor makes a redactor with a random salt.
+func NewRedactor() *Redactor {
+	salt := make([]byte, 16)
+	_, _ = rand.Read(salt)
+	return &Redactor{salt: salt}
+}
+
+// NewRedactorSalt makes a redactor with the given salt, so that two parts of
+// one report give a host the same code.
+func NewRedactorSalt(salt []byte) *Redactor {
+	if len(salt) < 8 {
+		return NewRedactor()
+	}
+	return &Redactor{salt: append([]byte(nil), salt...)}
+}
+
+// HostCode is the stable short code of a host in this report.
+func (r *Redactor) HostCode(host string) string {
+	m := hmac.New(sha256.New, r.salt)
+	m.Write([]byte(strings.ToLower(strings.TrimSpace(host))))
+	return "host-" + hex.EncodeToString(m.Sum(nil))[:6]
+}
+
+// Clean runs the deny patterns over one value and cuts it to the limit of
+// its kind. A Text value also loses quoted text and data in brackets,
+// because those are where chat text and record values hide.
+func (r *Redactor) Clean(kind Kind, value string) string {
+	s := value
+	if i := strings.IndexAny(s, "\r\n"); i >= 0 && kind == Text {
+		s = s[:i]
+	}
+	s = pemBlock.ReplaceAllString(s, "[key]")
+	s = credURL.ReplaceAllString(s, "[connection address]")
+	s = bearer.ReplaceAllString(s, "$1 [hidden]")
+	s = secretKV.ReplaceAllString(s, "$1$2[hidden]")
+	s = keyShape.ReplaceAllString(s, "[secret]")
+	s = email.ReplaceAllString(s, "[email]")
+	s = homePath.ReplaceAllString(s, "~")
+	if kind == Text {
+		s = quoted.ReplaceAllString(s, "$1[text]")
+		for prev := ""; prev != s; {
+			prev = s
+			s = jsonish.ReplaceAllString(s, "[data]")
+		}
+	}
+	s = anyURL.ReplaceAllStringFunc(s, func(m string) string {
+		parts := anyURL.FindStringSubmatch(m)
+		if loopback(parts[2]) || coded(parts[2]) {
+			return parts[1] + "://" + parts[2] + parts[3]
+		}
+		return parts[1] + "://" + r.HostCode(parts[2])
+	})
+	s = ipv4.ReplaceAllStringFunc(s, func(m string) string {
+		if loopback(m) || m == "0.0.0.0" {
+			return m
+		}
+		return r.HostCode(m)
+	})
+	s = hostname.ReplaceAllStringFunc(s, func(m string) string {
+		dot := strings.LastIndexByte(m, '.')
+		if coded(m) || fileTypes[strings.ToLower(m[dot+1:])] {
+			return m
+		}
+		return r.HostCode(m)
+	})
+	s = opaque.ReplaceAllString(s, "[secret]")
+	s = strings.TrimSpace(spaces.ReplaceAllString(s, " "))
+	limit := factLimit
+	if kind == Text {
+		limit = textLimit
+	}
+	if utf8.RuneCountInString(s) > limit {
+		s = string([]rune(s)[:limit-1]) + "…"
+	}
+	return s
+}
+
+func loopback(host string) bool {
+	h := strings.ToLower(host)
+	return h == "localhost" || h == "127.0.0.1" || h == "::1" || h == "[::1]"
+}
+
+var hostCode = regexp.MustCompile(`^host-[0-9a-f]{6}$`)
+
+func coded(host string) bool { return hostCode.MatchString(host) }
