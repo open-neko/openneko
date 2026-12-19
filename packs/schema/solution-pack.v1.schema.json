@@ -58,6 +58,11 @@
         }
       }
     },
+    "channels": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "enum": ["slack", "telegram", "hud"] }
+    },
     "controls": { "$ref": "#/$defs/path" },
     "probes": { "$ref": "#/$defs/path" },
     "management": {
@@ -217,7 +222,16 @@
           "default": { "type": ["string", "number", "boolean"] },
           "discover": { "type": "boolean" },
           "values": { "type": "array", "items": { "type": ["string", "number", "boolean"] } },
-          "description": { "type": "string" }
+          "description": { "type": "string" },
+          "upgradeChoice": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["question", "line"],
+            "properties": {
+              "question": { "type": "string", "minLength": 1, "maxLength": 200 },
+              "line": { "type": "string", "minLength": 1, "maxLength": 500 }
+            }
+          }
         }
       }
     },
@@ -237,7 +251,7 @@
     "artifacts": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["graphjin", "metrics", "workflows", "watchers", "actions", "policies", "skills"],
+      "required": ["skills"],
       "properties": {
         "graphjin": {
           "type": "object",
