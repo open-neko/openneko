@@ -51,6 +51,8 @@ export function installBuiltinPack(packId: string, version?: string): Promise<St
 function label(key: string): string {
   if (key === "apiWrite") return "API changes";
   if (key === "database") return "Database access";
+  if (key === "moneyCounted") return "Money that the limits count";
+  if (key === "noMoney") return "Fields that carry no money";
   const words = key.replaceAll(/[._-]/g, " ");
   return words.charAt(0).toUpperCase() + words.slice(1);
 }

@@ -979,7 +979,9 @@ units:
   values, such as `website_ids`, needs no inner fields.
 - `noMoney` names fields that carry no money, such as image lists. OpenNeko
   does not check what is inside them, so name a field there only when no
-  amount can travel in it.
+  amount can travel in it. A field in `units` cannot be in `noMoney`; the pack
+  check refuses it. The install review shows the money fields that the limits
+  count and, next to them, the fields that the pack says carry no money.
 - A money field with `in` passes only inside one of its lists.
 
   ```yaml
@@ -2134,7 +2136,7 @@ The check also accepts an older form of an API action with one operation and
 | `async` | no | `idFields[]`, `statusPath`, `listFields[]`, `statusFields[]`, `terminal[]`, `success[]`; optional `timeoutSeconds` |
 | `units` | no | map of field to `{unit, currencyInput, currencyField, unitBy, in[]}`; `in` items are `{list, key, codes[]}` |
 | `bodyFields` | with a money unit | the only fields that the body may hold |
-| `noMoney` | no | fields that carry no money; OpenNeko does not check inside them |
+| `noMoney` | no | fields that carry no money; OpenNeko does not check inside them; never a field of `units` |
 
 ### Probes file fields
 

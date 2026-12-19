@@ -202,6 +202,8 @@ func TestMoneyFieldNamesADeclaredCurrencyInput(t *testing.T) {
 		{"price: { unit: money,", "price: { unit: euro,", ".units.price.unit: expected one of money, percent, count"},
 		{"      units: *tierPrice\n      bodyFields: *prices\n", "      units: *tierPrice\n", "operations.tier_prices_delete moves money, so it must list its bodyFields"},
 		{"codes: [price, special_price, cost, msrp] }", "}", "give key and codes together"},
+		{"noMoney: &productNoMoney [extension_attributes.stock_item,", "noMoney: &productNoMoney [price, extension_attributes.stock_item,", "the field price is in units and in noMoney"},
+		{"noMoney: &productNoMoney [extension_attributes.stock_item,", "noMoney: &productNoMoney [extension_attributes.price, extension_attributes.stock_item,", "the field extension_attributes.price is in units and in noMoney"},
 	} {
 		root := filepath.Join(t.TempDir(), "magento")
 		if err := os.CopyFS(root, os.DirFS(repoPath("packs", "magento"))); err != nil {

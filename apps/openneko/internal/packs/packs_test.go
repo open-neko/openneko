@@ -399,6 +399,23 @@ func TestPermissions(t *testing.T) {
 	}
 }
 
+func TestPermissionsNameTheMoneyFields(t *testing.T) {
+	b, err := LoadBundle(repoPath("packs", "magento"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := Permissions(b)
+	if !strings.Contains(got["moneyCounted"], "discount amount") || strings.Contains(got["moneyCounted"], "_") {
+		t.Errorf("money fields: %q", got["moneyCounted"])
+	}
+	if !strings.Contains(got["noMoney"], "media gallery entries") || strings.Contains(got["noMoney"], "_") || strings.Contains(got["noMoney"], "price") {
+		t.Errorf("fields with no money: %q", got["noMoney"])
+	}
+	if slack, err := LoadBundle(repoPath("packs", "slack")); err != nil || Permissions(slack)["moneyCounted"] != "" {
+		t.Errorf("slack names money fields: %v", err)
+	}
+}
+
 func TestRetiredFieldsLoadButAnUploadRefusesThem(t *testing.T) {
 	raw, err := os.ReadFile(filepath.Join("testdata", "service-health", "pack.yaml"))
 	if err != nil {

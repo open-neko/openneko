@@ -363,6 +363,16 @@ func validateUnitInputs(artifacts []Artifact, m *Manifest) error {
 					}
 				}
 			}
+			noMoney, _ := op["noMoney"].([]any)
+			for _, f := range noMoney {
+				field, _ := f.(string)
+				leaf := field[strings.LastIndex(field, ".")+1:]
+				_, whole := units[field]
+				_, inner := units[leaf]
+				if whole || inner {
+					return fmt.Errorf("action artifact %s: operations.%s: the field %s is in units and in noMoney; a field cannot carry money and no money", a.Path, name, field)
+				}
+			}
 			if _, strict := op["bodyFields"]; money && !strict {
 				return fmt.Errorf("action artifact %s: operations.%s moves money, so it must list its bodyFields; core refuses any other body field", a.Path, name)
 			}

@@ -180,7 +180,8 @@ These mistakes pass a quick read and fail in use.
   An operation with a money unit must list `bodyFields`, the only fields its
   body may hold. Name the inner fields of an object or a list of objects with
   a dot (`tier_prices.qty`), or put the field in `noMoney` when no amount can
-  travel in it. Money inside a keyed list, such as a store attribute list,
+  travel in it. A field in `units` cannot be in `noMoney`. The install
+  review lists both kinds of field, so check them there. Money inside a keyed list, such as a store attribute list,
   needs `in: [{list, key, codes}]` on the field that holds the amount.
 - **A private address typed by the admin.** Core reaches a private or
   loopback address only when one input gives the whole scheme and host of

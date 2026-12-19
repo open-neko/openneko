@@ -1,6 +1,10 @@
 package packs
 
-import "slices"
+import (
+	"maps"
+	"slices"
+	"strings"
+)
 
 type InstalledArtifact struct {
 	Kind            ArtifactKind
@@ -129,8 +133,49 @@ func Permissions(b *Bundle) map[string]string {
 	if len(b.Manifest.Permissions.Network) > 0 {
 		out["network"] = joinComma(b.Manifest.Permissions.Network)
 	}
+	counted, none := moneyFieldWords(b.Artifacts)
+	if len(counted) > 0 {
+		out["moneyCounted"] = joinComma(counted)
+	}
+	if len(none) > 0 {
+		out["noMoney"] = joinComma(none)
+	}
 	for k, v := range b.Manifest.Permissions.Review {
 		out[k] = v
 	}
 	return out
+}
+
+var fieldWords = strings.NewReplacer("_", " ", ".", " ")
+
+// moneyFieldWords lists, in words, the fields whose money the changes count
+// and the fields that the pack says carry no money.
+func moneyFieldWords(artifacts []Artifact) (counted, none []string) {
+	countedSet, noneSet := map[string]bool{}, map[string]bool{}
+	for _, a := range artifacts {
+		if a.Kind != KindAction {
+			continue
+		}
+		adapter, _ := a.Record()["adapter"].(map[string]any)
+		operations, _ := adapter["operations"].(map[string]any)
+		for _, o := range operations {
+			op, _ := o.(map[string]any)
+			units, _ := op["units"].(map[string]any)
+			for field, u := range units {
+				unit, _ := u.(map[string]any)
+				by, _ := unit["unitBy"].(map[string]any)
+				values, _ := by["values"].(map[string]any)
+				if unit["unit"] == "money" || slices.Contains(slices.Collect(maps.Values(values)), any("money")) {
+					countedSet[fieldWords.Replace(field)] = true
+				}
+			}
+			list, _ := op["noMoney"].([]any)
+			for _, f := range list {
+				if field, ok := f.(string); ok {
+					noneSet[fieldWords.Replace(field)] = true
+				}
+			}
+		}
+	}
+	return slices.Sorted(maps.Keys(countedSet)), slices.Sorted(maps.Keys(noneSet))
 }
