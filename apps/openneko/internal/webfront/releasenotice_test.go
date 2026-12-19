@@ -142,7 +142,7 @@ func TestReleaseCheckSwitchAndFeed(t *testing.T) {
 
 func TestInstallUpdateSteps(t *testing.T) {
 	for kind, want := range map[string]string{
-		"docker": "v7.4.0", "gcp-marketplace": "Google Cloud", "aws-marketplace": "AWS", "azure-marketplace": "Azure",
+		"docker": "v7.4.0", "gcp-marketplace": "image tag to v7.4.0", "aws-marketplace": "ImageTag to v7.4.0", "azure-marketplace": "version v7.4.0",
 	} {
 		steps := installUpdateSteps(kind, "7.4.0")
 		joined := strings.Join(steps.Steps, " ")

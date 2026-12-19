@@ -57,19 +57,19 @@ func installUpdateSteps(kind, version string) updateSteps {
 			"If you start the containers yourself, set the image tag to v" + version + " and start the containers again.",
 		}}
 	case "gcp-marketplace":
-		return updateSteps{kind, "Google Cloud Marketplace install", []string{
-			"Open the Google Cloud console for the project that holds OpenNeko.",
-			"Open the OpenNeko deployment and update it to version " + version + ".",
+		return updateSteps{kind, "Google Cloud install", []string{
+			"Open the OpenNeko deployment in the Google Cloud project that holds OpenNeko.",
+			"Set the image tag to v" + version + " and apply the change. The setup jobs run, then the new version starts.",
 		}}
 	case "aws-marketplace":
-		return updateSteps{kind, "AWS Marketplace install", []string{
-			"Open the AWS console for the account that holds OpenNeko.",
-			"Open the OpenNeko product in AWS Marketplace and update it to version " + version + ".",
+		return updateSteps{kind, "AWS install", []string{
+			"Open CloudFormation in the AWS account that holds OpenNeko.",
+			"Update the OpenNeko stack and set ImageTag to v" + version + ". The new tasks update the database, then start.",
 		}}
 	case "azure-marketplace":
-		return updateSteps{kind, "Azure Marketplace install", []string{
-			"Open the Azure portal for the subscription that holds OpenNeko.",
-			"Open the OpenNeko managed application and update it to version " + version + ".",
+		return updateSteps{kind, "Azure install", []string{
+			"Open the resource group that holds OpenNeko in the Azure portal.",
+			"Deploy the OpenNeko template again with the version v" + version + ". The secrets stay, and the new replicas update the database.",
 		}}
 	}
 	return updateSteps{"laptop", "Install on a computer", []string{
