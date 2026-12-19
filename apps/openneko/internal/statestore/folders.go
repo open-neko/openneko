@@ -83,7 +83,10 @@ func (m *Moved) add(o Moved) {
 	m.Files, m.Removed, m.Skipped, m.Bytes = m.Files+o.Files, m.Removed+o.Removed, m.Skipped+o.Skipped, m.Bytes+o.Bytes
 }
 
-var errBadRow = errors.New("the file cannot be written here")
+var (
+	errBadRow = errors.New("the file cannot be written here")
+	errRetry  = errors.New("the file cannot be written here now")
+)
 
 func (f *Folders) folder(name string) *folderState {
 	if f.state == nil {
@@ -173,7 +176,14 @@ func (f *Folders) pull(ctx context.Context, fo Folder) (Moved, error) {
 	var moved Moved
 	var notes []skipNote
 	var fetched []string
+	var retryFrom int64
 	defer func() {
+		if retryFrom > 0 {
+			f.mu.Lock()
+			st := f.folder(fo.Name)
+			st.seen = min(st.seen, retryFrom-1)
+			f.mu.Unlock()
+		}
 		for _, n := range notes {
 			f.noteSkipped(ctx, fo.Name, n.path, n.err)
 		}
@@ -181,6 +191,21 @@ func (f *Folders) pull(ctx context.Context, fo Folder) (Moved, error) {
 			f.clearSkipped(ctx, fo.Name, rel)
 		}
 	}()
+	passOver := func(r fileRow, err error) bool {
+		switch {
+		case errors.Is(err, errBadRow):
+			f.skip(fo.Name, r, &moved, &notes, err)
+		case errors.Is(err, errRetry):
+			if retryFrom == 0 {
+				retryFrom = r.seq
+			}
+			moved.Skipped++
+			notes = append(notes, skipNote{path: r.path, err: err})
+		default:
+			return false
+		}
+		return true
+	}
 	for _, r := range list {
 		local, ok := localPath(fo.Root, r.path)
 		if !ok {
@@ -188,23 +213,25 @@ func (f *Folders) pull(ctx context.Context, fo Folder) (Moved, error) {
 			continue
 		}
 		if err := parents(fo.Root, r.path, false); err != nil {
-			f.skip(fo.Name, r, &moved, &notes, err)
+			passOver(r, err)
 			continue
 		}
-		before, need := f.settle(fo.Name, local, r, &moved, &notes)
+		before, need, err := f.settle(fo.Name, local, r, &moved)
+		if err != nil {
+			passOver(r, err)
+			continue
+		}
 		if !need {
 			continue
 		}
 		tmp, err := f.fetch(ctx, fo.Root, local, r)
-		if errors.Is(err, errBadRow) {
-			f.skip(fo.Name, r, &moved, &notes, err)
+		if passOver(r, err) {
 			continue
 		}
 		if err != nil {
 			return moved, fmt.Errorf("%s: %w", r.path, err)
 		}
-		if err := f.place(fo.Name, local, tmp, before, r); errors.Is(err, errBadRow) {
-			f.skip(fo.Name, r, &moved, &notes, err)
+		if err := f.place(fo.Name, local, tmp, before, r); passOver(r, err) {
 			continue
 		} else if err != nil {
 			return moved, fmt.Errorf("%s: %w", r.path, err)
@@ -233,7 +260,7 @@ type localStat struct {
 
 // settle handles a row that needs no content from the bucket, and reports
 // whether the row needs a fetch.
-func (f *Folders) settle(folder, local string, r fileRow, moved *Moved, notes *[]skipNote) (localStat, bool) {
+func (f *Folders) settle(folder, local string, r fileRow, moved *Moved) (localStat, bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	st := f.folder(folder)
@@ -244,43 +271,37 @@ func (f *Folders) settle(folder, local string, r fileRow, moved *Moved, notes *[
 	if exists && (!had || info.Size() != known.size || !info.ModTime().Equal(known.mod)) {
 		sum, err := fileSum(local)
 		if err != nil {
-			advance()
-			moved.Skipped++
-			*notes = append(*notes, skipNote{path: r.path, err: err})
-			return localStat{}, false
+			return localStat{}, false, fmt.Errorf("%w: %w", errRetry, err)
 		}
 		advance()
 		if sum == r.sum {
 			st.files[r.path] = mark{size: info.Size(), mod: info.ModTime(), sum: sum}
 		}
-		return localStat{}, false
+		return localStat{}, false, nil
 	}
 	if had && statErr != nil && errors.Is(statErr, fs.ErrNotExist) {
 		advance()
-		return localStat{}, false
+		return localStat{}, false, nil
 	}
 	if r.deleted {
 		if exists {
 			if err := os.Remove(local); err != nil && !errors.Is(err, fs.ErrNotExist) {
-				advance()
-				moved.Skipped++
-				*notes = append(*notes, skipNote{path: r.path, err: err})
-				return localStat{}, false
+				return localStat{}, false, fmt.Errorf("%w: %w", errRetry, err)
 			}
 			moved.Removed++
 		}
 		delete(st.files, r.path)
 		advance()
-		return localStat{}, false
+		return localStat{}, false, nil
 	}
 	if had && exists && known.sum == r.sum {
 		advance()
-		return localStat{}, false
+		return localStat{}, false, nil
 	}
 	if exists {
-		return localStat{exists: true, size: info.Size(), mod: info.ModTime()}, true
+		return localStat{exists: true, size: info.Size(), mod: info.ModTime()}, true, nil
 	}
-	return localStat{}, true
+	return localStat{}, true, nil
 }
 
 // place moves fetched content into place when the local file did not
@@ -300,7 +321,10 @@ func (f *Folders) place(folder, local, tmp string, before localStat, r fileRow) 
 		return nil
 	}
 	if err := os.Rename(tmp, local); err != nil {
-		return fmt.Errorf("%w: %w", errBadRow, err)
+		if info, serr := os.Lstat(local); serr == nil && !info.Mode().IsRegular() {
+			return fmt.Errorf("%w: %w", errBadRow, err)
+		}
+		return fmt.Errorf("%w: %w", errRetry, err)
 	}
 	info, err := os.Stat(local)
 	if err != nil {
@@ -323,16 +347,16 @@ func (f *Folders) fetch(ctx context.Context, root, local string, r fileRow) (str
 	}
 	defer body.Close()
 	if err := parents(root, r.path, true); err != nil {
-		return "", fmt.Errorf("%w: %w", errBadRow, err)
+		return "", err
 	}
 	tmp, err := os.CreateTemp(filepath.Dir(local), tempPrefix+"*")
 	if err != nil {
-		return "", fmt.Errorf("%w: %w", errBadRow, err)
+		return "", fmt.Errorf("%w: %w", errRetry, err)
 	}
 	h := sha256.New()
 	_, err = io.Copy(io.MultiWriter(tmp, h), body)
-	if cerr := tmp.Close(); err == nil {
-		err = cerr
+	if cerr := tmp.Close(); err == nil && cerr != nil {
+		err = fmt.Errorf("%w: %w", errRetry, cerr)
 	}
 	if err == nil && hex.EncodeToString(h.Sum(nil)) != r.sum {
 		err = fmt.Errorf("%w: the bucket holds other content than the database names", errBadRow)
@@ -595,12 +619,12 @@ func parents(root, rel string, create bool) error {
 				return nil
 			}
 			if err := os.Mkdir(dir, 0o755); err != nil && !errors.Is(err, fs.ErrExist) {
-				return err
+				return fmt.Errorf("%w: %w", errRetry, err)
 			}
 		case err != nil:
-			return err
+			return fmt.Errorf("%w: %w", errRetry, err)
 		case !info.IsDir():
-			return fmt.Errorf("the path %s passes through a link or a file", rel)
+			return fmt.Errorf("%w: the path %s passes through a link or a file", errBadRow, rel)
 		}
 	}
 	return nil

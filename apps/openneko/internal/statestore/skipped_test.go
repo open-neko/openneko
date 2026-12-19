@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/dosco/graphjin/core/v3/fstable"
@@ -72,5 +73,42 @@ func TestAPullPassesOverABadFileAndTheCopyStillSends(t *testing.T) {
 	}
 	if sent.Files != 1 {
 		t.Fatalf("a failed pull stopped the send: %+v", sent)
+	}
+}
+
+func TestAPullRetriesAFileThatALocalFaultStopped(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("needs folder modes")
+	}
+	pool := testpg.Pool(t, migration, "0185_install_state.sql")
+	ctx := context.Background()
+	bucket := fakeBucket(t)
+	rootA, rootB := t.TempDir(), t.TempDir()
+	a := &Folders{Pool: pool, Store: bucket, List: []Folder{{Name: "agents", Root: rootA}}}
+	writeFile(t, rootA, "org/memory/a.md", "A\n", 0o644)
+	writeFile(t, rootA, "org/skills/b.md", "B\n", 0o644)
+	if _, err := a.Push(ctx); err != nil {
+		t.Fatal(err)
+	}
+	locked := filepath.Join(rootB, "org", "memory")
+	if err := os.MkdirAll(locked, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(locked, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(locked, 0o755) })
+	b := &Folders{Pool: pool, Store: bucket, List: []Folder{{Name: "agents", Root: rootB}}}
+	if got, err := b.Pull(ctx); err != nil || got.Skipped != 1 || got.Files != 1 {
+		t.Fatalf("first pull: %+v %v", got, err)
+	}
+	if err := os.Chmod(locked, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := b.Pull(ctx); err != nil || got.Files != 1 {
+		t.Fatalf("the next pull did not retry the file: %+v %v", got, err)
+	}
+	if body := readFile(t, rootB, "org/memory/a.md"); body != "A\n" {
+		t.Fatalf("the retried file reads %q", body)
 	}
 }
