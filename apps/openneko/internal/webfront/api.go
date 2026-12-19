@@ -560,12 +560,14 @@ func (a *API) Handler(r *http.Request) http.HandlerFunc {
 }
 
 // templateMatch finds a route with {name} segments and sets the path values,
-// decoded per segment as Next does. A route with more fixed segments wins.
+// decoded per segment. A route with more fixed segments wins. Between routes
+// with as many fixed segments, the route whose first fixed segment comes
+// earlier wins, then the route text in sort order.
 func (a *API) templateMatch(r *http.Request) map[string]http.HandlerFunc {
 	got := strings.Split(APIV1Path(r.URL.EscapedPath()), "/")
 	var best map[string]http.HandlerFunc
 	var bestValues map[string]string
-	bestFixed := -1
+	bestFixed, bestShape, bestRoute := -1, "", ""
 	for route, methods := range a.table() {
 		if !strings.Contains(route, "{") {
 			continue
@@ -600,14 +602,31 @@ func (a *API) templateMatch(r *http.Request) map[string]http.HandlerFunc {
 				break
 			}
 		}
-		if fixed := len(want) - strings.Count(route, "{"); matched && fixed > bestFixed {
-			best, bestValues, bestFixed = methods, values, fixed
+		if !matched {
+			continue
+		}
+		fixed, shape := len(want)-strings.Count(route, "{"), routeShape(want)
+		if fixed > bestFixed || fixed == bestFixed && (shape > bestShape || shape == bestShape && route < bestRoute) {
+			best, bestValues, bestFixed, bestShape, bestRoute = methods, values, fixed, shape, route
 		}
 	}
 	for k, v := range bestValues {
 		r.SetPathValue(k, v)
 	}
 	return best
+}
+
+// routeShape marks each segment: "1" for a fixed one, "0" for a {name}.
+func routeShape(segments []string) string {
+	var b strings.Builder
+	for _, seg := range segments {
+		if strings.HasPrefix(seg, "{") {
+			b.WriteByte('0')
+		} else {
+			b.WriteByte('1')
+		}
+	}
+	return b.String()
 }
 
 func sendJSON(w http.ResponseWriter, status int, body any) {
