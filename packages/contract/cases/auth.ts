@@ -63,6 +63,10 @@ export const authCases: Case[] = [
   { op: "GET /my/oauth/authorize", name: "refuses a device token", status: 403 },
   { op: "GET /my/oauth/authorize", name: "refuses a revoked token", as: "revoked", status: 401 },
   { op: "POST /my/oauth/authorize", name: "refuses a device token", status: 403, request: { body: { approve: true } } },
+  {
+    op: "POST /auth/setup-key", name: "sends a key back to sign-in when no setup key is in use", as: "anonymous", status: 303,
+    check: (r) => expect(r.headers.get("location")).toMatch(/\/signin/),
+  },
   { op: "POST /auth/logout", name: "ends a session that does not exist", as: "anonymous", status: 200 },
   {
     op: "POST /auth/logout", name: "takes the push endpoint of a session that does not exist", as: "anonymous", status: 200,
