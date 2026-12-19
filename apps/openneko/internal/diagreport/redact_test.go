@@ -72,7 +72,7 @@ func TestReportHoldsNoPlantedSecret(t *testing.T) {
 
 func TestSameHostSameCode(t *testing.T) {
 	rep := New()
-	rep.Add("Problems", "recent error", "password=x host=db.acme-fake.internal")
+	rep.Add("Problems", "data", "password=x host=db.acme-fake.internal")
 	rep.Add("Problems", "doctor", "database: FAIL — db.acme-fake.internal does not answer")
 	codes := regexp.MustCompile(`host-[0-9a-f]{6}`).FindAllString(strings.TrimPrefix(rep.Text(), Header), -1)
 	if len(codes) != 2 || codes[0] != codes[1] {
@@ -113,5 +113,61 @@ func TestCleanKeepsPlainFacts(t *testing.T) {
 	}
 	if got := r.Clean(Text, strings.Repeat("a ", 400)); len([]rune(got)) > textLimit {
 		t.Errorf("a text line must be cut, got %d runes", len([]rune(got)))
+	}
+}
+
+func TestCleanHidesEveryKnownSecretShape(t *testing.T) {
+	r := NewRedactor()
+	for in, secret := range map[string]string{
+		"key onk_pak_0123456789ab_AbCdEfGhIjKlMnOpQrStUvWxYz0123456789abcdefg failed": "onk_pak_",
+		"door token onk_dev_a1b2c3d4e5f6_SECRETsecret refused":                        "onk_dev_",
+		"telegram 123456789:AAHfakeFAKEfakeFAKEfakeFAKEfake123 refused":               "AAHfake",
+		"slack xapp-1-A0FAKE-1234-fakefake refused":                                   "xapp-1",
+		"slack xoxe-1-FAKEfake refused":                                               "xoxe-1",
+		"open neko:s3cr3t@tcp(db.acme-fake.internal:3306)/erp failed":                 "s3cr3t",
+		"login user=jane dbname=payroll host=db failed":                               "payroll",
+		"connect [2001:db8:0:0:0:0:0:42]:5432 failed":                                 "2001:db8",
+		"connect fe80::1ff:fe23:4567:890a failed":                                     "fe80::",
+		"digest abcdefabcdefabcdefabcdefabcd mismatch":                                "abcdefabcdef",
+		"token ABCDEFGHIJKLMNOPQRSTUVWXYZab mismatch":                                 "ABCDEFGHIJ",
+	} {
+		if got := r.Clean(Text, in); strings.Contains(got, secret) {
+			t.Errorf("Clean(%q) = %q", in, got)
+		}
+	}
+	for in, want := range map[string]string{
+		"last migration 0186_pack_service_key_install.sql": "last migration 0186_pack_service_key_install.sql",
+		"socket /var/lib/openneko/state/runner.sock":       "socket /var/lib/openneko/state/runner.sock",
+		"ok, last success 2026-12-19T10:00:00Z":            "ok, last success 2026-12-19T10:00:00Z",
+		"listen [::1]:4100":                                "listen [::1]:4100",
+	} {
+		if got := r.Clean(Fact, in); got != want {
+			t.Errorf("Clean(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestErrorLinesKeepOnlySafeForms(t *testing.T) {
+	rep := New()
+	rep.Add("Jobs", "recent error", "workflow_run_fire: dial tcp 10.20.30.40:5432: connect: connection refused")
+	rep.Add("Jobs", "recent error", "workflow_run_fire: customer Rivera Logistics has no account")
+	rep.Add("Jobs", "recent error", "workflow_run_fire: customer Ana Silva has no account")
+	rep.Add("Jobs", "recent error", "bot_turn: context deadline exceeded")
+	rep.Add("Packs", "pack health", "magento: the shop of Rivera Logistics answered 401")
+	text := strings.SplitN(rep.Text(), "\n==", 2)[1]
+	for _, p := range []string{"Rivera", "Ana Silva", "10.20.30.40"} {
+		if strings.Contains(text, p) {
+			t.Errorf("the report holds %q:\n%s", p, text)
+		}
+	}
+	for _, want := range []string{
+		"recent error: workflow_run_fire: network error: dial tcp host-",
+		"recent error: workflow_run_fire: other error: (error text removed) (2 times)",
+		"recent error: bot_turn: timeout error: context deadline exceeded",
+		"pack health: magento: sign-in error: (error text removed)",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("the report lacks %q:\n%s", want, text)
+		}
 	}
 }

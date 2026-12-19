@@ -53,7 +53,7 @@ func TestDiagnosisReportHoldsNoSecret(t *testing.T) {
 		}
 	}
 	for _, want := range []string{"version: 7.3.2", "database: answers", "provider: ollama (on)",
-		"provider reachable: ollama: reachable", "provider: anthropic (on)", "active users: 3", "data: DeepORG reachable, at [connection address]", "order [text]", "password=[hidden]", "as [email] failed"} {
+		"provider reachable: ollama: reachable", "provider: anthropic (on)", "active users: 3", "data: DeepORG reachable, at [connection address]", ": sign-in error: (error text removed)"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("the report lacks %q:\n%s", want, text)
 		}
@@ -75,7 +75,7 @@ func TestDiagnosisSocketSharesTheSalt(t *testing.T) {
 	salt := []byte("0123456789abcdef")
 	a := f.API.Diagnosis(context.Background(), "org", salt, time.Now())
 	b := f.API.Diagnosis(context.Background(), "org", salt, time.Now())
-	code := regexp.MustCompile(`host-[0-9a-f]{6} refused`)
+	code := regexp.MustCompile(`uploaded pack host-[0-9a-f]{6}`)
 	if ca, cb := code.FindString(a.Text()), code.FindString(b.Text()); ca == "" || ca != cb {
 		t.Fatalf("one salt must give one code: %q %q", ca, cb)
 	}

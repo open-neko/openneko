@@ -10,6 +10,7 @@ import (
 type Line struct {
 	Field string `json:"field"`
 	Value string `json:"value"`
+	Count int    `json:"count,omitempty"`
 }
 
 // Section is a titled group of lines.
@@ -48,12 +49,20 @@ func (rep *Report) Add(section, field, value string) {
 		return
 	}
 	for i := range rep.sections {
-		if rep.sections[i].Title == section {
-			rep.sections[i].Lines = append(rep.sections[i].Lines, Line{field, clean})
-			return
+		if rep.sections[i].Title != section {
+			continue
 		}
+		lines := rep.sections[i].Lines
+		for j := range lines {
+			if kind == Error && lines[j].Field == field && lines[j].Value == clean {
+				lines[j].Count = max(lines[j].Count, 1) + 1
+				return
+			}
+		}
+		rep.sections[i].Lines = append(lines, Line{Field: field, Value: clean})
+		return
 	}
-	rep.sections = append(rep.sections, Section{Title: section, Lines: []Line{{field, clean}}})
+	rep.sections = append(rep.sections, Section{Title: section, Lines: []Line{{Field: field, Value: clean}}})
 }
 
 // Addf is Add with a format.
@@ -67,7 +76,9 @@ func (rep *Report) Merge(sections []Section) {
 	for _, s := range sections {
 		title := rep.r.Clean(Fact, s.Title)
 		for _, l := range s.Lines {
-			rep.Add(title, l.Field, l.Value)
+			for range max(l.Count, 1) {
+				rep.Add(title, l.Field, l.Value)
+			}
 		}
 	}
 }
@@ -79,9 +90,10 @@ func (rep *Report) Sections() []Section { return rep.sections }
 const Header = `OpenNeko diagnosis report
 
 This file helps a support person find a fault. Read all of it before you send it.
-It holds: the version, the install kind, health checks, counts, pack names, job kinds and short error lines.
-It does not hold: passwords, keys, tokens, connection addresses, customer data, chat text, names or email addresses of people, or file contents.
-Host names show as a code such as host-1a2b3c. The same host has the same code in this file.
+It holds: the version, the install kind, health checks, counts, pack names, job kinds and the class of each recent error.
+OpenNeko removes the passwords, keys, tokens, connection addresses, email addresses, quoted text and data in brackets that it finds.
+An error line keeps its text only when the text has a known safe form. Other error lines show only their class and count.
+Host names and IP addresses show as a code such as host-1a2b3c. The same host has the same code in this file.
 OpenNeko sends this file nowhere.`
 
 // Text is the report as plain text.
@@ -92,6 +104,10 @@ func (rep *Report) Text() string {
 	for _, s := range rep.sections {
 		fmt.Fprintf(&b, "\n== %s ==\n", s.Title)
 		for _, l := range s.Lines {
+			if l.Count > 1 {
+				fmt.Fprintf(&b, "%s: %s (%d times)\n", l.Field, l.Value, l.Count)
+				continue
+			}
 			fmt.Fprintf(&b, "%s: %s\n", l.Field, l.Value)
 		}
 	}
