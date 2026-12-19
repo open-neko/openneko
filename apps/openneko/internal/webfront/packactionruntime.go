@@ -470,10 +470,15 @@ func (a *API) createActionRequestInGo(ctx context.Context, in *jsObj) (*jsObj, e
 
 	if err := a.runActionRequestCreatedHooks(ctx, record); err != nil {
 		msg := err.Error()
-		_, _ = a.DB.Exec(ctx, `
-			update action_request
-			   set status = 'failed', failure_reason = $2, rejection_reason = null, updated_at = now()
-			 where id::text = $1`, id, "action preflight failed: "+msg)
+		_ = pgx.BeginFunc(ctx, a.DB, func(tx pgx.Tx) error {
+			if _, err := tx.Exec(ctx, `
+				update action_request
+				   set status = 'failed', failure_reason = $2, rejection_reason = null, updated_at = now()
+				 where id::text = $1`, id, "action preflight failed: "+msg); err != nil {
+				return err
+			}
+			return cancelWaitingChangeset(ctx, tx, orgID, id)
+		})
 		a.recordAudit(ctx, auditEvent{
 			OrgID:      orgID,
 			EntityKind: "action_request",
@@ -1017,10 +1022,15 @@ func (a *API) executeActionRequest(ctx context.Context, orgID, actionRequestID s
 				"error":           eventErr,
 			},
 		})
-		if _, err := a.DB.Exec(ctx, `
-			update action_request
-			   set status = 'failed', failure_reason = $2, rejection_reason = null, updated_at = now()
-			 where id::text = $1`, req.ID, eventErr); err != nil {
+		if err := pgx.BeginFunc(ctx, a.DB, func(tx pgx.Tx) error {
+			if _, err := tx.Exec(ctx, `
+				update action_request
+				   set status = 'failed', failure_reason = $2, rejection_reason = null, updated_at = now()
+				 where id::text = $1`, req.ID, eventErr); err != nil {
+				return err
+			}
+			return cancelWaitingChangeset(ctx, tx, orgID, req.ID)
+		}); err != nil {
 			return err
 		}
 	}
