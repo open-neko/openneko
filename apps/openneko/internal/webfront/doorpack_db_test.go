@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -326,4 +327,33 @@ func TestPackServiceDoor(t *testing.T) {
 
 func toolParams(name string, args map[string]any) *mcp.CallToolParams {
 	return &mcp.CallToolParams{Name: name, Arguments: args}
+}
+
+func TestPackServiceDoorRefusesWhenThePackDoesNotLoad(t *testing.T) {
+	f, db, _, _ := packDoorFront(t)
+	minted := mintPackKey(t, f, "service-door", `{"op":"create","name":"Call desk bridge","people":["m@example.com"]}`)
+	token, _ := minted["token"].(string)
+	keyID, _ := minted["key"].(map[string]any)["id"].(string)
+	broken := t.TempDir()
+	if err := os.CopyFS(filepath.Join(broken, "service-door"), os.DirFS(filepath.Join("..", "packs", "testdata", "service-door"))); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(broken, "service-door", "pack.yaml"), []byte("kind: [broken"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("OPENNEKO_PACKS_DIR", broken)
+	want := "the pack of this service does not load now; ask an administrator to upgrade or reinstall the pack"
+	header := map[string]string{"Authorization": "Bearer " + token, "Content-Type": "application/json", "Accept": "application/json, text/event-stream"}
+	w := call(f, "POST", doorPath, `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`, header)
+	if w.Code != http.StatusServiceUnavailable || !strings.Contains(w.Body.String(), want) {
+		t.Fatalf("door: %d %s", w.Code, w.Body)
+	}
+	w = call(f, "POST", packEventsPath+"service-door", `{"event":"call.ended"}`, header)
+	if w.Code != http.StatusServiceUnavailable || !strings.Contains(w.Body.String(), want) {
+		t.Fatalf("event: %d %s", w.Code, w.Body)
+	}
+	if row := rowText(t, db, `select string_agg(payload->>'use', ',' order by payload->>'use') from audit_chain where entity_id = $1
+		and event = 'pack_key:used' and payload->>'outcome' = 'refused' and payload->>'reason' = $2`, keyID, want); row != "connect,send_event" {
+		t.Fatalf("audit %s", row)
+	}
 }

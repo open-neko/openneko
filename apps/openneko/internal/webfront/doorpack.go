@@ -6,6 +6,7 @@ import (
 	"crypto/subtle"
 	"encoding/hex"
 	"errors"
+	"log"
 	"net/http"
 	"os"
 	"regexp"
@@ -34,6 +35,27 @@ type packKey struct {
 func (k *packKey) holds(right string) bool { return slices.Contains(k.Rights, right) }
 
 type packKeyContext struct{}
+
+var errPackNotLoaded = errors.New("pack does not load")
+
+const packNotLoaded = doorRefusal("the pack of this service does not load now; ask an administrator to upgrade or reinstall the pack")
+
+// packKeyAnswer answers a key that did not open: no key, a pack that does
+// not load, or a server error. It reports whether the request may go on.
+func (a *API) packKeyAnswer(w http.ResponseWriter, r *http.Request, k *packKey, use string, err error) bool {
+	switch {
+	case errors.Is(err, errPackNotLoaded):
+		a.packKeyAudit(r.Context(), k, use, "", packNotLoaded)
+		sendError(w, http.StatusServiceUnavailable, string(packNotLoaded))
+	case err != nil:
+		a.fail(w, r, err)
+	case k == nil:
+		sendError(w, http.StatusUnauthorized, "this access key does not work; ask an administrator for a new key")
+	default:
+		return true
+	}
+	return false
+}
 
 // packService reads the service that the installed version of a pack
 // declares, and the name that the chat shows for it.
@@ -88,7 +110,8 @@ func (a *API) packKeyFrom(ctx context.Context, authorization string) (*packKey, 
 	}
 	service, label, err := a.packService(ctx, orgID, k.PackID)
 	if err != nil {
-		return nil, err
+		log.Printf("pack %s does not load for its access key: %v", k.PackID, err)
+		return k, errPackNotLoaded
 	}
 	k.Label = label
 	if service != nil {
@@ -148,15 +171,7 @@ func (a *API) packKeyAudit(ctx context.Context, k *packKey, use, personID string
 // packDoor answers one MCP request of a pack's outside service.
 func (a *API) packDoor(w http.ResponseWriter, r *http.Request) {
 	k, err := a.packKeyFrom(r.Context(), r.Header.Get("Authorization"))
-	if err != nil {
-		a.fail(w, r, err)
-		return
-	}
-	if k == nil {
-		sendError(w, http.StatusUnauthorized, "this access key does not work; ask an administrator for a new key")
-		return
-	}
-	if !a.packKeyAdmit(w, r, k) {
+	if !a.packKeyAnswer(w, r, k, "connect", err) || !a.packKeyAdmit(w, r, k) {
 		return
 	}
 	a.packDoorOnce.Do(func() {

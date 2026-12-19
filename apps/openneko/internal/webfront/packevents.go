@@ -31,15 +31,10 @@ var packEventID = regexp.MustCompile(`^[A-Za-z0-9_.:-]{1,128}$`)
 func (a *API) packEvent(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	k, err := a.packKeyFrom(ctx, r.Header.Get("Authorization"))
-	if err != nil {
-		a.fail(w, r, err)
-		return
+	if k != nil && k.PackID != r.PathValue("packId") {
+		k, err = nil, nil
 	}
-	if k == nil || k.PackID != r.PathValue("packId") {
-		sendError(w, http.StatusUnauthorized, "this access key does not work; ask an administrator for a new key")
-		return
-	}
-	if !a.packKeyAdmit(w, r, k) {
+	if !a.packKeyAnswer(w, r, k, "send_event", err) || !a.packKeyAdmit(w, r, k) {
 		return
 	}
 	refuse := func(status int, reason string) {
