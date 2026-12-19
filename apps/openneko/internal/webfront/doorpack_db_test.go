@@ -435,3 +435,34 @@ func TestPackServiceQuoteHoldsItsText(t *testing.T) {
 		t.Fatalf("the label: %s", first)
 	}
 }
+
+func TestPackDoorAuditsRefusedKeysOncePerMinute(t *testing.T) {
+	f, db, _, _ := packDoorFront(t)
+	t.Setenv("OPENNEKO_PACK_KEY_RATE_PER_MINUTE", "1")
+	minted := mintPackKey(t, f, "service-door", `{"op":"create","people":["m@example.com"]}`)
+	keyID, _ := minted["key"].(map[string]any)["id"].(string)
+	tools := func(token string) int {
+		header := map[string]string{"Authorization": "Bearer " + token, "Content-Type": "application/json", "Accept": "application/json, text/event-stream"}
+		return call(f, "POST", doorPath, `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`, header).Code
+	}
+	unknown := "onk_pak_0123456789ab_" + strings.Repeat("A", 43)
+	for range 3 {
+		if code := tools(unknown); code != http.StatusUnauthorized {
+			t.Fatalf("an unknown key: %d", code)
+		}
+	}
+	if row := rowText(t, db, `select count(*)::text from audit_chain where event = 'pack_key:refused' and payload->>'keyPrefix' = 'onk_pak_0123456789ab'`); row != "1" {
+		t.Fatalf("unknown key rows %s", row)
+	}
+	codes := []int{}
+	for range 3 {
+		codes = append(codes, tools(minted["token"].(string)))
+	}
+	if codes[0] != 200 || codes[1] != http.StatusTooManyRequests || codes[2] != http.StatusTooManyRequests {
+		t.Fatalf("codes %v", codes)
+	}
+	if row := rowText(t, db, `select count(*)::text from audit_chain where entity_id = $1 and event = 'pack_key:used'
+		and payload->>'reason' = 'this access key sent too many requests'`, keyID); row != "1" {
+		t.Fatalf("rate limit rows %s", row)
+	}
+}

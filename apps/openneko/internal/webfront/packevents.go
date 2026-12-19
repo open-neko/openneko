@@ -36,7 +36,7 @@ func (a *API) packEvent(w http.ResponseWriter, r *http.Request) {
 	if k != nil && k.PackID != r.PathValue("packId") {
 		k, err = nil, nil
 	}
-	if !a.packKeyAnswer(w, r, k, "send_event", err) || !a.packKeyAdmit(w, r, k) {
+	if !a.packKeyAnswer(w, r, k, "send_event", err) || !a.packKeyAdmit(w, r, k, "send_event") {
 		return
 	}
 	refuse := func(status int, reason string) {

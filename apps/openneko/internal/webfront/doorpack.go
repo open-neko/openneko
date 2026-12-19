@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"regexp"
@@ -52,6 +53,7 @@ func (a *API) packKeyAnswer(w http.ResponseWriter, r *http.Request, k *packKey, 
 	case err != nil:
 		a.fail(w, r, err)
 	case k == nil:
+		a.packKeyUnknownAudit(r, use)
 		sendError(w, http.StatusUnauthorized, "this access key does not work; ask an administrator for a new key")
 	default:
 		return true
@@ -138,7 +140,7 @@ func packKeyRate() int64 {
 }
 
 // packKeyAdmit applies the per-key rate limit of the webhooks to one request.
-func (a *API) packKeyAdmit(w http.ResponseWriter, r *http.Request, k *packKey) bool {
+func (a *API) packKeyAdmit(w http.ResponseWriter, r *http.Request, k *packKey, use string) bool {
 	start, retry := minuteWindow(time.Now())
 	ok, err := a.hookBucket(r.Context(), "pack_key:"+k.ID, "invoke", packKeyRate(), start)
 	if err != nil {
@@ -146,11 +148,46 @@ func (a *API) packKeyAdmit(w http.ResponseWriter, r *http.Request, k *packKey) b
 		return false
 	}
 	if !ok {
+		if first, _ := a.hookBucket(r.Context(), "pack_key_audit:"+k.ID, "invoke", 1, start); first {
+			a.packKeyAudit(r.Context(), k, use, "", doorRefusal("this access key sent too many requests"))
+		}
 		w.Header().Set("Retry-After", strconv.FormatInt(retry, 10))
 		sendError(w, http.StatusTooManyRequests, "this access key sent too many requests; wait a minute")
 		return false
 	}
 	return true
+}
+
+const packUnknownKeyAuditMax = 60
+
+// packKeyUnknownAudit puts a request with an access key that does not work
+// in the audit trail: at most one row for each source and minute, and at
+// most packUnknownKeyAuditMax rows a minute.
+func (a *API) packKeyUnknownAudit(r *http.Request, use string) {
+	ctx := r.Context()
+	if a.DB == nil {
+		return
+	}
+	start, _ := minuteWindow(time.Now())
+	peer := r.RemoteAddr
+	if host, _, err := net.SplitHostPort(peer); err == nil {
+		peer = host
+	}
+	if first, err := a.hookBucket(ctx, "pack_key_unknown:"+peer, "invoke", 1, start); err != nil || !first {
+		return
+	}
+	if under, err := a.hookBucket(ctx, "pack_key_unknown", "invoke", packUnknownKeyAuditMax, start); err != nil || !under {
+		return
+	}
+	orgID, err := a.OrgID(ctx)
+	if err != nil {
+		return
+	}
+	payload := map[string]any{"use": use, "outcome": "refused", "reason": "the access key does not work", "source": wfClientAddress(r)}
+	if m := packKeyBearer.FindStringSubmatch(r.Header.Get("Authorization")); m != nil {
+		payload["keyPrefix"] = "onk_pak_" + strings.ToLower(m[2])
+	}
+	a.recordAudit(context.WithoutCancel(ctx), auditEvent{OrgID: orgID, EntityKind: "pack_service_key", Event: "pack_key:refused", Payload: payload})
 }
 
 // packKeyAudit puts one use of an access key in the audit trail.
@@ -173,7 +210,7 @@ func (a *API) packKeyAudit(ctx context.Context, k *packKey, use, personID string
 // packDoor answers one MCP request of a pack's outside service.
 func (a *API) packDoor(w http.ResponseWriter, r *http.Request) {
 	k, err := a.packKeyFrom(r.Context(), r.Header.Get("Authorization"))
-	if !a.packKeyAnswer(w, r, k, "connect", err) || !a.packKeyAdmit(w, r, k) {
+	if !a.packKeyAnswer(w, r, k, "connect", err) || !a.packKeyAdmit(w, r, k, "connect") {
 		return
 	}
 	a.packDoorOnce.Do(func() {
