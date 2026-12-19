@@ -156,6 +156,7 @@ export const routes: RouteObject[] = [
           { path: "admin/settings/models", ...page(() => import("@/app/admin/settings/models/page")) },
           { path: "admin/settings/research", ...page(() => import("@/app/admin/settings/research/page")) },
           { path: "admin/settings/security", ...page(() => import("@/app/admin/settings/security/page")) },
+          { path: "admin/settings/diagnosis", ...page(() => import("@/app/admin/settings/diagnosis/page")) },
           { path: "admin/settings/spend", ...page(() => import("@/app/admin/settings/spend/page")) },
           { path: "admin/settings/sso", ...page(() => import("@/app/admin/settings/sso/page")) },
           { path: "admin", ...page(() => import("@/app/admin/page")) },
