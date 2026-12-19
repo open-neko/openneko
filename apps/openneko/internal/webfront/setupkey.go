@@ -103,6 +103,19 @@ func LocalSetupKey(dir string) (string, error) {
 	return key, nil
 }
 
+// SavedLocalSetupKey returns the setup key that this install made for itself,
+// or "" when it made none yet. It makes no key.
+func SavedLocalSetupKey(dir string) (string, error) {
+	store, err := secrets.Read(dir)
+	if err != nil {
+		return "", err
+	}
+	if key := store[localSetupKeySection][localSetupKeyName]; len(key) >= SetupKeyMinLength {
+		return key, nil
+	}
+	return "", nil
+}
+
 // DemoStack is true for the demo of `openneko start --mode demo`. The demo
 // holds sample data only.
 func DemoStack() bool { return os.Getenv("OPENNEKO_STACK_MODE") == "demo" }

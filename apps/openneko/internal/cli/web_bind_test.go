@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/open-neko/neko/apps/openneko/internal/compose"
+	"github.com/open-neko/neko/apps/openneko/internal/config"
 	"github.com/open-neko/neko/apps/openneko/internal/webfront"
 )
 
@@ -227,25 +228,50 @@ func TestWebAccessNote(t *testing.T) {
 
 func TestSetupKeyCommand(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	run := func() string {
+	for _, name := range []string{"OPENNEKO_PUBLIC_URL", "OPENNEKO_APP_URL", webPublishedAddressEnv, "OPENNEKO_STATE_STORE", "OPENNEKO_STACK_MODE"} {
+		t.Setenv(name, "")
+	}
+	t.Setenv("OPENNEKO_WEB_ADDR", "127.0.0.1:3000")
+	const shellKey = "kx7Qp2mV9sLw4Rt8Yb3Nc6Hd1Fg5Jz0Ae"
+	t.Setenv(webfront.SetupKeyEnv, shellKey)
+	run := func() (string, string, int) {
 		root := NewRoot()
-		var out bytes.Buffer
+		var out, errOut bytes.Buffer
 		root.SetOut(&out)
-		root.SetErr(&out)
+		root.SetErr(&errOut)
 		root.SetArgs([]string{"--local", "setup-key"})
-		if err := root.Execute(); err != nil {
-			t.Fatal(err)
-		}
-		return strings.TrimSpace(out.String())
+		code := ExitCodeFor(root.Execute())
+		return strings.TrimSpace(out.String()), errOut.String(), code
 	}
-	t.Setenv(webfront.SetupKeyEnv, "")
-	made := run()
-	if len(made) < 48 || run() != made {
-		t.Fatalf("the made key: %d", len(made))
+	if out, msg, code := run(); out != "" || code != 1 || !strings.Contains(msg, "Start OpenNeko once") {
+		t.Fatalf("no key yet: %q %q %d", out, msg, code)
 	}
-	t.Setenv(webfront.SetupKeyEnv, "kx7Qp2mV9sLw4Rt8Yb3Nc6Hd1Fg5Jz0Ae")
-	if got := run(); got != "kx7Qp2mV9sLw4Rt8Yb3Nc6Hd1Fg5Jz0Ae" {
-		t.Fatalf("the configured key does not win: %d", len(got))
+	if saved, err := webfront.SavedLocalSetupKey(config.Dir("")); err != nil || saved != "" {
+		t.Fatalf("the command made a key: %v", err)
+	}
+	made, err := webfront.LocalSetupKey(config.Dir(""))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out, _, code := run(); out != made || code != 0 {
+		t.Fatalf("the saved key of a loopback install: %d %d", len(out), code)
+	}
+	for name, env := range map[string][2]string{
+		"a public URL":   {"OPENNEKO_PUBLIC_URL", "https://openneko.example.com"},
+		"an app URL":     {"OPENNEKO_APP_URL", "https://openneko.example.com"},
+		"a shared store": {"OPENNEKO_STATE_STORE", "shared"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv(env[0], env[1])
+			out, msg, code := run()
+			if out != "" || code != 1 || !strings.Contains(msg, "person who installed OpenNeko") || strings.Contains(msg, made) || strings.Contains(msg, shellKey) || strings.Contains(msg, webfront.SetupKeyEnv) {
+				t.Fatalf("%q %q %d", out, msg, code)
+			}
+		})
+	}
+	t.Setenv("OPENNEKO_STACK_MODE", "demo")
+	if out, msg, code := run(); out != "" || code != 1 || !strings.Contains(msg, "demo") {
+		t.Fatalf("the demo: %q %q %d", out, msg, code)
 	}
 }
 

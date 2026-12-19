@@ -83,7 +83,7 @@ Until the first administrator signs in, every request that is not local needs th
 - channel and workflow webhooks with their signature or token, pack events, and the workflow run API with its token
 - the pack door with an access key, and the callbacks of account connections
 
-A loopback install with no `OPENNEKO_SETUP_KEY` makes its own setup key once and keeps it in its local secret store. Run `openneko setup-key` on the computer that runs OpenNeko to see it. A key in `OPENNEKO_SETUP_KEY` wins. Web answers a wrong key after one second. When 64 wrong keys already wait, web refuses the next wrong key at once.
+A loopback install with no `OPENNEKO_SETUP_KEY` makes its own setup key at its first start and keeps it in its local secret store. Run `openneko setup-key` on the computer that runs OpenNeko to see it. A key in `OPENNEKO_SETUP_KEY` wins. An install that other computers can reach, or that keeps its settings in a shared store, uses only the key that you chose: you keep it in the secret store of the cloud install or in `OPENNEKO_SETUP_KEY` of the start settings. `openneko setup-key` does not show that key. Web answers a wrong key after one second. When 64 wrong keys already wait, web refuses the next wrong key at once.
 
 The demo (`openneko start --mode demo`) holds sample data only. On a loopback address it stays open to every request, also through a proxy, and its log says so at each start. On an address that other computers can open, the demo needs the setup key as any other install.
 
