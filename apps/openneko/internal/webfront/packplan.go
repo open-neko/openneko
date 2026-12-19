@@ -92,6 +92,16 @@ func (a *API) resolvePackGraphjinTarget(ctx context.Context, orgID, graphqlURL s
 			return nil, err
 		}
 	}
+	if root := builtinDataRoot(); root != "" && sameDataRoot(endpoint, root) {
+		doc, err := a.graphjinDocument(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if doc == nil {
+			return nil, errors.New("The DeepORG that OpenNeko runs has no stored configuration. Restart OpenNeko, then install the pack again.")
+		}
+		return &packGraphjinTarget{GraphjinTarget: packs.GraphjinTarget{Mode: "files", ConfigFile: strings.TrimSpace(os.Getenv("OPENNEKO_GRAPHJIN_CONFIG")), Config: a.graphjinDocument}, Endpoint: endpoint}, nil
+	}
 	if serv["production"] != true {
 		auth, _ := serv["auth"].(map[string]any)
 		authType := auth["type"]
@@ -108,11 +118,6 @@ func (a *API) resolvePackGraphjinTarget(ctx context.Context, orgID, graphqlURL s
 			return a.readLiveSavedQuery(ctx, endpoint, orgID, name)
 		}
 		return t, nil
-	}
-	if file := strings.TrimSpace(os.Getenv("OPENNEKO_GRAPHJIN_CONFIG")); file != "" {
-		if doc, err := a.graphjinDocument(ctx); err == nil && doc != nil {
-			return &packGraphjinTarget{GraphjinTarget: packs.GraphjinTarget{Mode: "files", ConfigFile: file, Config: a.graphjinDocument}, Endpoint: endpoint}, nil
-		}
 	}
 	return nil, fmt.Errorf("The DeepORG at %s runs in production mode, so it does not keep configuration changes made through its API. Set production: false on that DeepORG, or connect OpenNeko to the DeepORG whose config folder it manages.", endpoint)
 }

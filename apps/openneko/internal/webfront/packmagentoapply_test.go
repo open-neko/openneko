@@ -128,7 +128,7 @@ func (g *magentoGraphjin) server(t *testing.T) *httptest.Server {
 		defer g.mu.Unlock()
 		switch {
 		case strings.Contains(body.Query, "PackGraphjinTarget"):
-			reply(map[string]any{"serv": map[string]any{"production": true}})
+			reply(map[string]any{"serv": map[string]any{"production": false, "auth": map[string]any{"type": "jwt"}}})
 		case strings.Contains(body.Query, "PackConfigRevision_"):
 			reply(map[string]any{"catalog_revision": strings.Repeat("a", 64), "sources": `[]`, "tables": []any{}, "relationships": []any{}})
 		case strings.Contains(body.Query, `mode: "preview"`):
@@ -164,6 +164,7 @@ func TestMagentoPackApplyRoute(t *testing.T) {
 	gjStore := storeDocument(t, f.API, "sources: []\ntables: []\n")
 	gj := &magentoGraphjin{}
 	srv := gj.server(t)
+	t.Setenv("OPENNEKO_BUILTIN_GRAPHJIN_URL", srv.URL)
 	seed(t, f.API.DB, `insert into data_source (org_id, kind, name, graphql_url, enabled, is_default, auth_mode)
 		values ('org', 'graphjin', 'GJ', $1, true, true, 'jwt')`, srv.URL)
 	old := packProbeClient
