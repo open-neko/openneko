@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"net"
-	"net/netip"
 	"os"
 	"strings"
 
@@ -19,14 +18,7 @@ import (
 	"github.com/open-neko/neko/apps/openneko/internal/webfront"
 )
 
-func loopbackHost(host string) bool {
-	host = strings.TrimSpace(host)
-	if strings.EqualFold(host, "localhost") {
-		return true
-	}
-	ip, err := netip.ParseAddr(strings.Trim(host, "[]"))
-	return err == nil && ip.IsLoopback()
-}
+func loopbackHost(host string) bool { return webfront.LoopbackHost(host) }
 
 // webExposed is true when other computers can reach web. In a container the
 // published address, when set, decides; else the listen address does.
@@ -39,6 +31,12 @@ func webExposed(listen string, inContainer bool, published string) bool {
 		host = p
 	}
 	return !loopbackHost(host)
+}
+
+// webReachable is webExposed, or a public URL or an app URL whose host other
+// computers can open, as through a reverse proxy.
+func webReachable(listen string, inContainer bool, published, publicURL, appURL string) bool {
+	return webExposed(listen, inContainer, published) || webfront.ReachableURL(publicURL) || webfront.ReachableURL(appURL)
 }
 
 func signInLive(ctx context.Context, pool *pgxpool.Pool) bool {

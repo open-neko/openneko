@@ -83,7 +83,7 @@ func (a *API) adminSigninStatus(w http.ResponseWriter, r *http.Request) {
 		Users:          map[string]int{"total": total, "activeAdmins": admins},
 		SelfEmail:      self,
 		SelfNeedsEmail: self != nil && strings.HasSuffix(*self, soloEmailDomain),
-		SignInRequired: a.Gate.Exposed && !gate.Unknown && !gate.Live(),
+		SignInRequired: a.Gate.reachable(gate) && !gate.Unknown && !gate.Live(),
 	})
 }
 
@@ -223,6 +223,8 @@ func (a *API) adminSigninTest(w http.ResponseWriter, r *http.Request) {
 	sendJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
+const publicURLNeedsSignIn = "Turn on sign-in before you save an address that other computers can open. Until then, OpenNeko opens on this computer only."
+
 type publicURLSetting struct {
 	Saved       *string `json:"saved"`
 	Environment *string `json:"environment"`
@@ -278,22 +280,24 @@ func (a *API) adminPublicURLSave(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	ctx := r.Context()
-	var err error
-	if normalized == "" {
-		_, err = a.DB.Exec(ctx, `delete from llm_provider_config where org_id = $1 and scope = $2`, act.OrgID, publicURLScope)
-	} else {
-		_, err = a.DB.Exec(ctx, `
-			insert into llm_provider_config (org_id, scope, provider, config)
-			values ($1, $2, $2, jsonb_build_object('url', $3::text))
-			on conflict (org_id, scope) do update set config = excluded.config, updated_at = now()`,
-			act.OrgID, publicURLScope, normalized)
-	}
+	previous, err := storedPublicURL(ctx, a.DB)
 	if err != nil {
 		a.fail(w, r, err)
 		return
 	}
-	if a.Gate != nil {
-		a.Gate.Reset()
+	if err := a.savePublicURL(ctx, act.OrgID, normalized); err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	if a.Gate != nil && a.Gate.SetupKey == "" && ReachableURL(normalized) {
+		if status, reachable := a.Gate.reachableStatus(ctx); reachable && !status.Live() {
+			if err := a.savePublicURL(ctx, act.OrgID, previous); err != nil {
+				a.fail(w, r, err)
+				return
+			}
+			sendError(w, http.StatusConflict, publicURLNeedsSignIn)
+			return
+		}
 	}
 	setting, err := a.publicURLSetting(ctx, act.OrgID)
 	if err != nil {
@@ -301,6 +305,23 @@ func (a *API) adminPublicURLSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sendJSON(w, http.StatusOK, setting)
+}
+
+func (a *API) savePublicURL(ctx context.Context, orgID, normalized string) error {
+	var err error
+	if normalized == "" {
+		_, err = a.DB.Exec(ctx, `delete from llm_provider_config where org_id = $1 and scope = $2`, orgID, publicURLScope)
+	} else {
+		_, err = a.DB.Exec(ctx, `
+			insert into llm_provider_config (org_id, scope, provider, config)
+			values ($1, $2, $2, jsonb_build_object('url', $3::text))
+			on conflict (org_id, scope) do update set config = excluded.config, updated_at = now()`,
+			orgID, publicURLScope, normalized)
+	}
+	if a.Gate != nil {
+		a.Gate.Reset()
+	}
+	return err
 }
 
 // normalizePublicURL keeps an http or https origin and its path, with no

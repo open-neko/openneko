@@ -236,7 +236,7 @@ func TestAdminSigninTest(t *testing.T) {
 }
 
 func TestAdminPublicURL(t *testing.T) {
-	f, _, db := signinFront(t, signinPending("[]"))
+	f, _, db := signinFront(t, liveScalekit)
 	admin := sessionCookie("admin")
 	if w := call(f, "GET", "/api/v1/admin/public-url", "", admin); w.Code != 200 || w.Body.String() != `{"saved":null,"environment":"https://neko.example"}` {
 		t.Errorf("get: %d %s", w.Code, w.Body.String())

@@ -1,6 +1,7 @@
 package webfront
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -10,7 +11,9 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
+	"os"
 	"strconv"
 	"strings"
 	"sync"
@@ -36,6 +39,31 @@ const (
 	setupKeyTooMany  = "Too many wrong setup keys. Wait 10 minutes, then try again."
 	setupKeyNotInUse = "Sign-in is on. Sign in to open OpenNeko."
 )
+
+// LoopbackHost is true for a host name or an address of this computer only.
+func LoopbackHost(host string) bool {
+	host = strings.ToLower(strings.TrimSpace(host))
+	if host == "localhost" || strings.HasSuffix(host, ".localhost") {
+		return true
+	}
+	ip, err := netip.ParseAddr(strings.Trim(host, "[]"))
+	return err == nil && ip.IsLoopback()
+}
+
+// ReachableURL is true when the host of a public URL is not this computer
+// only, so other computers open OpenNeko at that address.
+func ReachableURL(raw string) bool {
+	normalized, ok := normalizePublicURL(raw)
+	if !ok {
+		return false
+	}
+	u, err := url.Parse(normalized)
+	return err == nil && !LoopbackHost(u.Hostname())
+}
+
+// DemoStack is true for the demo of `openneko start --mode demo`. The demo
+// holds sample data only and stays open to every visitor.
+func DemoStack() bool { return os.Getenv("OPENNEKO_STACK_MODE") == "demo" }
 
 // CheckSetupKey refuses a setup key that is too short, and refuses to start
 // a web that other computers can reach while sign-in is off and no setup
@@ -178,14 +206,25 @@ func (g *Gate) allowSetup(w http.ResponseWriter, r *http.Request, isAPI bool) bo
 	return false
 }
 
+// reachable is true when other computers can open this install: by its
+// listen or published address, or by the public URL that an admin saved.
+func (g *Gate) reachable(status AuthStatus) bool {
+	return !g.Demo && (g.Exposed || status.PublicReach)
+}
+
+func (g *Gate) reachableStatus(ctx context.Context) (AuthStatus, bool) {
+	if g.Demo {
+		return AuthStatus{}, false
+	}
+	status := g.Status(ctx)
+	return status, g.reachable(status)
+}
+
 // InSetupWindow is true while other computers can reach this install and no
 // sign-in provider is live.
 func (g *Gate) InSetupWindow(r *http.Request) bool {
-	if !g.Exposed {
-		return false
-	}
-	status := g.Status(r.Context())
-	return !status.Unknown && !status.Live()
+	status, reachable := g.reachableStatus(r.Context())
+	return reachable && !status.Unknown && !status.Live()
 }
 
 func localReturnPath(raw string) string {

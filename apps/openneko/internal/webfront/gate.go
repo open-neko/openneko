@@ -64,6 +64,9 @@ type Gate struct {
 	// only a holder of SetupKey then passes.
 	Exposed  bool
 	SetupKey string
+	// Demo keeps the demo of `openneko start --mode demo` open to every
+	// visitor.
+	Demo bool
 
 	setupFails setupFails
 
@@ -72,6 +75,8 @@ type Gate struct {
 	marker   *markerState
 	admins   map[string]adminProbe
 	secret   string
+	// publicReach is the last PublicReach that OpenNeko could read.
+	publicReach bool
 }
 
 type providerProbe struct {
@@ -87,6 +92,9 @@ type AuthStatus struct {
 	Provider json.RawMessage
 	Pending  json.RawMessage
 	Unknown  bool
+	// PublicReach is true when the public URL that an admin saved names a
+	// host that other computers can open.
+	PublicReach bool
 }
 
 const settingsUnreadable = "OpenNeko cannot read its saved settings. Ask the person who runs OpenNeko to check the install."
@@ -126,8 +134,7 @@ func (g *Gate) Allow(w http.ResponseWriter, r *http.Request) bool {
 		}
 		return false
 	}
-	if g.Exposed {
-		status := g.Status(r.Context())
+	if status, reachable := g.reachableStatus(r.Context()); reachable {
 		if status.Unknown {
 			refuseUnavailable(w, isAPI, settingsUnreadable)
 			return false

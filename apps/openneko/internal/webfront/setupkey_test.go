@@ -136,3 +136,41 @@ func TestCheckSetupKey(t *testing.T) {
 		}
 	}
 }
+
+func TestSavedPublicURLMakesTheInstallReachable(t *testing.T) {
+	f := setupKeyFront(t, `{"provider":null}`, false)
+	savePublicURL := func(u string) {
+		seed(t, f.API.DB, `insert into llm_provider_config (org_id, scope, provider, config) values ('org', 'public-url', 'public-url', jsonb_build_object('url', $1::text))
+			on conflict (org_id, scope) do update set config = excluded.config`, u)
+		f.Gate.Reset()
+	}
+	savePublicURL("https://openneko.example.com")
+	if w := call(f, "GET", "/api/v1/auth/session", "", nil); w.Code != http.StatusUnauthorized || !strings.Contains(w.Body.String(), "setup key") {
+		t.Fatalf("behind a proxy with no key: %d %s", w.Code, w.Body.String())
+	}
+	f.Gate.Demo = true
+	if w := call(f, "GET", "/api/v1/auth/session", "", nil); w.Code != http.StatusOK {
+		t.Fatalf("the demo: %d %s", w.Code, w.Body.String())
+	}
+	f.Gate.Demo = false
+	savePublicURL("http://localhost:3000")
+	if w := call(f, "GET", "/api/v1/auth/session", "", nil); w.Code != http.StatusOK {
+		t.Fatalf("a laptop: %d %s", w.Code, w.Body.String())
+	}
+}
+
+func TestPublicURLForOtherComputersWaitsForSignIn(t *testing.T) {
+	f := setupKeyFront(t, `{"provider":null}`, false)
+	f.Gate.SetupKey = ""
+	if w := call(f, "PUT", "/api/v1/admin/public-url", `{"url":"https://openneko.example.com"}`, nil); w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "Turn on sign-in") {
+		t.Fatalf("a public address with sign-in off: %d %s", w.Code, w.Body.String())
+	}
+	if w := call(f, "PUT", "/api/v1/admin/public-url", `{"url":"http://localhost:3000"}`, nil); w.Code != http.StatusOK {
+		t.Fatalf("a local address with sign-in off: %d %s", w.Code, w.Body.String())
+	}
+	seedSignInSecrets(t, f.Gate.SecretsDir, liveScalekit)
+	f.Gate.Reset()
+	if w := call(f, "PUT", "/api/v1/admin/public-url", `{"url":"https://openneko.example.com"}`, sessionCookie("admin")); w.Code != http.StatusOK {
+		t.Fatalf("a public address with sign-in on: %d %s", w.Code, w.Body.String())
+	}
+}

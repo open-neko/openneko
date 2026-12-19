@@ -66,6 +66,14 @@ Until a sign-in provider is set up, every request acts as the first admin. For t
 
 Open `http://localhost:3000` on the host, or through an SSH tunnel (`ssh -L 3000:127.0.0.1:3000 <host>`), and set up sign-in under **Admin → Settings**. Then run `openneko start` again (`openneko stop` first on a native install). OpenNeko then listens on the address in `installation.json`.
 
+A reverse proxy in front of the loopback port also lets other computers in. OpenNeko knows about the proxy only from the public URL. When the host of `OPENNEKO_PUBLIC_URL`, of `OPENNEKO_APP_URL` or of the public URL saved under **Admin → Settings** is not `localhost` or a loopback address, OpenNeko treats the install as open to other computers. Until sign-in is on, it then lets in only a person who has the setup key:
+
+- Make a key of 32 characters or more, for example with `openssl rand -hex 32`, and keep it in your secret store.
+- Start OpenNeko with the key in `OPENNEKO_SETUP_KEY`, for example `OPENNEKO_SETUP_KEY=<key> openneko start`. A Docker install keeps the key for later starts. Without a key, web does not start, and its log says what to do.
+- Open the public URL, enter the setup key, and turn on sign-in under **Admin → Settings**. After the first administrator signs in, the setup key gives no access.
+
+While sign-in is off on an install that only this computer can open, OpenNeko does not save a public URL that other computers can open. Turn on sign-in first. The demo (`openneko start --mode demo`) holds sample data only and stays open to every visitor.
+
 The AdventureWorks seed pre-fills business onboarding (`AdventureWorks Cycles`, fiscal year `July`, seats `CEO`/`CFO`/`COO`, priorities `Defend wholesale margins` / `Grow DTC in Europe`). Otherwise fill it in at `/onboarding`.
 
 ## Multiple customer instances on one host
@@ -87,6 +95,21 @@ openneko --instance globex setup \
   --port 3102 \
   --bind-address 127.0.0.1
 ```
+
+Give each instance its public URL and its own setup key, so that OpenNeko
+knows that the proxy lets other computers in. Until sign-in is on, only a
+person with the setup key gets in:
+
+```bash
+OPENNEKO_PUBLIC_URL=https://acme.example.com \
+OPENNEKO_SETUP_KEY="$(openssl rand -hex 32 | tee /root/acme-setup-key)" \
+  openneko --instance acme start
+```
+
+Give `OPENNEKO_PUBLIC_URL` on every start of the instance; OpenNeko keeps the
+setup key, but not the public URL. Open `https://acme.example.com`, enter the
+key from `/root/acme-setup-key` and turn on sign-in. After the first
+administrator signs in, delete the file.
 
 Route a separate TLS hostname to each loopback web port. For example, with
 Caddy:

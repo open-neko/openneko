@@ -164,14 +164,16 @@ with exit code 0, so its supervisor starts it again.`,
 			if trace != nil {
 				fmt.Fprintf(cmd.OutOrStdout(), "openneko web: the eval trace is on; every run's queries and rows go to %s\n", tracePath)
 			}
-			live := signInLive(ctx, pool)
+			status := (&webfront.Gate{SecretsDir: config.Dir(""), DB: pool}).Status(ctx)
+			live := status.Live()
 			listen, note, err := webListenAddr(addr, cmd.Flags().Changed("addr"), live, llm.InContainer())
 			if err != nil {
 				return err
 			}
-			exposed := webExposed(listen, llm.InContainer(), os.Getenv(webPublishedAddressEnv))
+			exposed := webReachable(listen, llm.InContainer(), os.Getenv(webPublishedAddressEnv), os.Getenv("OPENNEKO_PUBLIC_URL"), os.Getenv("OPENNEKO_APP_URL"))
+			demo := webfront.DemoStack()
 			setupKey := strings.TrimSpace(secretenv.Get(webfront.SetupKeyEnv))
-			if err := webfront.CheckSetupKey(exposed, live, setupKey); err != nil {
+			if err := webfront.CheckSetupKey(!demo && (exposed || status.PublicReach), live, setupKey); err != nil {
 				return err
 			}
 			if note != "" {
@@ -187,7 +189,7 @@ with exit code 0, so its supervisor starts it again.`,
 				return err
 			}
 			secretsDir := config.Dir("")
-			gate := &webfront.Gate{SecretsDir: secretsDir, DB: pool, Exposed: exposed, SetupKey: setupKey}
+			gate := &webfront.Gate{SecretsDir: secretsDir, DB: pool, Exposed: exposed, SetupKey: setupKey, Demo: demo}
 			if shared == nil {
 				gate.ModeCheck = guard.Check
 			} else {

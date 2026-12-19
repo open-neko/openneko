@@ -189,3 +189,20 @@ func TestWebExposedFollowsThePublishedAddressInAContainer(t *testing.T) {
 		}
 	}
 }
+
+func TestWebReachableFollowsThePublicAddress(t *testing.T) {
+	for _, c := range []struct {
+		publicURL, appURL string
+		want              bool
+	}{
+		{publicURL: "", want: false},
+		{publicURL: "http://localhost:3000", want: false},
+		{publicURL: "http://127.0.0.1:3000", want: false},
+		{publicURL: "https://openneko.example.com", want: true},
+		{publicURL: "http://localhost:3000", appURL: "https://vpn.example.com", want: true},
+	} {
+		if got := webReachable("127.0.0.1:3000", false, "", c.publicURL, c.appURL); got != c.want {
+			t.Errorf("%+v: got %v", c, got)
+		}
+	}
+}

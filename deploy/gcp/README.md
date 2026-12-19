@@ -11,6 +11,7 @@ automatic Let's Encrypt TLS for your own domain.
 
 - One Compute Engine VM (Ubuntu 22.04, Docker Engine + Compose plugin, Caddy,
   the `openneko` CLI pre-installed via startup script).
+- A setup key in Secret Manager that only the VM's service account can read.
 - A static external IP, so the domain's A record survives VM rebuilds.
 - Firewall rules opening 80 (ACME challenge + HTTP->HTTPS redirect) and 443
   (the app, via Caddy) to the internet -- end users hit these directly, no
@@ -76,10 +77,22 @@ change: remove the identity from `admin_members` and `terraform apply`.
 - **End users are unaffected.** IAP only gates the admin/SSH path. The
   `allow_web` rule (80/443) is untouched and open to `0.0.0.0/0` -- anyone
   can reach the app on `https://<domain>` exactly as before.
-- **Sign-in.** Caddy sends public requests to `127.0.0.1:3000`. While no
-  sign-in provider is set up, every request acts as the first admin. Set
-  up sign-in before you point DNS at the VM. Open the app through the IAP
-  tunnel for this step (add `-- -L 3000:127.0.0.1:3000` to the SSH command).
+- **Sign-in.** Caddy sends public requests to `127.0.0.1:3000`. Because
+  `OPENNEKO_PUBLIC_URL` names your domain, OpenNeko knows that other
+  computers reach it. Until sign-in is on, it lets in only a person who
+  has the setup key. Terraform keeps the key in Secret Manager, and the
+  startup script copies it to `/etc/openneko/setup-key` (root only).
+  Run `openneko setup` with `OPENNEKO_SETUP_KEY="$(cat /etc/openneko/setup-key)"`
+  as the `next_steps` output shows. To read the key on your own computer,
+  run the command of the `setup_key_command` output. Open
+  `https://<domain>`, enter the key and turn on sign-in under
+  **Admin → Settings**. After the first administrator signs in, the key
+  gives no access. Terraform state holds the key, so keep the state private.
+- **An install from before the setup key.** If sign-in is still off on a VM
+  that this template made before, web stops at start and says that it needs
+  the setup key. Make one with `openssl rand -hex 32`, then run
+  `OPENNEKO_SETUP_KEY=<key> openneko start` once. OpenNeko keeps the key for
+  later starts.
 - **Docker socket.** This VM is a real Docker host on purpose (that's the
   whole reason it isn't GKE) -- anyone who compromises a container with
   socket access effectively has root on the VM. Keep the surface area
