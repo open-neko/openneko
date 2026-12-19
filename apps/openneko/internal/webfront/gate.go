@@ -99,6 +99,8 @@ type AuthStatus struct {
 	// live provider once. Until then, the setup key still opens a
 	// reachable install.
 	AdminSignedIn bool
+	// SignInStamp changes with each change of the sign-in settings.
+	SignInStamp string
 }
 
 const settingsUnreadable = "OpenNeko cannot read its saved settings. Ask the person who runs OpenNeko to check the install."

@@ -214,6 +214,7 @@ func (g *Gate) fetchProvider(ctx context.Context) (AuthStatus, error) {
 	if err != nil {
 		return AuthStatus{}, err
 	}
+	stamp := store[signInSectionName][signInChangedKey]
 	id := store[signInSectionName]["PROVIDER"]
 	spec, ok := signInProviders[id]
 	if !ok && len(store) == 0 {
@@ -226,7 +227,7 @@ func (g *Gate) fetchProvider(ctx context.Context) (AuthStatus, error) {
 		}
 	}
 	if !ok {
-		return AuthStatus{}, nil
+		return AuthStatus{SignInStamp: stamp}, nil
 	}
 	values := store[signInProviderSection(id)]
 	missingEnv := []string{}
@@ -273,7 +274,7 @@ func (g *Gate) fetchProvider(ctx context.Context) (AuthStatus, error) {
 		if err != nil {
 			return AuthStatus{}, err
 		}
-		return AuthStatus{Provider: raw, AdminSignedIn: g.adminSignedIn(ctx)}, nil
+		return AuthStatus{Provider: raw, AdminSignedIn: g.adminSignedIn(ctx), SignInStamp: stamp}, nil
 	}
 	raw, err := json.Marshal(signInPendingDescriptor{
 		PluginName:        id,
@@ -287,7 +288,15 @@ func (g *Gate) fetchProvider(ctx context.Context) (AuthStatus, error) {
 	if err != nil {
 		return AuthStatus{}, err
 	}
-	return AuthStatus{Pending: raw}, nil
+	return AuthStatus{Pending: raw, SignInStamp: stamp}, nil
+}
+
+const signInChangedKey = "CHANGED_AT"
+
+// markSignInChanged stamps a change of the sign-in settings. A setup cookie
+// from before the stamp stops working.
+func markSignInChanged(store secrets.Store) (secrets.Store, error) {
+	return secrets.Set(store, signInSectionName, signInChangedKey, time.Now().UTC().Format(time.RFC3339Nano))
 }
 
 // SignInWorks returns the check that the gate uses for filled sign-in
@@ -417,7 +426,7 @@ func (a *API) selectSignInProvider(id string) error {
 		if !changed {
 			return nil, nil
 		}
-		return store, nil
+		return markSignInChanged(store)
 	})
 	if err != nil {
 		return err
@@ -480,7 +489,7 @@ func (a *API) setSignInProviderValues(id string, values map[string]*string) erro
 				return nil, err
 			}
 		}
-		return store, nil
+		return markSignInChanged(store)
 	})
 	if err != nil {
 		return err

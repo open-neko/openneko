@@ -135,20 +135,20 @@ func setupPeer(r *http.Request) string {
 	return host
 }
 
-func (g *Gate) setupMAC(expires int64) string {
+func (g *Gate) setupMAC(ctx context.Context, expires int64) string {
 	secret := g.sessionSecret()
 	if len(secret) < 32 || g.SetupKey == "" {
 		return ""
 	}
 	keySum := sha256.Sum256([]byte(g.SetupKey))
 	mac := hmac.New(sha256.New, []byte(secret))
-	mac.Write([]byte("setup-key:v1." + strconv.FormatInt(expires, 10) + "." + hex.EncodeToString(keySum[:])))
+	mac.Write([]byte("setup-key:v2." + strconv.FormatInt(expires, 10) + "." + hex.EncodeToString(keySum[:]) + "." + g.Status(ctx).SignInStamp))
 	return base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
 }
 
-func (g *Gate) setupCookieValue() (string, time.Time, error) {
+func (g *Gate) setupCookieValue(ctx context.Context) (string, time.Time, error) {
 	expires := g.now().Add(setupCookieTTL)
-	mac := g.setupMAC(expires.Unix())
+	mac := g.setupMAC(ctx, expires.Unix())
 	if mac == "" {
 		return "", time.Time{}, errors.New("the setup cookie cannot be signed")
 	}
@@ -168,7 +168,7 @@ func (g *Gate) validSetupCookie(r *http.Request) bool {
 	if err != nil || expires < g.now().Unix() || expires > g.now().Add(setupCookieTTL).Unix() {
 		return false
 	}
-	want := g.setupMAC(expires)
+	want := g.setupMAC(r.Context(), expires)
 	return want != "" && subtle.ConstantTimeCompare([]byte(mac), []byte(want)) == 1
 }
 
@@ -313,7 +313,7 @@ func (a *API) setupKeyEnter(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, setupKeyPageURL(setupKeyWrongCode, returnTo), http.StatusSeeOther)
 		return
 	}
-	value, expires, err := g.setupCookieValue()
+	value, expires, err := g.setupCookieValue(r.Context())
 	if err != nil {
 		a.fail(w, r, err)
 		return

@@ -303,3 +303,25 @@ func TestSetupKeyReturnsOnlyToThisSite(t *testing.T) {
 		}
 	}
 }
+
+func TestSetupCookieEndsWhenSignInTurnsOn(t *testing.T) {
+	f := setupKeyFront(t, `{"provider":null}`, true)
+	w := enterSetupKey(f, testSetupKey, "192.0.2.1")
+	cookies := w.Result().Cookies()
+	if len(cookies) != 1 {
+		t.Fatalf("the setup key: %q", w.Header().Get("Location"))
+	}
+	withKey := map[string]string{"Cookie": SetupCookie + "=" + cookies[0].Value}
+	if w := call(f, "GET", "/api/v1/auth/session", "", withKey); w.Code != http.StatusOK {
+		t.Fatalf("the setup cookie: %d", w.Code)
+	}
+	if err := f.API.selectSignInProvider(scalekitPlugin); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.API.selectSignInProvider(""); err != nil {
+		t.Fatal(err)
+	}
+	if w := call(f, "GET", "/api/v1/auth/session", "", withKey); w.Code != http.StatusUnauthorized {
+		t.Fatalf("the setup cookie after sign-in went on and off: %d", w.Code)
+	}
+}
