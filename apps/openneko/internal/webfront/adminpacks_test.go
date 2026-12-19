@@ -1,6 +1,8 @@
 package webfront
 
 import (
+	"archive/zip"
+	"bytes"
 	"context"
 	"io"
 	"net/http"
@@ -317,6 +319,25 @@ func TestAdminPackUpload(t *testing.T) {
 	}
 	if calls := wk.take(); len(calls) != 0 {
 		t.Errorf("worker calls for an upload: %v", calls)
+	}
+	t.Setenv("OPENNEKO_PACKS_DIR", t.TempDir())
+	original, err := zip.NewReader(strings.NewReader(servicePackZip(t, nil)), int64(len(servicePackZip(t, nil))))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var renamed bytes.Buffer
+	zw := zip.NewWriter(&renamed)
+	for _, file := range original.File {
+		header := file.FileHeader
+		header.Name = "magento" + strings.TrimPrefix(header.Name, "service-health")
+		out, _ := zw.CreateHeader(&header)
+		in, _ := file.Open()
+		_, _ = io.Copy(out, in)
+		in.Close()
+	}
+	_ = zw.Close()
+	if w := upload("application/zip", renamed.String()); w.Code != 400 || !strings.Contains(w.Body.String(), "reserved for a first-party pack") {
+		t.Errorf("an upload took a built-in id with no packs folder: %d %s", w.Code, w.Body.String())
 	}
 }
 

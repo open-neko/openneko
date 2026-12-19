@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -436,7 +437,8 @@ func (a *API) servePackUpload(w http.ResponseWriter, r *http.Request, act actor,
 	if act.UserID != "" {
 		actorID = &act.UserID
 	}
-	upload, err := packs.StoreUpload(r.Context(), packUploadsRoot(act.OrgID), act.OrgID, data, dirs, actorID)
+	reserved := slices.Concat(builtinPackIDs(), dirs)
+	upload, err := packs.StoreUpload(r.Context(), packUploadsRoot(act.OrgID), act.OrgID, data, reserved, actorID)
 	if err != nil {
 		sendPackFailure(w, http.StatusBadRequest, err, "upload")
 		return

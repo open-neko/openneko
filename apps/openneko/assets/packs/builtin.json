@@ -1,0 +1,30 @@
+{
+  "packs": {
+    "google-workspace": {
+      "legacyKinds": {}
+    },
+    "magento": {
+      "legacyKinds": {
+        "magento_changeset": [
+          "changeset",
+          "changeset_undo"
+        ],
+        "magento_financial_handoff": [
+          "handoff"
+        ]
+      }
+    },
+    "parallel-search": {
+      "legacyKinds": {}
+    },
+    "resend": {
+      "legacyKinds": {}
+    },
+    "shopify": {
+      "legacyKinds": {}
+    },
+    "slack": {
+      "legacyKinds": {}
+    }
+  }
+}

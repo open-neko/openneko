@@ -10,7 +10,6 @@ import (
 	"math"
 	"net/http"
 	"net/url"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -20,6 +19,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/open-neko/neko/apps/openneko/assets"
 	"github.com/open-neko/neko/apps/openneko/internal/packs"
 	"github.com/open-neko/neko/apps/openneko/internal/secrets"
 )
@@ -182,46 +182,39 @@ func adapterRole(kind string, operations int) string {
 	return ""
 }
 
-var legacyRoles struct {
-	sync.Mutex
-	root  string
-	roles map[string]map[string]bool
+// builtinPackIndex is the embedded list of built-in packs. Each pack maps
+// the old adapter names in its actions' legacyKinds to the adapter kinds that
+// claim them. The binary knows it with no packs folder.
+type builtinPackIndex struct {
+	Packs map[string]struct {
+		LegacyKinds map[string][]string `json:"legacyKinds"`
+	} `json:"packs"`
 }
 
-// legacyAdapterRoles maps each old adapter name that a built-in pack's
-// action lists in legacyKinds to the adapter kinds that claim it.
+var builtinPacks = sync.OnceValue(func() builtinPackIndex {
+	var index builtinPackIndex
+	if err := json.Unmarshal(assets.BuiltinPacks, &index); err != nil {
+		panic("assets/packs/builtin.json: " + err.Error())
+	}
+	return index
+})
+
+func builtinPackIDs() []string {
+	return slices.Sorted(maps.Keys(builtinPacks().Packs))
+}
+
 func legacyAdapterRoles() map[string]map[string]bool {
-	root := packsEmbeddedRoot()
-	legacyRoles.Lock()
-	defer legacyRoles.Unlock()
-	if legacyRoles.roles != nil && legacyRoles.root == root {
-		return legacyRoles.roles
-	}
 	out := map[string]map[string]bool{}
-	dirs, _ := embeddedPackDirs(root)
-	for _, id := range dirs {
-		bundle, err := packs.LoadBundle(filepath.Join(root, id))
-		if err != nil {
-			continue
-		}
-		for _, art := range bundle.Artifacts {
-			adapter, _ := art.Record()["adapter"].(map[string]any)
-			if art.Kind != packs.KindAction || adapter == nil {
-				continue
+	for _, pack := range builtinPacks().Packs {
+		for name, roles := range pack.LegacyKinds {
+			if out[name] == nil {
+				out[name] = map[string]bool{}
 			}
-			role, _ := adapter["kind"].(string)
-			legacy, _ := adapter["legacyKinds"].([]any)
-			for _, name := range legacy {
-				if n, ok := name.(string); ok {
-					if out[n] == nil {
-						out[n] = map[string]bool{}
-					}
-					out[n][role] = true
-				}
+			for _, role := range roles {
+				out[name][role] = true
 			}
 		}
 	}
-	legacyRoles.root, legacyRoles.roles = root, out
 	return out
 }
 
