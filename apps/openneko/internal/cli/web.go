@@ -161,6 +161,9 @@ with exit code 0, so its supervisor starts it again.`,
 			secretsDir := config.Dir("")
 			gate := &webfront.Gate{SecretsDir: secretsDir, DB: pool}
 			api := newWebAPI(gate, pool, webfront.AppVersion(dir, version.Version), secretsDir, stop, inserter, trace, cmd.ErrOrStderr())
+			if shared != nil {
+				api.Shared = shared
+			}
 			api.OpenGraphJinStore = func(ctx context.Context) (*gjstore.Store, error) {
 				return openGraphjinStore(ctx, pool, conn, secretsDir)
 			}
@@ -221,7 +224,9 @@ with exit code 0, so its supervisor starts it again.`,
 					}
 				}()
 			}
-			if runner != nil {
+			if runner != nil && shared != nil {
+				shared.leadLoops(ctx, pool, webLoops(api, external), cmd.OutOrStdout())
+			} else if runner != nil {
 				for _, loop := range webLoops(api, external) {
 					loop.start(ctx)
 				}

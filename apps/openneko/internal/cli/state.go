@@ -18,6 +18,7 @@ import (
 )
 
 const (
+	leaseCheck     = 10 * time.Second
 	stateSyncEvery = 5 * time.Second
 	stateLastPush  = 1500 * time.Millisecond
 )
@@ -79,6 +80,31 @@ func (s *sharedState) wrap(next http.Handler) http.Handler {
 			case s.kick <- struct{}{}:
 			default:
 			}
+		}
+	})
+}
+
+// Pull gets the changes of the other copies of web.
+func (s *sharedState) Pull(ctx context.Context) error {
+	_, err := s.store.Folders.Pull(ctx)
+	return err
+}
+
+// Kick sends the local changes soon.
+func (s *sharedState) Kick() {
+	select {
+	case s.kick <- struct{}{}:
+	default:
+	}
+}
+
+// leadLoops runs the loops on one copy of web at a time. The copy that holds
+// the lease runs them; when it stops, another copy takes the lease.
+func (s *sharedState) leadLoops(ctx context.Context, pool *pgxpool.Pool, loops []webLoop, out io.Writer) {
+	go statestore.HoldLease(ctx, pool, "web-live-loops", leaseCheck, func(run context.Context) {
+		fmt.Fprintln(out, "openneko web: this copy runs the chat app connections, the data change triggers and the timed loops")
+		for _, loop := range loops {
+			loop.start(run)
 		}
 	})
 }

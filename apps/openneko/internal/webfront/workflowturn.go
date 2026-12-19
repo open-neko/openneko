@@ -210,6 +210,7 @@ func (a *API) workflowTurnBody(ctx context.Context, o workflowTurnOptions, st *w
 		if err := st.wrapped(ctx, statusEvent("Preparing secure agent workspace…")); err != nil {
 			return axRunResult{}, err
 		}
+		a.pullSharedFolders(ctx)
 		stage, err := stageTurn(ws, stageOptions{Allowed: allowed, Own: own, Terminal: terminal, Actor: act,
 			Library: func(stageOrg string) error { return a.stageRunLibrary(ctx, wf.OrgID, o.RunID, act.UserID, stageOrg) }})
 		if err != nil {
@@ -232,6 +233,7 @@ func (a *API) workflowTurnBody(ctx context.Context, o workflowTurnOptions, st *w
 		for _, notice := range stage.finish(context.WithoutCancel(ctx), a, wf.OrgID, o.RunID, ctx.Err() != nil, evidence).notices() {
 			_ = st.wrapped(context.WithoutCancel(ctx), notice)
 		}
+		a.kickSharedFolders()
 		return res, err
 	}()
 	if err != nil {

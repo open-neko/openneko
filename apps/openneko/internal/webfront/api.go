@@ -25,6 +25,9 @@ import (
 // API answers the routes that moved from Node to Go. A route it does not
 // hold goes to Node.
 type API struct {
+	// Shared keeps the agent folder in step with the other copies of web.
+	// It is nil on a laptop.
+	Shared  SharedFolders
 	Gate    *Gate
 	DB      *pgxpool.Pool
 	Version string
