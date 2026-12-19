@@ -47,6 +47,7 @@ type ActionDetailPayload = {
     policyId: string | null;
     scope: string;
     kind: string;
+    system?: string | null;
     target: string | null;
     payload: unknown;
     riskLevel: string | null;
@@ -297,7 +298,7 @@ export default function ActionPage() {
   const outcomeSentence = describeOutcome(
     outcome,
     latestExecution?.error ?? ar.failureReason ?? ar.rejectionReason,
-    systemForActionKind(ar.kind),
+    systemForActionKind(ar.kind, ar.system),
   );
 
   return (

@@ -212,6 +212,7 @@ type approvalOut struct {
 	FailureReason          *string           `json:"failureReason"`
 	Outcome                string            `json:"outcome"`
 	ExecutionError         *string           `json:"executionError"`
+	System                 *string           `json:"system,omitempty"`
 	RunAt                  string            `json:"runAt"`
 	CreatedAt              string            `json:"createdAt"`
 
@@ -370,6 +371,14 @@ func (a *API) approvals(w http.ResponseWriter, r *http.Request) {
 			actions = append(actions, o)
 		}
 	}
+	kinds := make([]string, len(actions))
+	for i, o := range actions {
+		kinds[i] = o.Kind
+	}
+	systems := a.actionSystems(ctx, act.OrgID, kinds)
+	for i := range actions {
+		actions[i].System = systemOf(systems, actions[i].Kind)
+	}
 	sendJSON(w, http.StatusOK, map[string]any{"actions": actions, "count": len(actions), "filter": filter})
 }
 
@@ -401,6 +410,7 @@ type actionRequestOut struct {
 	CreatedAt                string         `json:"createdAt"`
 	UpdatedAt                string         `json:"updatedAt"`
 	Facts                    *approvalFacts `json:"facts,omitempty"`
+	System                   *string        `json:"system,omitempty"`
 
 	approvedAt *time.Time
 }
@@ -489,6 +499,7 @@ func (a *API) actionRequests(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	a.withApprovalFacts(ctx, act.OrgID, shown)
+	a.withActionSystems(ctx, act.OrgID, shown)
 	sendJSON(w, http.StatusOK, map[string]any{"actionRequests": shown})
 }
 
@@ -561,6 +572,7 @@ func (a *API) actionRequest(w http.ResponseWriter, r *http.Request) {
 	}
 	withFacts := []actionRequestOut{req}
 	a.withApprovalFacts(ctx, act.OrgID, withFacts)
+	a.withActionSystems(ctx, act.OrgID, withFacts)
 	req = withFacts[0]
 	rows, err := a.DB.Query(ctx, `
 		select id::text, executor, command_or_operation, payload, result, external_ref, status, error,

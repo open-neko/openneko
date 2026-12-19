@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { actionOutcome, describeActionFailure, describeOutcome } from "@/lib/action-outcome";
+import { API_ACTION_KIND, actionOutcome, describeActionFailure, describeOutcome, systemForActionKind } from "@/lib/action-outcome";
 
 describe("actionOutcome", () => {
   it("keeps a person's rejection apart from a system failure", () => {
@@ -30,5 +30,13 @@ describe("describeActionFailure", () => {
 describe("describeOutcome", () => {
   it("says nothing extra for a completed change", () => {
     expect(describeOutcome("completed", null, "Magento")).toBeNull();
+  });
+});
+
+describe("systemForActionKind", () => {
+  it("uses the pack name that the server sends", () => {
+    expect(systemForActionKind("magento.manage_catalog", "Magento")).toBe("Magento");
+    expect(systemForActionKind("magento.manage_catalog")).toBe("the target system");
+    expect(systemForActionKind(API_ACTION_KIND, null)).toBe("the company system");
   });
 });

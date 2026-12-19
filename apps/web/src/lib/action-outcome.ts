@@ -21,9 +21,8 @@ export function describeActionFailure(error: string | null | undefined, system =
 // words, and its technical parts stay in the details.
 export const API_ACTION_KIND = "graphjin.api_mutation";
 
-export function systemForActionKind(kind: string): string {
-  const prefix = kind.split(".")[0];
-  if (prefix === "magento") return "Magento";
+export function systemForActionKind(kind: string, system?: string | null): string {
+  if (system) return system;
   if (kind === API_ACTION_KIND) return "the company system";
   return "the target system";
 }
@@ -48,7 +47,7 @@ export const OUTCOME_LABEL: Record<ActionOutcome, string> = {
 };
 
 // The request status says whether a person decided. The executor result
-// says what happened in the target system. A change-set that Magento
+// says what happened in the target system. A change-set that the system
 // accepted but OpenNeko could not confirm is not complete.
 export function actionOutcome(status: string, executionResultStatus?: string | null): ActionOutcome {
   if (status === "pending_approval") return "waiting";

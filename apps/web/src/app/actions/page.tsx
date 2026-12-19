@@ -56,6 +56,7 @@ type ActionRow = {
   failureReason: string | null;
   outcome: ActionOutcome;
   executionError: string | null;
+  system?: string | null;
   runAt: string;
   createdAt: string;
 };
@@ -325,9 +326,9 @@ function ActionsPageInner() {
                   headline: r.facts?.headline || r.kind,
                   detail: r.kind === API_ACTION_KIND && r.summary
                     ? r.summary
-                    : describeOutcome(outcomeOf(r), r.executionError ?? r.failureReason, systemForActionKind(r.kind)),
+                    : describeOutcome(outcomeOf(r), r.executionError ?? r.failureReason, systemForActionKind(r.kind, r.system)),
                   note: r.kind === API_ACTION_KIND && outcomeOf(r) === "failed"
-                    ? describeOutcome(outcomeOf(r), r.executionError ?? r.failureReason, systemForActionKind(r.kind))
+                    ? describeOutcome(outcomeOf(r), r.executionError ?? r.failureReason, systemForActionKind(r.kind, r.system))
                     : null,
                   approvedAt: r.approvedAt,
                   target: r.kind === API_ACTION_KIND ? null : r.target,
