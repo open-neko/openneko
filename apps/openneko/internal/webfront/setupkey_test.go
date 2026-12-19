@@ -58,7 +58,7 @@ func TestReachableInstallWithoutSignInNeedsTheSetupKey(t *testing.T) {
 	}
 
 	w := enterSetupKey(f, "wrong-"+testSetupKey, "192.0.2.1")
-	if w.Code != http.StatusSeeOther || !strings.Contains(w.Header().Get("Location"), "error=") || len(w.Result().Cookies()) != 0 {
+	if w.Code != http.StatusSeeOther || !strings.Contains(w.Header().Get("Location"), "error=wrong&") || len(w.Result().Cookies()) != 0 {
 		t.Fatalf("wrong key: %d %q %v", w.Code, w.Header().Get("Location"), w.Result().Cookies())
 	}
 	w = enterSetupKey(f, testSetupKey, "192.0.2.3")

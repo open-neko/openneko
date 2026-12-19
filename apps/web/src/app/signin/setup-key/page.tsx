@@ -6,9 +6,15 @@ import EntryShell from "@/components/EntryShell";
 import { Button } from "@/components/ui/button";
 import { FieldInput } from "@/components/ui/field";
 
+const ERRORS: Record<string, string> = {
+  wrong: "That setup key is not correct.",
+  missing: "This OpenNeko has no setup key yet. Ask the person who installed it to set one.",
+};
+
 function SetupKeyBody() {
   const params = useSearchParams();
-  const error = params.get("error");
+  const code = params.get("error");
+  const error = code && Object.hasOwn(ERRORS, code) ? ERRORS[code] : null;
   const returnTo = params.get("returnTo") ?? "/";
   const [key, setKey] = useState("");
 

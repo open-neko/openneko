@@ -33,10 +33,11 @@ const (
 var setupWrongDelay = time.Second
 
 const (
-	setupKeyAsk      = "Enter the setup key from your cloud console to open OpenNeko."
-	setupKeyMissing  = "Sign-in is off and other computers can reach this OpenNeko, but no setup key is set. Restart OpenNeko to use it on this computer only, or set OPENNEKO_SETUP_KEY."
-	setupKeyWrong    = "That setup key is not correct."
-	setupKeyNotInUse = "Sign-in is on. Sign in to open OpenNeko."
+	setupKeyAsk         = "Enter the setup key from your cloud console to open OpenNeko."
+	setupKeyMissing     = "Sign-in is off and other computers can reach this OpenNeko, but no setup key is set. Restart OpenNeko to use it on this computer only, or set OPENNEKO_SETUP_KEY."
+	setupKeyWrongCode   = "wrong"
+	setupKeyMissingCode = "missing"
+	setupKeyNotInUse    = "Sign-in is on. Sign in to open OpenNeko."
 )
 
 // LoopbackHost is true for a host name or an address of this computer only.
@@ -266,9 +267,9 @@ func localReturnPath(raw string) string {
 	return cleaned
 }
 
-func setupKeyPageURL(message, returnTo string) string {
+func setupKeyPageURL(code, returnTo string) string {
 	q := url.Values{}
-	q.Set("error", message)
+	q.Set("error", code)
 	if returnTo != "/" {
 		q.Set("returnTo", returnTo)
 	}
@@ -278,7 +279,7 @@ func setupKeyPageURL(message, returnTo string) string {
 func (a *API) setupKeyEnter(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 4096)
 	if err := r.ParseForm(); err != nil {
-		http.Redirect(w, r, setupKeyPageURL(setupKeyWrong, "/"), http.StatusSeeOther)
+		http.Redirect(w, r, setupKeyPageURL(setupKeyWrongCode, "/"), http.StatusSeeOther)
 		return
 	}
 	returnTo := localReturnPath(r.PostForm.Get("returnTo"))
@@ -288,7 +289,7 @@ func (a *API) setupKeyEnter(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if g.SetupKey == "" {
-		http.Redirect(w, r, setupKeyPageURL(setupKeyMissing, returnTo), http.StatusSeeOther)
+		http.Redirect(w, r, setupKeyPageURL(setupKeyMissingCode, returnTo), http.StatusSeeOther)
 		return
 	}
 	peer := setupPeer(r)
@@ -300,7 +301,7 @@ func (a *API) setupKeyEnter(w http.ResponseWriter, r *http.Request) {
 		case <-time.After(setupWrongDelay):
 		case <-r.Context().Done():
 		}
-		http.Redirect(w, r, setupKeyPageURL(setupKeyWrong, returnTo), http.StatusSeeOther)
+		http.Redirect(w, r, setupKeyPageURL(setupKeyWrongCode, returnTo), http.StatusSeeOther)
 		return
 	}
 	value, expires, err := g.setupCookieValue()
