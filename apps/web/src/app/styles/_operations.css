@@ -1221,6 +1221,11 @@ html[data-density="compact"] .operations-root .operations-layout {
     padding-top: 2px;
   }
 
+  .work-action-row .work-tool-row-name {
+    overflow: visible;
+    white-space: normal;
+  }
+
   .work-action-row-actions {
     grid-column: 2 / -1;
     flex-wrap: wrap;
