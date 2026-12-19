@@ -113,9 +113,10 @@ func magentoTestShop(status map[string]int) *http.Client {
 }
 
 type magentoGraphjin struct {
-	mu      sync.Mutex
-	applies []string
-	queries []string
+	mu       sync.Mutex
+	applies  []string
+	queries  []string
+	catalogs int
 }
 
 func (g *magentoGraphjin) server(t *testing.T) *httptest.Server {
@@ -127,6 +128,9 @@ func (g *magentoGraphjin) server(t *testing.T) *httptest.Server {
 		g.mu.Lock()
 		defer g.mu.Unlock()
 		switch {
+		case strings.Contains(body.Query, "gj_catalog"):
+			g.catalogs++
+			_ = json.NewEncoder(w).Encode(map[string]any{"data": map[string]any{"gj_catalog": []catalogRow{{ID: "main.customers", DatabaseName: ptr("main"), TableName: ptr("customers")}}}})
 		case strings.Contains(body.Query, "PackGraphjinTarget"):
 			reply(map[string]any{"serv": map[string]any{"production": false, "auth": map[string]any{"type": "jwt"}}})
 		case strings.Contains(body.Query, "PackConfigRevision_"):
@@ -258,8 +262,8 @@ func TestMagentoPackApplyRoute(t *testing.T) {
 	if order == nil || order["table"] != "m2_sales_order" || fmt.Sprint(order["blocklist"]) != "[protect_code]" {
 		t.Errorf("tables %v", written.Tables)
 	}
-	if len(gj.applies) != 0 || len(gj.queries) != 3 {
-		t.Errorf("live applies %d smoke %d", len(gj.applies), len(gj.queries))
+	if len(gj.applies) != 0 || len(gj.queries) != 3 || gj.catalogs == 0 {
+		t.Errorf("live applies %d smoke %d table lists %d", len(gj.applies), len(gj.queries), gj.catalogs)
 	}
 	history, err := gjStore.History(context.Background(), 10)
 	if err != nil || len(history) != 2 || history[0].Actor != "pack" || history[0].Reason != "pack magento applied" {
