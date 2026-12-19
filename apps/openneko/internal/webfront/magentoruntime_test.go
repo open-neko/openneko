@@ -889,7 +889,7 @@ func TestChangesetDailyMoneyLimitCountsTheDay(t *testing.T) {
 		_, err := a.createActionRequestInGo(ctx, in.(*jsObj))
 		return err
 	}
-	if err := create("price-sku-1-a"); err == nil || !strings.Contains(err.Error(), "above the daily limit of 15000") {
+	if err := create("price-sku-1-a"); err == nil || !strings.Contains(err.Error(), "above the daily limit of "+changeMoney(15000, "EUR")) {
 		t.Fatalf("a change over the daily limit: %v", err)
 	}
 	seed(t, db, `update action_changeset set created_at = now() - interval '25 hours' where idempotency_key = 'earlier-change'`)

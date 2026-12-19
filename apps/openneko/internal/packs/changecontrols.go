@@ -166,6 +166,9 @@ type CapsInput struct {
 	Now              time.Time
 	// PercentFields names the fields of a row whose unit is percent.
 	PercentFields func(row ChangeRow) []string
+	// Money writes an amount of the change as money. Nil writes a plain
+	// number.
+	Money func(float64) string
 }
 
 type CapEvaluation struct {
@@ -230,8 +233,12 @@ func DailyExposureLimit(c *Controls, stored map[string]float64, domain, operatio
 }
 
 // DailyExposureViolation returns the refusal of a change that takes the
-// money of the last 24 hours above the limit, or "".
-func DailyExposureViolation(today, moved, limit float64) string {
+// money of the last 24 hours above the limit, or "". Money writes each
+// amount; nil writes a plain number.
+func DailyExposureViolation(today, moved, limit float64, money func(float64) string) string {
+	if money == nil {
+		money = numberText
+	}
 	if math.IsNaN(moved) || math.IsInf(moved, 0) {
 		return ""
 	}
@@ -239,8 +246,8 @@ func DailyExposureViolation(today, moved, limit float64) string {
 	if total <= limit {
 		return ""
 	}
-	return fmt.Sprintf("The changes of the last 24 hours in this area move %s; with this change the total is %s, above the daily limit of %s. Wait, or ask an administrator to raise the limit",
-		numberText(today), numberText(total), numberText(limit))
+	return fmt.Sprintf("The changes of the last 24 hours in this area move %s. With this change the total is %s, above the daily limit of %s. Wait, or ask an administrator to raise the limit",
+		money(today), money(total), money(limit))
 }
 
 // EvaluateCaps checks a change against the declared cap rules of the pack and
@@ -259,7 +266,7 @@ func EvaluateCaps(c *Controls, input CapsInput) CapEvaluation {
 	if limit, ok := DailyExposureLimit(c, input.Caps, input.Domain, input.OperationID); ok {
 		today, moved := input.ExposureToday, input.ProjectedExposure
 		if today != nil && moved != nil {
-			if v := DailyExposureViolation(*today, *moved, limit); v != "" {
+			if v := DailyExposureViolation(*today, *moved, limit, input.Money); v != "" {
 				violations = append(violations, v)
 			}
 		}
@@ -326,7 +333,11 @@ func EvaluateCaps(c *Controls, input CapsInput) CapEvaluation {
 			}
 		case "exposure":
 			if v := input.ProjectedExposure; v != nil && !math.IsNaN(*v) && !math.IsInf(*v, 0) && *v > caps[rule.Cap] {
-				violations = append(violations, fmt.Sprintf("Projected exposure %s exceeds the %s ceiling", numberText(*v), limit))
+				money := input.Money
+				if money == nil {
+					money = numberText
+				}
+				violations = append(violations, fmt.Sprintf("Projected exposure %s exceeds the %s ceiling", money(*v), money(caps[rule.Cap])))
 			}
 		}
 	}

@@ -1107,6 +1107,15 @@ matches a `handoffOnly` pattern gets class 0.
 When a pack declares an `exposure` rule but no `daily_exposure` rule for a
 domain, core sets the daily limit to three times the `exposure` cap.
 
+Core checks the daily limit when it prepares a change and again when the
+approved change starts, under a lock of the pack domain, so two changes at
+once cannot both pass. The sum adds only the changes in the currency of this
+change. A change with no known currency counts in every sum, and a change
+with money in two currencies is refused. The refusal shows each amount as
+money. An undo is not checked against the daily limit, because it puts back
+a known earlier state. The change that it undoes still counts for the day,
+so a change and its undo cannot free room for more changes.
+
 A message can hold `{cap}`. A `delta` message can also hold `{delta}`. A
 `ceiling` rule on a field that an operation of its domains declares as
 `percent` (directly or through `unitBy`) needs a `block` with `atLeast` at 90

@@ -2533,6 +2533,7 @@ export const action_changeset = pgTable(
       precision: 18,
       scale: 4,
     }),
+    projected_currency: text("projected_currency"),
     previewed_at: ts("previewed_at"),
     approved_by_user_id: text("approved_by_user_id").references(
       () => app_user.id,

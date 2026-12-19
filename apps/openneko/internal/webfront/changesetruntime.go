@@ -1794,7 +1794,11 @@ func (a *API) prepareChangeset(ctx context.Context, req *actionRequestRecord, pa
 	if err != nil {
 		return err
 	}
-	day := exposureDay{orgID: req.OrgID, packID: packID, domain: def.Domain, requestID: req.ID, key: payload.idempotencyKey}
+	currency, err := changesetCurrency(&op, pack.inputs, capRows, rt.packName)
+	if err != nil {
+		return err
+	}
+	day := exposureDay{orgID: req.OrgID, packID: packID, domain: def.Domain, requestID: req.ID, key: payload.idempotencyKey, currency: currency}
 	exposureToday, err := day.sum(ctx, a.DB)
 	if err != nil {
 		return err
@@ -1813,6 +1817,7 @@ func (a *API) prepareChangeset(ctx context.Context, req *actionRequestRecord, pa
 		AutoExecution:     auto.autoExecution,
 		AutoActionsToday:  auto.actionsToday,
 		CooldownBreaches:  auto.cooldownBreaches,
+		Money:             moneyIn(currency),
 	})
 	if !caps.Allowed {
 		return fmt.Errorf("%s caps rejected the change: %s", rt.packName, strings.Join(caps.Violations, "; "))
@@ -1871,11 +1876,11 @@ func (a *API) prepareChangeset(ctx context.Context, req *actionRequestRecord, pa
 		if err := tx.QueryRow(ctx, `
 			insert into action_changeset (
 				org_id, action_request_id, domain, scope, operation_id, risk_class, status,
-				summary, idempotency_key, cap_snapshot, projected_exposure, previewed_at, pack_id
-			) values ($1, $2::uuid, $3, $4::jsonb, $5, $6, $7, $8, $9, $10::jsonb, $11::numeric, now(), $12)
+				summary, idempotency_key, cap_snapshot, projected_exposure, previewed_at, pack_id, projected_currency
+			) values ($1, $2::uuid, $3, $4::jsonb, $5, $6, $7, $8, $9, $10::jsonb, $11::numeric, now(), $12, nullif($13, ''))
 			returning id::text`,
 			req.OrgID, req.ID, def.Domain, jsStringify(payload.scope, false), payload.operation, int(caps.RiskClass), status,
-			summary, payload.idempotencyKey, jsStringify(snapshot, false), exposure, rt.packID).Scan(&changesetID); err != nil {
+			summary, payload.idempotencyKey, jsStringify(snapshot, false), exposure, rt.packID, currency).Scan(&changesetID); err != nil {
 			return err
 		}
 		for i, row := range prepared {
@@ -2360,10 +2365,11 @@ func (a *API) executeChangeset(ctx context.Context, req *actionRequestRecord) (*
 	day := exposureDay{orgID: req.OrgID, packID: packID, domain: def.Domain, changesetID: changesetID}
 	if err := pgx.BeginFunc(ctx, a.DB, func(tx pgx.Tx) error {
 		var moved *float64
-		if err := tx.QueryRow(ctx, `select projected_exposure::float8 from action_changeset where id::text = $1 for update`, changesetID).Scan(&moved); err != nil {
+		if err := tx.QueryRow(ctx, `select projected_exposure::float8, coalesce(projected_currency, '') from action_changeset where id::text = $1 for update`,
+			changesetID).Scan(&moved, &day.currency); err != nil {
 			return err
 		}
-		if hasDayLimit && moved != nil {
+		if hasDayLimit && moved != nil && inverseOf == "" {
 			if err := day.reserve(ctx, tx, *moved, dayLimit, rt.packName); err != nil {
 				return err
 			}
