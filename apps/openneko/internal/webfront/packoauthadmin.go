@@ -360,11 +360,16 @@ func (p *packOAuth) disconnect(ctx context.Context) (bool, error) {
 // lockPackOAuth keeps connect, refresh and disconnect of one connection apart,
 // also across processes.
 func (a *API) lockPackOAuth(ctx context.Context, orgID, packID, key string) (func(), error) {
+	return a.holdLock(ctx, "pack-oauth:"+orgID+":"+packID+":"+key)
+}
+
+// holdLock holds a database lock on lockKey until the returned function
+// runs, so that two copies of web do not do the same work at once.
+func (a *API) holdLock(ctx context.Context, lockKey string) (func(), error) {
 	conn, err := a.DB.Acquire(ctx)
 	if err != nil {
 		return nil, err
 	}
-	lockKey := "pack-oauth:" + orgID + ":" + packID + ":" + key
 	if _, err := conn.Exec(ctx, `select pg_advisory_lock(hashtextextended($1, 0))`, lockKey); err != nil {
 		conn.Release()
 		return nil, err

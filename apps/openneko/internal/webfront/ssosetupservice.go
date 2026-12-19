@@ -662,9 +662,30 @@ func resolveScalekitMCPURL(values map[string]string) string {
 // credential: a refresh token that the server rotates works only once.
 var scalekitCredentialMu sync.Mutex
 
-func (a *API) scalekitAccessToken(ctx context.Context) (string, error) {
+// lockScalekitCredential also holds a database lock, so that two copies of
+// web do not both spend the refresh token.
+func (a *API) lockScalekitCredential(ctx context.Context) (func(), error) {
 	scalekitCredentialMu.Lock()
-	defer scalekitCredentialMu.Unlock()
+	if a.DB == nil {
+		return scalekitCredentialMu.Unlock, nil
+	}
+	unlock, err := a.holdLock(ctx, "scalekit-credential")
+	if err != nil {
+		scalekitCredentialMu.Unlock()
+		return nil, err
+	}
+	return func() {
+		unlock()
+		scalekitCredentialMu.Unlock()
+	}, nil
+}
+
+func (a *API) scalekitAccessToken(ctx context.Context) (string, error) {
+	unlock, err := a.lockScalekitCredential(ctx)
+	if err != nil {
+		return "", err
+	}
+	defer unlock()
 	dir := a.secretsDir()
 	cred, err := readScalekitOperatorCredential(dir)
 	if err != nil {

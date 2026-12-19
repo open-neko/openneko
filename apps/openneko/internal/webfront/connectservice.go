@@ -191,8 +191,11 @@ func (a *API) completeConnect(ctx context.Context, name string, p connectComplet
 	if len(state.Scopes) > 0 {
 		cred.Scopes = state.Scopes
 	}
-	scalekitCredentialMu.Lock()
-	defer scalekitCredentialMu.Unlock()
+	unlock, err := a.lockScalekitCredential(ctx)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	return writeScalekitOperatorCredential(a.secretsDir(), cred)
 }
 
@@ -200,8 +203,11 @@ func (a *API) disconnectConnector(name string) (bool, error) {
 	if name != scalekitPlugin {
 		return false, nil
 	}
-	scalekitCredentialMu.Lock()
-	defer scalekitCredentialMu.Unlock()
+	unlock, err := a.lockScalekitCredential(context.Background())
+	if err != nil {
+		return false, err
+	}
+	defer unlock()
 	return removeDeploymentCredential(a.secretsDir(), scalekitPlugin)
 }
 
