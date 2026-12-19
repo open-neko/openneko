@@ -26,6 +26,39 @@ func TestChangesetWritesOnlyToAPISources(t *testing.T) {
 	}
 }
 
+func TestChangesetSourceSignsInAsTheRuntimeReads(t *testing.T) {
+	bearer := "    auth:\n      type: bearer\n      token: \"{{secret.magento.integration_token}}\"\n    read_only: false\n"
+	for _, c := range []struct {
+		name, auth string
+		loads      bool
+	}{
+		{"an API key in a header", "    auth:\n      type: api_key\n      key_name: x-api-key\n      key_value: \"{{secret.magento.integration_token}}\"\n    read_only: false\n", true},
+		{"an API key in the query", "    auth:\n      type: api_key\n      key_name: key\n      key_in: query\n      key_value: \"{{secret.magento.integration_token}}\"\n    read_only: false\n", false},
+		{"no sign-in", "    read_only: false\n", false},
+	} {
+		root := filepath.Join(t.TempDir(), "magento")
+		if err := os.CopyFS(root, os.DirFS(repoPath("packs", "magento"))); err != nil {
+			t.Fatal(err)
+		}
+		path := filepath.Join(root, "graphjin", "sources.yaml")
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		text := strings.Replace(string(raw), bearer, c.auth, 1)
+		if text == string(raw) {
+			t.Fatal("the operator source has no bearer sign-in")
+		}
+		if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		_, err = LoadBundle(root)
+		if c.loads != (err == nil) || !c.loads && !strings.Contains(err.Error(), "does not sign in with a bearer token or an API key in a header") {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+	}
+}
+
 func TestAutomaticChangesNeedDeclaredLimits(t *testing.T) {
 	got := EvaluateCaps(&Controls{}, CapsInput{RiskClass: 2, AutoExecution: true})
 	if got.Allowed || len(got.Violations) != 1 || got.Violations[0] != "This pack declares no limits for automatic changes" {

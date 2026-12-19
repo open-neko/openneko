@@ -358,7 +358,8 @@ func validateUnitInputs(artifacts []Artifact, m *Manifest) error {
 }
 
 func validateReferences(artifacts []Artifact) error {
-	sources, apiSources, queries, workflows := map[string]bool{}, map[string]bool{}, map[string]bool{}, map[string]bool{}
+	sources, queries, workflows := map[string]bool{}, map[string]bool{}, map[string]bool{}
+	apiSources := map[string]map[string]any{}
 	tables := map[string]bool{}
 	for _, a := range artifacts {
 		switch a.Kind {
@@ -366,7 +367,7 @@ func validateReferences(artifacts []Artifact) error {
 			sources[a.TargetRef] = true
 			record, _ := a.Content.(map[string]any)
 			if record["kind"] == "api" {
-				apiSources[a.TargetRef] = true
+				apiSources[a.TargetRef] = record
 			}
 			allow, _ := record["allowlist"].(map[string]any)
 			list, _ := allow["tables"].([]any)
@@ -424,8 +425,16 @@ func validateReferences(artifacts []Artifact) error {
 			if src, has := adapter["source"]; has {
 				err = requireSource(a, src)
 			}
-			if adapter["kind"] == "changeset" && err == nil && !apiSources[jsString(adapter["source"])] {
-				err = fmt.Errorf("action artifact %s writes to %s, which is not an API source; a pack writes only to API sources", a.Path, jsString(adapter["source"]))
+			if adapter["kind"] == "changeset" && err == nil {
+				source, api := apiSources[jsString(adapter["source"])]
+				auth, _ := source["auth"].(map[string]any)
+				in, _ := auth["key_in"].(string)
+				switch {
+				case !api:
+					err = fmt.Errorf("action artifact %s writes to %s, which is not an API source; a pack writes only to API sources", a.Path, jsString(adapter["source"]))
+				case auth["type"] != "bearer" && (auth["type"] != "api_key" || (in != "" && in != "header")):
+					err = fmt.Errorf("action artifact %s writes to %s, which does not sign in with a bearer token or an API key in a header; a change needs one of them to read the record", a.Path, jsString(adapter["source"]))
+				}
 			}
 			if receipt, ok := adapter["receipt"].(map[string]any); ok && err == nil {
 				if rerr := CheckReceiptQuery(jsString(receipt["query"]), tables); rerr != nil {

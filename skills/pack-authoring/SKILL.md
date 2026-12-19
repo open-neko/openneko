@@ -99,7 +99,7 @@ that can be read back: prices, rates, stock, statuses. See "Change sets",
 
 A change set needs all of these:
 
-- An API source with `bearer` auth and an `executor` with `root_prefix` and
+- An API source with `bearer` auth or an `api_key` in a header, and an `executor` with `root_prefix` and
   roles. Each `mutationRoot` starts with `root_prefix`.
 - For each operation: `readPath`, `defaultClass`, `entityType`, `reversible`,
   `recordLabel`, an `entityIdField` that people know, `inverseOperation`,
@@ -187,8 +187,8 @@ These mistakes pass a quick read and fail in use.
   handoff action fails the check with `unrecognized key(s): label`.
 - **Body checks only add.** `bodyChecks` adds checks to the core checks. It
   cannot turn one off, and a check name that core does not know fails.
-- **Change set auth.** A change set source must use `bearer` auth. The check
-  passes an `api_key` source, but the change fails when it runs.
+- **Change set auth.** A change set source must use `bearer` auth or an
+  `api_key` with `key_in: header`. The check refuses any other sign-in.
 - **A gate for each change set.** Without a gate that matches
   `readiness.capability`, the action installs blocked.
 - **Unreviewed fields.** A field that `classifications` does not list needs a

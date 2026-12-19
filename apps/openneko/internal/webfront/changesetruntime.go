@@ -228,6 +228,7 @@ type changesetRuntime struct {
 	pathDefaults     *jsObj
 	graphjinEndpoint string
 	token            string
+	keyName          string
 	rootPrefix       string
 	roles            map[string]string
 	receipt          *changesetReceipt
@@ -465,14 +466,9 @@ func (a *API) loadChangesetRuntime(ctx context.Context, orgID string, pack *inst
 	for _, s := range pack.bundle.Manifest.Secrets {
 		values[s.Key] = store["pack."+pack.id][secretEnvKey(s.Key)]
 	}
-	auth, _ := source["auth"].(map[string]any)
-	token := ""
-	if auth["type"] == "bearer" {
-		resolved, err := packValue(auth["token"], inputs, values)
-		if err != nil {
-			return nil, err
-		}
-		token = jsValueString(resolved)
+	keyName, token, err := changesetAuth(source, inputs, values)
+	if err != nil {
+		return nil, err
 	}
 	if token == "" {
 		return nil, fmt.Errorf("%s has no access token. Add the token in the pack settings, then retry.", name)
@@ -506,12 +502,35 @@ func (a *API) loadChangesetRuntime(ctx context.Context, orgID string, pack *inst
 		pathDefaults:     defaults,
 		graphjinEndpoint: graphjinGraphQLEndpoint(graphqlURL),
 		token:            token,
+		keyName:          keyName,
 		rootPrefix:       packString(executor["root_prefix"]),
 		roles:            def.Adapter.Roles,
 		receipt:          def.Adapter.Receipt,
 		controls:         pack.bundle.Controls,
 		privateHosts:     packHostFromAdmin(pack.bundle, source, pack.config),
 	}, nil
+}
+
+// changesetAuth gives the header name and the secret that a change sends on
+// its reads. An empty name means a bearer token.
+func changesetAuth(source, inputs map[string]any, values map[string]string) (string, string, error) {
+	auth, _ := source["auth"].(map[string]any)
+	keyName, raw := "", any(nil)
+	in, _ := auth["key_in"].(string)
+	switch {
+	case auth["type"] == "bearer":
+		raw = auth["token"]
+	case auth["type"] == "api_key" && cmpOr(in, "header") == "header":
+		keyName, _ = auth["key_name"].(string)
+		raw = auth["key_value"]
+	default:
+		return "", "", nil
+	}
+	resolved, err := packValue(raw, inputs, values)
+	if err != nil {
+		return "", "", err
+	}
+	return keyName, jsValueString(resolved), nil
 }
 
 var changesetPathParam = regexp.MustCompile(`\{([^}]+)\}`)
@@ -573,7 +592,11 @@ func changesetGet(ctx context.Context, rt *changesetRuntime, target string, time
 	if err != nil {
 		return 0, nil, err
 	}
-	req.Header.Set("authorization", "Bearer "+rt.token)
+	if rt.keyName != "" {
+		req.Header.Set(rt.keyName, rt.token)
+	} else {
+		req.Header.Set("authorization", "Bearer "+rt.token)
+	}
 	resp, err := changesetClient.Do(req)
 	if err != nil {
 		return 0, nil, fmt.Errorf("fetch failed: %w", err)

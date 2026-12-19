@@ -870,9 +870,10 @@ adapter:
 ```
 
 The `adapter` holds the rules of the change. A change set writes only to an
-API source of the pack. The source must use `bearer` authentication:
-OpenNeko reads records with that token. The load check does not catch an
-`api_key` source; the change fails when it runs.
+API source of the pack. The source must use `bearer` authentication or
+`api_key` with `key_in: header`: OpenNeko reads records with that token or
+key. The load check refuses a source with no sign-in or with a key in the
+query.
 
 | Adapter field | What it does |
 | --- | --- |
@@ -2147,8 +2148,9 @@ common errors.
 | `unsupported pack readiness check <name>` | A health name is neither built in nor a probe id | Use a probe id or a built-in check |
 | `may set read_only to false only when requesting write or delete capability` | `read_only: false` with no write capability | Add `api.write: true`, or set `read_only: true` |
 | `writes to <name>, which is not an API source` | A change set names a database source | Use an API source |
+| `does not sign in with a bearer token or an API key in a header` | The change set source has no `auth`, or its `api_key` goes in the query | Use `bearer`, or `api_key` with `key_in: header` |
 | `probe <id> must name a declared api source` | An HTTP probe or a gate names a database source, or an unknown one | Name the API source |
 | `required pack input <key> is missing` | A required input has no value at review | Give it with `--input`, or add a default |
 | A change set action installs blocked with `unsupported_adapter` | No gate matches `readiness.capability` on the action's source | Add a gate with that name on the same source |
-| A change fails with "has no access token" | The change set source uses `api_key` authentication | Use `bearer` authentication for a change set source |
+| A change fails with "has no access token" | The token or key of the change set source has no value | Add the secret in the pack settings |
 | `yaml: … did not find expected ',' or '}'` | A flow mapping such as `{ path: /a?b=1 }` holds a sign that breaks it | Write the mapping in block style |

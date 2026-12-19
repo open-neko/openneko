@@ -788,6 +788,38 @@ func TestChangesetWithNoRootPrefixSendsNothing(t *testing.T) {
 	}
 }
 
+func TestChangesetReadSendsTheSourceSignIn(t *testing.T) {
+	var got http.Header
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = r.Header.Clone()
+		_, _ = w.Write([]byte(`{"id":1}`))
+	}))
+	defer srv.Close()
+	values := map[string]string{"shop.key": "k-1"}
+	for _, c := range []struct {
+		auth         map[string]any
+		header, want string
+	}{
+		{map[string]any{"type": "bearer", "token": "{{secret.shop.key}}"}, "Authorization", "Bearer k-1"},
+		{map[string]any{"type": "api_key", "key_name": "X-Api-Key", "key_value": "{{secret.shop.key}}"}, "X-Api-Key", "k-1"},
+	} {
+		keyName, token, err := changesetAuth(map[string]any{"auth": c.auth}, map[string]any{}, values)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rt := &changesetRuntime{packName: "Shop", baseURL: srv.URL, token: token, keyName: keyName, privateHosts: true}
+		if _, _, err := changesetGet(context.Background(), rt, srv.URL+"/items/1", time.Second); err != nil {
+			t.Fatal(err)
+		}
+		if got.Get(c.header) != c.want {
+			t.Fatalf("%s: %q", c.header, got.Get(c.header))
+		}
+	}
+	if keyName, token, err := changesetAuth(map[string]any{"auth": map[string]any{"type": "api_key", "key_name": "k", "key_in": "query", "key_value": "v"}}, map[string]any{}, values); err != nil || keyName != "" || token != "" {
+		t.Fatalf("a query key gave a sign-in: %q %q %v", keyName, token, err)
+	}
+}
+
 func TestChangesetReadFailureUsesPlainWords(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusBadGateway) }))
 	defer srv.Close()
