@@ -77,6 +77,7 @@ export type PackPage = {
 type PackStatus = {
   packId: string;
   version: string;
+  availableVersion?: string;
   status: string;
   readiness: Record<string, { status: string; reason: string | null }>;
   installedAt: string | null;
@@ -615,15 +616,19 @@ export default function PackManagePage({
               <div>
                 <h2 className="settings-card-title">{packName} pack</h2>
                 <p className="settings-card-copy">Version {status.version} · installed {status.installedAt ? <LocalDateTime value={status.installedAt} fallback="recently" /> : "recently"}</p>
+                {status.availableVersion ? (
+                  <p className="settings-card-copy">Version {status.availableVersion} is ready. You run {status.version}.</p>
+                ) : null}
               </div>
               <div className="settings-source">
                 <Badge variant={doctor?.status === "blocked" ? "watch" : "success"}>{healthLabel(doctor?.status ?? status.status)}</Badge>
+                {status.availableVersion ? <Badge variant="success">Update ready</Badge> : null}
               </div>
             </div>
             {status.lastError ? <p className="mt-3 text-sm text-danger">{status.lastError}</p> : null}
             <ActionGroup align="start" className="mt-5">
               <Button type="button" disabled={busy !== null} onClick={() => void runAction("doctor")}>{busy === "doctor" ? "Checking…" : "Check health"}</Button>
-              <Button type="button" variant="secondary" disabled={busy !== null} onClick={() => void runAction("upgrade")}>{busy === "upgrade" ? "Updating…" : "Update pack"}</Button>
+              <Button type="button" variant={status.availableVersion ? "primary" : "secondary"} disabled={busy !== null} onClick={() => void runAction("upgrade")}>{busy === "upgrade" ? "Updating…" : status.availableVersion ? `Update to ${status.availableVersion}` : "Update pack"}</Button>
               <ButtonLink href={`/admin/settings/packs?pack=${encodeURIComponent(packId)}`}>Configure pack</ButtonLink>
             </ActionGroup>
           </Card>
