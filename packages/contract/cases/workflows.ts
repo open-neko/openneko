@@ -113,6 +113,10 @@ export const workflowCases: Case[] = [
   { op: "GET /workflow-runs/{workflowRunId}", name: "reads a run", status: 200, request: (c) => ({ params: { workflowRunId: c.ids.adminWorkflowRunId } }), check: (r) => expect(body(r).canStop).toBe(false) },
   { op: "GET /workflow-runs/{workflowRunId}", name: "hides another owner's run from a member", as: "member", status: 404, request: (c) => ({ params: { workflowRunId: c.ids.adminWorkflowRunId } }) },
   { op: "GET /workflow-runs/{workflowRunId}/artifact", name: "reports a run with no artifact", status: 404, request: (c) => ({ params: { workflowRunId: c.ids.adminWorkflowRunId } }) },
+  {
+    op: "POST /hooks/packs/{packId}", name: "refuses an event without an access key", as: "anonymous", status: 401,
+    request: { headers: { "X-OpenNeko-Event-Id": "contract-1", "X-OpenNeko-Timestamp": "0", "X-OpenNeko-Signature": "sha256=00" }, body: { event: "contract" } },
+  },
   { op: "POST /hooks/{workflowId}", name: "refuses a workflow without a webhook", as: "anonymous", status: 404, request: (c) => ({ params: workflowParams(c), body: {} }) },
   {
     op: "GET /hooks/{workflowId}/result/{runId}", name: "refuses an unknown run", as: "anonymous", status: 404,

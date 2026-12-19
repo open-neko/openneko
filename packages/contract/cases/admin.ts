@@ -294,6 +294,12 @@ export const adminCases: Case[] = [
   { op: "PUT /admin/model-routes", name: "clears the turn route", status: 200, request: { body: { task: "turn" } } },
   { op: "DELETE /admin/models/{modelId}", name: "removes the model", status: 200, request: (c) => ({ params: { modelId: c.ids.modelId } }) },
   { op: "DELETE /admin/models/{modelId}", name: "refuses an unknown model", status: 404, request: (c) => ({ params: { modelId: c.ids.unknownId } }) },
+  { op: "GET /admin/release-notice", name: "reports the running version", status: 200, check: (r) => expect(typeof body(r).current).toBe("string") },
+  { op: "GET /admin/release-notice", name: "is for administrators only", as: "member", status: 403 },
+  { op: "POST /admin/release-notice/dismiss", name: "refuses a body with no version", status: 400, request: { body: {} } },
+  { op: "POST /admin/release-notice/dismiss", name: "is for administrators only", as: "member", status: 403, request: { body: { version: "1.0.0" } } },
+  { op: "POST /admin/diagnosis", name: "makes a report", status: 200, check: (r) => expect(String(body(r).fileName)).toMatch(/^openneko-diagnosis-/) },
+  { op: "POST /admin/diagnosis", name: "is for administrators only", as: "member", status: 403 },
   { op: "GET /admin/spend", name: "reports the limits", status: 200 },
   {
     op: "PUT /admin/spend", name: "saves the limits", status: 200,

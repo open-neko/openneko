@@ -4946,6 +4946,7 @@ paths:
                 - current
                 - update
                 - install
+                additionalProperties: false
                 properties:
                   checkOn:
                     type: boolean
@@ -4957,6 +4958,18 @@ paths:
                     - 'null'
                   install:
                     type: object
+        '401':
+          description: The session or device token is not valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The caller is not an administrator
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /admin/release-notice/dismiss:
     post:
       operationId: postAdminReleaseNoticeDismiss
@@ -4985,9 +4998,28 @@ paths:
             application/json:
               schema:
                 type: object
+                additionalProperties: false
                 properties:
                   ok:
                     type: boolean
+        '400':
+          description: The body names no version
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: The session or device token is not valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The caller is not an administrator
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /admin/diagnosis:
     post:
       operationId: postAdminDiagnosis
@@ -5008,11 +5040,24 @@ paths:
                 required:
                 - report
                 - fileName
+                additionalProperties: false
                 properties:
                   report:
                     type: string
                   fileName:
                     type: string
+        '401':
+          description: The session or device token is not valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The caller is not an administrator
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /admin/spend:
     get:
       operationId: getAdminSpend
