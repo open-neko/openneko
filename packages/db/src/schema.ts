@@ -1070,6 +1070,7 @@ export const work_thread = pgTable(
       { onDelete: "set null" },
     ),
     backend_state: jsonb("backend_state").notNull().default(sql`'{}'::jsonb`),
+    pack_service_key_id: uuid("pack_service_key_id"),
     created_at: ts("created_at").notNull().defaultNow(),
     updated_at: ts("updated_at").notNull().defaultNow(),
     last_message_at: ts("last_message_at").notNull().defaultNow(),

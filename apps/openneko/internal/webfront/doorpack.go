@@ -256,7 +256,7 @@ func (a *API) packDoorServer(k *packKey, request context.Context) *mcp.Server {
 				ctx, stop := endWith(ctx, request)
 				defer stop()
 				progress, flush := doorProgressTo(ctx, req)
-				out, err := a.doorAsk(ctx, act, "", in.Task, doorOrigin{}, progress)
+				out, err := a.doorAsk(ctx, act, "", in.Task, doorOrigin{ServiceKeyID: k.ID}, progress)
 				flush()
 				a.packKeyAudit(ctx, k, "delegate_task", act.UserID, err)
 				return doorResult(out, true, err)
@@ -275,7 +275,7 @@ func (a *API) packDoorServer(k *packKey, request context.Context) *mcp.Server {
 				ctx, stop := endWith(ctx, request)
 				defer stop()
 				progress, flush := doorProgressTo(ctx, req)
-				out, err := a.doorAsk(ctx, act, in.TaskID, in.Message, doorOrigin{}, progress)
+				out, err := a.doorAsk(ctx, act, in.TaskID, in.Message, doorOrigin{ServiceKeyID: k.ID}, progress)
 				flush()
 				a.packKeyAudit(ctx, k, "continue_task", act.UserID, err)
 				return doorResult(out, true, err)
@@ -286,7 +286,7 @@ func (a *API) packDoorServer(k *packKey, request context.Context) *mcp.Server {
 				act, err := a.packPerson(ctx, k, in.Person)
 				var out doorRun
 				if err == nil {
-					out, err = a.doorTaskState(ctx, act, in.TaskID)
+					out, err = a.doorTaskState(ctx, act, in.TaskID, k.ID)
 				}
 				a.packKeyAudit(ctx, k, "get_task_result", act.UserID, err)
 				return doorResult(out, true, err)

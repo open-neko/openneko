@@ -240,7 +240,7 @@ func (a *API) botDoorTools(in agentCoreInput) []toolDef {
 					if err != nil {
 						return botDoorResult(doorRun{}, err)
 					}
-					return botDoorResult(a.doorTaskState(ctx, act, taskID))
+					return botDoorResult(a.doorTaskState(ctx, act, taskID, ""))
 				}
 				run, err := ask(ctx, "", stringArg(args, "task"))
 				if err == nil && run.ThreadID != "" {
@@ -268,7 +268,7 @@ func (a *API) botDoorTools(in agentCoreInput) []toolDef {
 				if err != nil {
 					return botDoorResult(doorRun{}, err)
 				}
-				run, err := a.doorTaskState(ctx, act, jsTrim(stringArg(args, "task_id")))
+				run, err := a.doorTaskState(ctx, act, jsTrim(stringArg(args, "task_id")), "")
 				if err != nil {
 					return botDoorResult(doorRun{}, err)
 				}
@@ -297,7 +297,7 @@ func (a *API) botDoorTools(in agentCoreInput) []toolDef {
 				if err != nil {
 					return botDoorResult(doorRun{}, err)
 				}
-				return botDoorResult(a.doorTaskState(ctx, act, jsTrim(stringArg(args, "task_id"))))
+				return botDoorResult(a.doorTaskState(ctx, act, jsTrim(stringArg(args, "task_id")), ""))
 			}},
 	}
 }

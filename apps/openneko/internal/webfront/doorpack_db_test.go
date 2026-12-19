@@ -375,3 +375,25 @@ func TestPackServiceKeyOfAnEarlierInstallStaysClosed(t *testing.T) {
 		t.Fatalf("a key of the earlier install: %d", code)
 	}
 }
+
+func TestPackServiceKeyReadsOnlyItsOwnTasks(t *testing.T) {
+	f, _, srv, _ := packDoorFront(t)
+	first := mintPackKey(t, f, "service-door", `{"op":"create","people":["m@example.com"]}`)
+	second := mintPackKey(t, f, "service-door", `{"op":"create","people":["m@example.com"]}`)
+	c := connectDoor(t, srv.URL, map[string]string{"Authorization": "Bearer " + first["token"].(string)})
+	res, out := doorCall(t, c, "delegate_task", map[string]any{"person": "m@example.com", "task": "Which calls wait?"})
+	taskID, _ := out["task_id"].(string)
+	if res.IsError || !isUUID(taskID) {
+		t.Fatalf("%s %v", doorText(res), out)
+	}
+	if res, _ := doorCall(t, c, "get_task_result", map[string]any{"person": "m@example.com", "task_id": taskID}); res.IsError {
+		t.Fatalf("own task: %s", doorText(res))
+	}
+	other := connectDoor(t, srv.URL, map[string]string{"Authorization": "Bearer " + second["token"].(string)})
+	if res, _ := doorCall(t, other, "get_task_result", map[string]any{"person": "m@example.com", "task_id": taskID}); doorText(res) != "task not found" {
+		t.Fatalf("another key read the task: %s", doorText(res))
+	}
+	if res, _ := doorCall(t, other, "continue_task", map[string]any{"person": "m@example.com", "task_id": taskID, "message": "And now?"}); doorText(res) != "task not found" {
+		t.Fatalf("another key continued the task: %s", doorText(res))
+	}
+}
