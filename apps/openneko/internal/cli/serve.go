@@ -13,6 +13,7 @@ import (
 
 	"github.com/open-neko/neko/apps/openneko/internal/appdir"
 	"github.com/open-neko/neko/apps/openneko/internal/config"
+	"github.com/open-neko/neko/apps/openneko/internal/datarole"
 	"github.com/open-neko/neko/apps/openneko/internal/files"
 	"github.com/open-neko/neko/apps/openneko/internal/filestore"
 	"github.com/open-neko/neko/apps/openneko/internal/native"
@@ -57,7 +58,8 @@ func newServeCmd() *cobra.Command {
 				return err
 			}
 			in := networkStart{TokenKey: key, DatabaseURL: dsn, Addr: addr, FilesDir: filesDir, IndexDir: indexDir, DuckDB: duckdb,
-				GraphJinConfig: gjConfig, GraphJinAddr: gjAddr, FileStore: filestore.FromEnv(filesDir), GraphJinSecrets: graphJinSecrets()}
+				GraphJinConfig: gjConfig, GraphJinAddr: gjAddr, FileStore: filestore.FromEnv(filesDir), GraphJinSecrets: graphJinSecrets(),
+				DataSecret: datarole.Secret()}
 			if credentials != "" || handed {
 				dir := credentials
 				if handed {

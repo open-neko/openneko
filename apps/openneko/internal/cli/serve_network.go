@@ -17,6 +17,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/open-neko/neko/apps/openneko/internal/confine"
+	"github.com/open-neko/neko/apps/openneko/internal/datarole"
 	"github.com/open-neko/neko/apps/openneko/internal/db"
 	"github.com/open-neko/neko/apps/openneko/internal/filecontent"
 	"github.com/open-neko/neko/apps/openneko/internal/files"
@@ -46,6 +47,8 @@ type networkStart struct {
 	FileStore filestore.Config `json:"file_store"`
 	// GraphJinSecrets go to the customer DeepORG child on its stdin.
 	GraphJinSecrets map[string]string `json:"graphjin_secrets,omitempty"`
+	// DataSecret lets core manage this DeepORG from another container.
+	DataSecret string `json:"data_secret,omitempty"`
 }
 
 func (in networkStart) folders() serveFolders {
@@ -249,7 +252,7 @@ func runNetworkPart(ctx context.Context, stdout, stderr io.Writer, in networkSta
 	} else {
 		gjDone <- nil
 	}
-	srv := &http.Server{Handler: svc.Handler(), ReadHeaderTimeout: 10 * time.Second}
+	srv := &http.Server{Handler: dataRoleHandler(in, svc.Handler()), ReadHeaderTimeout: 10 * time.Second}
 	ready(confinement)
 	fmt.Fprintf(stdout, "openneko serve listening on %s\n", ln.Addr())
 	errc := make(chan error, 1)
@@ -272,4 +275,16 @@ func runNetworkPart(ctx context.Context, stdout, stderr io.Writer, in networkSta
 		}
 	}
 	return runErr
+}
+
+// dataRoleHandler adds the state call of core when core manages this
+// DeepORG from another container.
+func dataRoleHandler(in networkStart, files http.Handler) http.Handler {
+	if in.DataSecret == "" || in.GraphJinConfig == "" {
+		return files
+	}
+	mux := http.NewServeMux()
+	mux.Handle(datarole.StatePath, datarole.Handler(in.DataSecret, func() (gjhost.State, error) { return gjhost.ReadState(in.GraphJinConfig) }))
+	mux.Handle("/", files)
+	return mux
 }

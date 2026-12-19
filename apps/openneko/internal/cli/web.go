@@ -354,7 +354,11 @@ func openGraphjinStore(ctx context.Context, pool *pgxpool.Pool, conn db.ConnConf
 	if err := pool.QueryRow(ctx, "select id::text from organization order by created_at asc, id asc limit 1").Scan(&orgID); err != nil {
 		return nil, fmt.Errorf("find the organization: %w", err)
 	}
-	return gjstore.Open(ctx, pool, conn, secretsDir, filepath.Dir(file), orgID)
+	store, err := gjstore.Open(ctx, pool, conn, secretsDir, filepath.Dir(file), orgID)
+	if err == nil {
+		store.ReadState = webfront.DataRoleState()
+	}
+	return store, err
 }
 
 func newWebAPI(gate *webfront.Gate, pool *pgxpool.Pool, appVersion, secretsDir string, stop func(), inserter *jobs.Inserter, trace *webfront.EvalTrace, errOut io.Writer) *webfront.API {

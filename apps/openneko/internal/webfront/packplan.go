@@ -92,7 +92,7 @@ func (a *API) resolvePackGraphjinTarget(ctx context.Context, orgID, graphqlURL s
 			return nil, err
 		}
 	}
-	if root := builtinDataRoot(); root != "" && sameDataRoot(endpoint, root) {
+	if a.managesDataRoot(ctx, endpoint) {
 		doc, err := a.graphjinDocument(ctx)
 		if err != nil {
 			return nil, err
