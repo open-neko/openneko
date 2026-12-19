@@ -61,6 +61,9 @@ func Open(ctx context.Context, c Config) (Store, error) {
 		}
 		return openLocal(c.Dir)
 	}
+	if strings.HasPrefix(c.Bucket, azurePrefix) {
+		return openAzure(c)
+	}
 	return openBucket(ctx, c)
 }
 
@@ -99,7 +102,7 @@ func (l *local) Check(context.Context) error {
 func parseBucket(raw string) (name, prefix string, err error) {
 	rest, ok := strings.CutPrefix(raw, "s3://")
 	if !ok {
-		return "", "", fmt.Errorf("OPENNEKO_FILES_BUCKET must look like s3://bucket or s3://bucket/prefix, got %q", raw)
+		return "", "", fmt.Errorf("OPENNEKO_FILES_BUCKET must look like s3://bucket[/prefix] or az://container[/prefix], got %q", raw)
 	}
 	name, prefix, _ = strings.Cut(rest, "/")
 	if name == "" {
