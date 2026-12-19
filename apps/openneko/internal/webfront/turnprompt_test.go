@@ -126,7 +126,9 @@ func TestPromptsClaimAnApprovalOnlyWhenOneExists(t *testing.T) {
 	for _, want := range []string{"`mutation { <operation>(call: { body: { ... } }) { ok response_json } }`",
 		"Give the call an `intent`: one sentence for the approver",
 		"No purchasing system is connected, so I can't\nplace this order. Here is the draft to place by hand.",
-		"Say that an action waits for approval only when a tool result gave its\napproval request."} {
+		"Say that an action waits for approval only when a tool result gave its\napproval request.",
+		"call the action tool that fits.",
+		"Write the draft in plain business words: what changes, its value now and its\nnew value"} {
 		if !strings.Contains(chat, want) {
 			t.Errorf("the chat prompt lacks %q", want)
 		}
@@ -134,7 +136,7 @@ func TestPromptsClaimAnApprovalOnlyWhenOneExists(t *testing.T) {
 	if flow := buildWorkflowPrompt(workflowPromptInput{}); strings.Contains(flow, "No purchasing system is connected") {
 		t.Error("a read-only workflow run got the write rules")
 	}
-	if bot := section("bot_turn"); !strings.Contains(bot, "Say that an action waits for approval only when that list or\n  mcp_neko_bot_list_waiting_actions shows it.") {
+	if bot := section("bot_turn"); !strings.Contains(bot, "Say that an action waits for approval only when that list or\n  mcp_neko_bot_list_waiting_actions shows it.") || !strings.Contains(bot, "the draft in plain words: what changes, its value now and\n  its new value.") {
 		t.Error("the bot prompt lacks the approval rule")
 	}
 	if bot := section("bot_turn"); !strings.Contains(bot, "Name each action in business words") {
