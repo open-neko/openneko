@@ -55,6 +55,29 @@ func packPrivateHostsAllowed(ctx context.Context) bool {
 	return allowed
 }
 
+var packNumericHost = regexp.MustCompile(`(?i)^(0x[0-9a-f]*|[0-9]+)(\.(0x[0-9a-f]*|[0-9]+))*\.?$`)
+
+var packMetadataHosts = []string{"metadata", "metadata.google.internal", "metadata.goog", "instance-data", "instance-data.ec2.internal"}
+
+// packServiceAddressRefused applies the rule of packAddressRefused to the
+// host of an API source's base URL before core writes it into DeepORG.
+func packServiceAddressRefused(base *url.URL, allowPrivate bool) error {
+	host := strings.TrimSuffix(strings.ToLower(base.Hostname()), ".")
+	if slices.Contains(packMetadataHosts, host) {
+		return errors.New("OpenNeko does not connect a pack to the cloud metadata address " + host)
+	}
+	if ip := net.ParseIP(host); ip != nil {
+		return packAddressRefused(ip, allowPrivate)
+	}
+	if packNumericHost.MatchString(host) {
+		return errors.New("write the address " + host + " of the pack's service as a name or as four numbers with dots")
+	}
+	if !allowPrivate && (host == "localhost" || strings.HasSuffix(host, ".localhost")) {
+		return errors.New("OpenNeko does not reach the local or private address " + host + " that the pack sets. An admin can type a local address in the pack settings.")
+	}
+	return nil
+}
+
 var packWholeHostInput = regexp.MustCompile(`^\{\{\s*([^{}\s]+)\s*\}\}(/.*)?$`)
 
 // packHostFromAdmin reports whether a person typed the whole scheme and host

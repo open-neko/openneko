@@ -334,6 +334,9 @@ func declarativePackChecks(bundle *packs.Bundle, inputs map[string]any, secrets 
 		if base.Scheme != "http" && base.Scheme != "https" || base.User != nil && (base.User.Username() != "" || hasPassword(base.User)) {
 			return errors.New("API base URL must be HTTP(S) without credentials")
 		}
+		if err := packServiceAddressRefused(base, packHostFromAdmin(bundle, authored, inputs)); err != nil {
+			return err
+		}
 		if a, ok := source["auth"]; ok && a != nil {
 			if err := packAPIAuthCheck(a); err != nil {
 				return err

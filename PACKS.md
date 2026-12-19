@@ -419,6 +419,11 @@ service. They reach a loopback or private address only when `base_url` starts
 with an input that has no `default`, so that an admin typed the address. A
 probe `match` keeps at most 200 characters.
 
+Install and upgrade apply the same rule to the `base_url` that core gives
+DeepORG. A cloud metadata name or address, a link-local address and a number
+host such as `2130706433` stop the install. A loopback or private address, or
+a `localhost` name, stops it unless an admin typed the whole host.
+
 For OAuth, declare the connection and its credential references as described
 below. Packs do not implement callback handlers, token storage, or refresh code.
 

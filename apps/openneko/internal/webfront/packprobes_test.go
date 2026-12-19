@@ -100,3 +100,30 @@ func TestPackHostFromAdminNeedsTheWholeHost(t *testing.T) {
 		}
 	}
 }
+
+func TestPackServiceAddressAtInstall(t *testing.T) {
+	bundle := serviceHealthBundle(t)
+	check := func(base string) error {
+		return declarativePackChecks(bundle, map[string]any{"service.base_url": base, "service.timezone": "UTC"},
+			map[string]string{"service.api_token": "t"}, nil)
+	}
+	for _, base := range []string{"http://localhost:8081", "http://127.0.0.1:8081", "http://10.0.0.5", "https://shop.example.com", "http://[::1]:8081"} {
+		if err := check(base); err != nil {
+			t.Errorf("%s typed by an admin: %v", base, err)
+		}
+	}
+	for _, base := range []string{"http://169.254.169.254", "http://metadata.google.internal", "http://2130706433", "http://0x7f.1", "http://[fe80::1]"} {
+		if err := check(base); err == nil {
+			t.Errorf("%s typed by an admin: no refusal", base)
+		}
+	}
+	bundle.Manifest.Inputs[0].Default = "http://127.0.0.1"
+	for _, base := range []string{"http://localhost:8081", "http://app.localhost", "http://127.0.0.1", "http://10.0.0.5", "http://192.168.1.4", "http://100.64.0.1", "http://[::ffff:127.0.0.1]"} {
+		if err := check(base); err == nil || !strings.Contains(err.Error(), "local or private address") {
+			t.Errorf("%s from a pack default: %v", base, err)
+		}
+	}
+	if err := check("https://shop.example.com"); err != nil {
+		t.Errorf("a public address: %v", err)
+	}
+}
