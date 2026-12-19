@@ -81,7 +81,8 @@ func (a *API) undoCandidates(ctx context.Context, req *actionRequestRecord, pack
 
 // undoVisibility tells which earlier changes the person or run that asks
 // for an undo may see. A request with no run and no person sees only what
-// an actor with no grants sees.
+// an actor with no grants sees. Only an administrator sees a change with no
+// request.
 func (a *API) undoVisibility(ctx context.Context, req *actionRequestRecord, runIDs []string) (func(kind, scope, runID string) bool, error) {
 	act := actor{OrgID: req.OrgID}
 	switch {
@@ -104,7 +105,12 @@ func (a *API) undoVisibility(ctx context.Context, req *actionRequestRecord, runI
 	if err != nil {
 		return nil, err
 	}
-	return func(kind, scope, runID string) bool { return kind == "" || visible(kind, scope, runID) }, nil
+	return func(kind, scope, runID string) bool {
+		if kind == "" {
+			return act.Admin
+		}
+		return visible(kind, scope, runID)
+	}, nil
 }
 
 // resolveUndoTarget finds the change that an undo with no change id means:
