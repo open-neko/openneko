@@ -89,8 +89,7 @@ var packHostLookup = net.DefaultResolver.LookupNetIP
 
 // packSourceHostsResolved resolves the host of each API and database source
 // of a pack and refuses it when any address breaks the rule of
-// packAddressRefused. A host that does not resolve now passes; DeepORG checks
-// the address again when it connects.
+// packAddressRefused. A host that does not resolve passes.
 func packSourceHostsResolved(ctx context.Context, bundle *packs.Bundle, inputs map[string]any, secrets map[string]string, bindings map[string]string) error {
 	for _, art := range bundle.Artifacts {
 		if art.Kind != packs.KindSource || bindings[art.Key] != "" {

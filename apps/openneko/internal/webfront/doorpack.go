@@ -348,8 +348,8 @@ func (a *API) packPerson(ctx context.Context, k *packKey, who string) (actor, er
 	return actor{OrgID: k.OrgID, UserID: userID}, nil
 }
 
-// packServiceQuote is a service message as the agent reads it: marked as
-// outside data, so no text in it gains the authority of an instruction.
+// packServiceQuote is a service message as the agent reads it, marked as
+// outside data.
 func packServiceQuote(label, text string) string {
 	text = strings.ReplaceAll(text, "<", "&lt;")
 	label = strings.NewReplacer("<", " ", ">", " ").Replace(packLabelTag.ReplaceAllString(label, " "))

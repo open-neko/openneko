@@ -13,7 +13,7 @@ import (
 const undoChoicesMax = 5
 
 // changeTime says when a change happened in UTC, such as "Dec 19, 2026 at
-// 3:12 PM UTC", so that it stays true for a reader in any time zone.
+// 3:12 PM UTC".
 func changeTime(at time.Time) string { return at.UTC().Format("Jan 2, 2006 at 3:04 PM") + " UTC" }
 
 type undoCandidate struct {

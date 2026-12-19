@@ -13,8 +13,7 @@ type builtinAction struct {
 }
 
 // builtinActionWords are the label and body checks of each built-in pack
-// action in this version. They also hold for an action that an older pack
-// version stored.
+// action in this version.
 var builtinActionWords = sync.OnceValue(func() map[string]builtinAction {
 	var index struct {
 		Packs map[string]struct {

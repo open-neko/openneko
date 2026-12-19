@@ -75,8 +75,7 @@ var (
 		"html": true, "css": true, "env": true, "pem": true, "key": true, "toml": true, "sh": true, "token": true}
 )
 
-// Redactor is the one redaction pass. Its salt is new for each report, so a
-// host has the same code in one report and a different code in the next.
+// Redactor is the one redaction pass. Its salt is new for each report.
 type Redactor struct {
 	salt []byte
 }
@@ -88,8 +87,7 @@ func NewRedactor() *Redactor {
 	return &Redactor{salt: salt}
 }
 
-// NewRedactorSalt makes a redactor with the given salt, so that two parts of
-// one report give a host the same code.
+// NewRedactorSalt makes a redactor with the given salt.
 func NewRedactorSalt(salt []byte) *Redactor {
 	if len(salt) < 8 {
 		return NewRedactor()

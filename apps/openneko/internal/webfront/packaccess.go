@@ -213,8 +213,7 @@ func newPackToken() (token, prefix, verifier string, err error) {
 }
 
 // packEventSecret is the signing secret of a key's events. It comes from the
-// install's secret key and the key's digest, so OpenNeko stores no copy and
-// a new key gets a new secret.
+// install's secret key and the key's digest.
 func (a *API) packEventSecret(keyID, verifier string) ([]byte, error) {
 	root, err := config.SigningSecret(a.SecretsDir, "pack-events:v1")
 	if err != nil {

@@ -180,7 +180,7 @@ func (a *API) applyDecisionWithPasskey(ctx context.Context, rp passkeyRP, act ac
 }
 
 // cancelWaitingChangeset cancels the prepared change of a request that a
-// person rejected or that failed, so that no later step can run it.
+// person rejected or that failed.
 func cancelWaitingChangeset(ctx context.Context, tx pgx.Tx, orgID, requestID string) error {
 	_, err := tx.Exec(ctx, `update action_changeset set status = 'cancelled', updated_at = now()
 		where org_id = $1 and action_request_id::text = $2 and status in ('draft', 'previewed', 'pending_approval', 'approved')`, orgID, requestID)

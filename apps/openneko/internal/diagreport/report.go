@@ -20,7 +20,7 @@ type Section struct {
 }
 
 // Report collects the sections. Add puts each value through the redaction
-// pass at once, so no raw value stays in a report.
+// pass at once.
 type Report struct {
 	r        *Redactor
 	sections []Section
