@@ -21,6 +21,23 @@ var ErrNotEmpty = errors.New("the shared stores already hold saved settings or f
 // ErrNoLocalSettings stops a replace from an install with no saved settings.
 var ErrNoLocalSettings = errors.New("this install has no saved settings in secrets.json, so --replace would clear the saved settings of the shared install, sign-in included; run the copy from the install that holds the settings, or add --replace-empty-settings to clear them")
 
+// ErrSignInOff stops a replace that would turn sign-in off.
+var ErrSignInOff = errors.New("the shared install has sign-in on and this install has none, so --replace would turn sign-in off and let anyone who opens the address act as the administrator; set up the same sign-in on this install first, or add --allow-sign-in-off")
+
+const (
+	signInSection = "signin"
+	signInKey     = "PROVIDER"
+)
+
+// CopyOptions controls CopyLocal. Report gets each line of the plan of a
+// replace before anything is written.
+type CopyOptions struct {
+	Replace       bool
+	EmptySettings bool
+	SignInOff     bool
+	Report        func(line string)
+}
+
 // Copied is what CopyLocal copied.
 type Copied struct {
 	Sections, Values int
@@ -32,17 +49,23 @@ type Copied struct {
 // the whole document again with the same key. With replace, the copy first
 // checks that the key opens the saved settings, and then puts the local
 // state in place of the shared state in one transaction. A replace from an
-// install with no saved settings needs emptySettings. It reads the result
-// back at the end.
-func (s *Shared) CopyLocal(ctx context.Context, dir string, replace, emptySettings bool) (Copied, error) {
+// install with no saved settings needs EmptySettings, and a replace that
+// turns sign-in off needs SignInOff. It reads the result back at the end.
+func (s *Shared) CopyLocal(ctx context.Context, dir string, opts CopyOptions) (Copied, error) {
+	replace := opts.Replace
 	out := Copied{Folders: map[string]Moved{}}
 	names := make([]string, 0, len(s.Folders.List))
 	for _, f := range s.Folders.List {
 		names = append(names, f.Name)
 	}
+	var shared secrets.Store
 	if replace {
 		if _, err := s.Secrets.Load(dir); err != nil {
 			return out, fmt.Errorf("the key of this install cannot open the saved settings in the database, so nothing was written: %w", err)
+		}
+		var err error
+		if shared, err = secrets.ReadVia(s.Secrets, dir); err != nil {
+			return out, fmt.Errorf("the saved settings in the database cannot be read, so nothing was written: %w", err)
 		}
 	} else {
 		var held bool
@@ -68,8 +91,19 @@ func (s *Shared) CopyLocal(ctx context.Context, dir string, replace, emptySettin
 			out.Values += len(section)
 		}
 	}
-	if replace && len(local) == 0 && !emptySettings {
+	if replace && len(local) == 0 && !opts.EmptySettings {
 		return out, ErrNoLocalSettings
+	}
+	if replace {
+		from, to := shared[signInSection][signInKey], local[signInSection][signInKey]
+		if from != "" && to == "" && !opts.SignInOff {
+			return out, ErrSignInOff
+		}
+		if opts.Report != nil {
+			for _, line := range replacePlan(shared, local, from, to) {
+				opts.Report(line)
+			}
+		}
 	}
 	files := map[string][]change{}
 	for _, f := range s.Folders.List {
@@ -188,4 +222,29 @@ func localFiles(fo Folder) ([]change, error) {
 		return nil
 	})
 	return list, err
+}
+
+func settingCount(store secrets.Store) int {
+	n := 0
+	for _, section := range store {
+		n += len(section)
+	}
+	return n
+}
+
+func replacePlan(shared, local secrets.Store, from, to string) []string {
+	plan := []string{fmt.Sprintf("The %d saved setting(s) of the shared install go away. The %d saved setting(s) of this install take their place.", settingCount(shared), settingCount(local))}
+	switch {
+	case from == to && from == "":
+		plan = append(plan, "Sign-in stays off.")
+	case from == to:
+		plan = append(plan, "Sign-in stays on with "+from+".")
+	case to == "":
+		plan = append(plan, "Sign-in goes off. Anyone who opens the address acts as the administrator.")
+	case from == "":
+		plan = append(plan, "Sign-in goes on with "+to+".")
+	default:
+		plan = append(plan, "Sign-in changes from "+from+" to "+to+".")
+	}
+	return append(plan, "The shared files go away. The files of this install take their place.")
 }

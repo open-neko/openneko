@@ -248,6 +248,12 @@ With `--replace`, stop web first. The command checks that the secret key
 opens the saved settings in the database before it writes. Then it puts the
 laptop's settings and file list in place of the shared ones in one
 transaction, and reads them back to check the copy.
+Before it writes, a replace says what changes: the count of settings, the
+sign-in provider before and after, and the files. It refuses a replace that
+turns sign-in off: when the shared install has a sign-in provider and the
+laptop has none, anyone who opens the address would act as the
+administrator. Set up the same sign-in on the laptop first, or add
+`--allow-sign-in-off`.
 Then give the platform the laptop's secret key as `OPENNEKO_SECRET_KEY`. The
 command names the file that holds it. Copy the database itself with
 `openneko database dump` and `openneko database restore`.

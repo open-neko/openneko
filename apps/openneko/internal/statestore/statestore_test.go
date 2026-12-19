@@ -179,11 +179,11 @@ func TestCopyMovesALocalInstallIntoTheSharedStores(t *testing.T) {
 	}
 	writeFile(t, root, "org/uploads/report.csv", "a,b\n1,2\n", 0o644)
 	shared := &Shared{Secrets: &PGSecrets{Pool: pool}, Folders: &Folders{Pool: pool, Store: bucket, List: []Folder{{Name: "agents", Root: root}}}}
-	copied, err := shared.CopyLocal(ctx, dir, false, false)
+	copied, err := shared.CopyLocal(ctx, dir, CopyOptions{})
 	if err != nil || copied.Values != 1 || copied.Folders["agents"].Files != 1 {
 		t.Fatalf("copy: %+v %v", copied, err)
 	}
-	if _, err := shared.CopyLocal(ctx, dir, false, false); !errors.Is(err, ErrNotEmpty) {
+	if _, err := shared.CopyLocal(ctx, dir, CopyOptions{}); !errors.Is(err, ErrNotEmpty) {
 		t.Fatalf("a second copy wrote over the shared stores: %v", err)
 	}
 	fresh := t.TempDir()

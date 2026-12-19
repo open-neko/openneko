@@ -3,6 +3,8 @@ package statestore
 import (
 	"context"
 	"errors"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/open-neko/neko/apps/openneko/internal/config"
@@ -34,7 +36,7 @@ func TestReplaceWritesOverTheSharedStoresWhole(t *testing.T) {
 	}
 	writeFile(t, root, "org/memory/new.md", "new\n", 0o644)
 	shared := &Shared{Secrets: &PGSecrets{Pool: pool}, Folders: &Folders{Pool: pool, Store: bucket, List: []Folder{{Name: "agents", Root: root}}}}
-	if _, err := shared.CopyLocal(ctx, dir, true, false); err != nil {
+	if _, err := shared.CopyLocal(ctx, dir, CopyOptions{Replace: true}); err != nil {
 		t.Fatal(err)
 	}
 	var paths []string
@@ -64,7 +66,7 @@ func TestReplaceWritesOverTheSharedStoresWhole(t *testing.T) {
 
 	t.Setenv(config.SecretKeyEnv, "another-key")
 	writeFile(t, root, "org/memory/late.md", "late\n", 0o644)
-	if _, err := shared.CopyLocal(ctx, dir, true, false); err == nil {
+	if _, err := shared.CopyLocal(ctx, dir, CopyOptions{Replace: true}); err == nil {
 		t.Fatal("a replace with a key that cannot open the saved settings went on")
 	}
 	var n int
@@ -81,17 +83,47 @@ func TestReplaceFromAnInstallWithNoSettingsNeedsTheFlag(t *testing.T) {
 		t.Fatal(err)
 	}
 	shared := &Shared{Secrets: &PGSecrets{Pool: pool}, Folders: &Folders{Pool: pool, Store: fakeBucket(t), List: []Folder{{Name: "agents", Root: t.TempDir()}}}}
-	if _, err := shared.CopyLocal(ctx, t.TempDir(), true, false); !errors.Is(err, ErrNoLocalSettings) {
+	if _, err := shared.CopyLocal(ctx, t.TempDir(), CopyOptions{Replace: true}); !errors.Is(err, ErrNoLocalSettings) {
 		t.Fatalf("a replace with no local settings: %v", err)
 	}
 	store, err := secrets.ReadVia(&PGSecrets{Pool: pool}, t.TempDir())
 	if err != nil || store["signin"]["PROVIDER"] != "google" {
 		t.Fatalf("the refused replace changed the settings: %v %v", store, err)
 	}
-	if _, err := shared.CopyLocal(ctx, t.TempDir(), true, true); err != nil {
+	if _, err := shared.CopyLocal(ctx, t.TempDir(), CopyOptions{Replace: true, EmptySettings: true, SignInOff: true}); err != nil {
 		t.Fatal(err)
 	}
 	if store, err := secrets.ReadVia(&PGSecrets{Pool: pool}, t.TempDir()); err != nil || len(store) != 0 {
 		t.Fatalf("the replace with the flag: %v %v", store, err)
+	}
+}
+
+func TestReplaceRefusesToTurnSignInOff(t *testing.T) {
+	t.Setenv(config.SecretKeyEnv, "test-install-key")
+	pool := testpg.Pool(t, migration)
+	ctx := context.Background()
+	if err := setValue(&PGSecrets{Pool: pool}, t.TempDir(), "signin", "PROVIDER", "magic-link"); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	if err := setValue(secrets.FileBackend{}, dir, "channel.new", "TOKEN", "new-token"); err != nil {
+		t.Fatal(err)
+	}
+	shared := &Shared{Secrets: &PGSecrets{Pool: pool}, Folders: &Folders{Pool: pool, Store: fakeBucket(t), List: []Folder{{Name: "agents", Root: t.TempDir()}}}}
+	var plan []string
+	if _, err := shared.CopyLocal(ctx, dir, CopyOptions{Replace: true, Report: func(l string) { plan = append(plan, l) }}); !errors.Is(err, ErrSignInOff) {
+		t.Fatalf("a replace that turns sign-in off: %v", err)
+	}
+	if len(plan) != 0 {
+		t.Fatalf("a refused replace printed a plan: %v", plan)
+	}
+	if store, err := secrets.ReadVia(&PGSecrets{Pool: pool}, t.TempDir()); err != nil || store["signin"]["PROVIDER"] != "magic-link" {
+		t.Fatalf("the refused replace changed the settings: %v %v", store, err)
+	}
+	if _, err := shared.CopyLocal(ctx, dir, CopyOptions{Replace: true, SignInOff: true, Report: func(l string) { plan = append(plan, l) }}); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(plan, func(l string) bool { return strings.Contains(l, "Sign-in goes off") }) {
+		t.Fatalf("the plan did not say that sign-in goes off: %v", plan)
 	}
 }

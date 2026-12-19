@@ -198,7 +198,7 @@ func sizeText(n int64) string {
 }
 
 func newMigrateStateCmd() *cobra.Command {
-	var replace, emptySettings bool
+	var replace, emptySettings, signInOff bool
 	var agents, deeporg string
 	cmd := &cobra.Command{
 		Use:   "state",
@@ -232,7 +232,8 @@ key as this install.`,
 			if err != nil {
 				return err
 			}
-			copied, err := store.CopyLocal(ctx, "", replace, emptySettings)
+			copied, err := store.CopyLocal(ctx, "", statestore.CopyOptions{Replace: replace, EmptySettings: emptySettings, SignInOff: signInOff,
+				Report: func(line string) { fmt.Fprintln(out, line) }})
 			if err != nil {
 				return err
 			}
@@ -254,6 +255,7 @@ key as this install.`,
 	}
 	cmd.Flags().BoolVar(&replace, "replace", false, "Put the saved settings and files of this install in place of those that the shared stores hold")
 	cmd.Flags().BoolVar(&emptySettings, "replace-empty-settings", false, "With --replace, clear the saved settings of the shared stores when this install has none")
+	cmd.Flags().BoolVar(&signInOff, "allow-sign-in-off", false, "With --replace, turn sign-in off when the shared install has it on and this install has none")
 	cmd.Flags().StringVar(&agents, "agents-folder", webfront.OrgFoldersRoot(), "The agent folder of this install")
 	cmd.Flags().StringVar(&deeporg, "deeporg-folder", webfront.GraphjinFolder(), "The DeepORG folder of this install; empty copies none")
 	return cmd
