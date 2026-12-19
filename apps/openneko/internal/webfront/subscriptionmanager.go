@@ -646,10 +646,14 @@ func (a *API) commitMatch(ctx context.Context, sub liveSubscription, p matchPlan
 }
 
 // commitBotMatch records what a bot noticed and queues its wake. One output
-// wakes a bot once.
+// wakes a bot once, also when two copies of web see it at the same time.
 func (a *API) commitBotMatch(ctx context.Context, tx pgx.Tx, sub liveSubscription, o observationInput) (matchDecision, error) {
 	if a.Jobs == nil {
 		return matchDecision{}, errors.New("the job queue is not ready")
+	}
+	if _, err := tx.Exec(ctx, `select pg_advisory_xact_lock(hashtextextended('bot-match:' || $1 || ':' || coalesce($2, ''), 0))`,
+		sub.ID, o.SourceOutputID); err != nil {
+		return matchDecision{}, err
 	}
 	var seen bool
 	if err := tx.QueryRow(ctx, `select exists (select 1 from observation where subscription_id = $1::uuid and source_output_id = $2::uuid)`,

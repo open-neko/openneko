@@ -108,11 +108,30 @@ func TestBotActsOnAnEvent(t *testing.T) {
 	var observation string
 	t.Run("a match queues one wake", func(t *testing.T) {
 		m := outputMatch{ID: newOut, OrgID: "org", WorkflowRunID: run, Kind: "alert", Title: "Three orders are late", CreatedAt: "2026-12-14T10:00:00Z"}
-		d, err := a.handleOutputMatch(ctx, sub, m)
-		if err != nil || d.Dropped != "" || d.ObservationID == "" {
-			t.Fatalf("first match: %+v %v", d, err)
+		decisions := make(chan matchDecision, 2)
+		var both sync.WaitGroup
+		for range 2 {
+			both.Go(func() {
+				d, err := a.handleOutputMatch(ctx, sub, m)
+				if err != nil {
+					t.Error(err)
+				}
+				decisions <- d
+			})
 		}
-		observation = d.ObservationID
+		both.Wait()
+		close(decisions)
+		for d := range decisions {
+			if d.ObservationID != "" {
+				if observation != "" {
+					t.Fatalf("two copies woke the bot for one output: %s and %s", observation, d.ObservationID)
+				}
+				observation = d.ObservationID
+			}
+		}
+		if observation == "" {
+			t.Fatal("no copy woke the bot")
+		}
 		if d, err := a.handleOutputMatch(ctx, sub, m); err != nil || d.Dropped == "" {
 			t.Fatalf("second match: %+v %v", d, err)
 		}
