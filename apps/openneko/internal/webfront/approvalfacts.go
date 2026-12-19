@@ -220,6 +220,9 @@ func buildApprovalFacts(kind string, payload any, env approvalEnv) approvalFacts
 		if f, ok := changesetFacts(payload); ok {
 			return f
 		}
+		if f, ok := handoffFacts(payload); ok {
+			return f
+		}
 	}
 	f := approvalFacts{Headline: env.label(kind), Lines: []string{}, Flags: []string{}}
 	facts := payload

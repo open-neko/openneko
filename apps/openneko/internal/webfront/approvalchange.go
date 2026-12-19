@@ -345,3 +345,29 @@ func changesetDoneMessage(op *changesetOperation, rows []changesetStoredRow, min
 	before := changesetProjectBeforeImage(rows[0].before, after)
 	return changeDoneSentence(ref, changeDiffs(before, after), changeFormat{units, before, after})
 }
+
+// handoffFacts is the card of a handoff. A person does the task in the
+// other system, and OpenNeko changes nothing and sends nothing.
+func handoffFacts(payload any) (approvalFacts, bool) {
+	kind := plainWords(jsStringOrEmpty(jsGet(payload, "handoff_kind")))
+	draft := asJSObj(jsGet(payload, "draft"))
+	if kind == "" || draft == nil || asJSObj(jsGet(payload, "evidence")) == nil {
+		return approvalFacts{}, false
+	}
+	line := "A person does this task. OpenNeko changes nothing."
+	if ref := factValue(jsStringOrEmpty(jsGet(payload, "entity_ref"))); ref != "" {
+		line = "A person does this task for " + ref + ". OpenNeko changes nothing."
+	}
+	f := approvalFacts{Headline: "Hand off the " + kind, Lines: []string{line}, Flags: []string{}, Plain: true}
+	if n, ok := orderNumber(draft.vals["amount"]); ok {
+		amount := changeValue(draft.vals["amount"])
+		if c := strings.ToUpper(strings.TrimSpace(jsStringOrEmpty(draft.vals["currency"]))); c != "" {
+			amount = changeMoney(n, c)
+		}
+		f.Lines = append(f.Lines, "Amount: "+amount)
+	}
+	if reason := strings.TrimSpace(jsStringOrEmpty(draft.vals["reason"])); reason != "" {
+		f.Lines = append(f.Lines, "Reason: "+factValue(reason))
+	}
+	return f, true
+}

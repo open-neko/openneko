@@ -126,3 +126,17 @@ func TestChangeTimeStaysTrueInAnyZone(t *testing.T) {
 		t.Errorf("change time %q", got)
 	}
 }
+
+func TestHandoffFactsUseBusinessWords(t *testing.T) {
+	payload, err := jsParse([]byte(`{"handoff_kind":"online_refund","entity_ref":"000000077",
+		"draft":{"amount":500,"currency":"aed","reason":"Customer refund request","order_id":77,"customer_email":"a@outside.test"},
+		"evidence":{"total_paid":22170,"customer_email":"a@outside.test"}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := buildApprovalFacts("shop.financial_handoff", payload, approvalEnv{})
+	want := []string{"A person does this task for 000000077. OpenNeko changes nothing.", "Amount: " + changeMoney(500, "AED"), "Reason: Customer refund request"}
+	if f.Headline != "Hand off the online refund" || !f.Plain || len(f.Flags) != 0 || !slices.Equal(f.Lines, want) {
+		t.Errorf("handoff %+v", f)
+	}
+}
