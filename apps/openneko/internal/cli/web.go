@@ -182,8 +182,9 @@ with exit code 0, so its supervisor starts it again.`,
 				return err
 			}
 			demo := webfront.DemoStack()
-			reachable := webReachable(listen, inContainer, os.Getenv(webPublishedAddressEnv), os.Getenv("OPENNEKO_PUBLIC_URL"), os.Getenv("OPENNEKO_APP_URL"), demo) || shared != nil
-			setupKey, err := webfront.CheckSetupKey(reachable, status, strings.TrimSpace(secretenv.Get(webfront.SetupKeyEnv)))
+			byAddress := webReachable(listen, inContainer, os.Getenv(webPublishedAddressEnv), os.Getenv("OPENNEKO_PUBLIC_URL"), os.Getenv("OPENNEKO_APP_URL"), demo)
+			reachable := byAddress || shared != nil
+			setupKey, err := webfront.CheckSetupKey(byAddress, shared != nil, status, strings.TrimSpace(secretenv.Get(webfront.SetupKeyEnv)))
 			if err != nil {
 				return err
 			}

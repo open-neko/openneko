@@ -120,10 +120,11 @@ func SavedLocalSetupKey(dir string) (string, error) {
 // holds sample data only.
 func DemoStack() bool { return os.Getenv("OPENNEKO_STACK_MODE") == "demo" }
 
-// CheckSetupKey refuses to start a web that other computers can reach while
-// sign-in is not on and no good setup key is set. With sign-in on, it
-// ignores the key. It returns the key that web uses.
-func CheckSetupKey(reachable bool, status AuthStatus, key string) (string, error) {
+// CheckSetupKey refuses to start a web that other computers can reach, or
+// that keeps its settings in the shared store, while sign-in is not on and
+// no good setup key is set. With sign-in on, it ignores the key. It returns
+// the key that web uses.
+func CheckSetupKey(reachable, shared bool, status AuthStatus, key string) (string, error) {
 	if status.Live() {
 		if len(key) < SetupKeyMinLength {
 			return "", nil
@@ -133,13 +134,17 @@ func CheckSetupKey(reachable bool, status AuthStatus, key string) (string, error
 	if key != "" && len(key) < SetupKeyMinLength {
 		return "", fmt.Errorf("%s is too short: use at least %d characters", SetupKeyEnv, SetupKeyMinLength)
 	}
-	if reachable && key == "" {
-		if status.Unknown {
-			return "", fmt.Errorf("OpenNeko cannot read its saved settings, so it cannot tell whether sign-in is on, and other computers can reach this install by its address or its public URL; set %s to a key of %d or more characters from your secret store, then start again", SetupKeyEnv, SetupKeyMinLength)
-		}
-		return "", fmt.Errorf("sign-in is off and other computers can reach this install by its address or its public URL, so web needs %s: set it to a key of %d or more characters from your secret store, then start again", SetupKeyEnv, SetupKeyMinLength)
+	if (!reachable && !shared) || key != "" {
+		return key, nil
 	}
-	return key, nil
+	cause := "other computers can reach this install by its address or its public URL"
+	if !reachable {
+		cause = "this install keeps its settings in a shared store"
+	}
+	if status.Unknown {
+		return "", fmt.Errorf("OpenNeko cannot read its saved settings, so it cannot tell whether sign-in is on, and %s; set %s to a key of %d or more characters from your secret store, then start again", cause, SetupKeyEnv, SetupKeyMinLength)
+	}
+	return "", fmt.Errorf("sign-in is off and %s, so web needs %s: set it to a key of %d or more characters from your secret store, then start again", cause, SetupKeyEnv, SetupKeyMinLength)
 }
 
 const (

@@ -138,26 +138,34 @@ func TestReachableURL(t *testing.T) {
 func TestCheckSetupKey(t *testing.T) {
 	off, on, unread := AuthStatus{}, AuthStatus{Provider: []byte(`{"pluginName":"scalekit"}`)}, AuthStatus{Unknown: true}
 	for _, c := range []struct {
-		reachable bool
-		status    AuthStatus
-		key, uses string
-		refused   string
+		reachable, shared bool
+		status            AuthStatus
+		key, uses         string
+		refused, notSaid  string
 	}{
 		{reachable: false, status: off},
 		{reachable: true, status: on},
 		{reachable: true, status: on, key: "q7v9"},
 		{reachable: true, status: on, key: testSetupKey, uses: testSetupKey},
-		{reachable: true, status: off, refused: "sign-in is off"},
+		{reachable: true, status: off, refused: "other computers can reach", notSaid: "shared store"},
 		{reachable: true, status: unread, refused: "cannot read its saved settings"},
 		{reachable: true, status: off, key: "q7v9", refused: "too short"},
 		{reachable: false, status: off, key: "q7v9", refused: "too short"},
 		{reachable: true, status: off, key: testSetupKey, uses: testSetupKey},
+		{shared: true, status: off, refused: "keeps its settings in a shared store", notSaid: "other computers"},
+		{shared: true, status: unread, refused: "keeps its settings in a shared store", notSaid: "other computers"},
+		{shared: true, status: on},
+		{shared: true, status: off, key: testSetupKey, uses: testSetupKey},
+		{reachable: true, shared: true, status: off, refused: "other computers can reach"},
 	} {
-		uses, err := CheckSetupKey(c.reachable, c.status, c.key)
+		uses, err := CheckSetupKey(c.reachable, c.shared, c.status, c.key)
 		if c.refused == "" && (err != nil || uses != c.uses) {
 			t.Errorf("%+v: %q %v", c, uses, err)
 		}
 		if c.refused != "" && (err == nil || !strings.Contains(err.Error(), c.refused)) {
+			t.Errorf("%+v: %v", c, err)
+		}
+		if c.notSaid != "" && err != nil && strings.Contains(err.Error(), c.notSaid) {
 			t.Errorf("%+v: %v", c, err)
 		}
 		if err != nil && c.key != "" && strings.Contains(err.Error(), c.key) {
