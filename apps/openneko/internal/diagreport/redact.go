@@ -106,19 +106,19 @@ func (r *Redactor) Clean(kind Kind, value string) string {
 		s = s[:i]
 	}
 	s = pemBlock.ReplaceAllString(s, "[key]")
+	if kind == Text {
+		for prev := ""; prev != s; {
+			prev = s
+			s = jsonish.ReplaceAllString(s, "[data]")
+		}
+		s = quoted.ReplaceAllString(s, "$1[text]")
+	}
 	s = credURL.ReplaceAllString(s, "[connection address]")
 	s = bearer.ReplaceAllString(s, "$1 [hidden]")
 	s = secretKV.ReplaceAllString(s, "$1$2[hidden]")
 	s = keyShape.ReplaceAllString(s, "[secret]")
 	s = email.ReplaceAllString(s, "[email]")
 	s = homePath.ReplaceAllString(s, "~")
-	if kind == Text {
-		s = quoted.ReplaceAllString(s, "$1[text]")
-		for prev := ""; prev != s; {
-			prev = s
-			s = jsonish.ReplaceAllString(s, "[data]")
-		}
-	}
 	s = anyURL.ReplaceAllStringFunc(s, func(m string) string {
 		parts := anyURL.FindStringSubmatch(m)
 		if loopback(parts[2]) || coded(parts[2]) {
