@@ -1027,7 +1027,11 @@ units:
   each of these items that the record did not hold before, and puts back the
   ones it held. A change that removes the item also clears the ones that the
   record holds. The card names only the item: "Remove the special price of
-  MB01."
+  MB01." A change that sets or clears one of these items, while the record
+  holds a value for the item, counts as the move from the baseline to that
+  value: a new end date for a stored special price of 1 on a price of 7,700
+  moves 7,699, and the `delta` rule sees the same move. A change to these
+  items when the record holds no value for the item counts nothing.
 - A value of a number field matches when it holds the same number, so the
   check after a write accepts the `7000.000000` that a store reads back for
   `7000`. A money field compares by value. Another field compares by its

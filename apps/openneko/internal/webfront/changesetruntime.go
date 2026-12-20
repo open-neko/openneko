@@ -1668,6 +1668,55 @@ func (k keyedLists) settled(before, after any) any {
 	return out
 }
 
+// changesetCapRow is the row that the money limits count for one change.
+func changesetCapRow(op *changesetOperation, before *jsObj, after any) packs.ChangeRow {
+	keyed := changesetKeyedLists(op)
+	b, a := keyed.companions(before, keyed.baseline(before, after), keyed.settled(before, after))
+	return packs.ChangeRow{BeforeImage: b, AfterImage: a}
+}
+
+// companions counts a change to an item that the system sets with a money
+// item, while the record holds a value for that money item and the change
+// leaves it out, as a move of that money item from its baseline to the
+// stored value.
+func (k keyedLists) companions(stored *jsObj, before, after any) (any, any) {
+	bo, ao := asJSObj(before), asJSObj(after)
+	if stored == nil || bo == nil || ao == nil {
+		return before, after
+	}
+	nextBefore, nextAfter := cloneJSObj(bo), cloneJSObj(ao)
+	for _, name := range ao.ordered() {
+		l, keyed := k[name]
+		items, isList := ao.vals[name].([]any)
+		if !keyed || !isList || len(l.list.With) == 0 {
+			continue
+		}
+		held, _ := stored.vals[name].([]any)
+		priorItems, _ := nextBefore.vals[name].([]any)
+		changed := false
+		for _, parent := range slices.Sorted(maps.Keys(l.list.With)) {
+			value := jsGet(l.find(held, parent), l.field)
+			if l.find(items, parent) != nil || emptyValue(value) || !slices.ContainsFunc(l.list.With[parent], func(c string) bool { return l.find(items, c) != nil }) {
+				continue
+			}
+			var from any
+			if field, ok := l.list.Baselines[parent]; ok {
+				if from = stored.vals[field]; from == nil {
+					from = jsGet(l.find(held, field), l.field)
+				}
+			}
+			priorItems = append(slices.DeleteFunc(slices.Clone(priorItems), func(v any) bool { return l.code(v) == parent }), jsObjOf(l.list.Key, parent, l.field, from))
+			items = append(slices.Clone(items), jsObjOf(l.list.Key, parent, l.field, value))
+			changed = true
+		}
+		if changed {
+			nextBefore.set(name, priorItems)
+			nextAfter.set(name, items)
+		}
+	}
+	return nextBefore, nextAfter
+}
+
 func emptyBody(v any) bool {
 	if list, ok := v.([]any); ok {
 		return len(list) == 0
@@ -2368,9 +2417,7 @@ func (a *API) prepareChangeset(ctx context.Context, req *actionRequestRecord, pa
 	}
 	capRows := make([]packs.ChangeRow, len(prepared))
 	for i, row := range prepared {
-		after := changesetExpectedAfterImage(&op, row.input.body)
-		keyed := changesetKeyedLists(&op)
-		capRows[i] = packs.ChangeRow{BeforeImage: keyed.baseline(row.before, after), AfterImage: keyed.settled(row.before, after)}
+		capRows[i] = changesetCapRow(&op, row.before, changesetExpectedAfterImage(&op, row.input.body))
 	}
 	moved, err := changesetExposure(&op, capRows)
 	if err != nil {

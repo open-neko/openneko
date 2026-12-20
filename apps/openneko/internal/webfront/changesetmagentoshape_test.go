@@ -373,3 +373,43 @@ func TestKeyedItemWithoutBaselineCountsItsWholeValue(t *testing.T) {
 		t.Fatalf("the stored record changed: %s", got)
 	}
 }
+
+func TestMovingTheEndDateOfAStoredSpecialPriceCountsTheMoveFromThePrice(t *testing.T) {
+	product := magentoShapeNoSpecialPrice()
+	product["custom_attributes"] = append(product["custom_attributes"].([]any),
+		map[string]any{"attribute_code": "special_price", "value": "1.000000"},
+		map[string]any{"attribute_code": "special_to_date", "value": "2026-01-01 00:00:00"})
+	_, createLarge, _, _ := magentoShapeRig(t, product, 0, false)
+	_, err := createLarge("magento.manage_catalog", `{"operation":"product_update","scope":{"store":"default"},"idempotency_key":"special-end","rows":[{"entity_ref":"MARINA-CRN2001","path":{"sku":"MARINA-CRN2001"},"body":{"product":{"sku":"MARINA-CRN2001","custom_attributes":[{"attribute_code":"special_to_date","value":"2027-12-31 00:00:00"}]}}}]}`)
+	if want := "This change moves " + changeMoney(7699, "AED") + ". One change may move " + changeMoney(5000, "AED") + " at most."; err == nil || !strings.HasPrefix(err.Error(), want) {
+		t.Fatalf("a new end date for a stored special price of 1 on a price of 7,700: %v", err)
+	}
+	product["price"] = 100.0
+	_, create, text, _ := magentoShapeRig(t, product, 0, false)
+	reqID, err := create("magento.manage_catalog", `{"operation":"product_update","scope":{"store":"default"},"idempotency_key":"special-end-small","rows":[{"entity_ref":"MARINA-CRN2001","path":{"sku":"MARINA-CRN2001"},"body":{"product":{"sku":"MARINA-CRN2001","custom_attributes":[{"attribute_code":"special_to_date","value":null}]}}}]}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := text(`select payload->'preview'->>'projected_exposure' || '|' || (payload->'preview'->'escalations')::text from action_request where id = $1::uuid`, reqID); got != `99|["This change moves a price by 99.00%. A change that runs by itself may move a price by 10% at most, so an administrator must approve it."]` {
+		t.Fatalf("preview of a cleared end date: %s", got)
+	}
+}
+
+func TestCompanionChangeWithoutAStoredMoneyItemCountsNothing(t *testing.T) {
+	op := &changesetOperation{Units: map[string]changesetUnit{"value": {Unit: "money", In: []changesetMoneyList{
+		{List: "custom_attributes", Key: "attribute_code", Codes: []string{"special_price"}, Baselines: map[string]string{"special_price": "price"},
+			With: map[string][]string{"special_price": {"special_from_date", "special_to_date"}}},
+	}}}}
+	before, _ := jsParse([]byte(`{"sku":"MB01","price":"34.00","custom_attributes":[{"attribute_code":"special_to_date","value":"2026-01-01"}]}`))
+	after, _ := jsParse([]byte(`{"sku":"MB01","custom_attributes":[{"attribute_code":"special_to_date","value":null}]}`))
+	if got, err := changesetExposure(op, []packs.ChangeRow{changesetCapRow(op, asJSObj(before), after)}); err != nil || got != 0 {
+		t.Fatalf("moved %v %v, want 0", got, err)
+	}
+	stored, _ := jsParse([]byte(`{"sku":"MB01","price":"34.00","custom_attributes":[{"attribute_code":"special_price","value":"30"}]}`))
+	if got, err := changesetExposure(op, []packs.ChangeRow{changesetCapRow(op, asJSObj(stored), after)}); err != nil || got != 4 {
+		t.Fatalf("moved %v %v, want 4", got, err)
+	}
+	if got := jsStringify(after, false); strings.Contains(got, "special_price") {
+		t.Fatalf("the body changed: %s", got)
+	}
+}
