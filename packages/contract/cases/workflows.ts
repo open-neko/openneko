@@ -151,6 +151,14 @@ export const workflowCases: Case[] = [
     request: (c) => ({ params: { actionRequestId: c.ids.adminActionRequestId }, body: { decision: "approve" } }),
   },
   {
+    op: "POST /action-requests/{actionRequestId}/recheck", name: "refuses a member's check of a change", as: "member", status: 403,
+    request: (c) => ({ params: { actionRequestId: c.ids.memberActionRequestId } }),
+  },
+  {
+    op: "POST /action-requests/{actionRequestId}/recheck", name: "refuses a check of a request with no change", status: 409,
+    request: (c) => ({ params: { actionRequestId: c.ids.adminActionRequestId } }),
+  },
+  {
     op: "GET /approvals", name: "lists the member's pending approvals", as: "member", status: 200,
     check: (r, c) => expect((body(r).actions as { id: string }[]).map((a) => a.id)).toEqual([c.ids.memberActionRequestId]),
   },

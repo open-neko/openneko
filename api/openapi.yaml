@@ -744,6 +744,73 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /action-requests/{actionRequestId}/recheck:
+    post:
+      operationId: postActionRequestsByActionRequestIdRecheck
+      tags:
+      - action-requests
+      summary: Read the records of a change that needs checking again
+      description: An applied result when every record now shows the change. Otherwise the reason in plain words.
+      x-access: admin
+      security:
+      - session: []
+      - deviceToken: []
+      parameters:
+      - name: actionRequestId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The status of the change after the check, with a plain message
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - status
+                - message
+                additionalProperties: false
+                properties:
+                  status:
+                    type: string
+                    enum:
+                    - applied
+                    - partially_applied
+                    - reconcile_required
+                  message:
+                    type: string
+        '400':
+          description: OpenNeko could not read the records again
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: The session or device token is not valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The person is not an administrator
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: The action request is not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: The change does not need a check
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /admin/change-password:
     get:
       operationId: getAdminChangePassword

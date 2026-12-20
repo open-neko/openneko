@@ -35,6 +35,12 @@ func magentoShapeRig(t *testing.T, product map[string]any, earlierToday float64,
 
 func magentoShopRig(t *testing.T, shop *fakeMagento, earlierToday float64, noClear bool) (*API, func(kind, payload string) (string, error), func(q string, args ...any) string, func(id string)) {
 	t.Helper()
+	f, create, text, approve := magentoShopFront(t, shop, earlierToday, noClear)
+	return f.API, create, text, approve
+}
+
+func magentoShopFront(t *testing.T, shop *fakeMagento, earlierToday float64, noClear bool) (*Front, func(kind, payload string) (string, error), func(q string, args ...any) string, func(id string)) {
+	t.Helper()
 	packsDir, err := filepath.Abs(filepath.Join("..", "..", "..", "..", "packs"))
 	if err != nil {
 		t.Fatal(err)
@@ -90,7 +96,7 @@ func magentoShopRig(t *testing.T, shop *fakeMagento, earlierToday float64, noCle
 	approve := func(id string) {
 		seed(t, db, `update action_request set status = 'approved', approved_by_user_id = 'admin', approved_at = now() where id = $1::uuid`, id)
 	}
-	return a, create, text, approve
+	return f, create, text, approve
 }
 
 func TestMagentoProductPriceChangeCountsOnlyTheDifference(t *testing.T) {

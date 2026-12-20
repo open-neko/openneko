@@ -40,6 +40,7 @@ func decimalStoreMerge(keepZero bool) func(stored, sent any) any {
 const removeSpecialPriceAsSent = `{"operation":"product_update","scope":{"store":"default"},"idempotency_key":"remove-special-price-MARINA-CRN2001","rows":[{"entity_ref":"MARINA-CRN2001","path":{"sku":"MARINA-CRN2001"},"body":{"product":{"sku":"MARINA-CRN2001","custom_attributes":[{"value":"","attribute_code":"special_price"},{"value":"","attribute_code":"special_from_date"}]}}}]}`
 
 type removalRig struct {
+	f                *Front
 	a                *API
 	shop             *fakeMagento
 	create           func(kind, payload string) (string, error)
@@ -51,7 +52,8 @@ type removalRig struct {
 func removeRealSpecialPrice(t *testing.T, keepZero bool) removalRig {
 	t.Helper()
 	shop := &fakeMagento{products: map[string]map[string]any{"MARINA-CRN2001": realStoreProduct()}, merge: decimalStoreMerge(keepZero)}
-	a, create, text, approve := magentoShopRig(t, shop, 0, false)
+	f, create, text, approve := magentoShopFront(t, shop, 0, false)
+	a := f.API
 	setRealSpecialPrice(t, a, create, text, approve)
 	reqID, err := create("magento.manage_catalog", removeSpecialPriceAsSent)
 	if err != nil {
@@ -61,7 +63,7 @@ func removeRealSpecialPrice(t *testing.T, keepZero bool) removalRig {
 	if err := a.ActionExecute(context.Background(), "org", reqID); err != nil {
 		t.Fatalf("run: %v", err)
 	}
-	return removalRig{a: a, shop: shop, create: create, text: text, approve: approve, request: reqID,
+	return removalRig{f: f, a: a, shop: shop, create: create, text: text, approve: approve, request: reqID,
 		changes: text(`select payload->>'changeset_id' from action_request where id = $1::uuid`, reqID)}
 }
 

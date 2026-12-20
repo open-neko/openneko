@@ -11,6 +11,7 @@ import { createApprovalPasskeyAssertion, sendApproval, type PasskeyAssertionPayl
 import { ToolDetail } from "./work-tool-detail";
 import type { ApprovalItem, ToolItem } from "./work-types";
 import { onChange } from "@/lib/person-events";
+import { useSession } from "@/lib/session-client";
 import { API_ACTION_KIND, splitActionError } from "@/lib/action-outcome";
 
 type ActionRequestSnapshot = {
@@ -106,6 +107,10 @@ export function ActionApprovalRow({
     useState<ApprovalItem["result"]>(null);
   const [localFacts, setLocalFacts] = useState<ApprovalItem["facts"]>(null);
   const [payload, setPayload] = useState<unknown>(undefined);
+  const [checking, setChecking] = useState(false);
+  const [checkedResult, setCheckedResult] = useState<ApprovalItem["result"]>(null);
+  const [checkMessage, setCheckMessage] = useState<string | null>(null);
+  const session = useSession();
 
   useEffect(() => {
     if (approval.result) return;
@@ -139,7 +144,7 @@ export function ActionApprovalRow({
   const headline = facts?.headline ?? approvalActionLabel(approval.actionKind);
   const agentText = approval.intent ?? approval.summary;
   const plain = approval.actionKind === API_ACTION_KIND || facts?.plain === true;
-  const effectiveResult = approval.result ?? localResult;
+  const effectiveResult = checkedResult ?? approval.result ?? localResult;
   const pending =
     approval.decision === "pending_approval" &&
     !effectiveResult &&
@@ -185,7 +190,7 @@ export function ActionApprovalRow({
       : partlyApplied
     ? "Some changes were applied. Review the action details before retrying."
     : needsReconciliation
-      ? "The outcome is uncertain. Review the action details before retrying."
+      ? (checkMessage ?? (typeof resultMessage === "string" && resultMessage ? resultMessage : "The outcome is uncertain. Review the action details before retrying."))
       : failed
         ? (splitActionError(effectiveResult?.error).message || "The action failed.")
         : rejected
@@ -199,6 +204,34 @@ export function ActionApprovalRow({
     tool.end?.error !== undefined;
 
   const { reload: reloadBots } = useBots();
+  const canCheck = needsReconciliation && session?.role === "admin";
+
+  async function checkAgain() {
+    setChecking(true);
+    setLocalError(null);
+    try {
+      const res = await fetch(`/api/v1/action-requests/${approval.actionRequestId}/recheck`, { method: "POST" });
+      const body = (await res.json().catch(() => ({}))) as { status?: string; message?: string; error?: string };
+      if (!res.ok) {
+        setLocalError(body.error ?? "OpenNeko could not check the change. Try again.");
+        return;
+      }
+      if (body.status === "applied" && effectiveResult) {
+        setCheckedResult({
+          ...effectiveResult,
+          status: "succeeded",
+          outcome: { ...effectiveResult.outcome, result: { ...(effectiveResult.outcome?.result ?? {}), message: body.message ?? "" } },
+        });
+        setCheckMessage(null);
+        return;
+      }
+      setCheckMessage(body.message ?? null);
+    } catch (e) {
+      setLocalError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setChecking(false);
+    }
+  }
 
   async function decide(decision: "approve" | "reject", withPasskey = false) {
     if (!runId) {
@@ -316,6 +349,13 @@ export function ActionApprovalRow({
               onClick={() => setRejectMode(true)}
             >
               Reject
+            </Button>
+          </span>
+        ) : null}
+        {canCheck ? (
+          <span className="work-action-row-actions">
+            <Button size="sm" variant="secondary" disabled={checking} onClick={() => void checkAgain()}>
+              {checking ? "Checking…" : "Check again"}
             </Button>
           </span>
         ) : null}

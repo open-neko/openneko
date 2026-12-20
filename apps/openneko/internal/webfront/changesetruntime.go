@@ -2978,7 +2978,7 @@ func (a *API) executeChangeset(ctx context.Context, req *actionRequestRecord) (*
 	}
 
 	applied, failed, reconcileRequired := 0, 0, 0
-	firstRowError := ""
+	firstRowError, unconfirmed := "", ""
 	var terminal []*jsObj
 	if async != nil {
 		terminal = async.operations(asyncStatus)
@@ -3066,7 +3066,11 @@ func (a *API) executeChangeset(ctx context.Context, req *actionRequestRecord) (*
 			}
 			rowStatus, rowError := "applied", any(nil)
 			if !confirmed {
-				rowStatus, rowError = "reconcile_required", changesetUnconfirmed(op, changesetSystem(def, rt), row.entityRef, changesetUnits(op, pack.inputs), reconciled, expected)
+				reason := changesetUnconfirmed(op, changesetSystem(def, rt), row.entityRef, changesetUnits(op, pack.inputs), reconciled, expected)
+				rowStatus, rowError = "reconcile_required", reason
+				if unconfirmed == "" {
+					unconfirmed = reason
+				}
 			}
 			if err := a.setChangesetRow(ctx, row.id, `status = $2, external_ref = $3, reconciled_image = $4::jsonb, error = $5, finished_at = now()`,
 				rowStatus, nullableStringPtr(&externalRef), jsonbArg(reconciled), rowError); err != nil {
@@ -3170,6 +3174,8 @@ func (a *API) executeChangeset(ctx context.Context, req *actionRequestRecord) (*
 			result.set("undo", "Ask to undo this change with the undo action of the pack and this changeset_id.")
 		}
 		result.set("message", message)
+	} else if unconfirmed != "" {
+		result.set("message", unconfirmed)
 	}
 	return &actionExecutionOutcome{
 		Status:             outcomeStatus,
