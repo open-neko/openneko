@@ -971,6 +971,7 @@ units:
         codes: [special_price, cost]
         labels: { special_price: special price, cost: cost }
         clear: empty
+        baselines: { special_price: price }
       - { list: tier_prices }
   ```
 
@@ -986,6 +987,14 @@ units:
   special price of MB01." Without `clear`, OpenNeko cannot undo an added item.
   The change card says so before approval, and an undo becomes a task for a
   person that names the item.
+- `baselines` is optional and needs `key`. It names, by code, another money
+  field of the same record, or another code of the list, that stands in when
+  the record holds no value for the item. A new special price of 7,000 on a
+  price of 7,700 then moves 700, not 7,000. The exposure, the daily limit and
+  the `delta` rule count from the baseline. The card still says "from no
+  special price to €7,000.00", and an undo counts nothing. Declare a baseline
+  only when the item replaces that field, as a special price replaces the
+  price. Without a baseline, the whole value of a new item counts.
 - An operation with a money unit must list `bodyFields`: the fields that its
   body may hold, under `bodyKey` when the operation has one. Beside `bodyKey`,
   the body holds no field. OpenNeko refuses a body with any other field, so no
@@ -2190,7 +2199,8 @@ common errors.
 | `currencyInput must name a declared input` | A money unit names an unknown input | Declare the input, or fix the key |
 | `moves money, so it must list its bodyFields` | An operation with a money unit has no `bodyFields` | List the fields that the body may hold |
 | `give key and codes together` | An `in` item has `key` without `codes`, or the reverse | Give both, or neither |
-| `labels and clear need a key` | An `in` item has `labels` or `clear` without `key` | Add `key` and `codes`, or remove `labels` and `clear` |
+| `labels, clear and baselines need a key` | An `in` item has `labels`, `clear` or `baselines` without `key` | Add `key` and `codes`, or remove them |
+| `baselines.<code> must pair a listed code with another money field or code` | A baseline names a code outside `codes`, or a field that is not money | Name a listed code and a money field of the same record |
 | `capRules[n].cap must name a declared cap` | A cap rule names an unknown cap | Add the cap to `caps` |
 | `caps the percent field <field> and needs a block at 90 or less` | A `ceiling` rule on a field of unit `percent` has no `block`, or its block is above 90 | Add `block: {atLeast: 90, message: …}` or a lower value |
 | `must be plain text without markup, links or templates` | A page text holds `<`, `>`, `://` or `{{ }}` | Write plain words |

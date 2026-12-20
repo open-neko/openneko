@@ -1492,6 +1492,65 @@ func (k opKeyedList) cleared(v any) bool {
 	return ok && emptyValue(v)
 }
 
+// baseline is before with each keyed item that the change sets and before
+// does not hold filled in from its declared baseline field, so that the money
+// limits count the move from the baseline. Before itself stays as it was.
+func (k keyedLists) baseline(before, after any) any {
+	if list, ok := after.([]any); ok {
+		prior, isList := before.([]any)
+		if !isList {
+			return before
+		}
+		out := slices.Clone(prior)
+		for i := range min(len(prior), len(list)) {
+			out[i] = k.baseline(prior[i], list[i])
+		}
+		return out
+	}
+	bo, ao := asJSObj(before), asJSObj(after)
+	if bo == nil || ao == nil {
+		return before
+	}
+	out := emptyJSObj()
+	for _, name := range bo.ordered() {
+		out.set(name, bo.vals[name])
+	}
+	for _, name := range ao.ordered() {
+		prior, had := bo.vals[name]
+		l, keyed := k[name]
+		items, isList := ao.vals[name].([]any)
+		if !keyed || !isList || len(l.list.Baselines) == 0 {
+			if had {
+				out.set(name, k.baseline(prior, ao.vals[name]))
+			}
+			continue
+		}
+		stored, _ := prior.([]any)
+		filled := slices.Clone(stored)
+		for _, item := range items {
+			code := l.code(item)
+			from, declared := l.list.Baselines[code]
+			if !declared {
+				continue
+			}
+			if was := l.find(stored, code); was != nil && !emptyValue(jsGet(was, l.field)) {
+				continue
+			}
+			value := bo.vals[from]
+			if value == nil {
+				value = jsGet(l.find(stored, from), l.field)
+			}
+			if emptyValue(value) {
+				continue
+			}
+			filled = slices.DeleteFunc(filled, func(v any) bool { return l.code(v) == code })
+			filled = append(filled, jsObjOf(l.list.Key, code, l.field, value))
+		}
+		out.set(name, filled)
+	}
+	return out
+}
+
 // restore sets each keyed list of projected to the items that the change
 // set, as before held them. It returns the labels of the items that before
 // did not hold and that no clear form can remove.
@@ -2023,7 +2082,8 @@ func (a *API) prepareChangeset(ctx context.Context, req *actionRequestRecord, pa
 	}
 	capRows := make([]packs.ChangeRow, len(prepared))
 	for i, row := range prepared {
-		capRows[i] = packs.ChangeRow{BeforeImage: row.before, AfterImage: changesetExpectedAfterImage(&op, row.input.body)}
+		after := changesetExpectedAfterImage(&op, row.input.body)
+		capRows[i] = packs.ChangeRow{BeforeImage: changesetKeyedLists(&op).baseline(row.before, after), AfterImage: after}
 	}
 	moved, err := changesetExposure(&op, capRows)
 	if err != nil {

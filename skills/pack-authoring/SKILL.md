@@ -186,7 +186,10 @@ These mistakes pass a quick read and fail in use.
   needs `in: [{list, key, codes}]` on the field that holds the amount. Add
   `labels` (code to words) so that the approval card names each item, such as
   "special price". Add `clear: null` or `clear: empty`, the form that removes
-  an item's value, so that an undo can remove an item that a change added.
+  an item's value, so that an undo can remove an item that a change added. Add
+  `baselines` (code to field), such as `{special_price: price}`, when a new
+  item replaces another money field. The limits then count only the
+  difference, not the whole new value.
 - **A private address typed by the admin.** Core reaches a private or
   loopback address only when one input gives the whole scheme and host of
   `base_url`, the input has no default, no values and no discovery, no probe

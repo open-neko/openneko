@@ -3,7 +3,7 @@ kind: SolutionPack
 metadata:
   id: magento
   name: Magento
-  version: 0.4.8
+  version: 0.4.9
   publisher: openneko
   category: commerce
 

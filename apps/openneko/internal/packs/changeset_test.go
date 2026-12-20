@@ -202,7 +202,9 @@ func TestMoneyFieldNamesADeclaredCurrencyInput(t *testing.T) {
 		{"price: { unit: money,", "price: { unit: euro,", ".units.price.unit: expected one of money, percent, count"},
 		{"      units: *tierPrice\n      bodyFields: *prices\n", "      units: *tierPrice\n", "operations.tier_prices_delete moves money, so it must list its bodyFields"},
 		{"              codes: [price, special_price, cost, msrp]\n", "", "give key and codes together"},
-		{"              key: attribute_code\n              codes: [price, special_price, cost, msrp]\n", "", "labels and clear need a key"},
+		{"              key: attribute_code\n              codes: [price, special_price, cost, msrp]\n", "", "labels, clear and baselines need a key"},
+		{"baselines: { special_price: price }", "baselines: { special_price: weight }", "baselines.special_price must pair a listed code with another money field or code"},
+		{"baselines: { special_price: price }", "baselines: { gift_wrap: price }", "baselines.gift_wrap must pair a listed code with another money field or code"},
 		{"noMoney: &productNoMoney [extension_attributes.stock_item,", "noMoney: &productNoMoney [price, extension_attributes.stock_item,", "the field price is in units and in noMoney"},
 		{"noMoney: &productNoMoney [extension_attributes.stock_item,", "noMoney: &productNoMoney [extension_attributes.price, extension_attributes.stock_item,", "the field extension_attributes.price is in units and in noMoney"},
 	} {

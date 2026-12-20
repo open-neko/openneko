@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/open-neko/neko/apps/openneko/internal/packs"
 	"github.com/open-neko/neko/apps/openneko/internal/secrets"
 )
 
@@ -235,5 +236,80 @@ func TestMagentoPriceChangeOverTheCeilingCountsTheDifference(t *testing.T) {
 	_, err := create("magento.manage_catalog", `{"operation":"product_update","scope":{"store":"default"},"idempotency_key":"price-marina-big","rows":[{"entity_ref":"MARINA-CRN2001","path":{"sku":"MARINA-CRN2001"},"body":{"product":{"sku":"MARINA-CRN2001","price":1600}}}]}`)
 	if err == nil || err.Error() != "Magento caps rejected the change: Projected exposure "+changeMoney(6100, "AED")+" exceeds the "+changeMoney(5000, "AED")+" ceiling" {
 		t.Fatalf("a price change of 6,100: %v", err)
+	}
+}
+
+func magentoShapeNoSpecialPrice() map[string]any {
+	return map[string]any{
+		"sku":   "MARINA-CRN2001",
+		"price": 7700.0,
+		"custom_attributes": []any{
+			map[string]any{"attribute_code": "image", "value": "/M/A/MARINA-CRN2001.jpg"},
+			map[string]any{"attribute_code": "tax_class_id", "value": "2"},
+		},
+	}
+}
+
+func magentoSpecialPrice(key, value string) string {
+	return `{"operation":"product_update","scope":{"store":"default"},"idempotency_key":"` + key + `","rows":[{"entity_ref":"MARINA-CRN2001","path":{"sku":"MARINA-CRN2001"},"body":{"product":{"sku":"MARINA-CRN2001","custom_attributes":[{"attribute_code":"special_price","value":"` + value + `"}]}}}]}`
+}
+
+func TestNewSpecialPriceCountsTheMoveFromThePrice(t *testing.T) {
+	a, create, text, approve := magentoShapeRig(t, magentoShapeNoSpecialPrice(), 0, false)
+	ctx := context.Background()
+	reqID, err := create("magento.manage_catalog", magentoSpecialPrice("special-7000", "7000"))
+	if err != nil {
+		t.Fatalf("a new special price of 7,000 on a price of 7,700: %v", err)
+	}
+	changeset := text(`select payload->>'changeset_id' from action_request where id = $1::uuid`, reqID)
+	if got := text(`select projected_exposure::float8::text from action_changeset where id = $1::uuid`, changeset); got != "700" {
+		t.Fatalf("recorded change: %s, want 700", got)
+	}
+	if got := text(`select payload->'preview'->>'projected_exposure' || '|' || (payload->'preview'->'escalations')::text from action_request where id = $1::uuid`, reqID); got != "700|[]" {
+		t.Fatalf("preview: %s", got)
+	}
+	if got := magentoShapeCard(t, a, text, reqID); !slices.Equal(got, []string{"Change the special price of MARINA-CRN2001 from no special price to AED\u00a07,000.00."}) {
+		t.Fatalf("change card: %q", got)
+	}
+	approve(reqID)
+	if err := a.ActionExecute(ctx, "org", reqID); err != nil {
+		t.Fatalf("run-time check: %v", err)
+	}
+	undoID, err := create("magento.undo_changeset", `{"changeset_id":"`+changeset+`","idempotency_key":"undo-special-7000"}`)
+	if err != nil {
+		t.Fatalf("undo: %v", err)
+	}
+	inverse := text(`select payload->>'changeset_id' from action_request where id = $1::uuid`, undoID)
+	if got := text(`select coalesce(projected_exposure::text, 'none') from action_changeset where id = $1::uuid`, inverse); got != "none" {
+		t.Fatalf("the undo counts %s", got)
+	}
+	if got := text(`select sum(projected_exposure)::float8::text from action_changeset where org_id = 'org'`); got != "700" {
+		t.Fatalf("day sum: %s", got)
+	}
+}
+
+func TestNewSpecialPriceFarBelowThePriceNeedsAPerson(t *testing.T) {
+	_, create, text, _ := magentoShapeRig(t, magentoShapeNoSpecialPrice(), 0, false)
+	reqID, err := create("magento.manage_catalog", magentoSpecialPrice("special-6000", "6000"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := text(`select payload->'preview'->>'projected_exposure' || '|' || jsonb_array_length(payload->'preview'->'escalations') from action_request where id = $1::uuid`, reqID); got != "1700|1" {
+		t.Fatalf("preview: %s", got)
+	}
+}
+
+func TestKeyedItemWithoutBaselineCountsItsWholeValue(t *testing.T) {
+	op := &changesetOperation{Units: map[string]changesetUnit{"value": {Unit: "money", In: []changesetMoneyList{
+		{List: "custom_attributes", Key: "attribute_code", Codes: []string{"special_price", "cost"}, Baselines: map[string]string{"special_price": "price"}},
+	}}}}
+	before, _ := jsParse([]byte(`{"sku":"MB01","price":"34.00","custom_attributes":[{"attribute_code":"image","value":"x"}]}`))
+	after, _ := jsParse([]byte(`{"sku":"MB01","custom_attributes":[{"attribute_code":"special_price","value":"30"},{"attribute_code":"cost","value":"12"}]}`))
+	rows := []packs.ChangeRow{{BeforeImage: changesetKeyedLists(op).baseline(before, after), AfterImage: after}}
+	if got, err := changesetExposure(op, rows); err != nil || got != 16 {
+		t.Fatalf("moved %v %v, want 16: special price from 34 to 30 and a new cost of 12", got, err)
+	}
+	if got := jsStringify(before, false); strings.Contains(got, "special_price") {
+		t.Fatalf("the stored record changed: %s", got)
 	}
 }

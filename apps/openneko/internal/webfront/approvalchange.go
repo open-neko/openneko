@@ -33,12 +33,15 @@ type changesetUnit struct {
 
 // changesetMoneyList names a list whose items carry money in the unit's
 // field. With Key, only an item whose Key field is one of Codes does.
+// Baselines names, by code, the money field of the same record that stands
+// in for an item that the record does not hold.
 type changesetMoneyList struct {
-	List   string            `json:"list"`
-	Key    string            `json:"key"`
-	Codes  []string          `json:"codes"`
-	Labels map[string]string `json:"labels"`
-	Clear  string            `json:"clear"`
+	List      string            `json:"list"`
+	Key       string            `json:"key"`
+	Codes     []string          `json:"codes"`
+	Labels    map[string]string `json:"labels"`
+	Clear     string            `json:"clear"`
+	Baselines map[string]string `json:"baselines"`
 }
 
 // changesetUnits is the preview form of the units of an operation, with the

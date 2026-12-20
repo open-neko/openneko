@@ -362,8 +362,17 @@ func validateUnitInputs(artifacts []Artifact, m *Manifest) error {
 						return fmt.Errorf("action artifact %s: operations.%s.units.%s.in: give key and codes together", a.Path, name, field)
 					}
 					labels, _ := entry["labels"].(map[string]any)
-					if (len(labels) > 0 || entry["clear"] != nil) && entry["key"] == nil {
-						return fmt.Errorf("action artifact %s: operations.%s.units.%s.in: labels and clear need a key", a.Path, name, field)
+					baselines, _ := entry["baselines"].(map[string]any)
+					if (len(labels) > 0 || entry["clear"] != nil || len(baselines) > 0) && entry["key"] == nil {
+						return fmt.Errorf("action artifact %s: operations.%s.units.%s.in: labels, clear and baselines need a key", a.Path, name, field)
+					}
+					codes, _ := entry["codes"].([]any)
+					for _, code := range slices.Sorted(maps.Keys(baselines)) {
+						from, _ := baselines[code].(string)
+						target, _ := units[from].(map[string]any)
+						if !slices.Contains(codes, any(code)) || from == code || (target["unit"] != "money" && !slices.Contains(codes, any(from))) {
+							return fmt.Errorf("action artifact %s: operations.%s.units.%s.in: baselines.%s must pair a listed code with another money field or code", a.Path, name, field, code)
+						}
 					}
 				}
 			}
