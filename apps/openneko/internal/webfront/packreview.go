@@ -15,6 +15,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -803,10 +804,58 @@ func (a *API) packUnreachable(ctx context.Context, orgID, packID string) (string
 	if !ok {
 		return "", false
 	}
-	if a.packSourceAnswers(ctx, orgID, o) {
-		return "", jsStr(jsGet(o.vals["source"], "graphqlUrl")) != ""
+	key := orgID + "\x00" + packID
+	if text, answered, ok := a.packChecks.get(key); ok {
+		return text, answered
 	}
-	return packUnreachableText(bundle), false
+	checkCtx, cancel := context.WithTimeout(ctx, packCheckLimit)
+	defer cancel()
+	text, answered := packUnreachableText(bundle), false
+	if a.packSourceAnswers(checkCtx, orgID, o) {
+		text, answered = "", jsStr(jsGet(o.vals["source"], "graphqlUrl")) != ""
+	}
+	a.packChecks.put(key, text, answered)
+	return text, answered
+}
+
+const (
+	packCheckLimit = 3 * time.Second
+	packCheckKeep  = 5 * time.Second
+)
+
+type packReach struct {
+	text     string
+	answered bool
+	at       time.Time
+}
+
+type packCheckCache struct {
+	mu     sync.Mutex
+	checks map[string]packReach
+}
+
+func (c *packCheckCache) get(key string) (string, bool, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	check, ok := c.checks[key]
+	if !ok || time.Since(check.at) > packCheckKeep {
+		return "", false, false
+	}
+	return check.text, check.answered, true
+}
+
+func (c *packCheckCache) put(key, text string, answered bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.checks == nil {
+		c.checks = map[string]packReach{}
+	}
+	for k, check := range c.checks {
+		if time.Since(check.at) > packCheckKeep {
+			delete(c.checks, k)
+		}
+	}
+	c.checks[key] = packReach{text: text, answered: answered, at: time.Now()}
 }
 
 func (a *API) graphjinAnswers(ctx context.Context, orgID, url string) bool {

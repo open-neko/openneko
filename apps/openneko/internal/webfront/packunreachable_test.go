@@ -2,8 +2,13 @@ package webfront
 
 import (
 	"context"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/open-neko/neko/apps/openneko/internal/packs"
 	"github.com/open-neko/neko/apps/openneko/internal/secrets"
@@ -54,6 +59,7 @@ func TestPackStatusSaysAtOnceWhenTheLoginOfItsSourceFails(t *testing.T) {
 	x.gj.mu.Lock()
 	x.gj.loginDown = true
 	x.gj.mu.Unlock()
+	forgetPackChecks(x.f.API)
 	if got := status()["sourceUnreachable"]; got != "OpenNeko cannot connect to the Slack data connection. Check the login in the pack settings." {
 		t.Fatalf("a source whose login fails: %v", got)
 	}
@@ -63,6 +69,46 @@ func TestPackStatusSaysAtOnceWhenTheLoginOfItsSourceFails(t *testing.T) {
 	}
 	if got := jsStringOrEmpty(review.vals["sourceUnreachable"]); got != "OpenNeko cannot connect to the Slack data connection. Check the login in the pack settings." {
 		t.Fatalf("review message: %q", got)
+	}
+}
+
+func forgetPackChecks(a *API) {
+	a.packChecks.mu.Lock()
+	a.packChecks.checks = nil
+	a.packChecks.mu.Unlock()
+}
+
+func TestPackStatusWaitsAShortTimeAndKeepsTheAnswer(t *testing.T) {
+	x := newUninstallFixture(t)
+	var calls atomic.Int32
+	slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		_, _ = io.ReadAll(r.Body)
+		select {
+		case <-r.Context().Done():
+		case <-time.After(15 * time.Second):
+		}
+	}))
+	t.Cleanup(slow.Close)
+	seed(t, x.f.API.DB, `update data_source set graphql_url = $1 where org_id = 'org'`, slow.URL)
+	seed(t, x.f.API.DB, `update pack_install set config = jsonb_set(config, '{_runtime,source,graphqlUrl}', to_jsonb($1::text)) where id = $2`, slow.URL, x.install)
+	status := func() (map[string]any, time.Duration) {
+		t.Helper()
+		start := time.Now()
+		w := call(x.f, "GET", "/api/v1/admin/packs/slack/status", "", x.admin)
+		if w.Code != 200 {
+			t.Fatalf("status: %d %s", w.Code, w.Body.String())
+		}
+		return decode(t, w), time.Since(start)
+	}
+	got, took := status()
+	if got["sourceUnreachable"] == nil || took > 5*time.Second {
+		t.Fatalf("first status took %v: %v", took, got)
+	}
+	before := calls.Load()
+	got, took = status()
+	if got["sourceUnreachable"] == nil || took > time.Second || calls.Load() != before {
+		t.Fatalf("second status took %v with %d new calls: %v", took, calls.Load()-before, got)
 	}
 }
 
@@ -101,6 +147,7 @@ func TestPackStatusShowsOneCurrentReason(t *testing.T) {
 	x.gj.mu.Lock()
 	x.gj.loginDown = false
 	x.gj.mu.Unlock()
+	forgetPackChecks(x.f.API)
 	if got := status(); got["lastError"] != nil || got["sourceUnreachable"] != nil {
 		t.Fatalf("a source that answers again: %v", got)
 	}

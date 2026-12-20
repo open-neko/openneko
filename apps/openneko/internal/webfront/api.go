@@ -102,6 +102,7 @@ type API struct {
 
 	packDoorOnce    sync.Once
 	packDoorHandler http.Handler
+	packChecks      packCheckCache
 
 	hookWaiters atomic.Int64
 	runs        runRegistry
