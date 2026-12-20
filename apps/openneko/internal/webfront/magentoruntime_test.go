@@ -319,7 +319,7 @@ func mergeStoreAttributes(stored, sent any) any {
 	for _, s := range sent.([]any) {
 		item := s.(map[string]any)
 		out = slices.DeleteFunc(out, func(o any) bool { return o.(map[string]any)["attribute_code"] == item["attribute_code"] })
-		if item["value"] != "" {
+		if item["value"] != "" && item["value"] != nil {
 			out = append(out, item)
 		}
 	}

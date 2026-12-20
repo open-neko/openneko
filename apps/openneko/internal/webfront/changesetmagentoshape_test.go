@@ -194,7 +194,7 @@ func TestUndoRemovesAStoreAttributeThatTheChangeAdded(t *testing.T) {
 		t.Fatalf("undo: %v", err)
 	}
 	inverse := text(`select payload->>'changeset_id' from action_request where id = $1::uuid`, undoID)
-	if got := text(`select (r.after_image->'product'->'custom_attributes')::text from action_changeset_row r where r.changeset_id = $1::uuid`, inverse); got != `[{"value": "", "attribute_code": "special_price"}]` {
+	if got := text(`select (r.after_image->'product'->'custom_attributes')::text from action_changeset_row r where r.changeset_id = $1::uuid`, inverse); got != `[{"value": null, "attribute_code": "special_price"}]` {
 		t.Fatalf("undo body: %s", got)
 	}
 	if got := magentoShapeCard(t, a, text, undoID); !slices.Equal(got, []string{"Remove the special price of MARINA-CRN2001."}) {
