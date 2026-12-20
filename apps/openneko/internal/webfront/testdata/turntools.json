@@ -8118,7 +8118,7 @@
     "content": [
      {
       "type": "text",
-      "text": "{\"ok\":true,\"decision\":\"pending_approval\",\"action_request_id\":\"99999999-9999-4999-8999-999999999999\",\"policy\":\"external_default\",\"intent\":\"Reindex the catalog so prices show\",\"note\":\"Tell the user in one sentence that you prepared this change for their approval, such as \\\"I prepared this change for your approval.\\\" Name the change in business words. Then end your turn. The user decides in a later turn.\"}"
+      "text": "{\"ok\":true,\"decision\":\"pending_approval\",\"action_request_id\":\"99999999-9999-4999-8999-999999999999\",\"policy\":\"external_default\",\"intent\":\"Reindex the catalog so prices show\",\"note\":\"Tell the user that the change waits for their decision on the card, for example \\\"I prepared this change. Approve or reject it on the card.\\\" Name the change in business words. Then end your turn.\"}"
      }
     ]
    },
@@ -8260,7 +8260,7 @@
     "content": [
      {
       "type": "text",
-      "text": "{\"ok\":true,\"decision\":\"pending_approval\",\"action_request_id\":\"99999999-9999-4999-8999-999999999999\",\"policy\":\"external_default\",\"intent\":\"Reindex the catalog\",\"note\":\"Tell the user in one sentence that you prepared this change for their approval, such as \\\"I prepared this change for your approval.\\\" Name the change in business words. Then end your turn. The user decides in a later turn.\"}"
+      "text": "{\"ok\":true,\"decision\":\"pending_approval\",\"action_request_id\":\"99999999-9999-4999-8999-999999999999\",\"policy\":\"external_default\",\"intent\":\"Reindex the catalog\",\"note\":\"Tell the user that the change waits for their decision on the card, for example \\\"I prepared this change. Approve or reject it on the card.\\\" Name the change in business words. Then end your turn.\"}"
      }
     ]
    },
@@ -8476,7 +8476,7 @@
     "content": [
      {
       "type": "text",
-      "text": "{\"ok\":true,\"decision\":\"pending_approval\",\"action_request_id\":\"99999999-9999-4999-8999-999999999999\",\"policy\":\"external_default\",\"intent\":\"Auto-fired slack_post (no explicit intent supplied).\",\"note\":\"Tell the user in one sentence that you prepared this change for their approval, such as \\\"I prepared this change for your approval.\\\" Name the change in business words. Then end your turn. The user decides in a later turn.\"}"
+      "text": "{\"ok\":true,\"decision\":\"pending_approval\",\"action_request_id\":\"99999999-9999-4999-8999-999999999999\",\"policy\":\"external_default\",\"intent\":\"Auto-fired slack_post (no explicit intent supplied).\",\"note\":\"Tell the user that the change waits for their decision on the card, for example \\\"I prepared this change. Approve or reject it on the card.\\\" Name the change in business words. Then end your turn.\"}"
      }
     ]
    },
