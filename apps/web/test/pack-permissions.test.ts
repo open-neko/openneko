@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { permissionLines, readableWords } from "@/lib/pack-permissions";
+import { choiceLabel, fieldLabel, permissionLines, readableWords } from "@/lib/pack-permissions";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -32,11 +32,21 @@ describe("pack install review", () => {
     expect(readableWords("hostGateway")).toBe("Host gateway");
   });
 
+  it("names each setting with the label of the pack", () => {
+    expect(fieldLabel({ key: "magento.max_projected_exposure", label: "Most money one change may move" })).toBe("Most money one change may move");
+    expect(fieldLabel({ key: "magento.sku_cooldown_seconds" })).toBe("Magento sku cooldown seconds");
+    expect(choiceLabel({ valueLabels: { mariadb: "MariaDB" } }, "mariadb")).toBe("MariaDB");
+    expect(choiceLabel({}, "external_network")).toBe("External network");
+  });
+
   it("keeps raw field names in the details part only", async () => {
     const source = await readFile(resolve(here, "../src/components/admin/PackSetup.tsx"), "utf8");
     expect(source).toContain("permissionLines(review.result.permissions)");
     expect(source).toContain("fields: review.result.permissionFields");
     expect(source).not.toContain('"API changes"');
-    expect(source).toContain("{readableWords(String(value))}");
+    expect(source).toContain("{choiceLabel(input, value)}");
+    expect(source).toContain("label={fieldLabel(input)}");
+    expect(source).toContain("label={fieldLabel(secret)}");
+    expect(source).not.toMatch(/label\(input\.key\)|label\(secret\.key\)/);
   });
 });

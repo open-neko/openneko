@@ -9,12 +9,14 @@ metadata:
 
 inputs:
   - key: mysystem.base_url
+    label: System address
     type: url
     required: true
     description: The address of the system's API, such as https://api.system.example.
 
 secrets:
   - key: mysystem.api_token
+    label: System access key
     purpose: graphjin_api_auth
     required: true
 

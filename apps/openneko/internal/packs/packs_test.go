@@ -410,13 +410,15 @@ func TestPermissionsNameTheMoneyFields(t *testing.T) {
 		strings.Contains(got["moneyCounted"], "_") || strings.Contains(got["moneyCounted"], "value") {
 		t.Errorf("money fields: %q", got["moneyCounted"])
 	}
-	if !strings.Contains(got["noMoney"], "media gallery entries") || !strings.Contains(got["noMoney"], "stock item") ||
-		strings.Contains(got["noMoney"], "extension attributes stock item") || strings.Contains(got["noMoney"], "_") || strings.Contains(got["noMoney"], "price") {
+	if got["noMoney"] != "item conditions, product images, related products, rule conditions, stock details" {
 		t.Errorf("fields with no money: %q", got["noMoney"])
 	}
 	raw := PermissionFields(b)
-	if !slices.Contains(raw["noMoney"], "extension_attributes.stock_item") || !slices.Contains(raw["moneyCounted"], "value") {
+	if !slices.Contains(raw["noMoney"], "extension_attributes.stock_item") || !slices.Contains(raw["noMoney"], "extension_attributes") || !slices.Contains(raw["moneyCounted"], "value") {
 		t.Errorf("raw fields: %v", raw)
+	}
+	if missing := b.Manifest.UnlabeledFields(); len(missing) > 0 {
+		t.Errorf("fields with no label: %v", missing)
 	}
 	if slack, err := LoadBundle(repoPath("packs", "slack")); err != nil || Permissions(slack)["moneyCounted"] != "" {
 		t.Errorf("slack names money fields: %v", err)

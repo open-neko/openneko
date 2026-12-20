@@ -253,10 +253,12 @@ An input is a setting that the admin gives at install.
 ```yaml
 inputs:
   - key: rentals.base_url
+    label: Booking system address
     type: url
     required: true
     description: The address of the booking system API, such as https://api.bikes.example.
   - key: rentals.currency
+    label: Rate currency
     type: string
     default: EUR
 ```
@@ -269,7 +271,9 @@ inputs:
 | `default` | The value when the admin gives none |
 | `values` | The choices of an `enum` input. Required for `enum`, refused for other types |
 | `discover` | `true` when a probe can find the value |
-| `description` | The help text on the settings form. Write it for an operations person |
+| `label` | The name of the field on the settings form, such as "Most money one change may move". Up to 80 characters. Without it, the form shows the key in plain words, and the pack check warns |
+| `description` | The help line under the field on the settings form. Write it for an operations person |
+| `valueLabels` | The words for each choice of an `enum` input, such as `{mariadb: MariaDB}`. Each key must be one of `values`. A choice with no label shows in plain words |
 | `upgradeChoice` | A question for the admin after an upgrade. See below |
 
 A `url` input must be an `http` or `https` address. A `timezone` input must
@@ -285,9 +289,12 @@ other sign: `rentals.api_token` becomes `RENTALS_API_TOKEN`.
 ```yaml
 secrets:
   - key: rentals.api_token
+    label: Booking system access key
     purpose: graphjin_api_auth
     required: true
 ```
+
+`label` is the name of the field on the settings form, as for an input.
 
 | `purpose` | Use it for |
 | --- | --- |
@@ -1009,9 +1016,11 @@ units:
   amount can travel in it. A field in `units` cannot be in `noMoney`; the pack
   check refuses it. The install review shows the money fields that the limits
   count and, next to them, the fields that the pack says carry no money. It
-  writes them in plain words: the `labels` of a keyed list, the name of other
-  lists, and the last part of each field name. The raw names are in its
-  details part.
+  writes the money fields in plain words: the `labels` of a keyed list, the
+  name of other lists, and the last part of each field name. It writes a field
+  with no money only when `fieldLabels` gives it words, such as
+  `{media_gallery_entries: product images}`. Each key of `fieldLabels` must be
+  in `noMoney`. The raw names of all fields are in its details part.
 - A money field with `in` passes only inside one of its lists.
 
   ```yaml
@@ -2101,8 +2110,8 @@ built-in change reaches people in the next OpenNeko release.
 | `metadata.publisher`, `metadata.category` | slug | |
 | `management.label`, `management.page` | text, path | Both required in `management` |
 | `compatibility.databases[]` | `engine`, `versions` | `engine`: `mariadb`, `mysql`, `postgres` |
-| `inputs[]` | object | `key`, `type`; optional `required`, `default`, `values`, `discover`, `description`, `upgradeChoice` |
-| `secrets[]` | object | `key`, `purpose`; optional `required` (default `true`) |
+| `inputs[]` | object | `key`, `type`; optional `label`, `required`, `default`, `values`, `valueLabels`, `discover`, `description`, `upgradeChoice` |
+| `secrets[]` | object | `key`, `purpose`; optional `label`, `required` (default `true`) |
 | `oauth[]` | object | See [Connectors](#connectors) |
 | `channels` | list | `slack`, `telegram`, `hud`. Ignored |
 | `service` | object | `access[]`; optional `label`, `events[]` |
@@ -2200,6 +2209,7 @@ common errors.
 | `moves money, so it must list its bodyFields` | An operation with a money unit has no `bodyFields` | List the fields that the body may hold |
 | `give key and codes together` | An `in` item has `key` without `codes`, or the reverse | Give both, or neither |
 | `labels, clear and baselines need a key` | An `in` item has `labels`, `clear` or `baselines` without `key` | Add `key` and `codes`, or remove them |
+| `fieldLabels.<field> must name a field in noMoney` | A field label names a field outside `noMoney` | Add the field to `noMoney`, or remove the label |
 | `baselines.<code> must pair a listed code with another money field or code` | A baseline names a code outside `codes`, or a field that is not money | Name a listed code and a money field of the same record |
 | `capRules[n].cap must name a declared cap` | A cap rule names an unknown cap | Add the cap to `caps` |
 | `caps the percent field <field> and needs a block at 90 or less` | A `ceiling` rule on a field of unit `percent` has no `block`, or its block is above 90 | Add `block: {atLeast: 90, message: …}` or a lower value |

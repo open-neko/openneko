@@ -220,6 +220,8 @@ Check each item:
 - The pack check passes.
 - Each field is in `PACKS.md` or in the loader code. No field is invented.
 - Every label, description, message and page text uses business words.
+- Each input and secret has a `label` and, where it helps, a `description`.
+  The pack check warns about a field with no label.
 - Each change set has `recordLabel`, `entityIdField`, `units`, `confirm`,
   `inverseOperation`, an undo action, a controls file and a gate.
 - No credential value is in any file. Credentials are `{{secret.<key>}}`.

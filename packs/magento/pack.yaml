@@ -3,7 +3,7 @@ kind: SolutionPack
 metadata:
   id: magento
   name: Magento
-  version: 0.4.10
+  version: 0.4.11
   publisher: openneko
   category: commerce
 
@@ -20,62 +20,95 @@ compatibility:
 
 inputs:
   - key: magento.base_url
+    label: Store address
+    description: 'The web address of the store, such as https://shop.example.com/.'
     type: url
     required: true
   - key: magento.store_code
+    label: Store view
+    description: 'The store view code that changes use. Write all for every store view.'
     type: string
     default: all
   - key: magento.table_prefix
+    label: Table name prefix
+    description: 'Leave this empty when the store tables have no prefix.'
     type: string
     default: ""
   - key: magento.base_currency
+    label: Store currency
+    description: 'The three-letter currency code, such as AED. OpenNeko reads it from the store.'
     type: string
     discover: true
   - key: magento.timezone
+    label: Store time zone
+    description: 'OpenNeko reads it from the store.'
     type: timezone
     discover: true
   - key: database.connectivity_mode
+    label: How OpenNeko reaches the database
+    description: 'Pick This computer when the database runs on the computer that runs OpenNeko.'
+    valueLabels: {external_network: Same network, host_gateway: This computer, remote: Another server}
     type: enum
     values: [external_network, host_gateway, remote]
     default: external_network
   - key: database.host
+    label: Database address
+    description: 'The host name of the store database.'
     type: string
     required: true
   - key: database.port
+    label: Database port
     type: integer
     default: 3306
   - key: database.name
+    label: Database name
     type: string
     required: true
   - key: database.type
+    label: Store database
+    description: 'OpenNeko reads it from the database.'
+    valueLabels: {mariadb: MariaDB, mysql: MySQL}
     type: enum
     values: [mariadb, mysql]
     discover: true
   - key: magento.max_rows_per_changeset
+    label: Most records in one change
     type: integer
     default: 500
   - key: magento.max_price_delta_percent
+    label: Largest price change without approval (percent)
+    description: 'A larger price change waits for an administrator.'
     type: integer
     default: 10
   - key: magento.max_discount_percent
+    label: Largest promotion discount (percent)
     type: integer
     default: 30
   - key: magento.max_coupon_count
+    label: Most coupons in one change
     type: integer
     default: 500
   - key: magento.max_projected_exposure
+    label: Most money one change may move
+    description: 'In the store currency. OpenNeko refuses a larger change.'
     type: integer
     default: 5000
   - key: magento.max_daily_exposure
+    label: Most money the changes of one day may move
+    description: 'In the store currency, for the last 24 hours.'
     type: integer
     default: 15000
   - key: magento.max_daily_auto_actions
+    label: Most changes a day without approval
     type: integer
     default: 25
   - key: magento.sku_cooldown_seconds
+    label: Wait between changes of one product (seconds)
+    description: 'For changes that run without approval.'
     type: integer
     default: 3600
   - key: magento.customers_enabled
+    label: Allow changes to customer records
     type: boolean
     default: false
 
@@ -88,10 +121,13 @@ permissions:
 
 secrets:
   - key: database.analytics_username
+    label: Database user name
     purpose: graphjin_source
   - key: database.analytics_password
+    label: Database password
     purpose: graphjin_source
   - key: magento.integration_token
+    label: Store access token
     purpose: graphjin_api_auth
     required: false
 

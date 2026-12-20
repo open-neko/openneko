@@ -108,6 +108,7 @@ var (
 			opt("in", array(strictObj(req("list", str(1)), opt("key", str(1)), opt("codes", array(str(1), 1)), opt("labels", record(str(1), str(1))), opt("clear", enum("null", "empty")), opt("baselines", record(str(1), str(1)))), 1))))),
 		opt("bodyFields", array(str(1), 1)),
 		opt("noMoney", array(str(1), 1)),
+		opt("fieldLabels", record(str(1), strMax(1, 80))),
 	)
 	legacyKinds         = array(matches(regexp.MustCompile(`^[a-z][a-z0-9_]*$`), "must be a lowercase adapter name"), 1)
 	changesetActionRule = strictObj(append(baseFields,

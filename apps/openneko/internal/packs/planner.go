@@ -175,7 +175,8 @@ type moneyFieldSet struct {
 
 // moneyFields lists the fields whose money the changes count and the fields
 // that the pack says carry no money, in words and as raw names. Money in a
-// keyed list shows the labels of its codes; other lists show their name.
+// keyed list shows the labels of its codes; other lists show their name. A
+// field with no money shows in words only when the pack gives it a label.
 func moneyFields(artifacts []Artifact) moneyFieldSet {
 	set := moneyFieldSet{map[string]bool{}, map[string]bool{}, map[string]bool{}, map[string]bool{}}
 	for _, a := range artifacts {
@@ -219,10 +220,13 @@ func moneyFields(artifacts []Artifact) moneyFieldSet {
 				}
 			}
 			list, _ := op["noMoney"].([]any)
+			labels, _ := op["fieldLabels"].(map[string]any)
 			for _, f := range list {
 				if field, ok := f.(string); ok {
 					set.noneRaw[field] = true
-					set.none[fieldWords.Replace(field[strings.LastIndex(field, ".")+1:])] = true
+					if label, ok := labels[field].(string); ok && strings.TrimSpace(label) != "" {
+						set.none[strings.TrimSpace(label)] = true
+					}
 				}
 			}
 		}

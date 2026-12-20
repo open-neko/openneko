@@ -103,6 +103,7 @@ adapter:
         - custom_attributes.attribute_code
         - custom_attributes.value
       noMoney: &productNoMoney [extension_attributes.stock_item, product_links, media_gallery_entries]
+      fieldLabels: &productFieldLabels {extension_attributes.stock_item: stock details, product_links: related products, media_gallery_entries: product images}
     product_update:
       operationId: magentoUpdateProduct
       mutationRoot: magento_operator_v2_magento_update_product
@@ -117,6 +118,7 @@ adapter:
       units: *productMoney
       bodyFields: *productFields
       noMoney: *productNoMoney
+      fieldLabels: *productFieldLabels
     product_bulk_update:
       operationId: magentoBulkUpdateProducts
       async:
@@ -140,6 +142,7 @@ adapter:
       units: *productMoney
       bodyFields: *productFields
       noMoney: *productNoMoney
+      fieldLabels: *productFieldLabels
     product_delete:
       operationId: magentoDeleteProduct
       effect: delete

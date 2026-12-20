@@ -13,7 +13,7 @@ import { LocalDateTime } from "@/components/ui/local-date-time";
 import { Badge } from "@/components/ui/badge";
 import { newRequestId } from "@/lib/request-id";
 import PackServiceAccess from "@/components/admin/PackServiceAccess";
-import { permissionLines, readableWords } from "@/lib/pack-permissions";
+import { choiceLabel, fieldLabel, permissionLines, readableWords } from "@/lib/pack-permissions";
 
 type Value = string | number | boolean;
 export type PackOperation = "install" | "configure" | "upgrade";
@@ -26,8 +26,8 @@ type Inspection = {
   manifest: {
     management?: { label: string; page: string };
     metadata: { id: string; name: string; version: string; publisher: string };
-    inputs: Array<{ key: string; type: string; required?: boolean; default?: Value; description?: string; values?: Value[] }>;
-    secrets: Array<{ key: string; purpose: string; required?: boolean }>;
+    inputs: Array<{ key: string; type: string; label?: string; required?: boolean; default?: Value; description?: string; values?: Value[]; valueLabels?: Record<string, string> }>;
+    secrets: Array<{ key: string; purpose: string; label?: string; required?: boolean }>;
     oauth: Array<{ experience?: { description: string; setupInstructions?: string; helpUrl?: string }; scope?: "user" | "deployment"; key: string; providerLabel: string; clientIdInput: string; clientSecret: string; scopes: string[] }>;
     artifacts: { graphjin?: unknown };
     service?: { label?: string; access: string[]; events?: string[] };
@@ -48,11 +48,6 @@ export async function packApi<T>(path: string, body?: unknown): Promise<T> {
 
 export function installBuiltinPack(packId: string, version?: string): Promise<Status> {
   return packApi<Status>(`/api/v1/admin/packs/${encodeURIComponent(packId)}/install`, { ...(version ? { version } : {}), deferConfiguration: true, idempotencyKey: newRequestId() });
-}
-
-function label(key: string): string {
-  const words = key.replaceAll(/[._-]/g, " ");
-  return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
 export default function PackSetup({ packId, variant = "settings", onChanged, onDirtyChange, onApplied }: {
@@ -272,14 +267,14 @@ export default function PackSetup({ packId, variant = "settings", onChanged, onD
             {sources.map(source => <option key={source.id} value={source.id}>{source.label || source.name || source.id}</option>)}
           </NativeSelect>
         </Field> : null}
-        {detail.manifest.inputs.filter(input => status?.status === "installed" || !detail.manifest.oauth.some(connection => connection.scope === "user" && connection.clientIdInput === input.key)).map(input => input.type === "boolean" ? <Checkbox key={input.key} label={label(input.key)} checked={Boolean(inputs[input.key])} onCheckedChange={checked => { changed(); setInputs({ ...inputs, [input.key]: checked === true }); }} /> :
-          <Field key={input.key} label={label(input.key)} hint={input.description} htmlFor={`pack-${packId}-${input.key}`}>
+        {detail.manifest.inputs.filter(input => status?.status === "installed" || !detail.manifest.oauth.some(connection => connection.scope === "user" && connection.clientIdInput === input.key)).map(input => input.type === "boolean" ? <Checkbox key={input.key} label={fieldLabel(input)} checked={Boolean(inputs[input.key])} onCheckedChange={checked => { changed(); setInputs({ ...inputs, [input.key]: checked === true }); }} /> :
+          <Field key={input.key} label={fieldLabel(input)} hint={input.description} htmlFor={`pack-${packId}-${input.key}`}>
             {input.type === "enum" ? <NativeSelect id={`pack-${packId}-${input.key}`} name={input.key} value={String(inputs[input.key] ?? "")} required={input.required} onChange={event => { changed(); setInputs({ ...inputs, [input.key]: input.values?.find(value => String(value) === event.target.value) ?? "" }); }}>
-              <option value="">Choose a value</option>{input.values?.map(value => <option key={String(value)} value={String(value)}>{readableWords(String(value))}</option>)}
+              <option value="">Choose a value</option>{input.values?.map(value => <option key={String(value)} value={String(value)}>{choiceLabel(input, value)}</option>)}
             </NativeSelect> : <Input id={`pack-${packId}-${input.key}`} name={input.key} type={input.type === "url" ? "url" : input.type === "integer" ? "number" : "text"} step={input.type === "integer" ? 1 : undefined} required={input.required} value={String(inputs[input.key] ?? "")} onChange={event => { changed(); setInputs({ ...inputs, [input.key]: input.type === "integer" && event.target.value !== "" ? Number(event.target.value) : event.target.value }); }} />}
           </Field>)}
-        {(detail.bindingRequirements ?? []).map(binding => <Field key={binding.key} label={`${label(binding.name)} source`} htmlFor={`binding-${packId}-${binding.key}`} hint="Existing read-only source name in this connection."><Input id={`binding-${packId}-${binding.key}`} required value={bindings[binding.key] ?? ""} onChange={event => { changed(); setBindings({ ...bindings, [binding.key]: event.target.value }); }} /></Field>)}
-        {detail.manifest.secrets.filter(secret => secret.purpose !== "pack_oauth_token" && (status?.status === "installed" || !detail.manifest.oauth.some(connection => connection.scope === "user" && connection.clientSecret === secret.key))).map(secret => <Field key={secret.key} label={label(secret.key)} htmlFor={`secret-${packId}-${secret.key}`} hint={status?.status === "installed" ? "Leave blank to keep the saved credential." : "Stored securely after installation."}>
+        {(detail.bindingRequirements ?? []).map(binding => <Field key={binding.key} label={`${readableWords(binding.name)} source`} htmlFor={`binding-${packId}-${binding.key}`} hint="Existing read-only source name in this connection."><Input id={`binding-${packId}-${binding.key}`} required value={bindings[binding.key] ?? ""} onChange={event => { changed(); setBindings({ ...bindings, [binding.key]: event.target.value }); }} /></Field>)}
+        {detail.manifest.secrets.filter(secret => secret.purpose !== "pack_oauth_token" && (status?.status === "installed" || !detail.manifest.oauth.some(connection => connection.scope === "user" && connection.clientSecret === secret.key))).map(secret => <Field key={secret.key} label={fieldLabel(secret)} htmlFor={`secret-${packId}-${secret.key}`} hint={status?.status === "installed" ? "Leave blank to keep the saved credential." : "Stored securely after installation."}>
           <Input id={`secret-${packId}-${secret.key}`} name={secret.key} type="password" autoComplete="new-password" spellCheck={false} disabled={clearedSecrets.includes(secret.key)} required={secret.required !== false && status?.status !== "installed" && !detail.manifest.oauth.some(connection => connection.clientSecret === secret.key && oauth[connection.key]?.configured)} value={secrets[secret.key] ?? ""} onChange={event => { changed(); setSecrets({ ...secrets, [secret.key]: event.target.value }); }} />
           {status?.status === "installed" && secret.required === false && !detail.manifest.oauth.some(connection => connection.clientSecret === secret.key) ? <Checkbox label="Remove saved credential" checked={clearedSecrets.includes(secret.key)} onCheckedChange={checked => { changed(); setClearedSecrets(current => checked ? [...current, secret.key] : current.filter(key => key !== secret.key)); }} /> : null}
         </Field>)}

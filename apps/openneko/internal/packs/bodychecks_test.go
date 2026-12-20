@@ -1,6 +1,7 @@
 package packs
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -52,5 +53,27 @@ func TestUpgradeChoiceNeedsAskAndAuto(t *testing.T) {
 	bad := "  - {key: p.approval, type: string, upgradeChoice: {question: Q, line: L}}\n"
 	if err := parse(manifest(bad)); err == nil || !strings.Contains(err.Error(), "needs an enum input whose values hold ask and auto") {
 		t.Fatalf("a string input with a choice: %v", err)
+	}
+}
+
+func TestInputLabelsNameOnlyDeclaredValues(t *testing.T) {
+	manifest := func(input string) (*Manifest, error) {
+		v, err := ParseYAML([]byte("apiVersion: openneko.app/v1\nkind: SolutionPack\nmetadata: {id: p, name: P, version: 1.0.0, publisher: x, category: x}\n" +
+			"compatibility: {applications: [], databases: []}\ninputs:\n" + input + "secrets: [{key: p.token, purpose: pack_runtime, label: Access key}]\n" +
+			"artifacts: {skills: []}\nhealth: {requiredPreflight: [], readiness: {}, postInstall: [], postWriteCanary: []}\n"))
+		if err != nil {
+			return nil, err
+		}
+		return ParseManifest(v)
+	}
+	m, err := manifest("  - {key: p.engine, type: enum, values: [mariadb, mysql], label: Store database, valueLabels: {mariadb: MariaDB}}\n  - {key: p.port, type: integer}\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := m.UnlabeledFields(); !slices.Equal(got, []string{"p.port"}) {
+		t.Fatalf("fields with no label: %v", got)
+	}
+	if _, err := manifest("  - {key: p.engine, type: enum, values: [mysql], label: Store database, valueLabels: {mariadb: MariaDB}}\n"); err == nil || !strings.Contains(err.Error(), "names mariadb, which is not one of the values") {
+		t.Fatalf("a label for an unknown value: %v", err)
 	}
 }

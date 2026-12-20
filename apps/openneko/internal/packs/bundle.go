@@ -377,6 +377,12 @@ func validateUnitInputs(artifacts []Artifact, m *Manifest) error {
 				}
 			}
 			noMoney, _ := op["noMoney"].([]any)
+			fieldLabels, _ := op["fieldLabels"].(map[string]any)
+			for _, f := range slices.Sorted(maps.Keys(fieldLabels)) {
+				if !slices.Contains(noMoney, any(f)) {
+					return fmt.Errorf("action artifact %s: operations.%s.fieldLabels.%s must name a field in noMoney", a.Path, name, f)
+				}
+			}
 			for _, f := range noMoney {
 				field, _ := f.(string)
 				leaf := field[strings.LastIndex(field, ".")+1:]

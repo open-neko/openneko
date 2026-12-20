@@ -68,6 +68,9 @@ func TestPackCheckFolder(t *testing.T) {
 	if err := declarativePackChecks(bundle, plain, secrets, map[string]string{}); err != nil {
 		t.Fatalf("PACK CHECK FAILED (review): %v", err)
 	}
+	if missing := bundle.Manifest.UnlabeledFields(); len(missing) > 0 {
+		t.Logf("PACK CHECK WARNING: these fields have no label, so the setup form shows their key: %v", missing)
+	}
 	t.Logf("PACK CHECK PASSED: %s@%s, %d artifacts", bundle.Manifest.Metadata.ID, bundle.Manifest.Metadata.Version, len(bundle.Artifacts))
 }
 

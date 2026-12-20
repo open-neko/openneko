@@ -25,10 +25,10 @@ cards:
           - {key: maxRowsPerChangeset, label: Items per change}
           - {key: maxDailyAutoActions, label: Automatic actions/day}
           - {key: skuCooldownSeconds, label: Time between changes (seconds)}
-          - {key: maxPriceDeltaPercent, label: Price delta (%), domains: [catalog]}
+          - {key: maxPriceDeltaPercent, label: Largest price change without approval (%), domains: [catalog]}
           - {key: maxDiscountPercent, label: Discount (%), domains: [promotions]}
           - {key: maxCouponCount, label: Coupons, domains: [promotions]}
-          - {key: maxProjectedExposure, label: Projected exposure, domains: [promotions]}
+          - {key: maxProjectedExposure, label: Most money one change may move}
       - kind: notice
         title: Actions OpenNeko will not perform
         text: OpenNeko cannot issue online refunds, approve returns, change financial configuration, or perform money-out operations. It prepares evidence and a Magento Admin handoff only.

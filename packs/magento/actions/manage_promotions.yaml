@@ -58,6 +58,7 @@ adapter:
         discount_step: { unit: count }
       bodyFields: &ruleFields [rule_id, name, store_labels.store_id, store_labels.store_label, description, website_ids, customer_group_ids, from_date, to_date, uses_per_customer, is_active, stop_rules_processing, is_advanced, product_ids, sort_order, simple_action, discount_amount, discount_qty, discount_step, apply_to_shipping, times_used, is_rss, coupon_type, use_auto_generation, uses_per_coupon, simple_free_shipping]
       noMoney: &ruleNoMoney [condition, action_condition, extension_attributes]
+      fieldLabels: &ruleFieldLabels {condition: rule conditions, action_condition: item conditions}
     sales_rule_update:
       operationId: magentoUpdateSalesRule
       confirm: *couponTypes
@@ -73,6 +74,7 @@ adapter:
       units: *ruleAmounts
       bodyFields: *ruleFields
       noMoney: *ruleNoMoney
+      fieldLabels: *ruleFieldLabels
     sales_rule_delete:
       operationId: magentoDeleteSalesRule
       effect: delete
@@ -88,6 +90,7 @@ adapter:
       units: *ruleAmounts
       bodyFields: *ruleFields
       noMoney: *ruleNoMoney
+      fieldLabels: *ruleFieldLabels
     coupons_generate:
       operationId: magentoGenerateCoupons
       mutationRoot: magento_operator_v2_magento_generate_coupons

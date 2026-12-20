@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/url"
 	"slices"
 	"strings"
@@ -30,14 +31,16 @@ type Compatibility struct {
 }
 
 type Input struct {
-	Key           string         `json:"key"`
-	Type          string         `json:"type"`
-	Required      *bool          `json:"required,omitempty"`
-	Default       any            `json:"default"`
-	Discover      *bool          `json:"discover,omitempty"`
-	Values        *[]any         `json:"values,omitempty"`
-	Description   *string        `json:"description,omitempty"`
-	UpgradeChoice *UpgradeChoice `json:"upgradeChoice,omitempty"`
+	Key           string            `json:"key"`
+	Type          string            `json:"type"`
+	Required      *bool             `json:"required,omitempty"`
+	Default       any               `json:"default"`
+	Discover      *bool             `json:"discover,omitempty"`
+	Values        *[]any            `json:"values,omitempty"`
+	Label         *string           `json:"label,omitempty"`
+	Description   *string           `json:"description,omitempty"`
+	ValueLabels   map[string]string `json:"valueLabels,omitempty"`
+	UpgradeChoice *UpgradeChoice    `json:"upgradeChoice,omitempty"`
 }
 
 type UpgradeChoice struct {
@@ -67,6 +70,24 @@ type Secret struct {
 	Key      string `json:"key"`
 	Purpose  string `json:"purpose"`
 	Required bool   `json:"required"`
+	Label    string `json:"label,omitempty"`
+}
+
+// UnlabeledFields lists the inputs and secrets that have no label, so that
+// the setup form shows their key in place of words.
+func (m *Manifest) UnlabeledFields() []string {
+	var out []string
+	for _, in := range m.Inputs {
+		if in.Label == nil || strings.TrimSpace(*in.Label) == "" {
+			out = append(out, in.Key)
+		}
+	}
+	for _, s := range m.Secrets {
+		if strings.TrimSpace(s.Label) == "" {
+			out = append(out, s.Key)
+		}
+	}
+	return out
 }
 
 type OAuthConnection struct {
@@ -222,7 +243,9 @@ var (
 				opt("default", scalar),
 				opt("discover", boolean),
 				opt("values", array(scalar, 0)),
+				opt("label", strMax(1, 80)),
 				opt("description", str(0)),
+				opt("valueLabels", record(str(1), strMax(1, 80))),
 				opt("upgradeChoice", strictObj(req("question", strMax(1, 200)), req("line", strMax(1, 500)))),
 			)(v, path); err != nil {
 				return err
@@ -238,12 +261,19 @@ var (
 			if m["type"] != "enum" && has {
 				return issue(join(path, "values"), "values are valid only for enum inputs")
 			}
+			labels, _ := m["valueLabels"].(map[string]any)
+			for _, k := range slices.Sorted(maps.Keys(labels)) {
+				if !slices.ContainsFunc(values, func(v any) bool { return fmt.Sprint(v) == k }) {
+					return issue(join(path, "valueLabels"), "names %s, which is not one of the values", k)
+				}
+			}
 			return nil
 		}, 0)),
 		req("secrets", array(strictObj(
 			req("key", inputKey),
 			req("purpose", enum("graphjin_source", "graphjin_api_auth", "pack_runtime", "pack_oauth_client", "pack_oauth_token")),
 			opt("required", boolean),
+			opt("label", strMax(1, 80)),
 		), 0)),
 		opt("oauth", array(strictObj(
 			req("key", slug),
