@@ -49,6 +49,12 @@ func (a *API) recheckChangeset(ctx context.Context, orgID, requestID string) (*j
 		return nil, err
 	}
 	units := changesetUnits(op, pack.inputs)
+	type rowCheck struct {
+		id, text   string
+		applied    bool
+		reconciled any
+	}
+	var checks []rowCheck
 	applied, open := 0, 0
 	reason := ""
 	for i, row := range rows {
@@ -67,17 +73,13 @@ func (a *API) recheckChangeset(ctx context.Context, orgID, requestID string) (*j
 			return nil, err
 		}
 		if op.ReadPath != "" && changesetConfirmed(op, reconciled, expected) {
-			if err := a.setChangesetRow(ctx, row.id, `status = 'applied', reconciled_image = $2::jsonb, error = null, finished_at = now()`, jsonbArg(reconciled)); err != nil {
-				return nil, err
-			}
+			checks = append(checks, rowCheck{id: row.id, applied: true, reconciled: jsonbArg(reconciled)})
 			rows[i].status = "applied"
 			applied++
 			continue
 		}
 		text := changesetUnconfirmed(op, changesetSystem(def, rt), row.entityRef, units, reconciled, expected)
-		if err := a.setChangesetRow(ctx, row.id, `reconciled_image = $2::jsonb, error = $3`, jsonbArg(reconciled), text); err != nil {
-			return nil, err
-		}
+		checks = append(checks, rowCheck{id: row.id, text: text, reconciled: jsonbArg(reconciled)})
 		if reason == "" {
 			reason = text
 		}
@@ -90,24 +92,59 @@ func (a *API) recheckChangeset(ctx context.Context, orgID, requestID string) (*j
 	case applied > 0:
 		final = "partially_applied"
 	}
-	if _, err := a.DB.Exec(ctx, `update action_changeset set status = $2, reconciled_at = now(), updated_at = now() where id::text = $1`, changesetID, final); err != nil {
+	message := ""
+	var patch *jsObj
+	if final == "applied" {
+		message = changesetDoneMessage(op, rows, def.Adapter.MinimizePreview, units)
+		patch = jsObjOf("status", "applied", "applied", float64(applied), "reconcile_required", 0.0)
+		if inverseOf == "" && op.Reversible && op.InverseOperation != "" && a.packHasUndo(ctx, orgID, packID) {
+			message += " You can undo this change."
+			patch.set("undo", "Ask to undo this change with the undo action of the pack and this changeset_id.")
+		}
+		patch.set("message", message)
+	}
+	err = pgx.BeginFunc(ctx, a.DB, func(tx pgx.Tx) error {
+		var current string
+		if err := tx.QueryRow(ctx, `select status from action_changeset where id::text = $1 for update`, changesetID).Scan(&current); err != nil {
+			return err
+		}
+		if current != status {
+			return errNoCheckNeeded
+		}
+		for _, c := range checks {
+			query := `update action_changeset_row set reconciled_image = $2::jsonb, error = $3, updated_at = now() where id::text = $1 and status = 'reconcile_required'`
+			args := []any{c.id, c.reconciled, c.text}
+			if c.applied {
+				query = `update action_changeset_row set status = 'applied', reconciled_image = $2::jsonb, error = null, finished_at = now(), updated_at = now()
+					where id::text = $1 and status = 'reconcile_required'`
+				args = args[:2]
+			}
+			tag, err := tx.Exec(ctx, query, args...)
+			if err != nil {
+				return err
+			}
+			if tag.RowsAffected() == 0 {
+				return errNoCheckNeeded
+			}
+		}
+		if _, err := tx.Exec(ctx, `update action_changeset set status = $2, reconciled_at = now(), updated_at = now() where id::text = $1 and status = $3`,
+			changesetID, final, status); err != nil {
+			return err
+		}
+		if patch == nil {
+			return nil
+		}
+		_, err := tx.Exec(ctx, `update action_execution set status = 'succeeded', result = coalesce(result, '{}'::jsonb) || $2::jsonb
+			where changeset_id::text = $1 and status = 'reconcile_required'`, changesetID, jsStringify(patch, false))
+		return err
+	})
+	if err != nil {
 		return nil, err
 	}
 	a.recordAudit(ctx, auditEvent{OrgID: orgID, EntityKind: "action_changeset", EntityID: changesetID, Event: "recheck:" + final,
 		Payload: map[string]any{"operation": operationID, "applied": applied, "reconcileRequired": open}})
 	if final != "applied" {
 		return jsObjOf("status", final, "message", reason), nil
-	}
-	message := changesetDoneMessage(op, rows, def.Adapter.MinimizePreview, units)
-	patch := jsObjOf("status", "applied", "applied", float64(applied), "reconcile_required", 0.0)
-	if inverseOf == "" && op.Reversible && op.InverseOperation != "" && a.packHasUndo(ctx, orgID, packID) {
-		message += " You can undo this change."
-		patch.set("undo", "Ask to undo this change with the undo action of the pack and this changeset_id.")
-	}
-	patch.set("message", message)
-	if _, err := a.DB.Exec(ctx, `update action_execution set status = 'succeeded', result = coalesce(result, '{}'::jsonb) || $2::jsonb
-		where changeset_id::text = $1 and status = 'reconcile_required'`, changesetID, jsStringify(patch, false)); err != nil {
-		return nil, err
 	}
 	return jsObjOf("status", "applied", "message", message), nil
 }

@@ -238,10 +238,17 @@ type fakeMagento struct {
 	readAuth []string
 	receipts []string
 	merge    func(stored, sent any) any
+	onGet    func()
 }
 
 func (m *fakeMagento) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	m.mu.Lock()
+	if hook := m.onGet; hook != nil && r.Method == http.MethodGet {
+		m.onGet = nil
+		m.mu.Unlock()
+		hook()
+		m.mu.Lock()
+	}
 	defer m.mu.Unlock()
 	w.Header().Set("Content-Type", "application/json")
 	if r.Method == http.MethodPost && r.URL.Path == "/api/v1/graphql" {

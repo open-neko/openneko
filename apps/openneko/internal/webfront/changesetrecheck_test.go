@@ -68,3 +68,25 @@ func TestOnlyAnAdministratorChecksAChangeAgain(t *testing.T) {
 		}
 	}
 }
+
+func TestACheckThatLosesARaceChangesNothing(t *testing.T) {
+	r := removeRealSpecialPrice(t, true)
+	r.shop.mu.Lock()
+	product := r.shop.products["MARINA-CRN2001"]
+	product["custom_attributes"] = slices.DeleteFunc(product["custom_attributes"].([]any), func(o any) bool {
+		code := o.(map[string]any)["attribute_code"]
+		return code == "special_price" || code == "special_from_date"
+	})
+	r.shop.onGet = func() {
+		r.text(`with c as (update action_changeset set status = 'approved' where id = $1::uuid returning 1),
+			w as (update action_changeset_row set status = 'draft' where changeset_id = $1::uuid returning 1) select (select count(*) from c) + (select count(*) from w)`, r.changes)
+	}
+	r.shop.mu.Unlock()
+	w := call(r.f, "POST", "/api/v1/action-requests/"+r.request+"/recheck", "", sessionCookie("admin"))
+	if w.Code != 409 || w.Body.String() != `{"error":"This change does not need a check."}` {
+		t.Fatalf("a check that lost the race: %d %s", w.Code, w.Body.String())
+	}
+	if got := r.text(`select c.status || '|' || string_agg(r.status, ',') from action_changeset c join action_changeset_row r on r.changeset_id = c.id where c.id = $1::uuid group by c.status`, r.changes); got != "approved|draft" {
+		t.Fatalf("after the lost race: %s", got)
+	}
+}
