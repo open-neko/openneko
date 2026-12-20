@@ -201,7 +201,8 @@ func TestMoneyFieldNamesADeclaredCurrencyInput(t *testing.T) {
 		{"currencyInput: magento.base_currency }", "currencyInput: magento.currency }", "units.price.currencyInput must name a declared input"},
 		{"price: { unit: money,", "price: { unit: euro,", ".units.price.unit: expected one of money, percent, count"},
 		{"      units: *tierPrice\n      bodyFields: *prices\n", "      units: *tierPrice\n", "operations.tier_prices_delete moves money, so it must list its bodyFields"},
-		{"codes: [price, special_price, cost, msrp] }", "}", "give key and codes together"},
+		{"              codes: [price, special_price, cost, msrp]\n", "", "give key and codes together"},
+		{"              key: attribute_code\n              codes: [price, special_price, cost, msrp]\n", "", "labels need a key"},
 		{"noMoney: &productNoMoney [extension_attributes.stock_item,", "noMoney: &productNoMoney [price, extension_attributes.stock_item,", "the field price is in units and in noMoney"},
 		{"noMoney: &productNoMoney [extension_attributes.stock_item,", "noMoney: &productNoMoney [extension_attributes.price, extension_attributes.stock_item,", "the field extension_attributes.price is in units and in noMoney"},
 	} {

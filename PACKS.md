@@ -962,12 +962,19 @@ units:
     unit: money
     currencyInput: shop.currency
     in:
-      - { list: custom_attributes, key: attribute_code, codes: [special_price, cost] }
+      - list: custom_attributes
+        key: attribute_code
+        codes: [special_price, cost]
+        labels: { special_price: special price, cost: cost }
       - { list: tier_prices }
   ```
 
   A keyed list pairs the items of the body and of the record by the key. An
   item that the body leaves out does not count.
+- `labels` is optional and needs `key`. It gives each code the words that the
+  approval card shows: "Change the special price of MB01 from €30.00 to
+  €25.00." A code with no label shows its name in plain words. The card names
+  only the items that the change sets.
 - An operation with a money unit must list `bodyFields`: the fields that its
   body may hold, under `bodyKey` when the operation has one. Beside `bodyKey`,
   the body holds no field. OpenNeko refuses a body with any other field, so no
@@ -2135,7 +2142,7 @@ The check also accepts an older form of an API action with one operation and
 | `confirm` | no | `ignore[]`, `map`, `rules[]` |
 | `expect` | no | list of `{set, fromPath}` or `{set, read: {path, param, from, field, add}, otherwise}` |
 | `async` | no | `idFields[]`, `statusPath`, `listFields[]`, `statusFields[]`, `terminal[]`, `success[]`; optional `timeoutSeconds` |
-| `units` | no | map of field to `{unit, currencyInput, currencyField, unitBy, in[]}`; `in` items are `{list, key, codes[]}` |
+| `units` | no | map of field to `{unit, currencyInput, currencyField, unitBy, in[]}`; `in` items are `{list, key, codes[], labels}` |
 | `bodyFields` | with a money unit | the only fields that the body may hold |
 | `noMoney` | no | fields that carry no money; OpenNeko does not check inside them; never a field of `units` |
 
@@ -2166,6 +2173,7 @@ common errors.
 | `currencyInput must name a declared input` | A money unit names an unknown input | Declare the input, or fix the key |
 | `moves money, so it must list its bodyFields` | An operation with a money unit has no `bodyFields` | List the fields that the body may hold |
 | `give key and codes together` | An `in` item has `key` without `codes`, or the reverse | Give both, or neither |
+| `labels need a key` | An `in` item has `labels` without `key` | Add `key` and `codes`, or remove `labels` |
 | `capRules[n].cap must name a declared cap` | A cap rule names an unknown cap | Add the cap to `caps` |
 | `caps the percent field <field> and needs a block at 90 or less` | A `ceiling` rule on a field of unit `percent` has no `block`, or its block is above 90 | Add `block: {atLeast: 90, message: …}` or a lower value |
 | `must be plain text without markup, links or templates` | A page text holds `<`, `>`, `://` or `{{ }}` | Write plain words |

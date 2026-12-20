@@ -236,7 +236,7 @@ func (a *API) changesetDetails(ctx context.Context, orgID, packID string) func(o
 				if entity == "" {
 					entity = "record"
 				}
-				return changeRowSentence(rows[0].entityRef, op.Effect, entity, changeDiffs(before, after), changeFormat{units, before, after})
+				return changeRowSentence(rows[0].entityRef, op.Effect, entity, keyedDiffs(changeDiffs(before, after), units), changeFormat{units, before, after})
 			}
 			return ""
 		}

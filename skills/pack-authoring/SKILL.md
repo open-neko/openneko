@@ -182,7 +182,9 @@ These mistakes pass a quick read and fail in use.
   a dot (`tier_prices.qty`), or put the field in `noMoney` when no amount can
   travel in it. A field in `units` cannot be in `noMoney`. The install
   review lists both kinds of field, so check them there. Money inside a keyed list, such as a store attribute list,
-  needs `in: [{list, key, codes}]` on the field that holds the amount.
+  needs `in: [{list, key, codes}]` on the field that holds the amount. Add
+  `labels` (code to words) so that the approval card names each item, such as
+  "special price".
 - **A private address typed by the admin.** Core reaches a private or
   loopback address only when one input gives the whole scheme and host of
   `base_url`, the input has no default, no values and no discovery, no probe

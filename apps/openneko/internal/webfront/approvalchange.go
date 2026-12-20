@@ -12,6 +12,7 @@ import (
 type changeDiff struct {
 	key, attr     string
 	before, after any
+	missing       bool
 }
 
 // changesetUnit is the declared unit of one field of a change: money with
@@ -31,9 +32,10 @@ type changesetUnit struct {
 // changesetMoneyList names a list whose items carry money in the unit's
 // field. With Key, only an item whose Key field is one of Codes does.
 type changesetMoneyList struct {
-	List  string   `json:"list"`
-	Key   string   `json:"key"`
-	Codes []string `json:"codes"`
+	List   string            `json:"list"`
+	Key    string            `json:"key"`
+	Codes  []string          `json:"codes"`
+	Labels map[string]string `json:"labels"`
 }
 
 // changesetUnits is the preview form of the units of an operation, with the
@@ -58,6 +60,24 @@ func changesetUnits(op *changesetOperation, inputs map[string]any) *jsObj {
 				values.set(k, u.UnitBy.Values[k])
 			}
 			entry.set("unit_by", jsObjOf("field", u.UnitBy.Field, "values", values))
+		}
+		var lists []any
+		for _, l := range u.In {
+			if l.Key == "" {
+				continue
+			}
+			labels := emptyJSObj()
+			for _, k := range slices.Sorted(maps.Keys(l.Labels)) {
+				labels.set(k, l.Labels[k])
+			}
+			codes := make([]any, len(l.Codes))
+			for i, c := range l.Codes {
+				codes[i] = c
+			}
+			lists = append(lists, jsObjOf("list", l.List, "key", l.Key, "codes", codes, "labels", labels))
+		}
+		if len(lists) > 0 {
+			entry.set("in", lists)
 		}
 		out.set(field, entry)
 	}
@@ -183,6 +203,66 @@ func changeDiffs(before, after any) []changeDiff {
 	return out
 }
 
+// keyedDiffs splits the change of a keyed list, such as a list of store
+// attributes, into one change for each item that the body sets. The label
+// of an item comes from the pack, and its value keeps the unit of its field.
+func keyedDiffs(diffs []changeDiff, units *jsObj) []changeDiff {
+	var out []changeDiff
+	for _, d := range diffs {
+		items, isList := d.after.([]any)
+		field, list := keyedList(units, d.key)
+		if !isList || list == nil {
+			out = append(out, d)
+			continue
+		}
+		key := jsStringOrEmpty(list.vals["key"])
+		prior, _ := d.before.([]any)
+		for _, item := range items {
+			code := jsValueString(jsGet(item, key))
+			if code == "" {
+				continue
+			}
+			var was any
+			found := false
+			for _, p := range prior {
+				if jsValueString(jsGet(p, key)) == code {
+					was, found = jsGet(p, field), true
+					break
+				}
+			}
+			now := jsGet(item, field)
+			if found && jsCanonicalEqual(was, now) {
+				continue
+			}
+			label := jsStringOrEmpty(jsGet(list.vals["labels"], code))
+			if label == "" {
+				label = plainWords(code)
+			}
+			name := code
+			if codes, _ := list.vals["codes"].([]any); slices.Contains(codes, any(code)) {
+				name = field
+			}
+			out = append(out, changeDiff{key: name, attr: label, before: was, after: now, missing: !found || was == nil})
+		}
+	}
+	return out
+}
+
+func keyedList(units *jsObj, name string) (string, *jsObj) {
+	if units == nil {
+		return "", nil
+	}
+	for _, field := range units.ordered() {
+		lists, _ := jsGet(units.vals[field], "in").([]any)
+		for _, l := range lists {
+			if o := asJSObj(l); o != nil && jsStringOrEmpty(o.vals["list"]) == name && jsStringOrEmpty(o.vals["key"]) != "" {
+				return field, o
+			}
+		}
+	}
+	return "", nil
+}
+
 func changeValue(v any) string {
 	switch x := v.(type) {
 	case float64:
@@ -216,6 +296,9 @@ func changeRowSentence(ref, effect string, entity string, diffs []changeDiff, f 
 	if len(diffs) == 1 {
 		d := diffs[0]
 		from, to := f.value(d.key, d.before), f.value(d.key, d.after)
+		if d.missing {
+			from = "no " + d.attr
+		}
 		switch {
 		case from != "" && to != "":
 			return fmt.Sprintf("Change the %s of %s from %s to %s.", d.attr, ref, from, to)
@@ -227,6 +310,9 @@ func changeRowSentence(ref, effect string, entity string, diffs []changeDiff, f 
 	var parts []string
 	for _, d := range diffs {
 		from, to := f.value(d.key, d.before), f.value(d.key, d.after)
+		if d.missing {
+			from = "no " + d.attr
+		}
 		if from != "" && to != "" {
 			parts = append(parts, fmt.Sprintf("%s from %s to %s", d.attr, from, to))
 		} else {
@@ -311,7 +397,7 @@ func changesetFacts(payload any) (approvalFacts, bool) {
 	for i, row := range rows {
 		ref := factValue(jsStringOrEmpty(jsGet(row, "entity_ref")))
 		before, after := jsGet(row, "before"), jsGet(row, "after")
-		diffs := changeDiffs(before, after)
+		diffs := keyedDiffs(changeDiffs(before, after), units)
 		if i == 0 {
 			first = diffs
 		}
@@ -352,7 +438,7 @@ func changesetDoneMessage(op *changesetOperation, rows []changesetStoredRow, min
 	}
 	after := changesetExpectedAfterImage(op, rows[0].after)
 	before := changesetProjectBeforeImage(rows[0].before, after)
-	return changeDoneSentence(ref, changeDiffs(before, after), changeFormat{units, before, after})
+	return changeDoneSentence(ref, keyedDiffs(changeDiffs(before, after), units), changeFormat{units, before, after})
 }
 
 // handoffFacts is the card of a handoff. A person does the task in the

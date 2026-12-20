@@ -1,6 +1,7 @@
 package webfront
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -169,5 +170,25 @@ func TestHandoffCardNeedsAnInstalledHandoffAction(t *testing.T) {
 	}
 	if f := a.approvalFactsFor(t.Context(), "org", "shop.manage_catalog", payload); strings.HasPrefix(f.Headline, "Hand off") {
 		t.Errorf("a change set action shows a handoff card: %+v", f)
+	}
+}
+
+func TestChangesetFactsNameTheKeyedItemThatChanges(t *testing.T) {
+	op := magentoPackOperation(t, "magentoUpdateProduct")
+	units := changesetUnits(op, map[string]any{"magento.base_currency": "AED"})
+	before := `{"sku":"MARINA-CRN2001","custom_attributes":[{"attribute_code":"image","value":"/M/A/MARINA-CRN2001.jpg"},{"attribute_code":"small_image","value":"/M/A/MARINA-CRN2001.jpg"},{"attribute_code":"thumbnail","value":"/M/A/MARINA-CRN2001.jpg"},{"attribute_code":"tax_class_id","value":"2"}%s]}`
+	card := func(stored string) []string {
+		row, err := jsParse([]byte(`{"entity_ref":"MARINA-CRN2001","before":` + fmt.Sprintf(before, stored) +
+			`,"after":{"sku":"MARINA-CRN2001","custom_attributes":[{"attribute_code":"special_price","value":"7000"}]}}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return buildApprovalFacts("magento.manage_catalog", jsObjOf("preview", jsObjOf("entity_type", "product", "units", units, "rows", []any{row})), approvalEnv{}).Lines
+	}
+	if got := card(`,{"attribute_code":"special_price","value":"7700.000000"}`); !slices.Equal(got, []string{"Change the special price of MARINA-CRN2001 from AED\u00a07,700.00 to AED\u00a07,000.00."}) {
+		t.Errorf("stored special price: %q", got)
+	}
+	if got := card(``); !slices.Equal(got, []string{"Change the special price of MARINA-CRN2001 from no special price to AED\u00a07,000.00."}) {
+		t.Errorf("no special price: %q", got)
 	}
 }
