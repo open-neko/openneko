@@ -21,8 +21,9 @@ attribute code. A complete single-product payload looks like:
 `{"operation":"product_update","scope":{"store":"default"},"rows":[{"entity_ref":"24-MB01","path":{"sku":"24-MB01"},"body":{"product":{"sku":"24-MB01","custom_attributes":[{"attribute_code":"care_instructions","value":"Updated care text"}]}}}],"idempotency_key":"update-24-MB01-care-20260924"}`.
 Read the current text first and preserve every part the operator did not ask
 to change. Once the store code, SKU, and before value are known, call
-`magento.manage_catalog` to create the governed request; the approval card is
-where the operator reviews it. Do not inspect OpenNeko program files to infer
+`magento.manage_catalog` to create the governed request. The person approves
+or rejects it on the card. After a proposal, say "I prepared this change.
+Approve or reject it on the card." and end the turn. Do not inspect OpenNeko program files to infer
 the payload shape.
 
 To set or remove a special price, use `product_update` with the
