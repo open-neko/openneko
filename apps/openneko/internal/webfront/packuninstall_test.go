@@ -271,13 +271,13 @@ func TestPackUninstallRefusesDrift(t *testing.T) {
 	x := newUninstallFixture(t)
 	seed(t, x.f.API.DB, `update pack_action_definition set description = 'Edited' where kind = 'slack.message'`)
 	w := call(x.f, "POST", "/api/v1/admin/packs/slack/uninstall", `{}`, x.admin)
-	if w.Code != 400 || !strings.Contains(w.Body.String(), "pack uninstall has 1 drift conflict(s); modified artifacts were preserved") {
+	if w.Code != 400 || !strings.Contains(w.Body.String(), "OpenNeko did not remove the pack, because 1 of its parts differ from what it installed: the action slack.message was changed outside the pack. These parts stay as they are.") {
 		t.Fatalf("drift: %d %s", w.Code, w.Body.String())
 	}
 	if got := x.scalar(t, `select string_agg(artifact_key || '=' || ownership, ',' order by artifact_key) from pack_artifact where ownership <> 'managed'`); got != "action.slack_message=modified" {
 		t.Errorf("ownership %s", got)
 	}
-	if got := x.scalar(t, `select status || '/' || coalesce(last_error, '') from pack_install where id = $1`, x.install); !strings.HasPrefix(got, "installed/pack uninstall has 1 drift") {
+	if got := x.scalar(t, `select status || '/' || coalesce(last_error, '') from pack_install where id = $1`, x.install); !strings.HasPrefix(got, "installed/OpenNeko did not remove the pack, because 1 of its parts") {
 		t.Errorf("install %s", got)
 	}
 	if got := x.scalar(t, `select count(*)::text from pack_operation`); got != "0" || len(x.gj.take()) != 0 {

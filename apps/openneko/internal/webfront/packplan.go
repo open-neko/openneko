@@ -74,6 +74,16 @@ func gjConfigRow(data any, field string) map[string]any {
 // resolvePackGraphjinTarget is resolveGraphjinTarget().
 func (a *API) resolvePackGraphjinTarget(ctx context.Context, orgID, graphqlURL string) (*packGraphjinTarget, error) {
 	endpoint := graphjinGraphQLEndpoint(graphqlURL)
+	if a.managesDataRoot(ctx, endpoint) {
+		doc, err := a.graphjinDocument(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if doc == nil {
+			return nil, errors.New("The DeepORG that OpenNeko runs has no stored configuration. Restart OpenNeko, then install the pack again.")
+		}
+		return &packGraphjinTarget{GraphjinTarget: packs.GraphjinTarget{Mode: "files", ConfigFile: strings.TrimSpace(os.Getenv("OPENNEKO_GRAPHJIN_CONFIG")), Config: a.graphjinDocument}, Endpoint: endpoint}, nil
+	}
 	data, messages, err := a.packGraphjinQuery(ctx, endpoint, orgID, `query PackGraphjinTarget { gj_config(id: "current") { serv } }`, nil, 30*time.Second)
 	if err != nil {
 		return nil, err
@@ -91,16 +101,6 @@ func (a *API) resolvePackGraphjinTarget(ctx context.Context, orgID, graphqlURL s
 		if err := json.Unmarshal([]byte(text), &serv); err != nil {
 			return nil, err
 		}
-	}
-	if a.managesDataRoot(ctx, endpoint) {
-		doc, err := a.graphjinDocument(ctx)
-		if err != nil {
-			return nil, err
-		}
-		if doc == nil {
-			return nil, errors.New("The DeepORG that OpenNeko runs has no stored configuration. Restart OpenNeko, then install the pack again.")
-		}
-		return &packGraphjinTarget{GraphjinTarget: packs.GraphjinTarget{Mode: "files", ConfigFile: strings.TrimSpace(os.Getenv("OPENNEKO_GRAPHJIN_CONFIG")), Config: a.graphjinDocument}, Endpoint: endpoint}, nil
 	}
 	if serv["production"] != true {
 		auth, _ := serv["auth"].(map[string]any)
@@ -209,23 +209,6 @@ func (a *API) resolveSelectedPackSource(ctx context.Context, orgID string, selec
 	return &got, nil
 }
 
-func (a *API) installedPackGraphjinTarget(ctx context.Context, orgID string, config map[string]any) *packGraphjinTarget {
-	runtime, _ := config["_runtime"].(map[string]any)
-	selection, _ := runtime["source"].(map[string]any)
-	if selection == nil {
-		return nil
-	}
-	source, err := a.resolveSelectedPackSource(ctx, orgID, selection)
-	if err != nil {
-		return nil
-	}
-	target, err := a.resolvePackGraphjinTarget(ctx, orgID, source.GraphqlURL)
-	if err != nil {
-		return nil
-	}
-	return target
-}
-
 var nativeStateQuery = map[packs.ArtifactKind]string{
 	packs.KindMetric:   `select to_jsonb(t)::text from metric t where org_id = $1 and role = $2 and slug = $3 limit 1`,
 	packs.KindWorkflow: `select to_jsonb(t)::text from workflow_definition t where org_id = $1 and owner_user_id = '' and name = $2 limit 1`,
@@ -264,16 +247,24 @@ var graphjinStateKinds = map[string]bool{"source": true, "relationships": true, 
 // packPlan is PackService.planBundle(): the bundle against what the org's
 // install wrote and what the targets hold now.
 func (a *API) packPlan(ctx context.Context, orgID string, bundle *packs.Bundle) (*packs.Plan, error) {
+	plan, _, err := a.packPlanReach(ctx, orgID, bundle)
+	return plan, err
+}
+
+// packPlanReach is packPlan that also tells whether OpenNeko could read the
+// data connection of the pack. When it cannot, the plan reads each DeepORG
+// artifact as unchanged, so that a stale login does not look like drift.
+func (a *API) packPlanReach(ctx context.Context, orgID string, bundle *packs.Bundle) (*packs.Plan, bool, error) {
 	var installID string
 	var rawConfig []byte
 	err := a.DB.QueryRow(ctx, `select id::text, config::text from pack_install where org_id = $1 and pack_id = $2 order by created_at desc limit 1`,
 		orgID, bundle.Manifest.Metadata.ID).Scan(&installID, &rawConfig)
 	if errors.Is(err, pgx.ErrNoRows) {
 		plan := packs.PlanBundle(bundle, nil)
-		return &plan, nil
+		return &plan, true, nil
 	}
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	type row struct {
 		kind, key, target, desired, applied, ownership string
@@ -282,7 +273,7 @@ func (a *API) packPlan(ctx context.Context, orgID string, bundle *packs.Bundle) 
 	rows, err := a.DB.Query(ctx, `select artifact_kind, artifact_key, target_ref, desired_hash, last_applied_hash, ownership, metadata::text
 		from pack_artifact where pack_install_id = $1 order by created_at, id`, installID)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	var artifacts []row
 	needsGraphjin := false
@@ -291,11 +282,11 @@ func (a *API) packPlan(ctx context.Context, orgID string, bundle *packs.Bundle) 
 		var meta string
 		if err := rows.Scan(&r.kind, &r.key, &r.target, &r.desired, &r.applied, &r.ownership, &meta); err != nil {
 			rows.Close()
-			return nil, err
+			return nil, false, err
 		}
 		if err := json.Unmarshal([]byte(meta), &r.metadata); err != nil {
 			rows.Close()
-			return nil, err
+			return nil, false, err
 		}
 		if r.metadata == nil {
 			r.metadata = map[string]any{}
@@ -305,14 +296,22 @@ func (a *API) packPlan(ctx context.Context, orgID string, bundle *packs.Bundle) 
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	var graphjin *packs.GraphjinTarget
+	reached := true
 	if needsGraphjin {
 		var config map[string]any
 		_ = json.Unmarshal(rawConfig, &config)
-		if t := a.installedPackGraphjinTarget(ctx, orgID, config); t != nil {
-			graphjin = &t.GraphjinTarget
+		runtime, _ := config["_runtime"].(map[string]any)
+		if selection, _ := runtime["source"].(map[string]any); selection != nil {
+			if source, err := a.resolveSelectedPackSource(ctx, orgID, selection); err == nil {
+				if t, err := a.resolvePackGraphjinTarget(ctx, orgID, source.GraphqlURL); err == nil {
+					graphjin = &t.GraphjinTarget
+				} else {
+					reached = a.graphjinAnswers(ctx, orgID, source.GraphqlURL)
+				}
+			}
 		}
 	}
 	desired := map[string]*packs.Artifact{}
@@ -324,13 +323,16 @@ func (a *API) packPlan(ctx context.Context, orgID string, bundle *packs.Bundle) 
 	installed := make([]packs.InstalledArtifact, 0, len(artifacts))
 	for _, r := range artifacts {
 		var current *string
-		if graphjin != nil || !graphjinStateKinds[r.kind] {
+		if !reached && graphjinStateKinds[r.kind] {
+			applied := r.applied
+			current = &applied
+		} else if graphjin != nil || !graphjinStateKinds[r.kind] {
 			current, err = packs.InspectInstalled(ctx, native, packs.StateInput{
 				Kind: packs.ArtifactKind(r.kind), TargetRef: r.target, Metadata: r.metadata,
 				Graphjin: graphjin, Fallback: desired[r.kind+":"+r.key], LastApplied: r.applied,
 			})
 			if err != nil {
-				return nil, err
+				return nil, false, err
 			}
 		}
 		baseline := r.applied
@@ -343,5 +345,38 @@ func (a *API) packPlan(ctx context.Context, orgID string, bundle *packs.Bundle) 
 		})
 	}
 	plan := packs.PlanBundle(bundle, installed)
-	return &plan, nil
+	return &plan, reached, nil
+}
+
+var driftKinds = map[packs.ArtifactKind]string{
+	packs.KindMetric: "metric", packs.KindWorkflow: "workflow", packs.KindWatcher: "watcher", packs.KindPolicy: "approval rule",
+	packs.KindAction: "action", packs.KindSkill: "skill", packs.KindSource: "data source", packs.KindRelationships: "table links",
+	packs.KindSpec: "system description", packs.KindSavedQuery: "saved query",
+}
+
+var driftReasons = map[string]string{
+	"user_modified":  "was changed outside the pack",
+	"target_missing": "is missing",
+	"detached":       "was detached from the pack",
+}
+
+// driftWords lists in plain words each part of a pack that differs from what
+// the pack installed.
+func driftWords(entries []packs.PlanEntry) []string {
+	var out []string
+	for _, e := range entries {
+		if e.Action != "conflict" {
+			continue
+		}
+		kind := driftKinds[e.Kind]
+		if kind == "" {
+			kind = plainWords(string(e.Kind))
+		}
+		reason := driftReasons[e.Reason]
+		if reason == "" {
+			reason = "differs from the pack"
+		}
+		out = append(out, "the "+kind+" "+plainWords(e.TargetRef)+" "+reason)
+	}
+	return out
 }

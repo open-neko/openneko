@@ -268,7 +268,8 @@ func (u *packUninstallRun) run(ctx context.Context, bundle *packs.Bundle, usesGr
 			where pack_install_id = $1 and artifact_kind || ':' || artifact_key = any($2)`, installation.ID, slices.Collect(maps.Keys(conflicts))); err != nil {
 			return nil, err
 		}
-		return nil, fmt.Errorf("pack uninstall has %d drift conflict(s); modified artifacts were preserved", len(conflicts))
+		drift := driftWords(plan.Entries)
+		return nil, fmt.Errorf("OpenNeko did not remove the pack, because %d of its parts differ from what it installed: %s. These parts stay as they are.", len(drift), strings.Join(drift, "; "))
 	}
 	if _, err := a.DB.Exec(ctx, `update pack_install set status = 'removing', last_error = null, updated_at = now() where id = $1`, installation.ID); err != nil {
 		return nil, err
@@ -313,9 +314,13 @@ func (u *packUninstallRun) run(ctx context.Context, bundle *packs.Bundle, usesGr
 		return nil, errors.New("The DeepORG data connection for this pack is unavailable")
 	}
 	var graphjin *packGraphjinTarget
+	unreachable := false
 	if usesGraphjin {
 		if graphjin, err = a.resolvePackGraphjinTarget(ctx, orgID, graphqlURL); err != nil {
-			return nil, err
+			if a.graphjinAnswers(ctx, orgID, graphqlURL) {
+				return nil, err
+			}
+			graphjin, unreachable = nil, true
 		}
 	}
 	configFile := ""
@@ -355,7 +360,7 @@ func (u *packUninstallRun) run(ctx context.Context, bundle *packs.Bundle, usesGr
 			return nil, err
 		}
 		u.graphjin = applied.restore
-	case usesGraphjin:
+	case usesGraphjin && !unreachable:
 		applied, err := a.applyPackGraphjinConfig(ctx,
 			packGraphjinUpdate{update: jsObjOf("source_patches", revoked), ownedSources: sourceNames, reason: "pack removed"})
 		if err != nil {
@@ -411,7 +416,7 @@ func (u *packUninstallRun) run(ctx context.Context, bundle *packs.Bundle, usesGr
 	}
 	for _, artifact := range provenance {
 		materialized, _ := artifact.materializedTarget()
-		if artifact.Kind != "source" && artifact.Kind != "relationships" && (artifact.Kind != "spec" || !strings.HasPrefix(materialized, "graphjin:spec:")) {
+		if unreachable || artifact.Kind != "source" && artifact.Kind != "relationships" && (artifact.Kind != "spec" || !strings.HasPrefix(materialized, "graphjin:spec:")) {
 			continue
 		}
 		metadata, _ := plainJSON(artifact.Metadata).(map[string]any)
@@ -438,6 +443,9 @@ func (u *packUninstallRun) run(ctx context.Context, bundle *packs.Bundle, usesGr
 	out, err := a.packStatus(ctx, orgID, packID)
 	if err == nil && out == nil {
 		err = errors.New("pack status missing after uninstall")
+	}
+	if err == nil && unreachable {
+		out.set("warning", "OpenNeko could not reach the data connection of the pack. Its read-only data source and saved queries stay in DeepORG. Remove them there when the connection works again.")
 	}
 	return out, err
 }

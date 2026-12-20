@@ -155,13 +155,13 @@ func (p *packApplyRun) loadBundle() (*packs.Bundle, error) {
 	if packTruthy(p.request.vals["version"]) {
 		version = packString(p.request.vals["version"])
 	}
-	if p.operation == "configure" && version != "" && version != p.prior.Version {
-		return nil, errors.New("configure cannot change the installed pack version; review an upgrade instead")
-	}
 	var bundle *packs.Bundle
 	var err error
 	if p.operation == "configure" && p.prior != nil {
 		bundle, err = installedPackBundle(p.orgID, p.packID, &packInstallRow{Version: p.prior.Version, Status: p.prior.Status, Source: p.prior.Source, Config: p.prior.Config})
+		if err == nil && !configureVersion(version, p.prior.Version, bundle) {
+			return nil, errors.New("configure cannot change the installed pack version; review an upgrade instead")
+		}
 	} else {
 		bundle, err = packBundle(p.orgID, p.packID, version)
 	}
@@ -310,16 +310,12 @@ func (p *packApplyRun) run(ctx context.Context) (*jsObj, error) {
 	if err := packSourceHostsResolved(ctx, a.lookupHost(), bundle, plainInputs, secretValues, bindings); err != nil {
 		return nil, err
 	}
-	conflicts := 0
 	allNoop := true
 	for _, e := range plan.Entries {
-		if e.Action == "conflict" {
-			conflicts++
-		}
 		allNoop = allNoop && e.Action == "noop"
 	}
-	if conflicts > 0 {
-		return nil, fmt.Errorf("pack install has %d drift conflict(s); run pack plan for details", conflicts)
+	if drift := driftWords(plan.Entries); len(drift) > 0 {
+		return nil, fmt.Errorf("OpenNeko did not apply the pack, because %d of its parts differ from what it installed: %s. Restore these parts, then review the pack again.", len(drift), strings.Join(drift, "; "))
 	}
 	section := "pack." + packID
 	stored := store[section]

@@ -575,9 +575,6 @@ func (a *API) packReview(ctx context.Context, orgID, packID string, actorUserID 
 	if packTruthy(request.vals["version"]) {
 		version = packString(request.vals["version"])
 	}
-	if operation == "configure" && version != "" && version != existing.Version {
-		return nil, errors.New("configure cannot change the installed pack version")
-	}
 	var bundle *packs.Bundle
 	if operation == "configure" {
 		bundle, err = installedPackBundle(orgID, packID, existing)
@@ -586,6 +583,9 @@ func (a *API) packReview(ctx context.Context, orgID, packID string, actorUserID 
 	}
 	if err != nil {
 		return nil, err
+	}
+	if operation == "configure" && !configureVersion(version, existing.Version, bundle) {
+		return nil, errors.New("configure cannot change the installed pack version")
 	}
 	supplied := &jsObj{vals: map[string]any{}}
 	var prior *jsObj
@@ -645,7 +645,7 @@ func (a *API) packReview(ctx context.Context, orgID, packID string, actorUserID 
 			}
 		}
 	}
-	plan, err := a.packPlan(ctx, orgID, bundle)
+	plan, reached, err := a.packPlanReach(ctx, orgID, bundle)
 	if err != nil {
 		return nil, err
 	}
@@ -663,6 +663,12 @@ func (a *API) packReview(ctx context.Context, orgID, packID string, actorUserID 
 	out := jsObjOrEmpty(jsValueOf(inspection))
 	if conflict := a.packTableConflict(ctx, orgID, packID, bundle, runtime, priorRuntime); conflict != "" {
 		out.set("tableConflict", conflict)
+	}
+	if existing != nil && bundle.Manifest.Artifacts.GraphJin != nil && (!reached || !a.packSourceAnswers(ctx, orgID, runtime)) {
+		out.set("sourceUnreachable", "OpenNeko cannot connect to the "+packSourceLabel(bundle)+". Check the login in the pack settings.")
+	}
+	if drift := driftWords(plan.Entries); len(drift) > 0 {
+		out.set("drift", jsValueOf(drift))
 	}
 	keys := make([]any, 0, len(secretValues))
 	for _, s := range bundle.Manifest.Secrets {
@@ -743,4 +749,44 @@ func (a *API) servePackReview(w http.ResponseWriter, r *http.Request, act actor,
 		return
 	}
 	sendJSON(w, http.StatusOK, out)
+}
+
+// configureVersion reports whether a configure keeps the installed version.
+// A built-in pack ships one bundle, so the version of that bundle also keeps
+// it: the page reads the version from the bundle that configure applies.
+func configureVersion(requested, installed string, bundle *packs.Bundle) bool {
+	return requested == "" || requested == installed || bundle.Upload == nil && requested == bundle.Manifest.Metadata.Version
+}
+
+// packSourceAnswers reports whether the DeepORG of the pack's data connection
+// answers.
+func (a *API) packSourceAnswers(ctx context.Context, orgID string, runtime *jsObj) bool {
+	selection, _ := runtime.vals["source"].(*jsObj)
+	url := jsStr(jsGet(selection, "graphqlUrl"))
+	return url == "" || a.graphjinAnswers(ctx, orgID, url)
+}
+
+func (a *API) graphjinAnswers(ctx context.Context, orgID, url string) bool {
+	_, messages, err := a.packGraphjinQuery(ctx, graphjinGraphQLEndpoint(url), orgID, `query PackSourceAnswers { gj_config(id: "current") { serv } }`, nil, 10*time.Second)
+	return err == nil && len(messages) == 0
+}
+
+// packSourceLabel names the database of a pack in its own words: the label of
+// the input that gives the engine of its database source, such as "store
+// database".
+func packSourceLabel(bundle *packs.Bundle) string {
+	for _, art := range bundle.Artifacts {
+		v := art.Record()
+		if art.Kind != packs.KindSource || v["kind"] != "database" {
+			continue
+		}
+		key := strings.TrimSpace(strings.TrimSuffix(strings.TrimPrefix(packString(v["type"]), "{{"), "}}"))
+		for _, in := range bundle.Manifest.Inputs {
+			if in.Key == key && in.Label != nil && strings.TrimSpace(*in.Label) != "" {
+				label := strings.TrimSpace(*in.Label)
+				return strings.ToLower(label[:1]) + label[1:]
+			}
+		}
+	}
+	return bundle.Manifest.Metadata.Name + " data connection"
 }

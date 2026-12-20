@@ -37,7 +37,7 @@ type Inspection = {
   permissions: Record<string, string>;
   permissionFields?: Record<string, string[]>;
 };
-type Review = Inspection & { tableConflict?: string; reviewHash: string; inputs: Record<string, Value>; runtime: { source?: { id: string }; bindings: Record<string, string> }; plan: { entries: Array<{ action: string; kind: string; key: string; targetRef: string; reason?: string }> } };
+type Review = Inspection & { tableConflict?: string; sourceUnreachable?: string; drift?: string[]; reviewHash: string; inputs: Record<string, Value>; runtime: { source?: { id: string }; bindings: Record<string, string> }; plan: { entries: Array<{ action: string; kind: string; key: string; targetRef: string; reason?: string }> } };
 export type PackApplied = { packId: string; name: string; operation: PackOperation; status: string };
 
 export async function packApi<T>(path: string, body?: unknown): Promise<T> {
@@ -225,9 +225,11 @@ export default function PackSetup({ packId, variant = "settings", onChanged, onD
     if (!await confirmDialog({ title: "Remove this pack?", description: "Its automations and connector access will stop. History and business data are retained.", confirmLabel: "Remove pack", destructive: true })) { removeButton.current?.focus(); return; }
     setBusy("uninstall"); setError("");
     try {
-      setStatus(await packApi<Status>(`/api/v1/admin/packs/${encodeURIComponent(packId)}/uninstall`, { idempotencyKey: newRequestId() }));
+      const removed = await packApi<Status & { warning?: string }>(`/api/v1/admin/packs/${encodeURIComponent(packId)}/uninstall`, { idempotencyKey: newRequestId() });
+      setStatus(removed);
       setReview(null); setSecrets({}); setDirty(false); setOperation("install");
-      toast.success("Pack removed. History and data retained."); await onChanged?.();
+      if (removed.warning) toast.warning(`Pack removed. ${removed.warning}`); else toast.success("Pack removed. History and data retained.");
+      await onChanged?.();
     } catch (error) { fail(error, "The pack could not be removed. Check its status and try again."); }
     finally { setBusy(null); }
   }
@@ -253,6 +255,7 @@ export default function PackSetup({ packId, variant = "settings", onChanged, onD
       <Badge variant={status?.status === "installed" ? "success" : status?.status === "failed" ? "danger" : "muted"}>{status?.status === "installed" ? "Installed" : status?.status === "failed" ? "Install failed" : "Not installed"}</Badge>
     </div>
     {chat ? errorBlock : null}
+    {review?.result.sourceUnreachable ? <p role="alert" className="break-words text-ui-body-sm text-danger">{review.result.sourceUnreachable}</p> : null}
     {status?.lastError ? <p role="alert" className="break-words text-ui-body-sm text-danger">The last installation attempt failed. {failureSentence(status.lastError)} Correct it, then review the pack again.</p> : null}
     {status?.status === "installed" ? <ActionGroup align="start">
       {!status.configuration?.required && detail.manifest.management && <ButtonLink href={`/admin/settings/packs/${encodeURIComponent(packId)}/manage`}>{detail.manifest.management.label}</ButtonLink>}
@@ -307,7 +310,10 @@ export default function PackSetup({ packId, variant = "settings", onChanged, onD
       <ul className="grid gap-1 text-ui-body-sm">{permissionLines(review.result.permissions).map(line => <li key={line.key}><span className="font-bold">{line.title}:</span> {line.text}</li>)}</ul>
       <Disclosure title="Configuration and change details"><pre className="overflow-x-auto whitespace-pre-wrap break-all text-ui-caption">{JSON.stringify({ inputs: review.result.inputs, sources: review.result.runtime.bindings, permissions: review.result.permissions, fields: review.result.permissionFields ?? {}, changes: review.result.plan.entries.map(({ action, kind, targetRef, reason }) => ({ action, kind, target: targetRef, reason })), content: review.result.bundleHash }, null, 2)}</pre></Disclosure>
       <Button variant="primary" disabled={busy !== null || Boolean(review.result.tableConflict) || review.result.plan.entries.some(entry => entry.action === "conflict")} onClick={() => void apply()}>{busy === operation ? "Applying…" : operation === "install" ? "Approve and install" : "Approve and apply changes"}</Button>
-      {review.result.plan.entries.some(entry => entry.action === "conflict") ? <p role="alert">Resolve the conflicting changes, then review again.</p> : null}
+      {review.result.plan.entries.some(entry => entry.action === "conflict") ? <div role="alert" className="grid gap-1 text-ui-body-sm">
+        <p>These parts of the pack differ from what it installed. Restore them, then review again.</p>
+        {review.result.drift?.length ? <ul className="list-disc pl-5">{review.result.drift.map(line => <li key={line}>{line.charAt(0).toUpperCase() + line.slice(1)}.</li>)}</ul> : null}
+      </div> : null}
     </section> : null}
     {!chat && status?.status === "installed" && detail.manifest.service ? <PackServiceAccess packId={packId} /> : null}
     {chat ? null : errorBlock}

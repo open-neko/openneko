@@ -1682,6 +1682,12 @@ read only.
 
 Run `openneko pack plan <pack>` to see the changes before an upgrade.
 
+When the data connection of a pack does not answer, for example after the
+database login changed, the review says so in plain words and reports no
+drift for the DeepORG artifacts. Save the new login with configure: it keeps
+the installed version. The label in the message comes from the input that
+gives the database engine of the source, for example "Store database".
+
 ### Removal
 
 `openneko pack uninstall <pack>`, or the last card of the management page,
@@ -1689,6 +1695,10 @@ removes a pack. It revokes and keeps the pack's DeepORG sources, removes its
 saved queries, files and skill folders, deletes its secrets, and turns off its
 metrics, watchers, workflows, policies and actions. History stays. A changed
 artifact stops the removal and is marked as changed.
+
+An admin can remove a pack whose data connection does not answer. OpenNeko
+then turns off the pack in OpenNeko only, and warns that the read-only source
+and the saved queries stay in DeepORG until a person removes them there.
 
 ## Safety rules that core always applies
 
