@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/open-neko/neko/apps/openneko/internal/packs"
+	"github.com/open-neko/neko/apps/openneko/internal/secrets"
 )
 
 func unreachableSource(t *testing.T, x *uninstallFixture) {
@@ -110,17 +111,52 @@ func TestPackStatusShowsOneCurrentReason(t *testing.T) {
 
 func TestPackWithAnUnreachableSourceCanBeRemoved(t *testing.T) {
 	x := newUninstallFixture(t)
+	live := x.scalar(t, `select graphql_url from data_source where org_id = 'org'`)
 	unreachableSource(t, x)
 	w := call(x.f, "POST", "/api/v1/admin/packs/slack/uninstall", `{"idempotencyKey":"k-unreachable"}`, x.admin)
 	if w.Code != 200 {
 		t.Fatalf("uninstall: %d %s", w.Code, w.Body.String())
 	}
 	got := decode(t, w)
-	if got["status"] != "removed" || !strings.HasPrefix(jsStringOrEmpty(jsValueOf(got["warning"])), "OpenNeko could not reach the data connection of the pack. Its read-only data source and saved queries stay in DeepORG.") {
+	if got["status"] != "removed" || !strings.HasPrefix(jsStringOrEmpty(jsValueOf(got["warning"])), "OpenNeko could not reach DeepORG. The connection that this pack used to make changes stays in DeepORG until OpenNeko can reach it again. OpenNeko then blocks it. OpenNeko deleted its own copy of the access key now.") {
 		t.Fatalf("removal: %v", got)
 	}
 	if len(x.gj.take()) != 0 {
 		t.Fatal("OpenNeko changed DeepORG")
+	}
+	if store, _ := secrets.Read(x.f.API.SecretsDir); store["pack.slack"] != nil {
+		t.Fatalf("the access key of the pack stays: %v", store["pack.slack"])
+	}
+	if got := x.scalar(t, `select string_agg(artifact_kind, ',' order by artifact_kind) from pack_artifact where metadata ? 'graphjinRemovalPending'`); got != "saved_query,source" {
+		t.Fatalf("pending removals: %s", got)
+	}
+
+	if err := x.f.API.FinishPackSourceRemovals(context.Background()); err != nil {
+		t.Fatalf("a DeepORG that does not answer: %v", err)
+	}
+	if len(x.gj.take()) != 0 {
+		t.Fatal("OpenNeko changed a DeepORG that does not answer")
+	}
+	seed(t, x.f.API.DB, `update data_source set graphql_url = $1 where org_id = 'org'`, live)
+	seed(t, x.f.API.DB, `update pack_artifact set metadata = jsonb_set(metadata, '{graphjinRemovalPending}', to_jsonb($1::text)) where metadata ? 'graphjinRemovalPending'`, live)
+	if err := x.f.API.FinishPackSourceRemovals(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	mutations := x.gj.take()
+	if len(mutations) != 2 {
+		t.Fatalf("mutations: %v", mutations)
+	}
+	for _, want := range []string{`source_patches: [{ name: \"slack\", read_only: true, access: { read: \"blocked\", write: \"blocked\", delete: \"blocked\" } }]`,
+		`remove_saved_queries: [\"slack_channels\"]`} {
+		if !strings.Contains(mutations[1], want) {
+			t.Errorf("apply lacks %s: %s", want, mutations[1])
+		}
+	}
+	if got := x.scalar(t, `select count(*)::text from pack_artifact where metadata ? 'graphjinRemovalPending'`); got != "0" {
+		t.Fatalf("pending removals after DeepORG answers: %s", got)
+	}
+	if err := x.f.API.FinishPackSourceRemovals(context.Background()); err != nil || len(x.gj.take()) != 0 {
+		t.Fatalf("a second pass changed DeepORG: %v", err)
 	}
 }
 

@@ -196,6 +196,9 @@ func (a *API) StartPackOAuthRefresh(ctx context.Context) {
 			} else if n > 0 {
 				log.Printf("[packs] refreshed %d OAuth connection(s)", n)
 			}
+			if err := a.FinishPackSourceRemovals(ctx); err != nil {
+				log.Printf("[packs] removal of the sources of removed packs failed: %v", err)
+			}
 			select {
 			case <-ctx.Done():
 				return
