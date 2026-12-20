@@ -252,7 +252,8 @@ func TestPackStatus(t *testing.T) {
 	w := call(f, "GET", "/api/v1/admin/packs/slack/status", "", admin)
 	want := `{"packId":"slack","version":"0.2.0","status":"installed","readiness":{"orders":{"status":"blocked","reason":"oauth_not_connected"},` +
 		`"operator":{"status":"blocked","reason":"plain","optional":true},"messaging":{"status":"ready","reason":null}},"installedAt":"2026-11-14T10:00:00.500Z",` +
-		`"lastError":null,"configuration":{"required":false,"inputs":{"a":1,"slack.channel":"#ops"},"dataSourceId":"ds-1","sourceBindings":{"db":"warehouse"}}}`
+		`"lastError":null,"configuration":{"required":false,"inputs":{"a":1,"slack.channel":"#ops"},"dataSourceId":"ds-1","sourceBindings":{"db":"warehouse"}},` +
+		`"sourceUnreachable":"OpenNeko cannot connect to the Slack data connection. Check the login in the pack settings."}`
 	if w.Code != 200 || w.Body.String() != want {
 		t.Errorf("status:\n got %d %s\nwant %s", w.Code, w.Body.String(), want)
 	}

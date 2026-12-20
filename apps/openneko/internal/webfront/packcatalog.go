@@ -521,6 +521,9 @@ func (a *API) servePackRead(w http.ResponseWriter, r *http.Request, act actor, p
 			sendError(w, http.StatusNotFound, fmt.Sprintf("pack %s is not installed", packID))
 			return
 		}
+		if text := a.packUnreachable(r.Context(), act.OrgID, packID); text != "" {
+			out.set("sourceUnreachable", text)
+		}
 		sendJSON(w, http.StatusOK, out)
 	case "doctor":
 		out, err := a.packDoctor(context.WithoutCancel(r.Context()), act.OrgID, packID)

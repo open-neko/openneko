@@ -24,6 +24,7 @@ type fakePackGraphjin struct {
 	dropLater bool
 	dropped   bool
 	noQuery   bool
+	loginDown bool
 	onApply   func(mutation string)
 }
 
@@ -45,6 +46,17 @@ func (g *fakePackGraphjin) server(t *testing.T, liveSource map[string]any, query
 		_ = json.Unmarshal(raw, &body)
 		reply := func(v any) { _ = json.NewEncoder(w).Encode(map[string]any{"data": map[string]any{"gj_config": v}}) }
 		switch {
+		case strings.Contains(body.Query, "PackSourceAnswers"):
+			reply(map[string]any{"serv": map[string]any{"production": false}})
+		case strings.Contains(body.Query, "PackSourceTables"):
+			g.mu.Lock()
+			down := g.loginDown
+			g.mu.Unlock()
+			if down {
+				_, _ = io.WriteString(w, `{"errors":[{"message":"Access denied for user 'shop'"}]}`)
+				return
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"data": map[string]any{"gj_catalog": []any{}}})
 		case strings.Contains(body.Query, "PackGraphjinTarget"):
 			reply(map[string]any{"serv": map[string]any{"production": false, "auth": map[string]any{"type": "jwt"}}})
 		case strings.Contains(body.Query, "PackLiveConfig_"):

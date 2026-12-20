@@ -37,6 +37,34 @@ func TestPackPlanWithAnUnreachableSourceReportsNoDrift(t *testing.T) {
 	}
 }
 
+func TestPackStatusSaysAtOnceWhenTheLoginOfItsSourceFails(t *testing.T) {
+	x := newUninstallFixture(t)
+	status := func() map[string]any {
+		t.Helper()
+		w := call(x.f, "GET", "/api/v1/admin/packs/slack/status", "", x.admin)
+		if w.Code != 200 {
+			t.Fatalf("status: %d %s", w.Code, w.Body.String())
+		}
+		return decode(t, w)
+	}
+	if got := status()["sourceUnreachable"]; got != nil {
+		t.Fatalf("a source that answers: %v", got)
+	}
+	x.gj.mu.Lock()
+	x.gj.loginDown = true
+	x.gj.mu.Unlock()
+	if got := status()["sourceUnreachable"]; got != "OpenNeko cannot connect to the Slack data connection. Check the login in the pack settings." {
+		t.Fatalf("a source whose login fails: %v", got)
+	}
+	review, err := x.f.API.packReview(context.Background(), "org", "slack", "admin", jsObjOf("operation", "configure"), "configure")
+	if err != nil {
+		t.Fatalf("review: %v", err)
+	}
+	if got := jsStringOrEmpty(review.vals["sourceUnreachable"]); got != "OpenNeko cannot connect to the Slack data connection. Check the login in the pack settings." {
+		t.Fatalf("review message: %q", got)
+	}
+}
+
 func TestPackWithAnUnreachableSourceCanBeRemoved(t *testing.T) {
 	x := newUninstallFixture(t)
 	unreachableSource(t, x)

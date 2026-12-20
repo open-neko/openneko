@@ -15,12 +15,13 @@ import { newRequestId } from "@/lib/request-id";
 import PackServiceAccess from "@/components/admin/PackServiceAccess";
 import { choiceLabel, fieldLabel, permissionLines, readableWords } from "@/lib/pack-permissions";
 import { PackFailure, failureSentence } from "@/lib/pack-failure";
+import { packHeader } from "@/lib/pack-status";
 
 type Value = string | number | boolean;
 export type PackOperation = "install" | "configure" | "upgrade";
 type Source = { id: string; name: string; label: string | null; enabled: boolean; graphqlUrl: string };
 type Configuration = { required?: boolean; inputs: Record<string, Value>; dataSourceId?: string; sourceBindings: Record<string, string> };
-type Status = { version: string; status: string; lastError: string | null; installedAt: string | null; configuration?: Configuration };
+type Status = { version: string; status: string; lastError: string | null; installedAt: string | null; configuration?: Configuration; sourceUnreachable?: string; availableVersion?: string };
 type OAuthStatus = { configured?: boolean; scope?: "user" | "deployment"; key: string; providerLabel: string; clientId: string | null; connected: boolean; account: { id: string; label: string } | null; scopes: string[]; expiresAt: string | null; callbackUrl: string };
 type Inspection = {
   source: string; bundleHash: string;
@@ -234,6 +235,7 @@ export default function PackSetup({ packId, variant = "settings", onChanged, onD
     finally { setBusy(null); }
   }
 
+  const header = packHeader(status, review?.result.sourceUnreachable);
   const errorBlock = <>
     {error ? <p ref={errorText} tabIndex={-1} role="alert" className="break-words text-ui-body-sm text-danger">{error}</p> : null}
     {error && errorDetail ? <Disclosure title="Error details"><p className="break-words text-ui-body-sm">{errorDetail}</p></Disclosure> : null}
@@ -252,10 +254,10 @@ export default function PackSetup({ packId, variant = "settings", onChanged, onD
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div><h2>{detail.manifest.metadata.name}</h2><p className="text-ui-body-sm text-text2">Version {detail.manifest.metadata.version} · Published by {detail.manifest.metadata.publisher}</p>
         {status?.status === "installed" && status.installedAt ? <p className="text-ui-caption text-text2">Installed <LocalDateTime value={status.installedAt} /></p> : null}</div>
-      <Badge variant={status?.status === "installed" ? "success" : status?.status === "failed" ? "danger" : "muted"}>{status?.status === "installed" ? "Installed" : status?.status === "failed" ? "Install failed" : "Not installed"}</Badge>
+      <Badge variant={header.tone}>{header.badge}</Badge>
     </div>
     {chat ? errorBlock : null}
-    {review?.result.sourceUnreachable ? <p role="alert" className="break-words text-ui-body-sm text-danger">{review.result.sourceUnreachable}</p> : null}
+    {header.unreachable ? <p role="alert" className="break-words text-ui-body-sm text-danger">{header.unreachable}</p> : null}
     {status?.lastError ? <p role="alert" className="break-words text-ui-body-sm text-danger">The last installation attempt failed. {failureSentence(status.lastError)} Correct it, then review the pack again.</p> : null}
     {status?.status === "installed" ? <ActionGroup align="start">
       {!status.configuration?.required && detail.manifest.management && <ButtonLink href={`/admin/settings/packs/${encodeURIComponent(packId)}/manage`}>{detail.manifest.management.label}</ButtonLink>}

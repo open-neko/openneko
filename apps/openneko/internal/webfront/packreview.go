@@ -665,7 +665,7 @@ func (a *API) packReview(ctx context.Context, orgID, packID string, actorUserID 
 		out.set("tableConflict", conflict)
 	}
 	if existing != nil && bundle.Manifest.Artifacts.GraphJin != nil && (!reached || !a.packSourceAnswers(ctx, orgID, runtime)) {
-		out.set("sourceUnreachable", "OpenNeko cannot connect to the "+packSourceLabel(bundle)+". Check the login in the pack settings.")
+		out.set("sourceUnreachable", packUnreachableText(bundle))
 	}
 	if drift := driftWords(plan.Entries); len(drift) > 0 {
 		out.set("drift", jsValueOf(drift))
@@ -763,7 +763,45 @@ func configureVersion(requested, installed string, bundle *packs.Bundle) bool {
 func (a *API) packSourceAnswers(ctx context.Context, orgID string, runtime *jsObj) bool {
 	selection, _ := runtime.vals["source"].(*jsObj)
 	url := jsStr(jsGet(selection, "graphqlUrl"))
-	return url == "" || a.graphjinAnswers(ctx, orgID, url)
+	return url == "" || a.graphjinAnswers(ctx, orgID, url) && a.graphjinListsTables(ctx, orgID, url)
+}
+
+func packUnreachableText(bundle *packs.Bundle) string {
+	return "OpenNeko cannot connect to the " + packSourceLabel(bundle) + ". Check the login in the pack settings."
+}
+
+// graphjinListsTables reports whether DeepORG lists its tables. When the
+// login of a database source fails, DeepORG still answers with its
+// configuration but lists no tables.
+func (a *API) graphjinListsTables(ctx context.Context, orgID, url string) bool {
+	token, err := a.graphjinAdminToken(orgID, 60*time.Second)
+	if err != nil {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	_, ok := catalogPage(ctx, graphjinGraphQLEndpoint(url), token, `query PackSourceTables { gj_catalog(where: { kind: { eq: "table" } }, limit: 1) { id database_name table_name } }`)
+	return ok
+}
+
+// packUnreachable is the plain reason when the data connection of an
+// installed pack does not answer, or "".
+func (a *API) packUnreachable(ctx context.Context, orgID, packID string) string {
+	bundle, err := packBundle(orgID, packID, "")
+	if err != nil || bundle.Manifest.Artifacts.GraphJin == nil {
+		return ""
+	}
+	var raw []byte
+	err = a.DB.QueryRow(ctx, `select coalesce(config->'_runtime', '{}'::jsonb)::text from pack_install
+		where org_id = $1 and pack_id = $2 and status = 'installed' order by created_at desc limit 1`, orgID, packID).Scan(&raw)
+	if err != nil {
+		return ""
+	}
+	runtime, _ := jsParse(raw)
+	if o, ok := runtime.(*jsObj); !ok || a.packSourceAnswers(ctx, orgID, o) {
+		return ""
+	}
+	return packUnreachableText(bundle)
 }
 
 func (a *API) graphjinAnswers(ctx context.Context, orgID, url string) bool {

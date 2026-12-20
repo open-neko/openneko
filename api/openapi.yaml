@@ -3542,6 +3542,7 @@ paths:
                   status: {}
                   readiness: {}
                   availableVersion: {}
+                  sourceUnreachable: {}
                   installedAt: {}
                   lastError: {}
                   configuration: {}
