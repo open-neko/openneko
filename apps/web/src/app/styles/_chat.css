@@ -988,18 +988,6 @@ a.chat-bot-chip:hover {
   min-height: var(--control-sm);
 }
 
-.work-bubble-row.is-bot-message:hover .work-bubble-actions,
-.work-bubble-row.is-bot-message:focus-within .work-bubble-actions,
-.chat-message-bar:has([data-state="open"]) {
-  opacity: 1;
-}
-
-@media (hover: none) {
-  .work-bubble-actions.chat-message-bar {
-    opacity: 0.7;
-  }
-}
-
 .chat-react-bar {
   display: flex;
   gap: 2px;
