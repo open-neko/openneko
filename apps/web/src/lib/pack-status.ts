@@ -18,3 +18,9 @@ export function packHeader(status: PackStatusSummary | null, reviewed?: string):
   if (status?.status === "failed") return { badge: "Install failed", tone: "danger", ...lastError };
   return { badge: "Not installed", tone: "muted", ...lastError };
 }
+
+/** The label of the button that switches between the installed version and a newer one, or nothing when no newer version exists. */
+export function packUpdateLabel(status: PackStatusSummary | null, operation: string): string | undefined {
+  if (operation === "upgrade") return "Edit installed version";
+  return status?.status === "installed" && status.availableVersion ? "Review available update" : undefined;
+}

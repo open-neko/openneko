@@ -15,7 +15,7 @@ import { newRequestId } from "@/lib/request-id";
 import PackServiceAccess from "@/components/admin/PackServiceAccess";
 import { choiceLabel, fieldLabel, permissionLines, readableWords } from "@/lib/pack-permissions";
 import { PackFailure, failureSentence } from "@/lib/pack-failure";
-import { packHeader, packVersion } from "@/lib/pack-status";
+import { packHeader, packUpdateLabel, packVersion } from "@/lib/pack-status";
 
 type Value = string | number | boolean;
 export type PackOperation = "install" | "configure" | "upgrade";
@@ -237,6 +237,7 @@ export default function PackSetup({ packId, variant = "settings", onChanged, onD
 
   const header = packHeader(status, review?.result.sourceUnreachable);
   const shown = packVersion(status, detail?.manifest.metadata.version ?? "");
+  const updateLabel = packUpdateLabel(status, operation);
   const errorBlock = <>
     {error ? <p ref={errorText} tabIndex={-1} role="alert" className="break-words text-ui-body-sm text-danger">{error}</p> : null}
     {error && errorDetail ? <Disclosure title="Error details"><p className="break-words text-ui-body-sm">{errorDetail}</p></Disclosure> : null}
@@ -264,7 +265,7 @@ export default function PackSetup({ packId, variant = "settings", onChanged, onD
     {status?.status === "installed" ? <ActionGroup align="start">
       {!status.configuration?.required && detail.manifest.management && <ButtonLink href={`/admin/settings/packs/${encodeURIComponent(packId)}/manage`}>{detail.manifest.management.label}</ButtonLink>}
       <ButtonLink href={`/admin/access?type=pack&id=${encodeURIComponent(packId)}`}>Access</ButtonLink>
-      <Button variant="secondary" disabled={busy !== null} onClick={() => void load(operation === "upgrade" ? "configure" : "upgrade")}>{operation === "upgrade" ? "Edit installed version" : "Review available update"}</Button>
+      {updateLabel ? <Button variant="secondary" disabled={busy !== null} onClick={() => void load(operation === "upgrade" ? "configure" : "upgrade")}>{updateLabel}</Button> : null}
       {chat ? null : <Button ref={removeButton} variant="danger" disabled={busy !== null} onClick={() => void remove()}>{busy === "uninstall" ? "Removing…" : "Remove pack"}</Button>}
     </ActionGroup> : null}
     {detail.source !== "embedded" || status?.status === "installed" ? <form onSubmit={prepare} className="grid gap-4">

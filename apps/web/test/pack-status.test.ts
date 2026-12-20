@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { packHeader, packVersion } from "@/lib/pack-status";
+import { packHeader, packUpdateLabel, packVersion } from "@/lib/pack-status";
 
 const cannot = "OpenNeko cannot connect to the store database. Check the login in the pack settings.";
 
@@ -32,4 +32,10 @@ it("shows one current reason: a failed connection hides an older failure", () =>
   expect(packHeader({ status: "installed", version: "0.4.11", lastError: older }, cannot).lastError).toBeUndefined();
   expect(packHeader({ status: "installed", version: "0.4.11", lastError: older }).lastError).toBe(older);
   expect(packHeader({ status: "installed", version: "0.4.11", lastError: null }).lastError).toBeUndefined();
+});
+
+it("offers an update only when a newer version exists", () => {
+  expect(packUpdateLabel({ status: "installed", version: "0.4.11", availableVersion: "0.4.13" }, "configure")).toBe("Review available update");
+  expect(packUpdateLabel({ status: "installed", version: "0.4.13" }, "configure")).toBeUndefined();
+  expect(packUpdateLabel({ status: "installed", version: "0.4.11", availableVersion: "0.4.13" }, "upgrade")).toBe("Edit installed version");
 });
