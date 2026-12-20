@@ -60,6 +60,7 @@ adapter:
               labels: { price: price, special_price: special price, cost: cost, msrp: list price }
               clear: empty
               baselines: { special_price: price }
+              with: { special_price: [special_from_date, special_to_date] }
             - { list: tier_prices }
       bodyFields: &productFields
         - id
@@ -162,6 +163,7 @@ adapter:
       entityType: product
       recordLabel: base price
       reversible: false
+      entityIdField: sku
       units: &price
         price: { unit: money, currencyInput: magento.base_currency }
       bodyFields: &prices [prices.sku, prices.price, prices.store_id, prices.price_from, prices.price_to, prices.price_type, prices.website_id, prices.customer_group, prices.quantity]
@@ -172,6 +174,7 @@ adapter:
       entityType: product
       recordLabel: special price
       reversible: false
+      entityIdField: sku
       units: *price
       bodyFields: *prices
     special_prices_delete:
@@ -182,6 +185,7 @@ adapter:
       entityType: product
       recordLabel: special price
       reversible: false
+      entityIdField: sku
       units: *price
       bodyFields: *prices
     tier_prices_set:
@@ -191,6 +195,7 @@ adapter:
       entityType: product
       recordLabel: tier price
       reversible: false
+      entityIdField: sku
       units: &tierPrice
         price:
           unit: money
@@ -206,6 +211,7 @@ adapter:
       entityType: product
       recordLabel: tier price
       reversible: false
+      entityIdField: sku
       units: *tierPrice
       bodyFields: *prices
     category_create:

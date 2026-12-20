@@ -934,12 +934,22 @@ name from what core reads, never from the agent's `entity_ref`:
 2. the `entityIdField` of the record that OpenNeko read before the change;
 3. the `identity` path value;
 4. the path values of `readPath`;
-5. for a new record, the `entityIdField` of the body.
+5. for a new record, the `entityIdField` of the body;
+6. for an operation without `readPath`, the one value of `entityIdField` in
+   the body, such as the SKU of each price in a list.
 
 When none of these gives a name, the card shows "1" and the `recordLabel`,
 such as "1 day rate". Choose an `entityIdField` that people know, such as a
 code or a SKU, and that the read reply holds. Write `recordLabel` as a
 business noun.
+
+An operation without `readPath` whose `recordLabel` differs from its
+`entityType` adds or removes a part of the record. Its card names the part:
+"Remove the special price of MB01.", with the headline "Remove a special
+price".
+
+A row of an operation that lists `bodyFields` needs a body. OpenNeko refuses
+an empty body and names the fields that the body may hold.
 
 ### Units and money
 
@@ -979,6 +989,7 @@ units:
         labels: { special_price: special price, cost: cost }
         clear: empty
         baselines: { special_price: price }
+        with: { special_price: [special_from_date, special_to_date] }
       - { list: tier_prices }
   ```
 
@@ -998,10 +1009,24 @@ units:
   field of the same record, or another code of the list, that stands in when
   the record holds no value for the item. A new special price of 7,000 on a
   price of 7,700 then moves 700, not 7,000. The exposure, the daily limit and
-  the `delta` rule count from the baseline. The card still says "from no
-  special price to €7,000.00", and an undo counts nothing. Declare a baseline
-  only when the item replaces that field, as a special price replaces the
-  price. Without a baseline, the whole value of a new item counts.
+  the `delta` rule count from the baseline. A change that removes the item
+  counts the move back to the baseline: removing that special price moves
+  700. The card still says "from no special price to €7,000.00", and an undo
+  counts nothing. Declare a baseline only when the item replaces that field,
+  as a special price replaces the price. Without a baseline, the whole value
+  of a new or removed item counts.
+- `with` is optional and needs `key`, `clear` and a listed code. It names, by
+  code, the items that the system sets by itself together with the item, such
+  as the start date that a store adds to a new special price. An undo clears
+  each of these items that the record did not hold before, and puts back the
+  ones it held. A change that removes the item also clears the ones that the
+  record holds. The card names only the item: "Remove the special price of
+  MB01."
+- A value of a number field matches when it holds the same number, so the
+  check after a write accepts the `7000.000000` that a store reads back for
+  `7000`. A money field compares by value. Another field compares by its
+  digits without trailing zeros. An item that the store adds by itself never
+  fails the check.
 - An operation with a money unit must list `bodyFields`: the fields that its
   body may hold, under `bodyKey` when the operation has one. Beside `bodyKey`,
   the body holds no field. OpenNeko refuses a body with any other field, so no
@@ -2209,6 +2234,7 @@ common errors.
 | `moves money, so it must list its bodyFields` | An operation with a money unit has no `bodyFields` | List the fields that the body may hold |
 | `give key and codes together` | An `in` item has `key` without `codes`, or the reverse | Give both, or neither |
 | `labels, clear and baselines need a key` | An `in` item has `labels`, `clear` or `baselines` without `key` | Add `key` and `codes`, or remove them |
+| `with.<code> needs key, clear and a listed code` | A `with` entry names a code outside `codes`, or the item has no `key` or `clear` | Name a listed code, and add `key` and `clear` |
 | `fieldLabels.<field> must name a field in noMoney` | A field label names a field outside `noMoney` | Add the field to `noMoney`, or remove the label |
 | `baselines.<code> must pair a listed code with another money field or code` | A baseline names a code outside `codes`, or a field that is not money | Name a listed code and a money field of the same record |
 | `capRules[n].cap must name a declared cap` | A cap rule names an unknown cap | Add the cap to `caps` |

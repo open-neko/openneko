@@ -686,6 +686,11 @@ func changesetRowRef(op *changesetOperation, row changesetChangeRow, before *jsO
 	case op.Effect == "create" && op.EntityIDField != "":
 		add(jsLookup(after, op.EntityIDField))
 	}
+	if len(parts) == 0 && op.EntityIDField != "" {
+		if ids := slices.Compact(slices.Sorted(slices.Values(jsFieldValues(after, op.EntityIDField)))); len(ids) == 1 {
+			add(ids[0])
+		}
+	}
 	if len(parts) == 0 {
 		label := strings.TrimSpace(op.RecordLabel)
 		if label == "" {
@@ -1412,7 +1417,7 @@ func changesetProjectBeforeImage(before, requested any) any {
 // before the change. An item of a keyed list that the record did not hold
 // goes back to no value in the declared clear form; with no clear form, its
 // label is in the second result.
-func changesetInverseBody(inverse, original *changesetOperation, before, originalAfter *jsObj) (*jsObj, []string) {
+func changesetInverseBody(inverse, original *changesetOperation, before, originalAfter, now *jsObj) (*jsObj, []string) {
 	if inverse.Effect == "delete" {
 		return emptyJSObj(), nil
 	}
@@ -1424,7 +1429,7 @@ func changesetInverseBody(inverse, original *changesetOperation, before, origina
 	} else if r := asJSObj(requested); r != nil && len(r.vals) > 0 {
 		projected = changesetProjectBeforeImage(before, requested)
 		if p := asJSObj(projected); p != nil {
-			lost = changesetKeyedLists(original).restore(p, before, r)
+			lost = changesetKeyedLists(original).restore(p, before, r, now)
 		}
 	} else {
 		projected = before
@@ -1552,9 +1557,10 @@ func (k keyedLists) baseline(before, after any) any {
 }
 
 // restore sets each keyed list of projected to the items that the change
-// set, as before held them. It returns the labels of the items that before
-// did not hold and that no clear form can remove.
-func (k keyedLists) restore(projected, before, requested *jsObj) []string {
+// set, as before held them, with the items that the system set with them.
+// It returns the labels of the items that before did not hold and that no
+// clear form can remove.
+func (k keyedLists) restore(projected, before, requested, now *jsObj) []string {
 	var lost []string
 	for _, name := range requested.ordered() {
 		l, keyed := k[name]
@@ -1576,10 +1582,97 @@ func (k keyedLists) restore(projected, before, requested *jsObj) []string {
 			} else {
 				lost = append(lost, l.label(code))
 			}
+			held, _ := jsGet(now, name).([]any)
+			for _, c := range l.list.With[code] {
+				if l.find(items, c) != nil || l.find(out, c) != nil {
+					continue
+				}
+				if was := l.find(prior, c); was != nil {
+					out = append(out, was)
+				} else if value, ok := l.clearValue(); ok && !emptyValue(jsGet(l.find(held, c), l.field)) {
+					out = append(out, jsObjOf(l.list.Key, c, l.field, value))
+				}
+			}
 		}
 		projected.set(name, out)
 	}
 	return lost
+}
+
+// clearWith puts each cleared item of a keyed list in the declared clear
+// form, and adds the clear form of each item that the system set with it and
+// that the record still holds.
+func (k keyedLists) clearWith(after any, before *jsObj) {
+	ao := asJSObj(after)
+	if ao == nil {
+		return
+	}
+	for _, name := range ao.ordered() {
+		l, keyed := k[name]
+		items, isList := ao.vals[name].([]any)
+		clear, clearable := l.clearValue()
+		if !keyed || !isList || !clearable {
+			continue
+		}
+		stored, _ := jsGet(before, name).([]any)
+		for _, item := range items {
+			o := asJSObj(item)
+			if o == nil || !emptyValue(o.vals[l.field]) {
+				continue
+			}
+			o.set(l.field, clear)
+			for _, c := range l.list.With[l.code(item)] {
+				if l.find(items, c) == nil && !emptyValue(jsGet(l.find(stored, c), l.field)) {
+					items = append(items, jsObjOf(l.list.Key, c, l.field, clear))
+				}
+			}
+		}
+		ao.set(name, items)
+	}
+}
+
+// settled is after with each cleared money item set to the value that the
+// record then shows: its baseline, or no value. The limits count a removed
+// special price as the move back to the price.
+func (k keyedLists) settled(before, after any) any {
+	ao, bo := asJSObj(after), asJSObj(before)
+	if ao == nil {
+		return after
+	}
+	out := emptyJSObj()
+	for _, name := range ao.ordered() {
+		l, keyed := k[name]
+		items, isList := ao.vals[name].([]any)
+		if !keyed || !isList {
+			out.set(name, ao.vals[name])
+			continue
+		}
+		next := slices.Clone(items)
+		for i, item := range items {
+			code := l.code(item)
+			if !slices.Contains(l.list.Codes, code) || !emptyValue(jsGet(item, l.field)) {
+				continue
+			}
+			var value any
+			if from, ok := l.list.Baselines[code]; ok && bo != nil {
+				if value = bo.vals[from]; value == nil {
+					stored, _ := bo.vals[name].([]any)
+					value = jsGet(l.find(stored, from), l.field)
+				}
+			}
+			next[i] = jsObjOf(l.list.Key, code, l.field, value)
+		}
+		out.set(name, next)
+	}
+	return out
+}
+
+func emptyBody(v any) bool {
+	if list, ok := v.([]any); ok {
+		return len(list) == 0
+	}
+	o := asJSObj(v)
+	return v == nil || o != nil && len(o.vals) == 0
 }
 
 // changesetMoneyFields is the fields of an operation whose unit is money
@@ -2120,6 +2213,9 @@ func (a *API) prepareChangeset(ctx context.Context, req *actionRequestRecord, pa
 		if err := changesetBodyShape(&op, rt.packName, row.body); err != nil {
 			return err
 		}
+		if len(op.BodyFields) > 0 && emptyBody(changesetExpectedAfterImage(&op, row.body)) {
+			return fmt.Errorf("Each row of %s needs a body with the values to send. The body may hold: %s.", payload.operation, strings.Join(op.BodyFields, ", "))
+		}
 	}
 	for i, row := range payload.rows {
 		before := emptyJSObj()
@@ -2132,6 +2228,7 @@ func (a *API) prepareChangeset(ctx context.Context, req *actionRequestRecord, pa
 				before = read
 			}
 		}
+		changesetKeyedLists(&op).clearWith(changesetExpectedAfterImage(&op, row.body), before)
 		classification := packs.ClassifyChange(packs.ClassifyInput{
 			Domain:          def.Domain,
 			EntityType:      op.EntityType,
@@ -2159,7 +2256,8 @@ func (a *API) prepareChangeset(ctx context.Context, req *actionRequestRecord, pa
 	capRows := make([]packs.ChangeRow, len(prepared))
 	for i, row := range prepared {
 		after := changesetExpectedAfterImage(&op, row.input.body)
-		capRows[i] = packs.ChangeRow{BeforeImage: changesetKeyedLists(&op).baseline(row.before, after), AfterImage: after}
+		keyed := changesetKeyedLists(&op)
+		capRows[i] = packs.ChangeRow{BeforeImage: keyed.baseline(row.before, after), AfterImage: keyed.settled(row.before, after)}
 	}
 	moved, err := changesetExposure(&op, capRows)
 	if err != nil {
@@ -2335,6 +2433,7 @@ func (a *API) prepareChangeset(ctx context.Context, req *actionRequestRecord, pa
 		"execution_mode", mode,
 		"entity_type", op.EntityType,
 		"effect", op.Effect,
+		"record_label", changesetPartLabel(&op),
 		"row_count", float64(len(prepared)),
 		"projected_exposure", previewExposure,
 		"escalations", jsValueOf(caps.Escalations),
@@ -2498,7 +2597,7 @@ func (a *API) prepareChangesetUndo(ctx context.Context, req *actionRequestRecord
 			return detailedError(fmt.Sprintf("%s changed in %s after the earlier change, so OpenNeko did not prepare an undo.", row.entityRef, packName),
 				fmt.Sprintf("entity %s drifted; inverse draft was not created", row.entityRef))
 		}
-		body, lost := changesetInverseBody(inverse, current, row.before, row.after)
+		body, lost := changesetInverseBody(inverse, current, row.before, row.after, image)
 		if len(lost) > 0 {
 			return a.undoByHand(ctx, req, pack, originalID, row.entityRef, lost)
 		}

@@ -189,7 +189,10 @@ These mistakes pass a quick read and fail in use.
   an item's value, so that an undo can remove an item that a change added. Add
   `baselines` (code to field), such as `{special_price: price}`, when a new
   item replaces another money field. The limits then count only the
-  difference, not the whole new value.
+  difference, not the whole new value, also when a change removes the item.
+  Add `with` (code to codes), such as
+  `{special_price: [special_from_date, special_to_date]}`, when the system
+  sets other items by itself with the item. An undo then clears them too.
 - **A private address typed by the admin.** Core reaches a private or
   loopback address only when one input gives the whole scheme and host of
   `base_url`, the input has no default, no values and no discovery, no probe

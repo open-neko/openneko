@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 )
 
@@ -126,5 +127,97 @@ func TestUndoOfASpecialPriceThatTheStoreHoldsIsAvailable(t *testing.T) {
 	}
 	if got := text(`select payload->>'inverse_of' from action_request where id = $1::uuid`, undoID); got != changeset {
 		t.Fatalf("the undo reverses %s, want %s", got, changeset)
+	}
+}
+
+func realStoreFacts(t *testing.T, a *API, text func(q string, args ...any) string, id string) approvalFacts {
+	t.Helper()
+	payload, err := jsParse([]byte(text(`select payload::text from action_request where id = $1::uuid`, id)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return a.approvalFactsFor(context.Background(), "org", text(`select kind from action_request where id = $1::uuid`, id), payload)
+}
+
+func lastStoreBody(shop *fakeMagento) string {
+	shop.mu.Lock()
+	defer shop.mu.Unlock()
+	return jsStringify(jsValueOf(shop.calls[len(shop.calls)-1]["body"]), false)
+}
+
+func TestUndoOfASpecialPriceClearsTheStartDateThatTheStoreAdded(t *testing.T) {
+	a, shop, create, text, approve := realStoreRig(t)
+	setRealSpecialPrice(t, a, create, text, approve)
+	undoID, err := create("magento.undo_changeset", `{"entity_ref":"MARINA-CRN2001","idempotency_key":"undo-special-price-MARINA-CRN2001"}`)
+	if err != nil {
+		t.Fatalf("undo: %v", err)
+	}
+	facts := realStoreFacts(t, a, text, undoID)
+	if facts.Headline != "Undo a product special price change" || !slices.Equal(facts.Lines, []string{"Remove the special price of MARINA-CRN2001."}) {
+		t.Fatalf("undo card: %q %q", facts.Headline, facts.Lines)
+	}
+	inverse := text(`select payload->>'changeset_id' from action_request where id = $1::uuid`, undoID)
+	if got := text(`select coalesce(projected_exposure::text, 'none') from action_changeset where id = $1::uuid`, inverse); got != "none" {
+		t.Fatalf("the undo counts %s toward the limits", got)
+	}
+	approve(undoID)
+	if err := a.ActionExecute(context.Background(), "org", undoID); err != nil {
+		t.Fatalf("undo run: %v", err)
+	}
+	if got := lastStoreBody(shop); got != `{"product":{"custom_attributes":[{"attribute_code":"special_price","value":""},{"attribute_code":"special_from_date","value":""}],"sku":"MARINA-CRN2001"}}` {
+		t.Fatalf("the undo sent %s", got)
+	}
+	if got := text(`select status from action_changeset where id = $1::uuid`, inverse); got != "applied" {
+		t.Fatalf("undo status: %s", got)
+	}
+	for _, code := range []string{"special_price", "special_from_date"} {
+		if got := realStoreAttribute(shop, code); got != nil {
+			t.Fatalf("the store keeps the %s: %v", code, got)
+		}
+	}
+	if realStoreAttribute(shop, "marina_finish") != "Polished" || realStoreAttribute(shop, "category_ids") == nil {
+		t.Fatal("the undo removed an attribute that it did not name")
+	}
+}
+
+func TestRemovingASpecialPriceCountsTheMoveBackToThePrice(t *testing.T) {
+	a, shop, create, text, approve := realStoreRig(t)
+	setRealSpecialPrice(t, a, create, text, approve)
+	reqID, err := create("magento.manage_catalog", `{"operation":"product_update","scope":{"store":"default"},"idempotency_key":"clear-special-price-MARINA-CRN2001-20261220","rows":[{"entity_ref":"MARINA-CRN2001","path":{"sku":"MARINA-CRN2001"},"body":{"product":{"sku":"MARINA-CRN2001","custom_attributes":[{"value":null,"attribute_code":"special_price"}]}}}]}`)
+	if err != nil {
+		t.Fatalf("remove the special price of 7,000 on a price of 7,700: %v", err)
+	}
+	changeset := text(`select payload->>'changeset_id' from action_request where id = $1::uuid`, reqID)
+	if got := text(`select projected_exposure::float8::text from action_changeset where id = $1::uuid`, changeset); got != "700" {
+		t.Fatalf("recorded change: %s, want 700", got)
+	}
+	if got := realStoreFacts(t, a, text, reqID).Lines; !slices.Equal(got, []string{"Remove the special price of MARINA-CRN2001."}) {
+		t.Fatalf("card: %q", got)
+	}
+	approve(reqID)
+	if err := a.ActionExecute(context.Background(), "org", reqID); err != nil {
+		t.Fatalf("run: %v", err)
+	}
+	if got := lastStoreBody(shop); got != `{"product":{"custom_attributes":[{"attribute_code":"special_price","value":""},{"attribute_code":"special_from_date","value":""}],"sku":"MARINA-CRN2001"}}` {
+		t.Fatalf("the change sent %s", got)
+	}
+	if got := text(`select status from action_changeset where id = $1::uuid`, changeset); got != "applied" {
+		t.Fatalf("status: %s", got)
+	}
+}
+
+func TestSpecialPriceDeleteNamesThePartAndNeedsABody(t *testing.T) {
+	a, _, create, text, _ := realStoreRig(t)
+	_, err := create("magento.manage_catalog", `{"operation":"special_prices_delete","scope":{"store":"default"},"idempotency_key":"remove-special-price-MARINA-CRN2001-final","rows":[{"entity_ref":"MARINA-CRN2001","path":{"sku":"MARINA-CRN2001"},"body":{}}]}`)
+	if err == nil || !strings.Contains(err.Error(), "Each row of special_prices_delete needs a body with the values to send. The body may hold: prices.sku,") {
+		t.Fatalf("an empty body: %v", err)
+	}
+	reqID, err := create("magento.manage_catalog", `{"operation":"special_prices_delete","scope":{"store":"default"},"idempotency_key":"remove-special-price-MARINA-CRN2001-body","rows":[{"entity_ref":"MARINA-CRN2001","path":{},"body":{"prices":[{"sku":"MARINA-CRN2001","price":900,"store_id":0}]}}]}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	facts := realStoreFacts(t, a, text, reqID)
+	if facts.Headline != "Remove a special price" || !slices.Equal(facts.Lines, []string{"Remove the special price of MARINA-CRN2001."}) {
+		t.Fatalf("card: %q %q", facts.Headline, facts.Lines)
 	}
 }

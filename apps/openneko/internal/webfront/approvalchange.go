@@ -34,14 +34,16 @@ type changesetUnit struct {
 // changesetMoneyList names a list whose items carry money in the unit's
 // field. With Key, only an item whose Key field is one of Codes does.
 // Baselines names, by code, the money field of the same record that stands
-// in for an item that the record does not hold.
+// in for an item that the record does not hold. With names, by code, the
+// items that the system sets together with the item, such as a start date.
 type changesetMoneyList struct {
-	List      string            `json:"list"`
-	Key       string            `json:"key"`
-	Codes     []string          `json:"codes"`
-	Labels    map[string]string `json:"labels"`
-	Clear     string            `json:"clear"`
-	Baselines map[string]string `json:"baselines"`
+	List      string              `json:"list"`
+	Key       string              `json:"key"`
+	Codes     []string            `json:"codes"`
+	Labels    map[string]string   `json:"labels"`
+	Clear     string              `json:"clear"`
+	Baselines map[string]string   `json:"baselines"`
+	With      map[string][]string `json:"with"`
 }
 
 // changesetUnits is the preview form of the units of an operation, with the
@@ -83,6 +85,13 @@ func changesetUnits(op *changesetOperation, inputs map[string]any) *jsObj {
 			entry := jsObjOf("list", l.List, "key", l.Key, "codes", codes, "labels", labels)
 			if l.Clear != "" {
 				entry.set("clear", l.Clear)
+			}
+			if len(l.With) > 0 {
+				with := emptyJSObj()
+				for _, code := range slices.Sorted(maps.Keys(l.With)) {
+					with.set(code, jsValueOf(l.With[code]))
+				}
+				entry.set("with", with)
 			}
 			lists = append(lists, entry)
 		}
@@ -227,9 +236,16 @@ func keyedDiffs(diffs []changeDiff, units *jsObj) []changeDiff {
 		}
 		key := jsStringOrEmpty(list.vals["key"])
 		prior, _ := d.before.([]any)
+		companion := map[string]bool{}
+		for _, item := range items {
+			with, _ := jsGet(list.vals["with"], jsValueString(jsGet(item, key))).([]any)
+			for _, c := range with {
+				companion[jsValueString(c)] = true
+			}
+		}
 		for _, item := range items {
 			code := jsValueString(jsGet(item, key))
-			if code == "" {
+			if code == "" || companion[code] {
 				continue
 			}
 			var was any
@@ -303,12 +319,32 @@ func changeValue(v any) string {
 	return ""
 }
 
-func changeRowSentence(ref, effect string, entity string, diffs []changeDiff, f changeFormat) string {
+// changesetPartLabel is the record label of an operation that adds or
+// removes a part of a record that core cannot read on its own, such as the
+// special price of a product, or "".
+func changesetPartLabel(op *changesetOperation) string {
+	record := strings.TrimSpace(op.RecordLabel)
+	if op.ReadPath != "" || record == plainWords(op.EntityType) {
+		return ""
+	}
+	return record
+}
+
+// changeObject names what a create or a delete adds or removes: a part of a
+// record, such as the special price of MARINA-CRN2001, or the record.
+func changeObject(ref, entity, record string) string {
+	if record != "" && record != entity {
+		return "the " + record + " of " + ref
+	}
+	return "the " + entity + " " + ref
+}
+
+func changeRowSentence(ref, effect, entity, record string, diffs []changeDiff, f changeFormat) string {
 	switch effect {
 	case "create":
-		return "Add the " + entity + " " + ref + "."
+		return "Add " + changeObject(ref, entity, record) + "."
 	case "delete":
-		return "Remove the " + entity + " " + ref + "."
+		return "Remove " + changeObject(ref, entity, record) + "."
 	}
 	if len(diffs) == 1 && diffs[0].cleared {
 		return fmt.Sprintf("Remove the %s of %s.", diffs[0].attr, ref)
@@ -387,7 +423,10 @@ func changeDoneSentence(ref string, diffs []changeDiff, f changeFormat) string {
 	return "OpenNeko changed " + ref + "."
 }
 
-func changeHeadline(entity, effect string, rows int, diffs []changeDiff, undo bool) string {
+func changeHeadline(entity, record, effect string, rows int, diffs []changeDiff, undo bool) string {
+	if record != "" && record != entity && (effect == "create" || effect == "delete") {
+		entity = record
+	}
 	if rows > 1 {
 		if undo {
 			return fmt.Sprintf("Undo changes to %d %ss", rows, entity)
@@ -424,6 +463,7 @@ func changesetFacts(payload any) (approvalFacts, bool) {
 		entity = "record"
 	}
 	effect := jsStringOrEmpty(preview.vals["effect"])
+	record := strings.TrimSpace(jsStringOrEmpty(preview.vals["record_label"]))
 	undo := jsGet(payload, "inverse_of") != nil
 	units := asJSObj(preview.vals["units"])
 	f := approvalFacts{Lines: []string{}, Flags: []string{}, Plain: true}
@@ -442,7 +482,7 @@ func changesetFacts(payload any) (approvalFacts, bool) {
 		if undo && effect == "" && after != nil {
 			f.Lines = append(f.Lines, changeRestoreSentence(ref, diffs, format))
 		} else {
-			f.Lines = append(f.Lines, changeRowSentence(ref, effect, entity, diffs, format))
+			f.Lines = append(f.Lines, changeRowSentence(ref, effect, entity, record, diffs, format))
 		}
 		if !undo && effect == "" {
 			for _, d := range diffs {
@@ -455,7 +495,7 @@ func changesetFacts(payload any) (approvalFacts, bool) {
 	if len(rows) > factLinesMax {
 		f.Lines = append(f.Lines, fmt.Sprintf("%d more changes in the details", len(rows)-factLinesMax))
 	}
-	f.Headline = changeHeadline(entity, effect, len(rows), first, undo)
+	f.Headline = changeHeadline(entity, record, effect, len(rows), first, undo)
 	return f, true
 }
 
@@ -471,11 +511,8 @@ func changesetDoneMessage(op *changesetOperation, rows []changesetStoredRow, min
 	if entity == "" {
 		entity = "record"
 	}
-	switch op.Effect {
-	case "create":
-		return "OpenNeko added the " + entity + " " + ref + "."
-	case "delete":
-		return "OpenNeko removed the " + entity + " " + ref + "."
+	if verb := map[string]string{"create": "added", "delete": "removed"}[op.Effect]; verb != "" {
+		return "OpenNeko " + verb + " " + changeObject(ref, entity, changesetPartLabel(op)) + "."
 	}
 	after := changesetExpectedAfterImage(op, rows[0].after)
 	before := changesetProjectBeforeImage(rows[0].before, after)

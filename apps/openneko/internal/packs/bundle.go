@@ -367,6 +367,12 @@ func validateUnitInputs(artifacts []Artifact, m *Manifest) error {
 						return fmt.Errorf("action artifact %s: operations.%s.units.%s.in: labels, clear and baselines need a key", a.Path, name, field)
 					}
 					codes, _ := entry["codes"].([]any)
+					with, _ := entry["with"].(map[string]any)
+					for _, code := range slices.Sorted(maps.Keys(with)) {
+						if entry["key"] == nil || entry["clear"] == nil || !slices.Contains(codes, any(code)) {
+							return fmt.Errorf("action artifact %s: operations.%s.units.%s.in: with.%s needs key, clear and a listed code", a.Path, name, field, code)
+						}
+					}
 					for _, code := range slices.Sorted(maps.Keys(baselines)) {
 						from, _ := baselines[code].(string)
 						target, _ := units[from].(map[string]any)
