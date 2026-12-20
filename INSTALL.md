@@ -78,7 +78,7 @@ A public URL saved under **Admin → Settings** with a host that is not `localho
 
 Until the first administrator signs in, every request that is not local needs the setup key. These requests need no key:
 
-- the setup key page, `/api/v1/version`, `/api/v1/health` and `/api/v1/auth/status`
+- the setup key page, `/api/v1/version` and `/api/v1/auth/status`
 - the sign-in start and callback, device sign-in, and the OAuth registration, token and `/.well-known` addresses of the door
 - channel and workflow webhooks with their signature or token, pack events, and the workflow run API with its token
 - the pack door with an access key, and the callbacks of account connections

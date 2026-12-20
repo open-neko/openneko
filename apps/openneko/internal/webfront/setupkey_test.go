@@ -270,8 +270,12 @@ func TestLoopbackInstallJudgesEachRequest(t *testing.T) {
 	if page.Code != http.StatusFound || !strings.HasPrefix(page.Header().Get("Location"), SetupKeyPage) {
 		t.Fatalf("a page for another computer: %d %q", page.Code, page.Header().Get("Location"))
 	}
-	for _, p := range []string{"/api/v1/health", "/api/v1/version", SetupKeyPage} {
-		if w := callFrom(f, "GET", p, "192.0.2.1:50000", "openneko.example.com", nil); w.Code == http.StatusUnauthorized || w.Code == http.StatusForbidden {
+	for _, p := range setupOpenPaths {
+		method := "GET"
+		if p == setupKeyAPI {
+			method = "POST"
+		}
+		if w := callFrom(f, method, p, "192.0.2.1:50000", "openneko.example.com", nil); w.Code == http.StatusUnauthorized || w.Code == http.StatusForbidden || w.Code == http.StatusNotFound {
 			t.Errorf("%s for another computer: %d", p, w.Code)
 		}
 	}

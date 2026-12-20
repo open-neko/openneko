@@ -16,6 +16,7 @@ import (
 	"net/netip"
 	"net/url"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -284,13 +285,9 @@ func (g *Gate) setupKeyMatches(given string) bool {
 	return subtle.ConstantTimeCompare(a[:], b[:]) == 1
 }
 
-func setupOpenPath(p string) bool {
-	switch p {
-	case SetupKeyPage, setupKeyAPI, "/api/v1/version", "/api/v1/health":
-		return true
-	}
-	return false
-}
+var setupOpenPaths = []string{SetupKeyPage, setupKeyAPI, "/api/v1/version"}
+
+func setupOpenPath(p string) bool { return slices.Contains(setupOpenPaths, p) }
 
 var personFreePaths = map[string]bool{
 	"/api/v1/auth/status": true, "/api/v1/auth/begin": true, "/api/v1/auth/callback": true,

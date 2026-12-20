@@ -39,7 +39,6 @@ export const ACCESS_POLICIES: AccessPolicy[] = [
   { prefix: "/api/v1/sso", rule: "public", why: "SSO setup runs before the first sign-in" },
   { prefix: "/admin/settings/sso", rule: "public", why: "SSO setup page; the page checks the actor" },
   { prefix: "/api/v1/version", rule: "public" },
-  { prefix: "/api/v1/health", rule: "public" },
   { prefix: "/.well-known", rule: "public", why: "the OAuth data of the MCP endpoint" },
   { prefix: "/api/v1/workflows/*/runs", rule: "token", why: "workflow API bearer tokens" },
   { prefix: "/api/v1/hooks", rule: "token", why: "Reckon-compatible webhooks carry X-Webhook-Token" },
