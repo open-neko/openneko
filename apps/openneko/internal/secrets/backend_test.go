@@ -18,7 +18,12 @@ func TestFileBackendReplacesTheFileWhole(t *testing.T) {
 	if err := Write(Store{"a": {"K": "one"}}, dir); err != nil {
 		t.Fatal(err)
 	}
-	before, err := os.Stat(Path(dir))
+	f, err := os.Open(Path(dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, err := f.Stat()
+	_ = f.Close()
 	if err != nil {
 		t.Fatal(err)
 	}
