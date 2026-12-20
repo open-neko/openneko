@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -59,18 +60,20 @@ var client = &http.Client{Timeout: 10 * time.Second}
 // Fetch reads an https or http address with a plain GET, or a file:// address
 // from the disk. It sends no cookie, no id and no version.
 func Fetch(ctx context.Context, address string) ([]byte, error) {
+	if p, ok := windowsFilePath(address); ok {
+		return readFeedFile(p)
+	}
 	u, err := url.Parse(address)
 	if err != nil {
 		return nil, err
 	}
 	switch u.Scheme {
 	case "file":
-		f, err := os.Open(u.Path)
-		if err != nil {
-			return nil, err
+		p := u.Path
+		if filepath.VolumeName(strings.TrimPrefix(p, "/")) != "" {
+			p = p[1:]
 		}
-		defer f.Close()
-		return io.ReadAll(io.LimitReader(f, maxFeedBytes))
+		return readFeedFile(filepath.FromSlash(p))
 	case "https", "http":
 	default:
 		return nil, fmt.Errorf("the update feed must be an https, http or file address")
@@ -90,6 +93,27 @@ func Fetch(ctx context.Context, address string) ([]byte, error) {
 		return nil, fmt.Errorf("the update feed answered HTTP %d", res.StatusCode)
 	}
 	return io.ReadAll(io.LimitReader(res.Body, maxFeedBytes))
+}
+
+func windowsFilePath(address string) (string, bool) {
+	const prefix = "file://"
+	if len(address) < len(prefix) || !strings.EqualFold(address[:len(prefix)], prefix) {
+		return "", false
+	}
+	rest := address[len(prefix):]
+	if filepath.VolumeName(rest) == "" {
+		return "", false
+	}
+	return rest, true
+}
+
+func readFeedFile(path string) ([]byte, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	return io.ReadAll(io.LimitReader(f, maxFeedBytes))
 }
 
 // Release is what the notice shows. Summary is plain text with no link and

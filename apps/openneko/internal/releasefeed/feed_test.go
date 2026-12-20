@@ -118,9 +118,11 @@ func TestFetchFileAndSwitch(t *testing.T) {
 	if err := os.WriteFile(p, []byte(`{"tag_name":"v9.0.0"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	raw, err := Fetch(context.Background(), "file://"+p)
-	if err != nil || !strings.Contains(string(raw), "9.0.0") {
-		t.Fatalf("file feed %q %v", raw, err)
+	for _, address := range []string{"file://" + p, "file:///" + strings.TrimPrefix(filepath.ToSlash(p), "/")} {
+		raw, err := Fetch(context.Background(), address)
+		if err != nil || !strings.Contains(string(raw), "9.0.0") {
+			t.Fatalf("file feed %s: %q %v", address, raw, err)
+		}
 	}
 	if _, err := Fetch(context.Background(), "ftp://mirror/feed"); err == nil {
 		t.Fatal("an ftp feed must fail")
