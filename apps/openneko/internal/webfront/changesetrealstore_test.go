@@ -138,6 +138,19 @@ func specialEndDate(key, date string) string {
 	return `{"operation":"product_update","scope":{"store":"default"},"idempotency_key":"` + key + `","rows":[{"entity_ref":"MARINA-CRN2001","path":{"sku":"MARINA-CRN2001"},"body":{"product":{"sku":"MARINA-CRN2001","custom_attributes":[{"value":"` + date + `","attribute_code":"special_to_date"}]}}}]}`
 }
 
+func TestSpecialPriceDatesHaveBusinessLabels(t *testing.T) {
+	a, _, create, text, approve := realStoreRig(t)
+	setRealSpecialPrice(t, a, create, text, approve)
+	reqID, err := create("magento.manage_catalog", specialEndDate("special-end-label-20270120", "2027-01-20"))
+	if err != nil {
+		t.Fatalf("an end date: %v", err)
+	}
+	facts := realStoreFacts(t, a, text, reqID)
+	if facts.Headline != "Change a product special price end date" || !slices.Equal(facts.Lines, []string{"Change the special price end date of MARINA-CRN2001 from no end date to 20 January 2027."}) {
+		t.Fatalf("card: %q %q", facts.Headline, facts.Lines)
+	}
+}
+
 func TestSpecialPriceEndDateThatTheStoreReadsBackWithATimeIsApplied(t *testing.T) {
 	a, shop, create, text, approve := realStoreRig(t)
 	setRealSpecialPrice(t, a, create, text, approve)

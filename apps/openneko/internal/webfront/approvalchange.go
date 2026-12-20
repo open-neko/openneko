@@ -13,9 +13,19 @@ import (
 type changeDiff struct {
 	key, attr     string
 	before, after any
+	none          string
 	missing       bool
 	cleared       bool
 	noUndo        bool
+}
+
+// absent is the words for an item that the record does not hold, such as
+// "no special price".
+func (d changeDiff) absent() string {
+	if d.none != "" {
+		return d.none
+	}
+	return "no " + d.attr
 }
 
 // changesetUnit is the declared unit of one field of a change: money with
@@ -33,7 +43,8 @@ type changesetUnit struct {
 }
 
 // changesetMoneyList names a list whose items carry money in the unit's
-// field. With Key, only an item whose Key field is one of Codes does.
+// field. With Key, only an item whose Key field is one of Codes does. None
+// names, by code, the words for an item that the record does not hold.
 // Baselines names, by code, the money field of the same record that stands
 // in for an item that the record does not hold. With names, by code, the
 // items that the system sets together with the item, such as a start date.
@@ -42,6 +53,7 @@ type changesetMoneyList struct {
 	Key       string              `json:"key"`
 	Codes     []string            `json:"codes"`
 	Labels    map[string]string   `json:"labels"`
+	None      map[string]string   `json:"none"`
 	Clear     string              `json:"clear"`
 	Baselines map[string]string   `json:"baselines"`
 	With      map[string][]string `json:"with"`
@@ -84,6 +96,13 @@ func changesetUnits(op *changesetOperation, inputs map[string]any) *jsObj {
 				codes[i] = c
 			}
 			entry := jsObjOf("list", l.List, "key", l.Key, "codes", codes, "labels", labels)
+			if len(l.None) > 0 {
+				none := emptyJSObj()
+				for _, k := range slices.Sorted(maps.Keys(l.None)) {
+					none.set(k, l.None[k])
+				}
+				entry.set("none", none)
+			}
 			if l.Clear != "" {
 				entry.set("clear", l.Clear)
 			}
@@ -285,7 +304,7 @@ func keyedDiffs(diffs []changeDiff, units *jsObj) []changeDiff {
 			}
 			clearable := jsStringOrEmpty(list.vals["clear"]) != ""
 			missing := !found || was == nil
-			out = append(out, changeDiff{key: name, attr: label, before: was, after: now, missing: missing,
+			out = append(out, changeDiff{key: name, attr: label, none: jsStringOrEmpty(jsGet(list.vals["none"], code)), before: was, after: now, missing: missing,
 				cleared: clearable && !missing && emptyValue(now), noUndo: missing && !clearable})
 		}
 	}
@@ -368,7 +387,7 @@ func changeRowSentence(ref, effect, entity, record string, diffs []changeDiff, f
 		d := diffs[0]
 		from, to := f.value(d.key, d.before), f.value(d.key, d.after)
 		if d.missing {
-			from = "no " + d.attr
+			from = d.absent()
 		}
 		switch {
 		case from != "" && to != "":
@@ -382,7 +401,7 @@ func changeRowSentence(ref, effect, entity, record string, diffs []changeDiff, f
 	for _, d := range diffs {
 		from, to := f.value(d.key, d.before), f.value(d.key, d.after)
 		if d.missing {
-			from = "no " + d.attr
+			from = d.absent()
 		}
 		if d.cleared {
 			parts = append(parts, "remove the "+d.attr)

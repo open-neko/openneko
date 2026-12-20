@@ -995,7 +995,8 @@ units:
       - list: custom_attributes
         key: attribute_code
         codes: [special_price, cost]
-        labels: { special_price: special price, cost: cost }
+        labels: { special_price: special price, cost: cost, special_to_date: special price end date }
+        none: { special_to_date: no end date }
         clear: "null"
         baselines: { special_price: price }
         with: { special_price: [special_from_date, special_to_date] }
@@ -1008,6 +1009,10 @@ units:
   approval card shows: "Change the special price of MB01 from €30.00 to
   €25.00." A code with no label shows its name in plain words. The card names
   only the items that the change sets.
+- `none` is optional and needs `key`. It gives, by code, the words for an item
+  that the record does not hold: "Change the special price end date of MB01
+  from no end date to 20 January 2027." Without it, the card writes "no" and
+  the label, such as "no special price".
 - `clear` is optional and needs `key`. It says how the system removes the value
   of an item: `"null"` sends the item with a JSON null value, `empty` sends it
   with an empty text. Write `"null"` in quotes, because YAML reads a bare
@@ -2230,7 +2235,7 @@ The check also accepts an older form of an API action with one operation and
 | `confirm` | no | `ignore[]`, `map`, `rules[]` |
 | `expect` | no | list of `{set, fromPath}` or `{set, read: {path, param, from, field, add}, otherwise}` |
 | `async` | no | `idFields[]`, `statusPath`, `listFields[]`, `statusFields[]`, `terminal[]`, `success[]`; optional `timeoutSeconds` |
-| `units` | no | map of field to `{unit, currencyInput, currencyField, unitBy, in[]}` or `{unit: date}`; `in` items are `{list, key, codes[], labels}` |
+| `units` | no | map of field to `{unit, currencyInput, currencyField, unitBy, in[]}` or `{unit: date}`; `in` items are `{list, key, codes[], labels, none}` |
 | `bodyFields` | with a money unit | the only fields that the body may hold |
 | `noMoney` | no | fields that carry no money; OpenNeko does not check inside them; never a field of `units` |
 
@@ -2262,7 +2267,7 @@ common errors.
 | `a date unit takes no other setting` | A `date` unit has a currency, `unitBy` or `in` | Keep only `unit: date` |
 | `moves money, so it must list its bodyFields` | An operation with a money unit has no `bodyFields` | List the fields that the body may hold |
 | `give key and codes together` | An `in` item has `key` without `codes`, or the reverse | Give both, or neither |
-| `labels, clear and baselines need a key` | An `in` item has `labels`, `clear` or `baselines` without `key` | Add `key` and `codes`, or remove them |
+| `labels, none, clear and baselines need a key` | An `in` item has `labels`, `none`, `clear` or `baselines` without `key` | Add `key` and `codes`, or remove them |
 | `with.<code> needs key, clear and a listed code` | A `with` entry names a code outside `codes`, or the item has no `key` or `clear` | Name a listed code, and add `key` and `clear` |
 | `fieldLabels.<field> must name a field in noMoney` | A field label names a field outside `noMoney` | Add the field to `noMoney`, or remove the label |
 | `baselines.<code> must pair a listed code with another money field or code` | A baseline names a code outside `codes`, or a field that is not money | Name a listed code and a money field of the same record |

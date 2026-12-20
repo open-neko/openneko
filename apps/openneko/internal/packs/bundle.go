@@ -366,8 +366,9 @@ func validateUnitInputs(artifacts []Artifact, m *Manifest) error {
 					}
 					labels, _ := entry["labels"].(map[string]any)
 					baselines, _ := entry["baselines"].(map[string]any)
-					if (len(labels) > 0 || entry["clear"] != nil || len(baselines) > 0) && entry["key"] == nil {
-						return fmt.Errorf("action artifact %s: operations.%s.units.%s.in: labels, clear and baselines need a key", a.Path, name, field)
+					none, _ := entry["none"].(map[string]any)
+					if (len(labels) > 0 || len(none) > 0 || entry["clear"] != nil || len(baselines) > 0) && entry["key"] == nil {
+						return fmt.Errorf("action artifact %s: operations.%s.units.%s.in: labels, none, clear and baselines need a key", a.Path, name, field)
 					}
 					codes, _ := entry["codes"].([]any)
 					with, _ := entry["with"].(map[string]any)

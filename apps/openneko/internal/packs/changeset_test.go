@@ -203,7 +203,7 @@ func TestMoneyFieldNamesADeclaredCurrencyInput(t *testing.T) {
 		{"special_to_date: { unit: date }", "special_to_date: { unit: date, currencyInput: magento.base_currency }", "units.special_to_date: a date unit takes no other setting"},
 		{"      units: *tierPrice\n      bodyFields: *prices\n", "      units: *tierPrice\n", "operations.tier_prices_delete moves money, so it must list its bodyFields"},
 		{"              codes: [price, special_price, cost, msrp]\n", "", "give key and codes together"},
-		{"              key: attribute_code\n              codes: [price, special_price, cost, msrp]\n", "", "labels, clear and baselines need a key"},
+		{"              key: attribute_code\n              codes: [price, special_price, cost, msrp]\n", "", "labels, none, clear and baselines need a key"},
 		{"baselines: { special_price: price }", "baselines: { special_price: weight }", "baselines.special_price must pair a listed code with another money field or code"},
 		{"baselines: { special_price: price }", "baselines: { gift_wrap: price }", "baselines.gift_wrap must pair a listed code with another money field or code"},
 		{"with: { special_price: [", "with: { news_from_date: [", "with.news_from_date needs key, clear and a listed code"},
