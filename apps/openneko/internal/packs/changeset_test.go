@@ -314,3 +314,29 @@ func TestDailyExposureLimitAddsUpTheDay(t *testing.T) {
 		}
 	}
 }
+
+func TestPriceDeltaPairsEachPriceWithItsOwnStoredValue(t *testing.T) {
+	controls := &Controls{
+		AttributePairs: &AttributePairs{Name: "attribute_code", Value: "value"},
+		Caps:           []Cap{{Key: "maxPriceDeltaPercent", Default: 10}},
+		CapRules:       []CapRule{{Kind: "delta", Cap: "maxPriceDeltaPercent", Fields: []string{"price", "special_price", "value"}, Message: "Price delta {delta}% exceeds {cap}%"}},
+	}
+	before := map[string]any{"sku": "MARINA-CRN2001", "price": 7700.0,
+		"custom_attributes": []any{
+			map[string]any{"attribute_code": "tax_class_id", "value": "2"},
+			map[string]any{"attribute_code": "special_price", "value": "7200.000000"},
+		},
+		"tier_prices": []any{map[string]any{"customer_group_id": 0.0, "qty": 5.0, "value": 7400.0}},
+	}
+	small := map[string]any{"sku": "MARINA-CRN2001", "price": 7500.0,
+		"custom_attributes": []any{map[string]any{"attribute_code": "special_price", "value": "7000"}},
+		"tier_prices":       []any{map[string]any{"customer_group_id": 0.0, "qty": 5.0, "value": 7300.0}},
+	}
+	if got := EvaluateCaps(controls, CapsInput{RiskClass: 2, Rows: []ChangeRow{{BeforeImage: before, AfterImage: small}}}); got.RiskClass != 2 || len(got.Escalations) != 0 {
+		t.Fatalf("small price changes escalated: %+v", got)
+	}
+	big := map[string]any{"custom_attributes": []any{map[string]any{"attribute_code": "special_price", "value": "3600"}}}
+	if got := EvaluateCaps(controls, CapsInput{RiskClass: 2, Rows: []ChangeRow{{BeforeImage: before, AfterImage: big}}}); got.RiskClass != 1 || len(got.Escalations) != 1 || got.Escalations[0] != "Price delta 50.00% exceeds 10%" {
+		t.Fatalf("a special price cut by half: %+v", got)
+	}
+}

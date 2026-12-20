@@ -188,7 +188,7 @@ func TestMagentoCapsReadPlainMaps(t *testing.T) {
 	result := EvaluateCaps(bundle.Controls, CapsInput{
 		Domain:    "catalog",
 		RiskClass: 2,
-		Rows:      []ChangeRow{{BeforeImage: map[string]any{"price": 100.0}, AfterImage: map[string]any{"product": map[string]any{"price": 125.0}}}},
+		Rows:      []ChangeRow{{BeforeImage: map[string]any{"price": 100.0}, AfterImage: map[string]any{"price": 125.0}}},
 	})
 	if !result.Allowed || result.RiskClass != 1 || len(result.Escalations) != 1 {
 		t.Fatalf("got %+v", result)

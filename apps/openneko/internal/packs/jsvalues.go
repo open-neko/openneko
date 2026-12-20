@@ -145,6 +145,68 @@ func numbersForKeys(value any, keys ...string) []float64 {
 	return values
 }
 
+// pairedNumbers pairs each number of the keys in after with the number at
+// the same place in before. A list item that names its attribute in
+// pairName pairs with the before item of the same name; other items pair by
+// position.
+func pairedNumbers(before, after any, pairName string, keys []string) [][2]float64 {
+	var out [][2]float64
+	var visit func(b, a any)
+	visit = func(b, a any) {
+		if list, ok := a.([]any); ok {
+			prior, _ := b.([]any)
+			for i, item := range list {
+				var match any
+				if code, named := pairCode(item, pairName); named {
+					for _, p := range prior {
+						if other, ok := pairCode(p, pairName); ok && other == code {
+							match = p
+							break
+						}
+					}
+				} else if i < len(prior) {
+					match = prior[i]
+				}
+				visit(match, item)
+			}
+			return
+		}
+		names, get, ok := orderedEntries(a)
+		if !ok {
+			return
+		}
+		_, getBefore, hasBefore := orderedEntries(b)
+		for _, k := range names {
+			var was any
+			if hasBefore {
+				was = getBefore(k)
+			}
+			if slices.Contains(keys, strings.ToLower(k)) {
+				n, okNext := finiteNumber(get(k))
+				p, okPrior := finiteNumber(was)
+				if okNext && okPrior {
+					out = append(out, [2]float64{p, n})
+				}
+			}
+			visit(was, get(k))
+		}
+	}
+	visit(before, after)
+	return out
+}
+
+func pairCode(item any, pairName string) (string, bool) {
+	if pairName == "" {
+		return "", false
+	}
+	names, get, ok := orderedEntries(item)
+	if !ok || !slices.Contains(names, pairName) {
+		return "", false
+	}
+	code, ok := get(pairName).(string)
+	return code, ok
+}
+
 func stringForKeys(value any, keys ...string) string {
 	if list, ok := value.([]any); ok {
 		for _, child := range list {

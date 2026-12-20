@@ -282,11 +282,13 @@ func EvaluateCaps(c *Controls, input CapsInput) CapEvaluation {
 				violations = append(violations, fmt.Sprintf("Change-set has %d rows; maximum is %s", len(input.Rows), limit))
 			}
 		case "delta":
+			pairName := ""
+			if c.AttributePairs != nil {
+				pairName = c.AttributePairs.Name
+			}
 			for _, row := range input.Rows {
-				before := numbersForKeys(row.BeforeImage, rule.Fields...)
-				after := numbersForKeys(row.AfterImage, rule.Fields...)
-				for i := 0; i < min(len(before), len(after)); i++ {
-					prior, next := before[i], after[i]
+				for _, pair := range pairedNumbers(row.BeforeImage, row.AfterImage, pairName, rule.Fields) {
+					prior, next := pair[0], pair[1]
 					if prior <= 0 {
 						continue
 					}

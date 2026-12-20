@@ -1,0 +1,124 @@
+package webfront
+
+import (
+	"context"
+	"encoding/json"
+	"net/http/httptest"
+	"path/filepath"
+	"testing"
+
+	"github.com/open-neko/neko/apps/openneko/internal/secrets"
+)
+
+func magentoShapeProduct() map[string]any {
+	return map[string]any{
+		"sku":   "MARINA-CRN2001",
+		"name":  "Thaddeus Coffee Table",
+		"price": 7700.0,
+		"custom_attributes": []any{
+			map[string]any{"attribute_code": "image", "value": "/M/A/MARINA-CRN2001.jpg"},
+			map[string]any{"attribute_code": "tax_class_id", "value": "2"},
+			map[string]any{"attribute_code": "special_price", "value": "7200.000000"},
+			map[string]any{"attribute_code": "cost", "value": "5000"},
+		},
+		"tier_prices": []any{map[string]any{"customer_group_id": 0.0, "qty": 5.0, "value": 7400.0}},
+	}
+}
+
+func magentoShapeRig(t *testing.T, product map[string]any, earlierToday float64) (*API, func(kind, payload string) (string, error), func(q string, args ...any) string, func(id string)) {
+	t.Helper()
+	packsDir, err := filepath.Abs(filepath.Join("..", "..", "..", "..", "packs"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("OPENNEKO_PACKS_DIR", packsDir)
+	f, db := memoryFront(t)
+	a := f.API
+	shop := &fakeMagento{products: map[string]map[string]any{"MARINA-CRN2001": product}}
+	srv := httptest.NewServer(shop)
+	t.Cleanup(srv.Close)
+	graphqlURL := srv.URL + "/api/v1/graphql"
+	const sourceID = "52222222-2222-4222-8222-222222222224"
+	seed(t, db, `insert into data_source (id, org_id, kind, name, graphql_url, mcp_url, auth_mode, is_default, enabled)
+		values ($1, 'org', 'graphjin', 'magento', $2, $3, 'jwt', true, true)`, sourceID, graphqlURL, srv.URL+"/api/v1/mcp")
+	cfg, _ := json.Marshal(map[string]any{"magento.base_url": srv.URL + "/", "magento.store_code": "default", "magento.base_currency": "AED",
+		"_runtime": map[string]any{"source": map[string]any{"id": sourceID, "graphqlUrl": graphqlURL, "authMode": "jwt"}}})
+	const installID = "51111111-1111-4111-8111-111111111113"
+	seed(t, db, `insert into pack_install (id, org_id, pack_id, version, status, manifest_hash, config, installed_at)
+		values ($2, 'org', 'magento', '2.0.0', 'installed', 'h', $1::jsonb, now())`, string(cfg), installID)
+	if err := secrets.Write(secrets.Store{"pack.magento": {"MAGENTO_INTEGRATION_TOKEN": "magento-secret-token"}}, a.SecretsDir); err != nil {
+		t.Fatal(err)
+	}
+	for _, kind := range []string{"magento.manage_catalog", "magento.undo_changeset"} {
+		def, _ := json.Marshal(magentoPackAction(t, kind))
+		seed(t, db, `insert into pack_action_definition (org_id, kind, description, definition, definition_hash, readiness, enabled)
+			values ('org', $1, $1, $2::jsonb, 'h', 'ready', true)`, kind, string(def))
+		seed(t, db, `insert into pack_artifact (pack_install_id, org_id, artifact_kind, artifact_key, target_ref, desired_hash, last_applied_hash, ownership, readiness)
+			values ($1, 'org', 'action', $2, $2, 'h', 'h', 'managed', 'ready')`, installID, kind)
+	}
+	seed(t, db, `insert into pack_domain_control (org_id, pack_id, domain, risk_class, enabled, auto_execute, caps) values ('org', 'magento', 'catalog', 2, true, false, '{}')`)
+	if earlierToday > 0 {
+		seed(t, db, `insert into action_changeset (org_id, domain, operation_id, risk_class, status, idempotency_key, projected_exposure, pack_id, projected_currency, created_at)
+			values ('org', 'catalog', 'product_update', 2, 'applied', 'earlier-change', $1, 'magento', 'AED', now() - interval '2 hours')`, earlierToday)
+	}
+	create := func(kind, payload string) (string, error) {
+		in, _ := jsParse([]byte(`{"orgId":"org","scope":"external","kind":"` + kind + `","status":"pending_approval","summary":"Price","actorUserId":"member","actorRole":"member","actorBackend":"ax","payload":` + payload + `}`))
+		out, err := a.createActionRequestInGo(context.Background(), in.(*jsObj))
+		if err != nil {
+			return "", err
+		}
+		return out.vals["id"].(string), nil
+	}
+	text := func(q string, args ...any) string { t.Helper(); return rowText(t, db, q, args...) }
+	approve := func(id string) {
+		seed(t, db, `update action_request set status = 'approved', approved_by_user_id = 'admin', approved_at = now() where id = $1::uuid`, id)
+	}
+	return a, create, text, approve
+}
+
+func TestMagentoProductPriceChangeCountsOnlyTheDifference(t *testing.T) {
+	a, create, text, approve := magentoShapeRig(t, magentoShapeProduct(), 14400)
+	ctx := context.Background()
+	reqID, err := create("magento.manage_catalog", `{"operation":"product_update","scope":{"store":"default"},"idempotency_key":"price-marina-1","rows":[{"entity_ref":"MARINA-CRN2001","path":{"sku":"MARINA-CRN2001"},"body":{"product":{"sku":"MARINA-CRN2001","price":7500,"custom_attributes":[{"attribute_code":"special_price","value":"7000"}],"tier_prices":[{"customer_group_id":0,"qty":5,"value":7300}]}}}]}`)
+	if err != nil {
+		t.Fatalf("a price change of 200, a special price change of 200 and a tier price change of 100: %v", err)
+	}
+	changeset := text(`select payload->>'changeset_id' from action_request where id = $1::uuid`, reqID)
+	if got := text(`select projected_exposure::float8::text || '|' || projected_currency from action_changeset where id = $1::uuid`, changeset); got != "500|AED" {
+		t.Fatalf("recorded change: %s, want 500|AED", got)
+	}
+	if got := text(`select (payload->'preview'->'escalations')::text from action_request where id = $1::uuid`, reqID); got != "[]" {
+		t.Fatalf("price changes under the delta limit escalated: %s", got)
+	}
+	if got := text(`select payload->'preview'->>'projected_exposure' from action_request where id = $1::uuid`, reqID); got != "500" {
+		t.Fatalf("preview exposure: %s", got)
+	}
+	approve(reqID)
+	if err := a.ActionExecute(ctx, "org", reqID); err != nil {
+		t.Fatalf("run-time check: %v", err)
+	}
+	if got := text(`select status from action_changeset where id = $1::uuid`, changeset); got != "applied" {
+		t.Fatalf("change status: %s", got)
+	}
+	if _, err := create("magento.manage_catalog", `{"operation":"product_update","scope":{"store":"default"},"idempotency_key":"price-marina-2","rows":[{"entity_ref":"MARINA-CRN2001","path":{"sku":"MARINA-CRN2001"},"body":{"product":{"sku":"MARINA-CRN2001","price":7400}}}]}`); err != nil {
+		t.Fatalf("a change of 100 that brings the day to the limit: %v", err)
+	}
+	undoID, err := create("magento.undo_changeset", `{"changeset_id":"`+changeset+`","idempotency_key":"undo-price-marina-1"}`)
+	if err != nil {
+		t.Fatalf("undo: %v", err)
+	}
+	inverse := text(`select payload->>'changeset_id' from action_request where id = $1::uuid`, undoID)
+	if got := text(`select (r.after_image->'product'->>'price') || '|' || (r.after_image->'product'->'tier_prices'->0->>'value') || '|' ||
+		(select x->>'value' from jsonb_array_elements(r.after_image->'product'->'custom_attributes') x where x->>'attribute_code' = 'special_price') || '|' || coalesce(c.projected_exposure::text, 'none')
+		from action_changeset c join action_changeset_row r on r.changeset_id = c.id where c.id = $1::uuid`, inverse); got != "7700|7400|7200.000000|none" {
+		t.Fatalf("undo draft: %s", got)
+	}
+}
+
+func TestMagentoPriceChangeOverTheCeilingCountsTheDifference(t *testing.T) {
+	_, create, _, _ := magentoShapeRig(t, magentoShapeProduct(), 0)
+	_, err := create("magento.manage_catalog", `{"operation":"product_update","scope":{"store":"default"},"idempotency_key":"price-marina-big","rows":[{"entity_ref":"MARINA-CRN2001","path":{"sku":"MARINA-CRN2001"},"body":{"product":{"sku":"MARINA-CRN2001","price":1600}}}]}`)
+	if err == nil || err.Error() != "Magento caps rejected the change: Projected exposure "+changeMoney(6100, "AED")+" exceeds the "+changeMoney(5000, "AED")+" ceiling" {
+		t.Fatalf("a price change of 6,100: %v", err)
+	}
+}

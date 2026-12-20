@@ -12,9 +12,7 @@
               "price": 100
             },
             "afterImage": {
-              "product": {
-                "price": 125
-              }
+              "price": 125
             }
           }
         ],
@@ -61,9 +59,7 @@
               "price": 800
             },
             "afterImage": {
-              "product": {
-                "price": 897
-              }
+              "price": 897
             }
           }
         ]
@@ -107,9 +103,7 @@
               "price": "100.00"
             },
             "afterImage": {
-              "product": {
-                "price": "105"
-              }
+              "price": "105"
             }
           }
         ]
@@ -141,7 +135,7 @@
       }
     },
     {
-      "name": "custom attribute values pair by position",
+      "name": "custom attribute values pair by code",
       "input": {
         "domain": "catalog",
         "riskClass": 2,
@@ -161,15 +155,13 @@
               ]
             },
             "afterImage": {
-              "product": {
-                "price": 52,
-                "custom_attributes": [
-                  {
-                    "attribute_code": "special_price",
-                    "value": "20"
-                  }
-                ]
-              }
+              "price": 52,
+              "custom_attributes": [
+                {
+                  "attribute_code": "special_price",
+                  "value": "20"
+                }
+              ]
             }
           }
         ]

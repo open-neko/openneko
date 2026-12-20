@@ -1891,7 +1891,7 @@ func (a *API) prepareChangeset(ctx context.Context, req *actionRequestRecord, pa
 	}
 	capRows := make([]packs.ChangeRow, len(prepared))
 	for i, row := range prepared {
-		capRows[i] = packs.ChangeRow{BeforeImage: row.before, AfterImage: row.input.body}
+		capRows[i] = packs.ChangeRow{BeforeImage: row.before, AfterImage: changesetExpectedAfterImage(&op, row.input.body)}
 	}
 	moved, err := changesetExposure(&op, capRows)
 	if err != nil {
