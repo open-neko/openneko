@@ -3336,7 +3336,7 @@ func (a *API) executeChangeset(ctx context.Context, req *actionRequestRecord) (*
 	if final == "applied" {
 		message := changesetDoneMessage(op, rows, def.Adapter.MinimizePreview, changesetUnits(op, pack.inputs))
 		if inverseOf == "" && op.Reversible && op.InverseOperation != "" && a.packHasUndo(ctx, req.OrgID, packID) {
-			message += " You can undo this change."
+			message += " To undo this change, ask in chat."
 			result.set("undo", "Ask to undo this change with the undo action of the pack and this changeset_id.")
 		}
 		result.set("message", message)

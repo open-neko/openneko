@@ -453,7 +453,7 @@ func TestMagentoChangesetRuntime(t *testing.T) {
 		t.Fatalf("undo of another pack's change: %v", err)
 	}
 	seed(t, db, `update action_changeset set pack_id = 'magento' where id = $1::uuid`, changeset)
-	if got := text(`select e.result->>'message' from action_execution e where e.action_request_id = $1::uuid`, reqID); got != "The name of SKU-1 is now New. You can undo this change." {
+	if got := text(`select e.result->>'message' from action_execution e where e.action_request_id = $1::uuid`, reqID); got != "The name of SKU-1 is now New. To undo this change, ask in chat." {
 		t.Fatalf("done message: %s", got)
 	}
 	latestID, _, err := create("magento.undo_changeset", "pending_approval", `{"entity_ref":"sku-1"}`)

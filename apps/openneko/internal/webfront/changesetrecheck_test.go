@@ -32,7 +32,7 @@ func TestCheckAgainAppliesAChangeThatTheStoreNowShows(t *testing.T) {
 	})
 	r.shop.mu.Unlock()
 	w = call(r.f, "POST", path, "", admin)
-	if w.Code != 200 || w.Body.String() != `{"status":"applied","message":"OpenNeko removed the special price of MARINA-CRN2001. You can undo this change."}` {
+	if w.Code != 200 || w.Body.String() != `{"status":"applied","message":"OpenNeko removed the special price of MARINA-CRN2001. To undo this change, ask in chat."}` {
 		t.Fatalf("check after the store dropped it: %d %s", w.Code, w.Body.String())
 	}
 	if got := r.text(`select c.status || '|' || r.status || '|' || coalesce(r.error, '') || '|' || e.status || '|' || (e.result->>'status')

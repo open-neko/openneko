@@ -121,7 +121,7 @@ func (a *API) recheckChangeset(ctx context.Context, orgID, requestID string) (*j
 		message = changesetDoneMessage(op, rows, def.Adapter.MinimizePreview, units)
 		patch = jsObjOf("status", "applied", "applied", float64(applied), "reconcile_required", 0.0)
 		if inverseOf == "" && op.Reversible && op.InverseOperation != "" && a.packHasUndo(ctx, orgID, packID) {
-			message += " You can undo this change."
+			message += " To undo this change, ask in chat."
 			patch.set("undo", "Ask to undo this change with the undo action of the pack and this changeset_id.")
 		}
 		patch.set("message", message)
