@@ -126,7 +126,7 @@ func TestPromptsClaimAnApprovalOnlyWhenOneExists(t *testing.T) {
 	for _, want := range []string{"`mutation { <operation>(call: { body: { ... } }) { ok response_json } }`",
 		"Give the call an `intent`: one sentence for the approver",
 		"No purchasing system is connected, so I can't\nplace this order. Here is the draft to place by hand.",
-		"Say that an action waits for approval only when a tool result gave its\napproval request.",
+		"Say that you prepared a change for approval only when a tool result gave\nits approval request, for example \"I prepared this change for your approval.\"",
 		"call the action tool that fits.",
 		"To undo or revert an earlier change, call the undo action of its system.",
 		"Write the draft in plain business words: what changes, its value now and its\nnew value"} {
@@ -137,7 +137,7 @@ func TestPromptsClaimAnApprovalOnlyWhenOneExists(t *testing.T) {
 	if flow := buildWorkflowPrompt(workflowPromptInput{}); strings.Contains(flow, "No purchasing system is connected") {
 		t.Error("a read-only workflow run got the write rules")
 	}
-	if bot := section("bot_turn"); !strings.Contains(bot, "Say that an action waits for approval only when that list or\n  mcp_neko_bot_list_waiting_actions shows it.") || !strings.Contains(bot, "the draft in plain words: what changes, its value now and\n  its new value.") {
+	if bot := section("bot_turn"); !strings.Contains(bot, "Say that the agent prepared an action for approval only when that list\n  or mcp_neko_bot_list_waiting_actions shows it.") || !strings.Contains(bot, "the draft in plain words: what changes, its value now and\n  its new value.") {
 		t.Error("the bot prompt lacks the approval rule")
 	}
 	if bot := section("bot_turn"); !strings.Contains(bot, "give the agent the task to undo\n  that earlier change") {

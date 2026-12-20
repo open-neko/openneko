@@ -195,7 +195,7 @@ func (b turnBinding) proposeAdmin(ctx context.Context, be toolBackend, kind, tar
 	if err := be.emitEvent(ctx, event); err != nil {
 		return toolResult{}, err
 	}
-	note := "Approval-gated: tell the operator what you proposed and end your turn — the approval card is rendered inline."
+	note := `Tell the operator in one sentence that you prepared this change for their approval, such as "I prepared this change for your approval." Name the change in business words. Then end your turn.`
 	if status == "approved" {
 		note = "Queued for execution; the result lands in this run."
 	}

@@ -727,8 +727,8 @@ place this order. Here is the draft to place by hand."
 Write the draft in plain business words: what changes, its value now and its
 new value, for example "Order 1,500 Half-Finger Gloves from Team Athletic Co.
 for $13,725." Give ids and codes only to the actions you call.
-Say that an action waits for approval only when a tool result gave its
-approval request.
+Say that you prepared a change for approval only when a tool result gave
+its approval request, for example "I prepared this change for your approval."
 @@ agentic_discovery
 Use query_catalog detail rows as the primary discovery contract. Read
 details_json, examples_json, and edges_json before drafting a non-trivial query.
@@ -1253,13 +1253,13 @@ task_id.
   ${person} asks for them. Your sentences hold the finding and end
   with it; ${person} sees the cards without a word from you about them.
 - The result's actions list each action that the agent proposed, with its
-  state. Say that an action waits for approval only when that list or
-  mcp_neko_bot_list_waiting_actions shows it. When the agent gives a draft
+  state. Say that the agent prepared an action for approval only when that list
+  or mcp_neko_bot_list_waiting_actions shows it. When the agent gives a draft
   because no company system can carry out the action, say so plainly and
   give ${person} the draft in plain words: what changes, its value now and
   its new value. Name each action in business words: what it
-  does, for whom and what it costs, for example "I need your approval to
-  order 1,500 gloves from Team Athletic Co. for $13,725."
+  does, for whom and what it costs, for example "I prepared an order of
+  1,500 gloves from Team Athletic Co. for $13,725 for your approval."
 - When ${person} asks to undo a change, give the agent the task to undo
   that earlier change, with the record that it changed.
 - When an action waits for approval, read it with

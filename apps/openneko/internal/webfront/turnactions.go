@@ -475,7 +475,7 @@ func (b turnBinding) runPackAction(ctx context.Context, be toolBackend, kind, sc
 		out := jsObjOf("ok", true, "decision", "pending_approval", "action_request_id", requestID)
 		setPresent(out, "policy", policy, "name")
 		out.set("intent", intent)
-		note := "User-approval gate. Tell the user briefly what you've requested and end your turn — the approval card is rendered inline; their decision will land in a follow-up turn."
+		note := `Tell the user in one sentence that you prepared this change for their approval, such as "I prepared this change for your approval." Name the change in business words. Then end your turn. The user decides in a later turn.`
 		facts, _ := jsField(request, "facts")
 		if lines, ok := jsField(facts, "lines"); ok {
 			out.set("card", lines)

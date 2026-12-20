@@ -8118,7 +8118,7 @@
     "content": [
      {
       "type": "text",
-      "text": "{\"ok\":true,\"decision\":\"pending_approval\",\"action_request_id\":\"99999999-9999-4999-8999-999999999999\",\"policy\":\"external_default\",\"intent\":\"Reindex the catalog so prices show\",\"note\":\"User-approval gate. Tell the user briefly what you've requested and end your turn — the approval card is rendered inline; their decision will land in a follow-up turn.\"}"
+      "text": "{\"ok\":true,\"decision\":\"pending_approval\",\"action_request_id\":\"99999999-9999-4999-8999-999999999999\",\"policy\":\"external_default\",\"intent\":\"Reindex the catalog so prices show\",\"note\":\"Tell the user in one sentence that you prepared this change for their approval, such as \\\"I prepared this change for your approval.\\\" Name the change in business words. Then end your turn. The user decides in a later turn.\"}"
      }
     ]
    },
@@ -8260,7 +8260,7 @@
     "content": [
      {
       "type": "text",
-      "text": "{\"ok\":true,\"decision\":\"pending_approval\",\"action_request_id\":\"99999999-9999-4999-8999-999999999999\",\"policy\":\"external_default\",\"intent\":\"Reindex the catalog\",\"note\":\"User-approval gate. Tell the user briefly what you've requested and end your turn — the approval card is rendered inline; their decision will land in a follow-up turn.\"}"
+      "text": "{\"ok\":true,\"decision\":\"pending_approval\",\"action_request_id\":\"99999999-9999-4999-8999-999999999999\",\"policy\":\"external_default\",\"intent\":\"Reindex the catalog\",\"note\":\"Tell the user in one sentence that you prepared this change for their approval, such as \\\"I prepared this change for your approval.\\\" Name the change in business words. Then end your turn. The user decides in a later turn.\"}"
      }
     ]
    },
@@ -8476,7 +8476,7 @@
     "content": [
      {
       "type": "text",
-      "text": "{\"ok\":true,\"decision\":\"pending_approval\",\"action_request_id\":\"99999999-9999-4999-8999-999999999999\",\"policy\":\"external_default\",\"intent\":\"Auto-fired slack_post (no explicit intent supplied).\",\"note\":\"User-approval gate. Tell the user briefly what you've requested and end your turn — the approval card is rendered inline; their decision will land in a follow-up turn.\"}"
+      "text": "{\"ok\":true,\"decision\":\"pending_approval\",\"action_request_id\":\"99999999-9999-4999-8999-999999999999\",\"policy\":\"external_default\",\"intent\":\"Auto-fired slack_post (no explicit intent supplied).\",\"note\":\"Tell the user in one sentence that you prepared this change for their approval, such as \\\"I prepared this change for your approval.\\\" Name the change in business words. Then end your turn. The user decides in a later turn.\"}"
      }
     ]
    },
@@ -12351,7 +12351,7 @@
     "content": [
      {
       "type": "text",
-      "text": "{\"ok\":true,\"decision\":\"pending_approval\",\"action_request_id\":\"99999999-9999-4999-8999-999999999999\",\"note\":\"Approval-gated: tell the operator what you proposed and end your turn — the approval card is rendered inline.\"}"
+      "text": "{\"ok\":true,\"decision\":\"pending_approval\",\"action_request_id\":\"99999999-9999-4999-8999-999999999999\",\"note\":\"Tell the operator in one sentence that you prepared this change for their approval, such as \\\"I prepared this change for your approval.\\\" Name the change in business words. Then end your turn.\"}"
      }
     ]
    },
@@ -12695,7 +12695,7 @@
     "content": [
      {
       "type": "text",
-      "text": "{\"ok\":true,\"decision\":\"pending_approval\",\"action_request_id\":\"99999999-9999-4999-8999-999999999999\",\"note\":\"Approval-gated: tell the operator what you proposed and end your turn — the approval card is rendered inline.\"}"
+      "text": "{\"ok\":true,\"decision\":\"pending_approval\",\"action_request_id\":\"99999999-9999-4999-8999-999999999999\",\"note\":\"Tell the operator in one sentence that you prepared this change for their approval, such as \\\"I prepared this change for your approval.\\\" Name the change in business words. Then end your turn.\"}"
      }
     ]
    },
@@ -12996,7 +12996,7 @@
     "content": [
      {
       "type": "text",
-      "text": "{\"ok\":true,\"decision\":\"pending_approval\",\"action_request_id\":\"99999999-9999-4999-8999-999999999999\",\"note\":\"Approval-gated: tell the operator what you proposed and end your turn — the approval card is rendered inline.\"}"
+      "text": "{\"ok\":true,\"decision\":\"pending_approval\",\"action_request_id\":\"99999999-9999-4999-8999-999999999999\",\"note\":\"Tell the operator in one sentence that you prepared this change for their approval, such as \\\"I prepared this change for your approval.\\\" Name the change in business words. Then end your turn.\"}"
      }
     ]
    },
@@ -13178,7 +13178,7 @@
     "content": [
      {
       "type": "text",
-      "text": "{\"ok\":true,\"decision\":\"pending_approval\",\"action_request_id\":\"99999999-9999-4999-8999-999999999999\",\"note\":\"Approval-gated: tell the operator what you proposed and end your turn — the approval card is rendered inline.\"}"
+      "text": "{\"ok\":true,\"decision\":\"pending_approval\",\"action_request_id\":\"99999999-9999-4999-8999-999999999999\",\"note\":\"Tell the operator in one sentence that you prepared this change for their approval, such as \\\"I prepared this change for your approval.\\\" Name the change in business words. Then end your turn.\"}"
      }
     ]
    },
@@ -13264,7 +13264,7 @@
     "content": [
      {
       "type": "text",
-      "text": "{\"ok\":true,\"decision\":\"pending_approval\",\"action_request_id\":\"99999999-9999-4999-8999-999999999999\",\"note\":\"Approval-gated: tell the operator what you proposed and end your turn — the approval card is rendered inline.\"}"
+      "text": "{\"ok\":true,\"decision\":\"pending_approval\",\"action_request_id\":\"99999999-9999-4999-8999-999999999999\",\"note\":\"Tell the operator in one sentence that you prepared this change for their approval, such as \\\"I prepared this change for your approval.\\\" Name the change in business words. Then end your turn.\"}"
      }
     ]
    },
@@ -13350,7 +13350,7 @@
     "content": [
      {
       "type": "text",
-      "text": "{\"ok\":true,\"decision\":\"pending_approval\",\"action_request_id\":\"99999999-9999-4999-8999-999999999999\",\"note\":\"Approval-gated: tell the operator what you proposed and end your turn — the approval card is rendered inline.\"}"
+      "text": "{\"ok\":true,\"decision\":\"pending_approval\",\"action_request_id\":\"99999999-9999-4999-8999-999999999999\",\"note\":\"Tell the operator in one sentence that you prepared this change for their approval, such as \\\"I prepared this change for your approval.\\\" Name the change in business words. Then end your turn.\"}"
      }
     ]
    },
@@ -13509,7 +13509,7 @@
     "content": [
      {
       "type": "text",
-      "text": "{\"ok\":true,\"decision\":\"pending_approval\",\"action_request_id\":\"99999999-9999-4999-8999-999999999999\",\"note\":\"Approval-gated: tell the operator what you proposed and end your turn — the approval card is rendered inline.\"}"
+      "text": "{\"ok\":true,\"decision\":\"pending_approval\",\"action_request_id\":\"99999999-9999-4999-8999-999999999999\",\"note\":\"Tell the operator in one sentence that you prepared this change for their approval, such as \\\"I prepared this change for your approval.\\\" Name the change in business words. Then end your turn.\"}"
      }
     ]
    },
@@ -13655,7 +13655,7 @@
     "content": [
      {
       "type": "text",
-      "text": "{\"ok\":true,\"decision\":\"pending_approval\",\"action_request_id\":\"99999999-9999-4999-8999-999999999999\",\"note\":\"Approval-gated: tell the operator what you proposed and end your turn — the approval card is rendered inline.\"}"
+      "text": "{\"ok\":true,\"decision\":\"pending_approval\",\"action_request_id\":\"99999999-9999-4999-8999-999999999999\",\"note\":\"Tell the operator in one sentence that you prepared this change for their approval, such as \\\"I prepared this change for your approval.\\\" Name the change in business words. Then end your turn.\"}"
      }
     ]
    },
@@ -13774,7 +13774,7 @@
     "content": [
      {
       "type": "text",
-      "text": "{\"ok\":true,\"decision\":\"pending_approval\",\"action_request_id\":\"99999999-9999-4999-8999-999999999999\",\"note\":\"Approval-gated: tell the operator what you proposed and end your turn — the approval card is rendered inline.\"}"
+      "text": "{\"ok\":true,\"decision\":\"pending_approval\",\"action_request_id\":\"99999999-9999-4999-8999-999999999999\",\"note\":\"Tell the operator in one sentence that you prepared this change for their approval, such as \\\"I prepared this change for your approval.\\\" Name the change in business words. Then end your turn.\"}"
      }
     ]
    },
@@ -14124,7 +14124,7 @@
     "content": [
      {
       "type": "text",
-      "text": "{\"ok\":true,\"decision\":\"pending_approval\",\"action_request_id\":\"99999999-9999-4999-8999-999999999999\",\"note\":\"Approval-gated: tell the operator what you proposed and end your turn — the approval card is rendered inline.\"}"
+      "text": "{\"ok\":true,\"decision\":\"pending_approval\",\"action_request_id\":\"99999999-9999-4999-8999-999999999999\",\"note\":\"Tell the operator in one sentence that you prepared this change for their approval, such as \\\"I prepared this change for your approval.\\\" Name the change in business words. Then end your turn.\"}"
      }
     ]
    },
@@ -14264,7 +14264,7 @@
     "content": [
      {
       "type": "text",
-      "text": "{\"ok\":true,\"decision\":\"pending_approval\",\"action_request_id\":\"99999999-9999-4999-8999-999999999999\",\"note\":\"Approval-gated: tell the operator what you proposed and end your turn — the approval card is rendered inline.\"}"
+      "text": "{\"ok\":true,\"decision\":\"pending_approval\",\"action_request_id\":\"99999999-9999-4999-8999-999999999999\",\"note\":\"Tell the operator in one sentence that you prepared this change for their approval, such as \\\"I prepared this change for your approval.\\\" Name the change in business words. Then end your turn.\"}"
      }
     ]
    },
@@ -14488,7 +14488,7 @@
     "content": [
      {
       "type": "text",
-      "text": "{\"ok\":true,\"decision\":\"pending_approval\",\"action_request_id\":\"99999999-9999-4999-8999-999999999999\",\"note\":\"Approval-gated: tell the operator what you proposed and end your turn — the approval card is rendered inline.\"}"
+      "text": "{\"ok\":true,\"decision\":\"pending_approval\",\"action_request_id\":\"99999999-9999-4999-8999-999999999999\",\"note\":\"Tell the operator in one sentence that you prepared this change for their approval, such as \\\"I prepared this change for your approval.\\\" Name the change in business words. Then end your turn.\"}"
      }
     ]
    },
