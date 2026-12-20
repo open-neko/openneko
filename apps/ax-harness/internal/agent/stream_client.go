@@ -49,10 +49,10 @@ func (s *valueStream) Close() error    { return nil }
 type streamingModeClient struct {
 	ax.AIClient
 	enabled bool
-	// lastStatus is the HTTP status of the last failed model call, or 0.
+	// lastError is the provider error of the last failed model call, or nil.
 	// Ax 25's agent StreamingForward drops the provider error from its
-	// generate failure, so the harness reads the status here instead.
-	lastStatus    atomic.Int32
+	// generate failure, so the harness reads it here instead.
+	lastError     atomic.Pointer[ax.AxError]
 	executorNotes *executorNotes
 	executorCalls atomic.Int64
 	stageLimiter  func(stage string) ax.AxRateLimiter
@@ -139,9 +139,9 @@ func (s *thoughtStrip) Value() ax.Value {
 func (c *streamingModeClient) record(err error) error {
 	var providerError ax.AxError
 	if errors.As(err, &providerError) && providerError.Status > 0 {
-		c.lastStatus.Store(int32(providerError.Status))
+		c.lastError.Store(&providerError)
 	} else {
-		c.lastStatus.Store(0)
+		c.lastError.Store(nil)
 	}
 	return err
 }

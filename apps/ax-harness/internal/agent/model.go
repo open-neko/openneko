@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 
 	ax "github.com/ax-llm/ax/packages/go"
@@ -157,12 +158,55 @@ func failureCode(err error, events *recorder, stream *streamingModeClient) strin
 		return "model_output_truncated"
 	case errors.As(err, &providerError) && providerError.Status > 0:
 		return fmt.Sprintf("model_http_%d", providerError.Status)
-	case stream.lastStatus.Load() > 0:
-		return fmt.Sprintf("model_http_%d", stream.lastStatus.Load())
+	case stream.lastError.Load() != nil:
+		return fmt.Sprintf("model_http_%d", stream.lastError.Load().Status)
 	case actorStepsExhausted(err):
 		return "actor_steps_exhausted"
 	}
 	return "model_failed"
+}
+
+var (
+	providerField = regexp.MustCompile(`^[A-Za-z0-9_.:-]{1,64}$`)
+	spendingLimit = regexp.MustCompile(`spend(ing)?[ _-]?(cap|limit)|quota|billing|credit|insufficient[ _-]?funds|payment[ _-]?required`)
+	modelBusy     = regexp.MustCompile(`overloaded|unavailable|rate[ _-]?limit`)
+)
+
+// providerFailure names the status, provider fields and reason of a failed
+// model call for the technical details. The provider message stays out.
+func providerFailure(err error, stream *streamingModeClient) string {
+	var providerError ax.AxError
+	if !errors.As(err, &providerError) || providerError.Status <= 0 {
+		last := stream.lastError.Load()
+		if last == nil {
+			return ""
+		}
+		providerError = *last
+	}
+	line := fmt.Sprintf("model error: status %d", providerError.Status)
+	if providerField.MatchString(providerError.Code) {
+		line += ", code " + providerError.Code
+	}
+	if providerField.MatchString(providerError.Type) {
+		line += ", type " + providerError.Type
+	}
+	if reason := failureReason(providerError); reason != "" {
+		line += ", reason " + reason
+	}
+	return line
+}
+
+func failureReason(providerError ax.AxError) string {
+	text := strings.ToLower(providerError.Code + " " + providerError.Type + " " + providerError.Message)
+	switch status := providerError.Status; {
+	case status == 402 || spendingLimit.MatchString(text):
+		return "spending_limit"
+	case status == 401 || status == 403:
+		return "key_refused"
+	case status == 429 || status >= 500 || modelBusy.MatchString(text):
+		return "busy"
+	}
+	return ""
 }
 
 const maxSummaryEvidence = 32 << 10

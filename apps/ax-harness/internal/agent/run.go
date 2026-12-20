@@ -106,6 +106,7 @@ type Result struct {
 	Status string       `json:"status"`
 	Answer string       `json:"answer,omitempty"`
 	Code   string       `json:"code,omitempty"`
+	Detail string       `json:"detail,omitempty"`
 }
 
 // SavedOperation is one finished tool call, kept in memory for this run only.
@@ -538,6 +539,8 @@ func RunWithTools(ctx context.Context, spec Spec, client ax.AIClient, tools Tool
 			result.Code = failureCode(err, events, streamClient)
 			if result.Code == "model_failed" {
 				fmt.Fprintln(os.Stderr, "model failed:", err)
+			} else {
+				result.Detail = providerFailure(err, streamClient)
 			}
 		} else if strings.TrimSpace(answer) != "" && len(answer) <= 65536 && !leakedActorCode(answer) {
 			result = Result{Status: "completed", Kind: "answer", Answer: answer}

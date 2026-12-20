@@ -678,6 +678,9 @@ func runAxOnce(ctx context.Context, cfg *llm.AxBackendConfig, o axTurnOptions, n
 			out.timedOut = true
 		} else {
 			out.err = "ax run failed: " + reason
+			if detail, _ := result.vals["detail"].(string); jsTrim(detail) != "" {
+				out.err += ": " + utf16Tail(jsTrim(detail), 600)
+			}
 			if tail := utf16Tail(jsTrim(turn.diagnostics()), 600); tail != "" {
 				out.err += ": " + tail
 			}
