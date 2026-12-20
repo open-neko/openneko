@@ -116,3 +116,15 @@ func TestSameDecimalReadsNumbersAsNumbers(t *testing.T) {
 		}
 	}
 }
+
+func TestUndoOfASpecialPriceThatTheStoreHoldsIsAvailable(t *testing.T) {
+	a, _, create, text, approve := realStoreRig(t)
+	changeset := setRealSpecialPrice(t, a, create, text, approve)
+	undoID, err := create("magento.undo_changeset", `{"entity_ref":"MARINA-CRN2001","idempotency_key":"undo-special-price-MARINA-CRN2001"}`)
+	if err != nil {
+		t.Fatalf("undo by the product: %v", err)
+	}
+	if got := text(`select payload->>'inverse_of' from action_request where id = $1::uuid`, undoID); got != changeset {
+		t.Fatalf("the undo reverses %s, want %s", got, changeset)
+	}
+}
