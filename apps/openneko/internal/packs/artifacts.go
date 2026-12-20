@@ -124,7 +124,8 @@ var (
 				opt("minimizePreview", boolean), opt("legacyKinds", legacyKinds),
 			),
 			"changeset_undo": strictObj(req("kind", literal("changeset_undo")), opt("legacyKinds", legacyKinds)),
-			"handoff":        strictObj(req("kind", literal("handoff")), req("handoffKinds", array(str(1), 1)), opt("legacyKinds", legacyKinds)),
+			"handoff": strictObj(req("kind", literal("handoff")), req("handoffKinds", array(str(1), 1)),
+				opt("recordLabels", record(str(1), strMax(1, 40))), opt("legacyKinds", legacyKinds)),
 		})),
 	)...)
 

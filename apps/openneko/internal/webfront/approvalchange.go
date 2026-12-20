@@ -443,7 +443,7 @@ func changesetDoneMessage(op *changesetOperation, rows []changesetStoredRow, min
 
 // handoffFacts is the card of a handoff. A person does the task in the
 // other system, and OpenNeko changes nothing and sends nothing.
-func handoffFacts(payload any) (approvalFacts, bool) {
+func handoffFacts(payload any, record string) (approvalFacts, bool) {
 	kind := plainWords(jsStringOrEmpty(jsGet(payload, "handoff_kind")))
 	draft := asJSObj(jsGet(payload, "draft"))
 	if kind == "" || draft == nil || asJSObj(jsGet(payload, "evidence")) == nil {
@@ -451,9 +451,12 @@ func handoffFacts(payload any) (approvalFacts, bool) {
 	}
 	line := "A person does this task. OpenNeko changes nothing."
 	if ref := factValue(jsStringOrEmpty(jsGet(payload, "entity_ref"))); ref != "" {
+		if record = strings.TrimSpace(record); record != "" {
+			ref = record + " " + ref
+		}
 		line = "A person does this task for " + ref + ". OpenNeko changes nothing."
 	}
-	f := approvalFacts{Headline: "Hand off the " + kind, Lines: []string{line}, Flags: []string{}, Plain: true}
+	f := approvalFacts{Headline: "Hand off the " + kind, Lines: []string{line}, Flags: []string{}, Plain: true, Handoff: true}
 	if n, ok := orderNumber(draft.vals["amount"]); ok {
 		amount := changeValue(draft.vals["amount"])
 		if c := strings.ToUpper(strings.TrimSpace(jsStringOrEmpty(draft.vals["currency"]))); c != "" {

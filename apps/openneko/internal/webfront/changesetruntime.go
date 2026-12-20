@@ -148,6 +148,7 @@ type changesetDefinition struct {
 		Receipt         *changesetReceipt             `json:"receipt"`
 		MinimizePreview bool                          `json:"minimizePreview"`
 		HandoffKinds    []string                      `json:"handoffKinds"`
+		RecordLabels    map[string]string             `json:"recordLabels"`
 	} `json:"adapter"`
 }
 
@@ -2782,6 +2783,7 @@ func (a *API) executePackHandoff(ctx context.Context, req *actionRequestRecord) 
 			"status", "ready_for_human",
 			"execute_path", false,
 			"next_step", "A person completes this operation in "+completeIn+".",
+			"message", "OpenNeko sent nothing and moved no money. A person must do this task in "+completeIn+".",
 		),
 	}, nil
 }

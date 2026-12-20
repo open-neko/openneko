@@ -1043,9 +1043,12 @@ Use it for work that a person must finish in the system, such as a refund.
 adapter:
   kind: handoff
   handoffKinds: [booking_refund]
+  recordLabels: { booking_refund: booking }
 ```
 
 The request gives `handoff_kind`, `entity_ref`, `draft` and `evidence`.
+`recordLabels` is optional. It names the kind of record of each handoff kind,
+so the approval card says "A person does this task for booking 1042."
 OpenNeko refuses a kind that the adapter does not list. The result tells the
 person to finish the work in the place that `completeIn` of the controls file
 names.

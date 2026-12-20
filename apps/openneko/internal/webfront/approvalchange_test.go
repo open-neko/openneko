@@ -138,9 +138,10 @@ func TestHandoffFactsUseBusinessWords(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	env := approvalEnv{handoffs: map[string][]string{"shop.financial_handoff": {"online_refund"}}}
+	env := approvalEnv{handoffs: map[string][]string{"shop.financial_handoff": {"online_refund"}},
+		records: map[string]map[string]string{"shop.financial_handoff": {"online_refund": "order"}}}
 	f := buildApprovalFacts("shop.financial_handoff", payload, env)
-	want := []string{"A person does this task for 000000077. OpenNeko changes nothing.", "Amount: " + changeMoney(500, "AED"), "Reason: Customer refund request"}
+	want := []string{"A person does this task for order 000000077. OpenNeko changes nothing.", "Amount: " + changeMoney(500, "AED"), "Reason: Customer refund request"}
 	if f.Headline != "Hand off the online refund" || !f.Plain || len(f.Flags) != 0 || !slices.Equal(f.Lines, want) {
 		t.Errorf("handoff %+v", f)
 	}
@@ -158,14 +159,15 @@ func TestHandoffCardNeedsAnInstalledHandoffAction(t *testing.T) {
 	db := testpg.Migrated(t)
 	seedOrg(t, db)
 	seed(t, db, `insert into pack_action_definition (org_id, kind, description, definition, definition_hash, enabled) values
-		('org', 'shop.financial_handoff', 'Hand off', '{"kind":"shop.financial_handoff","adapter":{"kind":"handoff","handoffKinds":["online_refund"]}}', 'h1', true),
+		('org', 'shop.financial_handoff', 'Hand off', '{"kind":"shop.financial_handoff","adapter":{"kind":"handoff","handoffKinds":["online_refund"],"recordLabels":{"online_refund":"order"}}}', 'h1', true),
 		('org', 'shop.manage_catalog', 'Catalog', '{"kind":"shop.manage_catalog","adapter":{"kind":"changeset","operations":{"op":{}}}}', 'h2', true)`)
 	a := &API{DB: db}
 	payload, err := jsParse([]byte(`{"handoff_kind":"online_refund","entity_ref":"77","draft":{"amount":5},"evidence":{"total_paid":9}}`))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if f := a.approvalFactsFor(t.Context(), "org", "shop.financial_handoff", payload); f.Headline != "Hand off the online refund" {
+	if f := a.approvalFactsFor(t.Context(), "org", "shop.financial_handoff", payload); f.Headline != "Hand off the online refund" ||
+		f.Lines[0] != "A person does this task for order 77. OpenNeko changes nothing." {
 		t.Errorf("installed handoff: %+v", f)
 	}
 	if f := a.approvalFactsFor(t.Context(), "org", "shop.manage_catalog", payload); strings.HasPrefix(f.Headline, "Hand off") {
@@ -190,5 +192,26 @@ func TestChangesetFactsNameTheKeyedItemThatChanges(t *testing.T) {
 	}
 	if got := card(``); !slices.Equal(got, []string{"Change the special price of MARINA-CRN2001 from no special price to AED\u00a07,000.00."}) {
 		t.Errorf("no special price: %q", got)
+	}
+}
+
+func TestHandoffToolAnswerSaysNothingIsSent(t *testing.T) {
+	be := &fakeTools{replies: map[string]fakeReply{
+		"evaluateActionPolicy": {value: jsObjOf("decision", "ask", "policy", jsObjOf("name", "Ask first"))},
+		"createActionRequest": {value: jsObjOf("id", "r1", "facts", jsObjOf("handoff", true,
+			"lines", []any{"A person does this task for order 000000077. OpenNeko changes nothing."}))},
+	}}
+	b := turnBinding{OrgID: "org", PackActions: []packActionDescriptor{{Kind: "shop.financial_handoff", Description: "Hand off.", DefaultMode: "ask"}}}
+	s, err := turnTools(b, be, []string{"neko_pack_actions"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, _ := callTool(t, s, "pack_actions_shop_financial_handoff", map[string]any{"intent": "Refund order 77", "payload": map[string]any{"handoff_kind": "online_refund"}})
+	if !strings.Contains(out, handoffNote) {
+		t.Fatalf("handoff answer: %s", out)
+	}
+	be.replies["createActionRequest"] = fakeReply{value: jsObjOf("id", "r2", "facts", jsObjOf("lines", []any{"Change the price of A."}))}
+	if out, _ = callTool(t, s, "pack_actions_shop_financial_handoff", map[string]any{"intent": "Change A"}); strings.Contains(out, handoffNote) {
+		t.Fatalf("a change answer holds the handoff note: %s", out)
 	}
 }

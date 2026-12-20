@@ -343,6 +343,8 @@ func outputTools(b turnBinding, be toolBackend) []toolDef {
 		}}}
 }
 
+const handoffNote = "A person does this task by hand. OpenNeko sends nothing and moves no money, now or after approval. Tell the user that the task waits for a person, and name only the records and amounts that the request holds."
+
 const (
 	intentAskDescription      = "Single-sentence natural-language description of what you're about to do and why, written for the user reviewing the approval request. e.g. 'Send Sarah the Q2 revenue summary so she has it before tomorrow's board prep.'"
 	intentOptionalDescription = "Optional one-sentence intent. Only surfaced if a runtime policy escalates this call to ask-mode."
@@ -478,6 +480,9 @@ func (b turnBinding) runPackAction(ctx context.Context, be toolBackend, kind, sc
 		if lines, ok := jsField(facts, "lines"); ok {
 			out.set("card", lines)
 			note += " Write each amount as the card writes it, with its currency or unit."
+		}
+		if handoff, _ := jsField(facts, "handoff"); handoff == true {
+			note += " " + handoffNote
 		}
 		out.set("note", note)
 		return toolText(out), nil

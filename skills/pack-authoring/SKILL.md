@@ -110,6 +110,7 @@ A change set needs all of these:
 - A probes file with a gate whose `name` equals `readiness.capability` of the
   action, on the same source, with a part for `readiness.domain`.
 - A `handoff` action for work that a person must finish, such as a refund.
+  Give `recordLabels` so that the card names the record, such as "order 77".
 
 ### 5. Add probes, the page and activity words
 

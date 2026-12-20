@@ -20,3 +20,4 @@ adapter:
   kind: handoff
   legacyKinds: [magento_financial_handoff]
   handoffKinds: [online_refund, return_approval, financial_configuration, store_credit_over_cap]
+  recordLabels: { online_refund: order, return_approval: return, store_credit_over_cap: customer }

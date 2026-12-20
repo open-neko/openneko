@@ -22,6 +22,7 @@ type approvalFacts struct {
 	Lines    []string `json:"lines"`
 	Flags    []string `json:"flags"`
 	Plain    bool     `json:"plain,omitempty"`
+	Handoff  bool     `json:"handoff,omitempty"`
 }
 
 const (
@@ -51,8 +52,9 @@ type approvalEnv struct {
 	known   func(string) bool
 	labels  map[string]string
 	// handoffs holds, for each installed handoff action, the handoff kinds
-	// that its pack declares.
+	// that its pack declares, and records the record label of each kind.
 	handoffs map[string][]string
+	records  map[string]map[string]string
 }
 
 func (e approvalEnv) label(kind string) string {
@@ -224,7 +226,8 @@ func buildApprovalFacts(kind string, payload any, env approvalEnv) approvalFacts
 		if f, ok := changesetFacts(payload); ok {
 			return f
 		}
-		if f, ok := handoffFacts(payload); ok && slices.Contains(env.handoffs[kind], jsStringOrEmpty(jsGet(payload, "handoff_kind"))) {
+		handoff := jsStringOrEmpty(jsGet(payload, "handoff_kind"))
+		if f, ok := handoffFacts(payload, env.records[kind][handoff]); ok && slices.Contains(env.handoffs[kind], handoff) {
 			return f
 		}
 	}
@@ -371,15 +374,16 @@ func (a *API) knownActionHost(ctx context.Context, orgID string) func(string) bo
 }
 
 func (a *API) approvalEnv(ctx context.Context, orgID string) approvalEnv {
-	return approvalEnv{domains: a.orgEmailDomains(ctx, orgID), known: a.knownActionHost(ctx, orgID), labels: a.packActionLabels(ctx, orgID),
-		handoffs: a.packHandoffKinds(ctx, orgID)}
+	env := approvalEnv{domains: a.orgEmailDomains(ctx, orgID), known: a.knownActionHost(ctx, orgID), labels: a.packActionLabels(ctx, orgID)}
+	env.handoffs, env.records = a.packHandoffKinds(ctx, orgID)
+	return env
 }
 
-func (a *API) packHandoffKinds(ctx context.Context, orgID string) map[string][]string {
-	out := map[string][]string{}
+func (a *API) packHandoffKinds(ctx context.Context, orgID string) (map[string][]string, map[string]map[string]string) {
+	out, records := map[string][]string{}, map[string]map[string]string{}
 	rows, err := a.DB.Query(ctx, `select kind, definition from pack_action_definition where org_id = $1 and enabled`, orgID)
 	if err != nil {
-		return out
+		return out, records
 	}
 	defer rows.Close()
 	for rows.Next() {
@@ -388,9 +392,10 @@ func (a *API) packHandoffKinds(ctx context.Context, orgID string) map[string][]s
 		var def changesetDefinition
 		if rows.Scan(&kind, &raw) == nil && json.Unmarshal(raw, &def) == nil && def.role() == adapterHandoff {
 			out[kind] = def.Adapter.HandoffKinds
+			records[kind] = def.Adapter.RecordLabels
 		}
 	}
-	return out
+	return out, records
 }
 
 func (a *API) packActionLabels(ctx context.Context, orgID string) map[string]string {
