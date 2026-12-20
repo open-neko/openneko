@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -113,7 +114,7 @@ func TestApplyRefusesEscapesLinksAndLargeFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	info, err := os.Stat(filepath.Join(root, "ok", "note.txt"))
-	if err != nil || info.Mode().Perm() != 0o755 || info.Mode()&os.ModeSetuid != 0 {
+	if err != nil || runtime.GOOS != "windows" && info.Mode().Perm() != 0o755 || info.Mode()&os.ModeSetuid != 0 {
 		t.Fatalf("the applied file: %v %v", info, err)
 	}
 }
@@ -145,8 +146,10 @@ func TestTreeSendsOnlyChangesAndDoesNotEchoApplies(t *testing.T) {
 }
 
 func TestFoldersDropsNestedFolders(t *testing.T) {
-	got := Folders([]string{"OPENNEKO_HARNESS_WORKSPACE_DIR=/w/org", "RUN_DIR=/w/org/runs/x", "OPENNEKO_HARNESS_UPLOADS_DIR=/w/up", "ARTIFACT_DIR=relative"})
-	if strings.Join(got, ",") != "/w/up,/w/org" && strings.Join(got, ",") != "/w/org,/w/up" {
+	w := t.TempDir()
+	org, up := filepath.Join(w, "org"), filepath.Join(w, "up")
+	got := Folders([]string{"OPENNEKO_HARNESS_WORKSPACE_DIR=" + org, "RUN_DIR=" + filepath.Join(org, "runs", "x"), "OPENNEKO_HARNESS_UPLOADS_DIR=" + up, "ARTIFACT_DIR=relative"})
+	if strings.Join(got, ",") != up+","+org && strings.Join(got, ",") != org+","+up {
 		t.Fatalf("folders: %v", got)
 	}
 }
@@ -192,6 +195,8 @@ func (f *fakeTurns) Handle(ctx context.Context, conn net.Conn) {
 
 func mustJSON(v any) []byte { b, _ := json.Marshal(v); return b }
 
+func inJSON(s string) string { return strings.Trim(string(mustJSON(s)), `"`) }
+
 func TestTurnMovesFoldersRewritesPathsAndRoutesTheDoor(t *testing.T) {
 	work := t.TempDir()
 	coreDir := filepath.Join(work, "core", "org")
@@ -227,7 +232,7 @@ func TestTurnMovesFoldersRewritesPathsAndRoutesTheDoor(t *testing.T) {
 	}
 	defer turn.Close()
 	got := <-turns.start
-	if strings.Contains(got, coreDir) || !strings.Contains(got, runnerRoot) {
+	if strings.Contains(got, inJSON(coreDir)) || !strings.Contains(got, inJSON(runnerRoot)) {
 		t.Fatalf("the runner got core's paths: %s", got)
 	}
 	out, _ := io.ReadAll(turn)
@@ -235,7 +240,7 @@ func TestTurnMovesFoldersRewritesPathsAndRoutesTheDoor(t *testing.T) {
 	if !strings.Contains(text, "door answered /r/primary/chat") {
 		t.Fatalf("the door call did not reach core: %s", text)
 	}
-	if !strings.Contains(text, `"dir":"`+coreDir) {
+	if !strings.Contains(text, `"dir":"`+inJSON(coreDir)) {
 		t.Fatalf("the runner's path was not turned back: %s", text)
 	}
 	if !strings.Contains(text, `"type":"exit"`) {
