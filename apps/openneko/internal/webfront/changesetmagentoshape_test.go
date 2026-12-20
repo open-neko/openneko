@@ -232,10 +232,27 @@ func TestNoUndoClaimsToRemoveAnAttributeItCannotClear(t *testing.T) {
 }
 
 func TestMagentoPriceChangeOverTheCeilingCountsTheDifference(t *testing.T) {
-	_, create, _, _ := magentoShapeRig(t, magentoShapeProduct(), 0, false)
+	_, create, text, _ := magentoShapeRig(t, magentoShapeProduct(), 0, false)
 	_, err := create("magento.manage_catalog", `{"operation":"product_update","scope":{"store":"default"},"idempotency_key":"price-marina-big","rows":[{"entity_ref":"MARINA-CRN2001","path":{"sku":"MARINA-CRN2001"},"body":{"product":{"sku":"MARINA-CRN2001","price":1600}}}]}`)
-	if err == nil || err.Error() != "Magento caps rejected the change: Projected exposure "+changeMoney(6100, "AED")+" exceeds the "+changeMoney(5000, "AED")+" ceiling" {
+	want := "This change moves " + changeMoney(6100, "AED") + ". One change may move " + changeMoney(5000, "AED") + " at most. Make a smaller change, or ask an administrator to raise the limit in the pack settings."
+	if err == nil || err.Error() != want {
 		t.Fatalf("a price change of 6,100: %v", err)
+	}
+	if got := text(`select failure_reason from action_request where org_id = 'org'`); got != want {
+		t.Fatalf("stored reason: %s", got)
+	}
+}
+
+func TestMagentoChangeOverTheDailyLimitSaysWhatToDo(t *testing.T) {
+	_, create, text, _ := magentoShapeRig(t, magentoShapeProduct(), 14800, false)
+	_, err := create("magento.manage_catalog", `{"operation":"product_update","scope":{"store":"default"},"idempotency_key":"price-marina-day","rows":[{"entity_ref":"MARINA-CRN2001","path":{"sku":"MARINA-CRN2001"},"body":{"product":{"sku":"MARINA-CRN2001","price":7400}}}]}`)
+	want := "This change moves " + changeMoney(300, "AED") + ". With the changes of the last 24 hours in this area, the total is " + changeMoney(15100, "AED") +
+		". The changes of one day may move " + changeMoney(15000, "AED") + " at most. Try again later, make a smaller change, or ask an administrator to raise the limit in the pack settings."
+	if err == nil || err.Error() != want {
+		t.Fatalf("a change over the daily limit: %v", err)
+	}
+	if got := text(`select failure_reason from action_request where org_id = 'org'`); got != want {
+		t.Fatalf("stored reason: %s", got)
 	}
 }
 
@@ -294,7 +311,7 @@ func TestNewSpecialPriceFarBelowThePriceNeedsAPerson(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := text(`select payload->'preview'->>'projected_exposure' || '|' || jsonb_array_length(payload->'preview'->'escalations') from action_request where id = $1::uuid`, reqID); got != "1700|1" {
+	if got := text(`select payload->'preview'->>'projected_exposure' || '|' || (payload->'preview'->'escalations')::text from action_request where id = $1::uuid`, reqID); got != `1700|["This change moves a price by 22.08%. A change that runs by itself may move a price by 10% at most, so an administrator must approve it."]` {
 		t.Fatalf("preview: %s", got)
 	}
 }

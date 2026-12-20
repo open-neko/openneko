@@ -25,7 +25,7 @@
         "riskClass": 1,
         "violations": [],
         "escalations": [
-          "Price delta 25.00% exceeds the 10% automatic-execution limit and requires administrator approval"
+          "This change moves a price by 25.00%. A change that runs by itself may move a price by 10% at most, so an administrator must approve it."
         ],
         "projectedExposure": null,
         "snapshot": {
@@ -69,7 +69,7 @@
         "riskClass": 1,
         "violations": [],
         "escalations": [
-          "Price delta 12.13% exceeds the 10% automatic-execution limit and requires administrator approval"
+          "This change moves a price by 12.13%. A change that runs by itself may move a price by 10% at most, so an administrator must approve it."
         ],
         "projectedExposure": null,
         "snapshot": {
@@ -171,7 +171,7 @@
         "riskClass": 1,
         "violations": [],
         "escalations": [
-          "Price delta 50.00% exceeds the 10% automatic-execution limit and requires administrator approval"
+          "This change moves a price by 50.00%. A change that runs by itself may move a price by 10% at most, so an administrator must approve it."
         ],
         "projectedExposure": null,
         "snapshot": {
@@ -611,7 +611,7 @@
         "allowed": false,
         "riskClass": 2,
         "violations": [
-          "Projected exposure 7500.5 exceeds the 5000 ceiling"
+          "This change moves 7500.5. One change may move 5000 at most. Make a smaller change, or ask an administrator to raise the limit in the pack settings."
         ],
         "escalations": [],
         "projectedExposure": 7500.5,
@@ -804,7 +804,7 @@
         "allowed": false,
         "riskClass": 2,
         "violations": [
-          "Change-set has 3 rows; maximum is 2"
+          "This change has 3 records. One change may hold 2 records at most. Split it into smaller changes, or ask an administrator to raise the limit in the pack settings."
         ],
         "escalations": [],
         "projectedExposure": null,

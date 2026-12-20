@@ -304,7 +304,7 @@ func TestDailyExposureLimitAddsUpTheDay(t *testing.T) {
 			moved := 99.0
 			got := EvaluateCaps(c.controls, CapsInput{RiskClass: 2, ProjectedExposure: &moved, ExposureToday: &today})
 			if !got.Allowed {
-				if !strings.Contains(strings.Join(got.Violations, " "), "daily limit") {
+				if !strings.Contains(strings.Join(got.Violations, " "), "The changes of one day may move") {
 					t.Fatalf("%s: %v", c.name, got.Violations)
 				}
 				break

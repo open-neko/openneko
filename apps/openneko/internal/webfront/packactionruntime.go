@@ -470,11 +470,15 @@ func (a *API) createActionRequestInGo(ctx context.Context, in *jsObj) (*jsObj, e
 
 	if err := a.runActionRequestCreatedHooks(ctx, record); err != nil {
 		msg := err.Error()
+		reason := "action preflight failed: " + msg
+		if errors.As(err, new(limitRefusal)) {
+			reason = msg
+		}
 		_ = pgx.BeginFunc(ctx, a.DB, func(tx pgx.Tx) error {
 			if _, err := tx.Exec(ctx, `
 				update action_request
 				   set status = 'failed', failure_reason = $2, rejection_reason = null, updated_at = now()
-				 where id::text = $1`, id, "action preflight failed: "+msg); err != nil {
+				 where id::text = $1`, id, reason); err != nil {
 				return err
 			}
 			return cancelWaitingChangeset(ctx, tx, orgID, id)

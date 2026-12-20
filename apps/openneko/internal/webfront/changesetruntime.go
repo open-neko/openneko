@@ -2115,7 +2115,8 @@ func (a *API) prepareChangeset(ctx context.Context, req *actionRequestRecord, pa
 		Money:             day.money(sameCurrency),
 	})
 	if !caps.Allowed {
-		return fmt.Errorf("%s caps rejected the change: %s", rt.packName, strings.Join(caps.Violations, "; "))
+		log.Printf("[packs] %s %s refused by the change limits: moved %v, %s", rt.packID, op.OperationID, moved, strings.Join(caps.Violations, "; "))
+		return limitRefusal(strings.Join(caps.Violations, " "))
 	}
 	if req.Status == "approved" && caps.RiskClass == 1 {
 		if err := a.requireHumanApproval(ctx, req, rt.packName); err != nil {

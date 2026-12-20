@@ -2,8 +2,8 @@ package webfront
 
 import (
 	"context"
-	"errors"
 	"fmt"
+	"log"
 	"regexp"
 	"strings"
 
@@ -65,10 +65,17 @@ func (d exposureDay) reserve(ctx context.Context, tx pgx.Tx, moved, limit float6
 		return err
 	}
 	if v := packs.DailyExposureViolation(today, moved, limit, d.money(same)); v != "" {
-		return errors.New(packName + " caps rejected the change: " + v)
+		log.Printf("[packs] %s %s refused by the daily limit: today %v, moved %v, limit %v", packName, d.domain, today, moved, limit)
+		return limitRefusal(v)
 	}
 	return nil
 }
+
+// limitRefusal is the refusal of a change by the limits of a pack, in words
+// that the person can read as they are.
+type limitRefusal string
+
+func (r limitRefusal) Error() string { return string(r) }
 
 // moneyIn writes an amount in the currency, or as a plain number when the
 // currency is not known.

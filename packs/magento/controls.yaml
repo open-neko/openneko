@@ -131,7 +131,7 @@ capRules:
   - kind: delta
     cap: maxPriceDeltaPercent
     fields: [price, special_price, value]
-    message: 'Price delta {delta}% exceeds the {cap}% automatic-execution limit and requires administrator approval'
+    message: 'This change moves a price by {delta}%. A change that runs by itself may move a price by {cap}% at most, so an administrator must approve it.'
   - kind: ceiling
     domains: [promotions]
     cap: maxDiscountPercent

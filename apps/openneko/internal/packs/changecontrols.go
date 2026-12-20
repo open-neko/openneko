@@ -246,8 +246,8 @@ func DailyExposureViolation(today, moved, limit float64, money func(float64) str
 	if total <= limit {
 		return ""
 	}
-	return fmt.Sprintf("The changes of the last 24 hours in this area move %s. With this change the total is %s, above the daily limit of %s. Wait, or ask an administrator to raise the limit",
-		money(today), money(total), money(limit))
+	return fmt.Sprintf("This change moves %s. With the changes of the last 24 hours in this area, the total is %s. The changes of one day may move %s at most. %s",
+		money(moved), money(total), money(limit), "Try again later, make a smaller change, or ask an administrator to raise the limit in the pack settings.")
 }
 
 // EvaluateCaps checks a change against the declared cap rules of the pack and
@@ -279,7 +279,7 @@ func EvaluateCaps(c *Controls, input CapsInput) CapEvaluation {
 		switch rule.Kind {
 		case "rows":
 			if float64(len(input.Rows)) > caps[rule.Cap] {
-				violations = append(violations, fmt.Sprintf("Change-set has %d rows; maximum is %s", len(input.Rows), limit))
+				violations = append(violations, fmt.Sprintf("This change has %d records. One change may hold %s records at most. Split it into smaller changes, or ask an administrator to raise the limit in the pack settings.", len(input.Rows), limit))
 			}
 		case "delta":
 			pairName := ""
@@ -339,7 +339,7 @@ func EvaluateCaps(c *Controls, input CapsInput) CapEvaluation {
 				if money == nil {
 					money = numberText
 				}
-				violations = append(violations, fmt.Sprintf("Projected exposure %s exceeds the %s ceiling", money(*v), money(caps[rule.Cap])))
+				violations = append(violations, fmt.Sprintf("This change moves %s. One change may move %s at most. Make a smaller change, or ask an administrator to raise the limit in the pack settings.", money(*v), money(caps[rule.Cap])))
 			}
 		}
 	}
