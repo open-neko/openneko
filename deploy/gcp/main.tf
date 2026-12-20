@@ -5,10 +5,6 @@ terraform {
       source  = "hashicorp/google"
       version = "~> 6.0"
     }
-    random = {
-      source  = "hashicorp/random"
-      version = "~> 3.6"
-    }
   }
 }
 
@@ -91,40 +87,6 @@ resource "google_project_service" "iap" {
   disable_on_destroy = false
 }
 
-resource "google_project_service" "secretmanager" {
-  count              = var.manage_apis ? 1 : 0
-  project            = var.project_id
-  service            = "secretmanager.googleapis.com"
-  disable_on_destroy = false
-}
-
-# Until sign-in is on, OpenNeko lets in only a person who has this key.
-# The VM reads it at boot; the person reads it with the setup_key_command
-# output.
-resource "random_password" "setup_key" {
-  length  = 48
-  special = false
-}
-
-resource "google_secret_manager_secret" "setup_key" {
-  secret_id = "${var.name}-setup-key"
-  replication {
-    auto {}
-  }
-  depends_on = [google_project_service.secretmanager]
-}
-
-resource "google_secret_manager_secret_version" "setup_key" {
-  secret      = google_secret_manager_secret.setup_key.id
-  secret_data = random_password.setup_key.result
-}
-
-resource "google_secret_manager_secret_iam_member" "setup_key" {
-  secret_id = google_secret_manager_secret.setup_key.id
-  role      = "roles/secretmanager.secretAccessor"
-  member    = "serviceAccount:${google_service_account.openneko.email}"
-}
-
 resource "google_compute_instance" "openneko" {
   name         = var.name
   machine_type = var.machine_type
@@ -154,16 +116,12 @@ resource "google_compute_instance" "openneko" {
   metadata = {
     enable-oslogin = "TRUE"
     startup-script = templatefile("${path.module}/startup-script.sh.tftpl", {
-      domain           = var.domain
-      tls_email        = var.tls_email
-      project_id       = var.project_id
-      setup_key_secret = google_secret_manager_secret.setup_key.secret_id
+      domain    = var.domain
+      tls_email = var.tls_email
     })
   }
 
   allow_stopping_for_update = true
-
-  depends_on = [google_secret_manager_secret_version.setup_key, google_secret_manager_secret_iam_member.setup_key]
 }
 
 # Optional: only created if you manage the domain's zone in Cloud DNS.

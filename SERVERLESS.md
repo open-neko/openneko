@@ -59,7 +59,6 @@ You can place the runner and the data role in two ways:
 | `PORT` | The port of web. The image sets 8080. |
 | `OPENNEKO_PUBLIC_URL` | The https address of web. Chat apps and outside services use it. |
 | `OPENNEKO_DATABASE_URL`, or `NEKO_PG_HOST`, `NEKO_PG_PORT`, `NEKO_PG_USER`, `NEKO_PG_PASSWORD`, `NEKO_PG_DATABASE`, `NEKO_PG_SSLMODE` | The OpenNeko database. Also for the setup jobs. Secret. |
-| `OPENNEKO_SETUP_KEY` | The key of the first setup. At least 32 characters. Until the first administrator signs in, web lets in only a person who enters this key on the setup key page, and web does not start without it. The sign-in status (`/api/v1/auth/status`) and routes that check their own caller need no key: see [INSTALL.md](INSTALL.md). Secret. |
 | `OPENNEKO_SECRET_KEY` | The install's secret key. It seals the saved settings. Use the same value at each start. Also for the setup jobs. Secret. |
 | `OPENNEKO_STATE_STORE` | `shared` keeps the saved settings in Postgres and the agent and DeepORG folders in `OPENNEKO_STATE_BUCKET`. Empty or `local` keeps them on the local disk. |
 | `OPENNEKO_STATE_STORE_ALLOW_LOCAL` | `true` lets web start with the local store on a database that a shared install used. Without it, web refuses that start. |
@@ -192,20 +191,9 @@ With `OPENNEKO_STATE_STORE=shared`:
   stands at its path), the copy passes over that file and goes on. It
   still sends its own changes. `openneko doctor` and the diagnosis report
   give the count.
-- **The first setup**: a cloud address is open to everyone, so a fresh
-  install keeps everyone out until sign-in is on. The person who installs
-  reads the setup key from the secret store, opens the address and enters
-  the key. Web then sets a signed cookie for 2 hours. The first setup asks
-  for sign-in before anything else. The setup key works until the first
-  administrator signs in through the provider. Web answers a wrong key
-  after one second, and never locks out the correct key. When 64 wrong keys
-  already wait, web refuses the next wrong key at once. The audit log
-  records each correct key, and the wrong keys of each address once in 10
-  minutes. A laptop install that listens on 127.0.0.1 needs no setup
-  key for local requests. It makes its own key for the other requests, and
-  `openneko setup-key` shows it. A Docker install that `openneko start`
-  runs publishes web on 127.0.0.1 until sign-in is on, so the same rule
-  applies.
+- **The first setup**: until sign-in is on, the first person who opens the
+  address is the administrator and sets up the install. Open the address
+  and turn on sign-in before you share it.
 - **Sign-in when the settings cannot be read**: when web cannot read the
   saved settings at run time, each page and API call that needs sign-in
   gets the answer 503. The sign-in check never opens on an error.
@@ -222,8 +210,8 @@ With `OPENNEKO_STATE_STORE=shared`:
   ```
 
   The command says what it does, then records that the settings are empty
-  on purpose. Sign-in goes off, so web asks for the setup key until someone
-  turns sign-in on. It changes nothing when the settings hold values.
+  on purpose. Sign-in goes off, and anyone who opens OpenNeko acts as the
+  administrator until someone turns sign-in on. It changes nothing when the settings hold values.
 - **Clean-up**: the tick removes content under `blobs/` that no file names
   and that is older than 24 hours, at most 1000 items in one pass, in
   batches of 50. A send holds a shared database lock and checks its content
@@ -522,7 +510,7 @@ and the secret key. Serve does not. The runner needs no serve-init.
 - The scheduler job: each minute, POST `/internal/tick`, header
   `Authorization: Bearer <OPENNEKO_JOBS_WAKE_TOKEN>`.
 - Web: `OPENNEKO_SCHEDULER=external`, `OPENNEKO_JOBS_WAKE_TOKEN`,
-  `OPENNEKO_SETUP_KEY`, `OPENNEKO_PUBLIC_URL`, the database login, `OPENNEKO_SECRET_KEY`, the
+  `OPENNEKO_PUBLIC_URL`, the database login, `OPENNEKO_SECRET_KEY`, the
   model keys, `OPENNEKO_STATE_STORE=shared`, `OPENNEKO_STATE_BUCKET` and its
   key, `OPENNEKO_GRAPHJIN_CONFIG`, `OPENNEKO_SERVE_URL`,
   `OPENNEKO_BUILTIN_GRAPHJIN_URL`.

@@ -66,27 +66,6 @@ Until a sign-in provider is set up, every request acts as the first admin. For t
 
 Open `http://localhost:3000` on the host, or through an SSH tunnel (`ssh -L 3000:127.0.0.1:3000 <host>`), and set up sign-in under **Admin → Settings**. Then run `openneko start` again (`openneko stop` first on a native install). OpenNeko then listens on the address in `installation.json`.
 
-A reverse proxy in front of the loopback port also lets other computers in. When the host of `OPENNEKO_PUBLIC_URL` or of `OPENNEKO_APP_URL` is not `localhost` or a loopback address, OpenNeko treats the whole install as open to other computers. Until the first administrator signs in, it then lets in only a person who has the setup key:
-
-- Make a key of 32 characters or more, for example with `openssl rand -hex 32`, and keep it in your secret store.
-- Start OpenNeko with the key in `OPENNEKO_SETUP_KEY`, for example `OPENNEKO_SETUP_KEY=<key> openneko start`. A Docker install keeps the key for later starts. Without a key, web does not start, and its log says what to do.
-- Open the public URL, enter the setup key, and turn on sign-in under **Admin → Settings**. After the first administrator signs in, the setup key gives no access.
-
-On a loopback address, OpenNeko checks each request. A request is local when it comes from this computer, names `localhost` or a loopback address as its host, carries no proxy header, and comes from no other page. The proxy headers are `Forwarded`, `X-Forwarded-For`, `X-Forwarded-Host`, `X-Forwarded-Proto`, `X-Forwarded-Server`, `X-Real-IP`, `Via`, `CF-Connecting-IP`, `True-Client-IP`, `X-Client-IP` and `Fly-Client-IP`. A request comes from another page when its `Sec-Fetch-Site` is not `same-origin` or `none`, or when its `Origin` differs from the address of the request in scheme, host or port. A page on another port of this computer is another page. A page load that the person starts with `GET`, from a link or a typed address, is not another page. An `Origin: null` counts as another page for a request that changes data.
-
-A public URL saved under **Admin → Settings** with a host that is not `localhost` or a loopback address makes no request local, because a proxy can make each visitor look local. Web still starts. A saved URL that OpenNeko cannot read counts the same.
-
-Until the first administrator signs in, every request that is not local needs the setup key. These requests need no key:
-
-- the setup key page, `/api/v1/version` and `/api/v1/auth/status`
-- the sign-in start and callback, device sign-in, and the OAuth registration, token and `/.well-known` addresses of the door
-- channel and workflow webhooks with their signature or token, pack events, and the workflow run API with its token
-- the pack door with an access key, and the callbacks of account connections
-
-A loopback install with no `OPENNEKO_SETUP_KEY` makes its own setup key at its first start and keeps it in its local secret store. Run `openneko setup-key` on the computer that runs OpenNeko to see it. A key in `OPENNEKO_SETUP_KEY` wins. An install that other computers can reach, or that keeps its settings in a shared store, uses only the key that you chose: you keep it in the secret store of the cloud install or in `OPENNEKO_SETUP_KEY` of the start settings. `openneko setup-key` does not show that key. Web answers a wrong key after one second. When 64 wrong keys already wait, web refuses the next wrong key at once.
-
-The demo (`openneko start --mode demo`) holds sample data only. On a loopback address it stays open to every request, also through a proxy, and its log says so at each start. On an address that other computers can open, the demo needs the setup key as any other install.
-
 The AdventureWorks seed pre-fills business onboarding (`AdventureWorks Cycles`, fiscal year `July`, seats `CEO`/`CFO`/`COO`, priorities `Defend wholesale margins` / `Grow DTC in Europe`). Otherwise fill it in at `/onboarding`.
 
 ## Multiple customer instances on one host
@@ -108,21 +87,6 @@ openneko --instance globex setup \
   --port 3102 \
   --bind-address 127.0.0.1
 ```
-
-Give each instance its public URL and its own setup key, so that OpenNeko
-knows that the proxy lets other computers in. Until the first administrator
-signs in, only a person with the setup key gets in:
-
-```bash
-OPENNEKO_PUBLIC_URL=https://acme.example.com \
-OPENNEKO_SETUP_KEY="$(openssl rand -hex 32 | tee /root/acme-setup-key)" \
-  openneko --instance acme start
-```
-
-Give `OPENNEKO_PUBLIC_URL` on every start of the instance; OpenNeko keeps the
-setup key, but not the public URL. Open `https://acme.example.com`, enter the
-key from `/root/acme-setup-key` and turn on sign-in. After the first
-administrator signs in, delete the file.
 
 Route a separate TLS hostname to each loopback web port. For example, with
 Caddy:

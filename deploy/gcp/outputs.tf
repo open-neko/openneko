@@ -22,16 +22,11 @@ output "next_steps" {
        Caddy should already be serving https://${var.domain} once DNS propagates
        and it completes the ACME challenge on port 80.
 
-    3. Run the interactive OpenNeko installer on the VM. It gives OpenNeko
-       the setup key that the startup script put in /etc/openneko/setup-key:
+    3. Run the interactive OpenNeko installer on the VM:
          sudo -i
          cd /opt/openneko
-         OPENNEKO_SETUP_KEY="$(cat /etc/openneko/setup-key)" openneko setup --mode prod --port 3000 --bind-address 127.0.0.1
+         openneko setup --mode prod --port 3000 --bind-address 127.0.0.1
        Answer the wizard (admin password, data source, model provider + key).
-       Then open https://${var.domain}, enter the setup key (the
-       setup_key_command output prints it) and turn on sign-in under
-       Admin -> Settings. After the first administrator signs in, the setup
-       key gives no access.
        For unattended installs, pass --admin-password/--provider/--provider-key
        instead -- see INSTALL.md's "Command reference".
 
@@ -41,9 +36,4 @@ output "next_steps" {
        OPENNEKO_PUBLIC_URL is already set to https://${var.domain} on the VM
        (see /etc/environment) so OpenNeko's own callback construction matches.
   EOT
-}
-
-output "setup_key_command" {
-  description = "The command that prints the setup key. Only the first setup needs it; it stops working after the first administrator signs in."
-  value       = "gcloud secrets versions access latest --secret=${google_secret_manager_secret.setup_key.secret_id} --project=${var.project_id}"
 }
