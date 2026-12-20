@@ -1738,6 +1738,8 @@ export default function WorkScreen() {
                         ? {
                             reaction: message.reaction ?? null,
                             completedAt: isPending ? null : run?.finishedAt ?? message.createdAt ?? null,
+                            latest: index === arr.length - 1,
+                            onCopy: message.content.trim() ? () => void copyUserMessage(message.content) : undefined,
                             onReply: () => startReply(message, author?.name ?? threadBot?.name ?? assistantName),
                             onReact: (reaction) => void react(activeThreadId!, message.id, message.reaction ?? null, reaction),
                           }
@@ -1820,6 +1822,7 @@ export default function WorkScreen() {
                 ) : (
                   <MessageBubble
                     message={message}
+                    latest={index === arr.length - 1}
                     assistantName={threadBot?.name ?? assistantName}
                     onOpenQuote={(id) => void openQuote(id)}
                     onReply={

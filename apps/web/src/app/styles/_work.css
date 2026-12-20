@@ -25,6 +25,21 @@
   padding-right: 4px;
 }
 .work-bubble-actions button {
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+.work-bubble-row:hover .work-bubble-actions button,
+.work-bubble-row:focus-within .work-bubble-actions button,
+.work-bubble-row.is-latest .work-bubble-actions button,
+.chat-message-foot.is-latest .work-bubble-actions button,
+.work-bubble-actions:has([data-state="open"]) button {
+  opacity: 1;
+}
+@media (hover: none) {
+  .work-bubble-actions button { opacity: 1; }
+}
+.work-bubble-actions .work-bubble-retry { margin-left: 8px; }
+.work-bubble-actions button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
