@@ -988,7 +988,7 @@ units:
         key: attribute_code
         codes: [special_price, cost]
         labels: { special_price: special price, cost: cost }
-        clear: empty
+        clear: "null"
         baselines: { special_price: price }
         with: { special_price: [special_from_date, special_to_date] }
       - { list: tier_prices }
@@ -1001,9 +1001,14 @@ units:
   €25.00." A code with no label shows its name in plain words. The card names
   only the items that the change sets.
 - `clear` is optional and needs `key`. It says how the system removes the value
-  of an item: `null` sends the item with a null value, `empty` sends it with an
-  empty text. An undo then removes an item that the change added: "Remove the
-  special price of MB01." Without `clear`, OpenNeko cannot undo an added item.
+  of an item: `"null"` sends the item with a JSON null value, `empty` sends it
+  with an empty text. Write `"null"` in quotes, because YAML reads a bare
+  `null` as no value. Use `empty` for a text field and `"null"` for a number
+  field, because a store can keep an empty text in a number field as zero,
+  and a zero price is a real price. An undo then removes an item that the
+  change added: "Remove the special price of MB01." The check after a write
+  reads an absent, null or empty item as removed, and a stored zero as kept.
+  Without `clear`, OpenNeko cannot undo an added item.
   The change card says so before approval, and an undo becomes a task for a
   person that names the item.
 - `baselines` is optional and needs `key`. It names, by code, another money

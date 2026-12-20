@@ -185,8 +185,10 @@ These mistakes pass a quick read and fail in use.
   review lists both kinds of field, so check them there. Money inside a keyed list, such as a store attribute list,
   needs `in: [{list, key, codes}]` on the field that holds the amount. Add
   `labels` (code to words) so that the approval card names each item, such as
-  "special price". Add `clear: null` or `clear: empty`, the form that removes
-  an item's value, so that an undo can remove an item that a change added. Add
+  "special price". Add `clear: "null"` or `clear: empty`, the form that removes
+  an item's value, so that an undo can remove an item that a change added.
+  Use `empty` for a text field and `"null"` (in quotes) for a number field,
+  because a store can keep an empty text in a number field as a zero. Add
   `baselines` (code to field), such as `{special_price: price}`, when a new
   item replaces another money field. The limits then count only the
   difference, not the whole new value, also when a change removes the item.
