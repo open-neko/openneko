@@ -252,4 +252,10 @@ func TestTheSameProposalWaitsOnceInAThread(t *testing.T) {
 	if err := propose(elsewhere, "special-7000-c", "product_update"); err != nil {
 		t.Fatalf("the same change in another conversation: %v", err)
 	}
+	for i, decided := range []string{"rejected", "approved", "executed", "failed"} {
+		text(`update action_request r set status = $1 from work_run w where w.id = r.work_run_id and w.thread_id = $2::uuid and r.status = 'pending_approval' returning r.id::text`, decided, thread)
+		if err := propose(second, fmt.Sprintf("special-7000-after-%d", i), "product_update"); err != nil {
+			t.Fatalf("the same change after the first was %s: %v", decided, err)
+		}
+	}
 }
