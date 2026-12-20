@@ -267,6 +267,10 @@ func (m *fakeMagento) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		apply := func(sku string, product map[string]any) {
 			current := m.products[sku]
 			for k, v := range product {
+				if k == "custom_attributes" {
+					current[k] = mergeStoreAttributes(current[k], v)
+					continue
+				}
 				current[k] = v
 			}
 		}
@@ -303,6 +307,18 @@ func (m *fakeMagento) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNotFound)
+}
+
+func mergeStoreAttributes(stored, sent any) any {
+	out, _ := stored.([]any)
+	for _, s := range sent.([]any) {
+		item := s.(map[string]any)
+		out = slices.DeleteFunc(out, func(o any) bool { return o.(map[string]any)["attribute_code"] == item["attribute_code"] })
+		if item["value"] != "" {
+			out = append(out, item)
+		}
+	}
+	return out
 }
 
 func TestMagentoChangesetRuntime(t *testing.T) {

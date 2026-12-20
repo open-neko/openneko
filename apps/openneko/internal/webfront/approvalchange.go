@@ -13,6 +13,8 @@ type changeDiff struct {
 	key, attr     string
 	before, after any
 	missing       bool
+	cleared       bool
+	noUndo        bool
 }
 
 // changesetUnit is the declared unit of one field of a change: money with
@@ -36,6 +38,7 @@ type changesetMoneyList struct {
 	Key    string            `json:"key"`
 	Codes  []string          `json:"codes"`
 	Labels map[string]string `json:"labels"`
+	Clear  string            `json:"clear"`
 }
 
 // changesetUnits is the preview form of the units of an operation, with the
@@ -74,7 +77,11 @@ func changesetUnits(op *changesetOperation, inputs map[string]any) *jsObj {
 			for i, c := range l.Codes {
 				codes[i] = c
 			}
-			lists = append(lists, jsObjOf("list", l.List, "key", l.Key, "codes", codes, "labels", labels))
+			entry := jsObjOf("list", l.List, "key", l.Key, "codes", codes, "labels", labels)
+			if l.Clear != "" {
+				entry.set("clear", l.Clear)
+			}
+			lists = append(lists, entry)
 		}
 		if len(lists) > 0 {
 			entry.set("in", lists)
@@ -242,10 +249,17 @@ func keyedDiffs(diffs []changeDiff, units *jsObj) []changeDiff {
 			if codes, _ := list.vals["codes"].([]any); slices.Contains(codes, any(code)) {
 				name = field
 			}
-			out = append(out, changeDiff{key: name, attr: label, before: was, after: now, missing: !found || was == nil})
+			clearable := jsStringOrEmpty(list.vals["clear"]) != ""
+			missing := !found || was == nil
+			out = append(out, changeDiff{key: name, attr: label, before: was, after: now, missing: missing,
+				cleared: clearable && !missing && emptyValue(now), noUndo: missing && !clearable})
 		}
 	}
 	return out
+}
+
+func emptyValue(v any) bool {
+	return v == nil || strings.TrimSpace(jsValueString(v)) == ""
 }
 
 func keyedList(units *jsObj, name string) (string, *jsObj) {
@@ -293,6 +307,9 @@ func changeRowSentence(ref, effect string, entity string, diffs []changeDiff, f 
 	case "delete":
 		return "Remove the " + entity + " " + ref + "."
 	}
+	if len(diffs) == 1 && diffs[0].cleared {
+		return fmt.Sprintf("Remove the %s of %s.", diffs[0].attr, ref)
+	}
 	if len(diffs) == 1 {
 		d := diffs[0]
 		from, to := f.value(d.key, d.before), f.value(d.key, d.after)
@@ -313,6 +330,10 @@ func changeRowSentence(ref, effect string, entity string, diffs []changeDiff, f 
 		if d.missing {
 			from = "no " + d.attr
 		}
+		if d.cleared {
+			parts = append(parts, "remove the "+d.attr)
+			continue
+		}
 		if from != "" && to != "" {
 			parts = append(parts, fmt.Sprintf("%s from %s to %s", d.attr, from, to))
 		} else {
@@ -327,6 +348,9 @@ func changeRowSentence(ref, effect string, entity string, diffs []changeDiff, f 
 
 func changeRestoreSentence(ref string, diffs []changeDiff, f changeFormat) string {
 	text := "Restore " + ref
+	if len(diffs) == 1 && diffs[0].cleared {
+		return "Remove the " + diffs[0].attr + " of " + ref + "."
+	}
 	if len(diffs) == 1 {
 		if to := f.value(diffs[0].key, diffs[0].after); to != "" {
 			text = "Restore the " + diffs[0].attr + " of " + ref + " to " + to
@@ -335,6 +359,10 @@ func changeRestoreSentence(ref string, diffs []changeDiff, f changeFormat) strin
 		parts := make([]string, len(diffs))
 		for i, d := range diffs {
 			parts[i] = d.attr
+			if d.cleared {
+				parts[i] = "remove the " + d.attr
+				continue
+			}
 			if to := f.value(d.key, d.after); to != "" {
 				parts[i] += " to " + to
 			}
@@ -345,6 +373,9 @@ func changeRestoreSentence(ref string, diffs []changeDiff, f changeFormat) strin
 }
 
 func changeDoneSentence(ref string, diffs []changeDiff, f changeFormat) string {
+	if len(diffs) == 1 && diffs[0].cleared {
+		return "OpenNeko removed the " + diffs[0].attr + " of " + ref + "."
+	}
 	if len(diffs) == 1 {
 		if to := f.value(diffs[0].key, diffs[0].after); to != "" {
 			return fmt.Sprintf("The %s of %s is now %s.", diffs[0].attr, ref, to)
@@ -409,6 +440,13 @@ func changesetFacts(payload any) (approvalFacts, bool) {
 			f.Lines = append(f.Lines, changeRestoreSentence(ref, diffs, format))
 		} else {
 			f.Lines = append(f.Lines, changeRowSentence(ref, effect, entity, diffs, format))
+		}
+		if !undo && effect == "" {
+			for _, d := range diffs {
+				if d.noUndo {
+					f.Lines = append(f.Lines, fmt.Sprintf("OpenNeko cannot undo the new %s of %s. A person must remove it.", d.attr, ref))
+				}
+			}
 		}
 	}
 	if len(rows) > factLinesMax {

@@ -185,7 +185,8 @@ These mistakes pass a quick read and fail in use.
   review lists both kinds of field, so check them there. Money inside a keyed list, such as a store attribute list,
   needs `in: [{list, key, codes}]` on the field that holds the amount. Add
   `labels` (code to words) so that the approval card names each item, such as
-  "special price".
+  "special price". Add `clear: null` or `clear: empty`, the form that removes
+  an item's value, so that an undo can remove an item that a change added.
 - **A private address typed by the admin.** Core reaches a private or
   loopback address only when one input gives the whole scheme and host of
   `base_url`, the input has no default, no values and no discovery, no probe

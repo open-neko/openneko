@@ -1311,9 +1311,10 @@ func changesetConfirmed(op *changesetOperation, reconciled *jsObj, expected any)
 	if list, ok := expected.([]any); ok && op.Lookup != nil {
 		wanted = list
 	}
+	keyed := changesetKeyedLists(op)
 	for _, want := range wanted {
 		for i := range rules {
-			if !rules[i].holds(reconciled, want) {
+			if rules[i].Contains && !keyed.contains(reconciled, want) || !rules[i].Contains && !rules[i].holds(reconciled, want) {
 				return false
 			}
 		}
@@ -1407,26 +1408,156 @@ func changesetProjectBeforeImage(before, requested any) any {
 	return projected
 }
 
-func changesetInverseBody(inverse, original *changesetOperation, before, originalAfter *jsObj) *jsObj {
+// changesetInverseBody is the body that puts the record back as it was
+// before the change. An item of a keyed list that the record did not hold
+// goes back to no value in the declared clear form; with no clear form, its
+// label is in the second result.
+func changesetInverseBody(inverse, original *changesetOperation, before, originalAfter *jsObj) (*jsObj, []string) {
 	if inverse.Effect == "delete" {
-		return emptyJSObj()
+		return emptyJSObj(), nil
 	}
 	requested := changesetExpectedAfterImage(original, originalAfter)
 	var projected any
+	var lost []string
 	if _, ok := requested.([]any); ok {
 		projected = []any{before}
 	} else if r := asJSObj(requested); r != nil && len(r.vals) > 0 {
 		projected = changesetProjectBeforeImage(before, requested)
+		if p := asJSObj(projected); p != nil {
+			lost = changesetKeyedLists(original).restore(p, before, r)
+		}
 	} else {
 		projected = before
 	}
 	if inverse.BodyKey != "" {
-		return jsObjOf(inverse.BodyKey, projected)
+		return jsObjOf(inverse.BodyKey, projected), lost
 	}
 	if o := asJSObj(projected); o != nil {
-		return o
+		return o, lost
 	}
-	return before
+	return before, lost
+}
+
+type opKeyedList struct {
+	field string
+	list  changesetMoneyList
+}
+
+type keyedLists map[string]opKeyedList
+
+// changesetKeyedLists is the lists of an operation whose items a key names,
+// by list name.
+func changesetKeyedLists(op *changesetOperation) keyedLists {
+	out := keyedLists{}
+	for _, field := range slices.Sorted(maps.Keys(op.Units)) {
+		for _, l := range op.Units[field].In {
+			if _, seen := out[l.List]; !seen && l.Key != "" {
+				out[l.List] = opKeyedList{field: field, list: l}
+			}
+		}
+	}
+	return out
+}
+
+func (k opKeyedList) code(item any) string { return jsValueString(jsGet(item, k.list.Key)) }
+
+func (k opKeyedList) label(code string) string {
+	if label := strings.TrimSpace(k.list.Labels[code]); label != "" {
+		return label
+	}
+	return plainWords(code)
+}
+
+func (k opKeyedList) find(items []any, code string) any {
+	for _, item := range items {
+		if k.code(item) == code {
+			return item
+		}
+	}
+	return nil
+}
+
+func (k opKeyedList) clearValue() (any, bool) {
+	switch k.list.Clear {
+	case "null":
+		return nil, true
+	case "empty":
+		return "", true
+	}
+	return nil, false
+}
+
+func (k opKeyedList) cleared(v any) bool {
+	_, ok := k.clearValue()
+	return ok && emptyValue(v)
+}
+
+// restore sets each keyed list of projected to the items that the change
+// set, as before held them. It returns the labels of the items that before
+// did not hold and that no clear form can remove.
+func (k keyedLists) restore(projected, before, requested *jsObj) []string {
+	var lost []string
+	for _, name := range requested.ordered() {
+		l, keyed := k[name]
+		items, isList := requested.vals[name].([]any)
+		if !keyed || !isList {
+			continue
+		}
+		prior, _ := jsGet(before, name).([]any)
+		out := make([]any, 0, len(items))
+		for _, item := range items {
+			code := l.code(item)
+			if code == "" {
+				continue
+			}
+			if was := l.find(prior, code); was != nil {
+				out = append(out, was)
+			} else if value, ok := l.clearValue(); ok {
+				out = append(out, jsObjOf(l.list.Key, jsGet(item, l.list.Key), l.field, value))
+			} else {
+				lost = append(lost, l.label(code))
+			}
+		}
+		projected.set(name, out)
+	}
+	return lost
+}
+
+// contains is jsDeepContains that pairs the items of a keyed list by their
+// key, and reads a cleared item as one that the record no longer holds.
+func (k keyedLists) contains(actual, expected any) bool {
+	obj := asJSObj(expected)
+	if obj == nil || len(k) == 0 {
+		return jsDeepContains(actual, expected)
+	}
+	if !jsIsRecord(actual) {
+		return false
+	}
+	for _, name := range obj.ordered() {
+		want, got := obj.vals[name], jsLookup(actual, name)
+		l, keyed := k[name]
+		items, isList := want.([]any)
+		if !keyed || !isList {
+			if !jsDeepContains(got, want) {
+				return false
+			}
+			continue
+		}
+		have, _ := got.([]any)
+		for _, item := range items {
+			match := l.find(have, l.code(item))
+			if l.cleared(jsGet(item, l.field)) {
+				if match != nil && !emptyValue(jsGet(match, l.field)) {
+					return false
+				}
+				continue
+			}
+			if match == nil || !jsDeepContains(match, item) {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 var changesetFieldName = regexp.MustCompile(`^[_A-Za-z][_0-9A-Za-z]*$`)
@@ -2219,7 +2350,7 @@ func (a *API) prepareChangesetUndo(ctx context.Context, req *actionRequestRecord
 		if row.reconciled == nil {
 			expected = changesetExpectedAfterImage(current, row.after)
 		}
-		if len(image.vals) > 0 && !jsDeepContains(image, expected) {
+		if len(image.vals) > 0 && !changesetKeyedLists(current).contains(image, expected) {
 			if _, err := a.DB.Exec(ctx, `
 				update action_changeset_row
 				   set status = 'drifted', reconciled_image = $2::jsonb,
@@ -2230,11 +2361,15 @@ func (a *API) prepareChangesetUndo(ctx context.Context, req *actionRequestRecord
 			return detailedError(fmt.Sprintf("%s changed in %s after the earlier change, so OpenNeko did not prepare an undo.", row.entityRef, packName),
 				fmt.Sprintf("entity %s drifted; inverse draft was not created", row.entityRef))
 		}
+		body, lost := changesetInverseBody(inverse, current, row.before, row.after)
+		if len(lost) > 0 {
+			return a.undoByHand(ctx, req, pack, originalID, row.entityRef, lost)
+		}
 		inverseRows = append(inverseRows, inverseRow{
 			original:      row,
 			operationName: current.InverseOperation,
 			current:       image,
-			body:          changesetInverseBody(inverse, current, row.before, row.after),
+			body:          body,
 			inverse:       inverse,
 		})
 	}
@@ -2313,6 +2448,32 @@ func (a *API) prepareChangesetUndo(ctx context.Context, req *actionRequestRecord
 		asJSObj(next.vals["preview"]).set("units", units)
 	}
 	return a.setActionRequestPayload(ctx, req, next)
+}
+
+// undoByHand hands an undo to a person when the change set an item that the
+// record did not hold and the operation declares no way to remove it.
+func (a *API) undoByHand(ctx context.Context, req *actionRequestRecord, pack *installedPack, changesetID, entityRef string, lost []string) error {
+	completeIn := pack.name
+	if pack.bundle.Controls != nil && pack.bundle.Controls.CompleteIn != "" {
+		completeIn = pack.bundle.Controls.CompleteIn
+	}
+	what := make([]string, len(lost))
+	for i, label := range lost {
+		what[i] = "the " + label + " of " + entityRef
+	}
+	remove := make([]any, len(lost))
+	for i, label := range lost {
+		remove[i] = label
+	}
+	if _, err := a.DB.Exec(ctx, `
+		insert into pack_handoff (org_id, pack_id, action_request_id, kind, entity_ref, status, draft, evidence)
+		values ($1, $2, $3::uuid, 'undo', $4, 'ready_for_human', $5::jsonb, $6::jsonb)`,
+		req.OrgID, pack.id, req.ID, entityRef, jsStringify(jsObjOf("remove", remove), false),
+		jsStringify(jsObjOf("changeset_id", changesetID), false)); err != nil {
+		return err
+	}
+	return fmt.Errorf("OpenNeko cannot remove %s by itself, so it made no undo. A person must remove it in %s.",
+		strings.Join(what, " and "), completeIn)
 }
 
 // changesetActionCreated prepares a change-set or its undo when a request

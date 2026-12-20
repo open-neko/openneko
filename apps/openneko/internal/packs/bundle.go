@@ -362,8 +362,8 @@ func validateUnitInputs(artifacts []Artifact, m *Manifest) error {
 						return fmt.Errorf("action artifact %s: operations.%s.units.%s.in: give key and codes together", a.Path, name, field)
 					}
 					labels, _ := entry["labels"].(map[string]any)
-					if len(labels) > 0 && entry["key"] == nil {
-						return fmt.Errorf("action artifact %s: operations.%s.units.%s.in: labels need a key", a.Path, name, field)
+					if (len(labels) > 0 || entry["clear"] != nil) && entry["key"] == nil {
+						return fmt.Errorf("action artifact %s: operations.%s.units.%s.in: labels and clear need a key", a.Path, name, field)
 					}
 				}
 			}

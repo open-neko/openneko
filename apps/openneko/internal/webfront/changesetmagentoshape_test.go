@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"net/http/httptest"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/open-neko/neko/apps/openneko/internal/secrets"
@@ -25,7 +27,7 @@ func magentoShapeProduct() map[string]any {
 	}
 }
 
-func magentoShapeRig(t *testing.T, product map[string]any, earlierToday float64) (*API, func(kind, payload string) (string, error), func(q string, args ...any) string, func(id string)) {
+func magentoShapeRig(t *testing.T, product map[string]any, earlierToday float64, noClear bool) (*API, func(kind, payload string) (string, error), func(q string, args ...any) string, func(id string)) {
 	t.Helper()
 	packsDir, err := filepath.Abs(filepath.Join("..", "..", "..", "..", "packs"))
 	if err != nil {
@@ -50,7 +52,17 @@ func magentoShapeRig(t *testing.T, product map[string]any, earlierToday float64)
 		t.Fatal(err)
 	}
 	for _, kind := range []string{"magento.manage_catalog", "magento.undo_changeset"} {
-		def, _ := json.Marshal(magentoPackAction(t, kind))
+		action := magentoPackAction(t, kind)
+		if noClear {
+			operations, _ := action["adapter"].(map[string]any)["operations"].(map[string]any)
+			for _, op := range operations {
+				units, _ := op.(map[string]any)["units"].(map[string]any)
+				if value, ok := units["value"].(map[string]any); ok {
+					delete(value["in"].([]any)[0].(map[string]any), "clear")
+				}
+			}
+		}
+		def, _ := json.Marshal(action)
 		seed(t, db, `insert into pack_action_definition (org_id, kind, description, definition, definition_hash, readiness, enabled)
 			values ('org', $1, $1, $2::jsonb, 'h', 'ready', true)`, kind, string(def))
 		seed(t, db, `insert into pack_artifact (pack_install_id, org_id, artifact_kind, artifact_key, target_ref, desired_hash, last_applied_hash, ownership, readiness)
@@ -77,7 +89,7 @@ func magentoShapeRig(t *testing.T, product map[string]any, earlierToday float64)
 }
 
 func TestMagentoProductPriceChangeCountsOnlyTheDifference(t *testing.T) {
-	a, create, text, approve := magentoShapeRig(t, magentoShapeProduct(), 14400)
+	a, create, text, approve := magentoShapeRig(t, magentoShapeProduct(), 14400, false)
 	ctx := context.Background()
 	reqID, err := create("magento.manage_catalog", `{"operation":"product_update","scope":{"store":"default"},"idempotency_key":"price-marina-1","rows":[{"entity_ref":"MARINA-CRN2001","path":{"sku":"MARINA-CRN2001"},"body":{"product":{"sku":"MARINA-CRN2001","price":7500,"custom_attributes":[{"attribute_code":"special_price","value":"7000"}],"tier_prices":[{"customer_group_id":0,"qty":5,"value":7300}]}}}]}`)
 	if err != nil {
@@ -113,10 +125,113 @@ func TestMagentoProductPriceChangeCountsOnlyTheDifference(t *testing.T) {
 		from action_changeset c join action_changeset_row r on r.changeset_id = c.id where c.id = $1::uuid`, inverse); got != "7700|7400|7200.000000|none" {
 		t.Fatalf("undo draft: %s", got)
 	}
+	if got := text(`select jsonb_array_length(r.after_image->'product'->'custom_attributes') from action_changeset_row r where r.changeset_id = $1::uuid`, inverse); got != "1" {
+		t.Fatalf("the undo sends %s store attributes, want only the special price", got)
+	}
+	approve(undoID)
+	if err := a.ActionExecute(ctx, "org", undoID); err != nil {
+		t.Fatalf("undo: %v", err)
+	}
+	if got := text(`select status from action_changeset where id = $1::uuid`, inverse); got != "applied" {
+		t.Fatalf("undo status: %s", got)
+	}
+}
+
+func magentoShapeNewItemProduct() map[string]any {
+	return map[string]any{
+		"sku":   "MARINA-CRN2001",
+		"price": 100.0,
+		"custom_attributes": []any{
+			map[string]any{"attribute_code": "image", "value": "/M/A/MARINA-CRN2001.jpg"},
+			map[string]any{"attribute_code": "tax_class_id", "value": "2"},
+		},
+	}
+}
+
+const magentoNewSpecialPrice = `{"operation":"product_update","scope":{"store":"default"},"idempotency_key":"special-marina-1","rows":[{"entity_ref":"MARINA-CRN2001","path":{"sku":"MARINA-CRN2001"},"body":{"product":{"sku":"MARINA-CRN2001","custom_attributes":[{"attribute_code":"special_price","value":"90"}]}}}]}`
+
+func magentoShapeCard(t *testing.T, a *API, text func(q string, args ...any) string, id string) []string {
+	t.Helper()
+	payload, err := jsParse([]byte(text(`select payload::text from action_request where id = $1::uuid`, id)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return a.approvalFactsFor(context.Background(), "org", text(`select kind from action_request where id = $1::uuid`, id), payload).Lines
+}
+
+func TestUndoRemovesAStoreAttributeThatTheChangeAdded(t *testing.T) {
+	product := magentoShapeNewItemProduct()
+	a, create, text, approve := magentoShapeRig(t, product, 0, false)
+	ctx := context.Background()
+	reqID, err := create("magento.manage_catalog", magentoNewSpecialPrice)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := magentoShapeCard(t, a, text, reqID); !slices.Equal(got, []string{"Change the special price of MARINA-CRN2001 from no special price to AED\u00a090.00."}) {
+		t.Fatalf("change card: %q", got)
+	}
+	approve(reqID)
+	if err := a.ActionExecute(ctx, "org", reqID); err != nil {
+		t.Fatal(err)
+	}
+	changeset := text(`select payload->>'changeset_id' from action_request where id = $1::uuid`, reqID)
+	if got := text(`select status from action_changeset where id = $1::uuid`, changeset); got != "applied" {
+		t.Fatalf("change status: %s", got)
+	}
+	undoID, err := create("magento.undo_changeset", `{"changeset_id":"`+changeset+`","idempotency_key":"undo-special-marina-1"}`)
+	if err != nil {
+		t.Fatalf("undo: %v", err)
+	}
+	inverse := text(`select payload->>'changeset_id' from action_request where id = $1::uuid`, undoID)
+	if got := text(`select (r.after_image->'product'->'custom_attributes')::text from action_changeset_row r where r.changeset_id = $1::uuid`, inverse); got != `[{"value": "", "attribute_code": "special_price"}]` {
+		t.Fatalf("undo body: %s", got)
+	}
+	if got := magentoShapeCard(t, a, text, undoID); !slices.Equal(got, []string{"Remove the special price of MARINA-CRN2001."}) {
+		t.Fatalf("undo card: %q", got)
+	}
+	approve(undoID)
+	if err := a.ActionExecute(ctx, "org", undoID); err != nil {
+		t.Fatalf("undo run: %v", err)
+	}
+	if got := text(`select status from action_changeset where id = $1::uuid`, inverse); got != "applied" {
+		t.Fatalf("undo status: %s", got)
+	}
+	for _, item := range product["custom_attributes"].([]any) {
+		if item.(map[string]any)["attribute_code"] == "special_price" {
+			t.Fatalf("the store keeps the special price: %v", product)
+		}
+	}
+}
+
+func TestNoUndoClaimsToRemoveAnAttributeItCannotClear(t *testing.T) {
+	a, create, text, approve := magentoShapeRig(t, magentoShapeNewItemProduct(), 0, true)
+	ctx := context.Background()
+	reqID, err := create("magento.manage_catalog", magentoNewSpecialPrice)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := magentoShapeCard(t, a, text, reqID); !slices.Contains(got, "OpenNeko cannot undo the new special price of MARINA-CRN2001. A person must remove it.") {
+		t.Fatalf("change card: %q", got)
+	}
+	approve(reqID)
+	if err := a.ActionExecute(ctx, "org", reqID); err != nil {
+		t.Fatal(err)
+	}
+	changeset := text(`select payload->>'changeset_id' from action_request where id = $1::uuid`, reqID)
+	_, err = create("magento.undo_changeset", `{"changeset_id":"`+changeset+`","idempotency_key":"undo-special-marina-2"}`)
+	if err == nil || !strings.Contains(err.Error(), "OpenNeko cannot remove the special price of MARINA-CRN2001 by itself, so it made no undo. A person must remove it in Magento Admin.") {
+		t.Fatalf("undo: %v", err)
+	}
+	if got := text(`select count(*) from action_changeset where inverse_of_id = $1::uuid`, changeset); got != "0" {
+		t.Fatalf("undo change sets: %s", got)
+	}
+	if got := text(`select kind || '|' || entity_ref || '|' || status || '|' || (draft->'remove')::text from pack_handoff where org_id = 'org'`); got != `undo|MARINA-CRN2001|ready_for_human|["special price"]` {
+		t.Fatalf("handoff: %s", got)
+	}
 }
 
 func TestMagentoPriceChangeOverTheCeilingCountsTheDifference(t *testing.T) {
-	_, create, _, _ := magentoShapeRig(t, magentoShapeProduct(), 0)
+	_, create, _, _ := magentoShapeRig(t, magentoShapeProduct(), 0, false)
 	_, err := create("magento.manage_catalog", `{"operation":"product_update","scope":{"store":"default"},"idempotency_key":"price-marina-big","rows":[{"entity_ref":"MARINA-CRN2001","path":{"sku":"MARINA-CRN2001"},"body":{"product":{"sku":"MARINA-CRN2001","price":1600}}}]}`)
 	if err == nil || err.Error() != "Magento caps rejected the change: Projected exposure "+changeMoney(6100, "AED")+" exceeds the "+changeMoney(5000, "AED")+" ceiling" {
 		t.Fatalf("a price change of 6,100: %v", err)

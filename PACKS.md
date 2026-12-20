@@ -970,6 +970,7 @@ units:
         key: attribute_code
         codes: [special_price, cost]
         labels: { special_price: special price, cost: cost }
+        clear: empty
       - { list: tier_prices }
   ```
 
@@ -979,6 +980,12 @@ units:
   approval card shows: "Change the special price of MB01 from €30.00 to
   €25.00." A code with no label shows its name in plain words. The card names
   only the items that the change sets.
+- `clear` is optional and needs `key`. It says how the system removes the value
+  of an item: `null` sends the item with a null value, `empty` sends it with an
+  empty text. An undo then removes an item that the change added: "Remove the
+  special price of MB01." Without `clear`, OpenNeko cannot undo an added item.
+  The change card says so before approval, and an undo becomes a task for a
+  person that names the item.
 - An operation with a money unit must list `bodyFields`: the fields that its
   body may hold, under `bodyKey` when the operation has one. Beside `bodyKey`,
   the body holds no field. OpenNeko refuses a body with any other field, so no
@@ -2183,7 +2190,7 @@ common errors.
 | `currencyInput must name a declared input` | A money unit names an unknown input | Declare the input, or fix the key |
 | `moves money, so it must list its bodyFields` | An operation with a money unit has no `bodyFields` | List the fields that the body may hold |
 | `give key and codes together` | An `in` item has `key` without `codes`, or the reverse | Give both, or neither |
-| `labels need a key` | An `in` item has `labels` without `key` | Add `key` and `codes`, or remove `labels` |
+| `labels and clear need a key` | An `in` item has `labels` or `clear` without `key` | Add `key` and `codes`, or remove `labels` and `clear` |
 | `capRules[n].cap must name a declared cap` | A cap rule names an unknown cap | Add the cap to `caps` |
 | `caps the percent field <field> and needs a block at 90 or less` | A `ceiling` rule on a field of unit `percent` has no `block`, or its block is above 90 | Add `block: {atLeast: 90, message: …}` or a lower value |
 | `must be plain text without markup, links or templates` | A page text holds `<`, `>`, `://` or `{{ }}` | Write plain words |
