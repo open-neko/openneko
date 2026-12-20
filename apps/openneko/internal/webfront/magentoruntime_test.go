@@ -237,6 +237,7 @@ type fakeMagento struct {
 	bulk     string
 	readAuth []string
 	receipts []string
+	merge    func(stored, sent any) any
 }
 
 func (m *fakeMagento) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -268,6 +269,10 @@ func (m *fakeMagento) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			current := m.products[sku]
 			for k, v := range product {
 				if k == "custom_attributes" {
+					if m.merge != nil {
+						current[k] = m.merge(current[k], v)
+						continue
+					}
 					current[k] = mergeStoreAttributes(current[k], v)
 					continue
 				}

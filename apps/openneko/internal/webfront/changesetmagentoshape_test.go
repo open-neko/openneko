@@ -30,6 +30,11 @@ func magentoShapeProduct() map[string]any {
 
 func magentoShapeRig(t *testing.T, product map[string]any, earlierToday float64, noClear bool) (*API, func(kind, payload string) (string, error), func(q string, args ...any) string, func(id string)) {
 	t.Helper()
+	return magentoShopRig(t, &fakeMagento{products: map[string]map[string]any{"MARINA-CRN2001": product}}, earlierToday, noClear)
+}
+
+func magentoShopRig(t *testing.T, shop *fakeMagento, earlierToday float64, noClear bool) (*API, func(kind, payload string) (string, error), func(q string, args ...any) string, func(id string)) {
+	t.Helper()
 	packsDir, err := filepath.Abs(filepath.Join("..", "..", "..", "..", "packs"))
 	if err != nil {
 		t.Fatal(err)
@@ -37,7 +42,6 @@ func magentoShapeRig(t *testing.T, product map[string]any, earlierToday float64,
 	t.Setenv("OPENNEKO_PACKS_DIR", packsDir)
 	f, db := memoryFront(t)
 	a := f.API
-	shop := &fakeMagento{products: map[string]map[string]any{"MARINA-CRN2001": product}}
 	srv := httptest.NewServer(shop)
 	t.Cleanup(srv.Close)
 	graphqlURL := srv.URL + "/api/v1/graphql"
