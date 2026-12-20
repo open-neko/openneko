@@ -136,9 +136,8 @@ func TestTheUndoOfARemovalCountsNothing(t *testing.T) {
 func removalMoves(t *testing.T, operationID string, before, after *jsObj) float64 {
 	t.Helper()
 	op := magentoPackOperation(t, operationID)
-	keyed := changesetKeyedLists(op)
-	keyed.clearWith(after, before)
-	moved, err := changesetExposure(op, []packs.ChangeRow{{BeforeImage: keyed.baseline(before, after), AfterImage: keyed.settled(before, after)}})
+	cleared := changesetKeyedLists(op).clearWith(op, after, before)
+	moved, err := changesetExposure(op, []packs.ChangeRow{changesetCapRow(op, before, cleared)})
 	if err != nil {
 		t.Fatal(err)
 	}

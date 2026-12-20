@@ -1600,13 +1600,20 @@ func (k keyedLists) restore(projected, before, requested, now *jsObj) []string {
 	return lost
 }
 
-// clearWith puts each cleared item of a keyed list in the declared clear
-// form, and adds the clear form of each item that the system set with it and
-// that the record still holds.
-func (k keyedLists) clearWith(after any, before *jsObj) {
-	ao := asJSObj(after)
+// clearWith is a copy of body with each cleared item of a keyed list in the
+// declared clear form, and the clear form of each item that the system set
+// with it and that the record still holds.
+func (k keyedLists) clearWith(op *changesetOperation, body any, before *jsObj) any {
+	if body == nil {
+		return nil
+	}
+	out, err := jsParse([]byte(jsStringify(body, false)))
+	if err != nil {
+		return body
+	}
+	ao := asJSObj(changesetExpectedAfterImage(op, out))
 	if ao == nil {
-		return
+		return out
 	}
 	for _, name := range ao.ordered() {
 		l, keyed := k[name]
@@ -1630,6 +1637,7 @@ func (k keyedLists) clearWith(after any, before *jsObj) {
 		}
 		ao.set(name, items)
 	}
+	return out
 }
 
 // settled is after with each cleared money item set to the value that the
@@ -2390,7 +2398,8 @@ func (a *API) prepareChangeset(ctx context.Context, req *actionRequestRecord, pa
 				before = read
 			}
 		}
-		changesetKeyedLists(&op).clearWith(changesetExpectedAfterImage(&op, row.body), before)
+		row.body = changesetKeyedLists(&op).clearWith(&op, row.body, before)
+		payload.rows[i].body = row.body
 		classification := packs.ClassifyChange(packs.ClassifyInput{
 			Domain:          def.Domain,
 			EntityType:      op.EntityType,

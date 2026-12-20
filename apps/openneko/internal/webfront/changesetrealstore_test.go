@@ -259,3 +259,28 @@ func TestTheSameProposalWaitsOnceInAThread(t *testing.T) {
 		}
 	}
 }
+
+func TestTheSameRemovalWaitsOnceInAThread(t *testing.T) {
+	a, _, create, text, approve := realStoreRig(t)
+	setRealSpecialPrice(t, a, create, text, approve)
+	thread := text(`insert into work_thread (org_id, title, channel) values ('org', 'price', 'web') returning id::text`)
+	run := func() string {
+		return text(`insert into work_run (org_id, thread_id, backend, actor_user_id, actor_role) values ('org', $1::uuid, 'ax', 'member', 'member') returning id::text`, thread)
+	}
+	propose := func(runID, key string) error {
+		in, _ := jsParse([]byte(`{"orgId":"org","scope":"external","kind":"magento.manage_catalog","status":"pending_approval","summary":"test","workRunId":"` + runID +
+			`","payload":{"operation":"product_update","scope":{"store":"default"},"idempotency_key":"` + key +
+			`","rows":[{"entity_ref":"MARINA-CRN2001","path":{"sku":"MARINA-CRN2001"},"body":{"product":{"sku":"MARINA-CRN2001","custom_attributes":[{"attribute_code":"special_price","value":null}]}}}]}}`))
+		_, err := a.createActionRequestInGo(context.Background(), in.(*jsObj))
+		return err
+	}
+	if err := propose(run(), "remove-special-a"); err != nil {
+		t.Fatal(err)
+	}
+	if got := text(`select count(*) from action_changeset_row where after_image::text like '%special_from_date%'`); got != "1" {
+		t.Fatalf("prepared rows that clear the start date: %s", got)
+	}
+	if err := propose(run(), "remove-special-b"); err == nil || err.Error() != "The same change already waits for approval in this conversation. Tell the user that it waits for their decision, and end the turn." {
+		t.Fatalf("the same removal again: %v", err)
+	}
+}
