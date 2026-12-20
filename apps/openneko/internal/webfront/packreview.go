@@ -662,8 +662,9 @@ func (a *API) packReview(ctx context.Context, orgID, packID string, actorUserID 
 		return nil, err
 	}
 	out := jsObjOrEmpty(jsValueOf(inspection))
-	if conflict := a.packTableConflict(ctx, orgID, packID, bundle, runtime, priorRuntime); conflict != "" {
-		out.set("tableConflict", conflict)
+	if conflict := a.packTableConflict(ctx, orgID, packID, bundle, runtime, priorRuntime); conflict != nil {
+		out.set("tableConflict", conflict.Error())
+		out.set("tableConflictDetail", conflict.detail())
 	}
 	if existing != nil && bundle.Manifest.Artifacts.GraphJin != nil && (!reached || !a.packSourceAnswers(ctx, orgID, runtime)) {
 		out.set("sourceUnreachable", packUnreachableText(bundle))
@@ -684,12 +685,12 @@ func (a *API) packReview(ctx context.Context, orgID, packID string, actorUserID 
 }
 
 // packTableConflict is the refusal that the apply gives when another data
-// source already reads a table of the pack, or "". It is "" when DeepORG
+// source already reads a table of the pack, or nil. It is nil when DeepORG
 // cannot list its tables; the apply checks again.
-func (a *API) packTableConflict(ctx context.Context, orgID, packID string, bundle *packs.Bundle, runtime, priorRuntime *jsObj) string {
+func (a *API) packTableConflict(ctx context.Context, orgID, packID string, bundle *packs.Bundle, runtime, priorRuntime *jsObj) *tableConflictError {
 	selection, _ := runtime.vals["source"].(*jsObj)
 	if bundle.Manifest.Artifacts.GraphJin == nil || selection == nil || jsStr(selection.vals["graphqlUrl"]) == "" {
-		return ""
+		return nil
 	}
 	var requested []any
 	if limits, err := packDatabaseSourceLimits(bundle); err == nil {
@@ -703,7 +704,7 @@ func (a *API) packTableConflict(ctx context.Context, orgID, packID string, bundl
 		requested = append(requested, jsObjOf("name", table.vals["name"], "source", table.vals["source"]))
 	}
 	if len(requested) == 0 {
-		return ""
+		return nil
 	}
 	owned := map[string]bool{}
 	if priorRuntime != nil {
@@ -716,23 +717,22 @@ func (a *API) packTableConflict(ctx context.Context, orgID, packID string, bundl
 	rows, err := a.DB.Query(ctx, `select a.target_ref from pack_artifact a join pack_install i on i.id = a.pack_install_id
 		where i.org_id = $1 and i.pack_id = $2 and a.artifact_kind = 'source'`, orgID, packID)
 	if err != nil {
-		return ""
+		return nil
 	}
 	refs, err := pgx.CollectRows(rows, pgx.RowTo[string])
 	if err != nil {
-		return ""
+		return nil
 	}
 	for _, ref := range refs {
 		ownedSources[ref] = true
 	}
 	discovered, err := a.packDiscoveredTables(ctx, graphjinGraphQLEndpoint(jsStr(selection.vals["graphqlUrl"])), orgID)
 	if err != nil {
-		return ""
+		return nil
 	}
-	if err := assertPackShadowsNoTable(requested, discovered, owned, ownedSources); err != nil {
-		return err.Error()
-	}
-	return ""
+	var conflict *tableConflictError
+	errors.As(assertPackShadowsNoTable(requested, discovered, owned, ownedSources), &conflict)
+	return conflict
 }
 
 func (a *API) servePackReview(w http.ResponseWriter, r *http.Request, act actor, packID string, body *jsObj) {

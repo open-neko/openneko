@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -86,7 +87,10 @@ func TestATableOfAnotherSourceFoundAfterTheNewLoginKeepsTheOldSettings(t *testin
 	in := newLoginUpdate("new-secret")
 	in.ownedTables = map[string]bool{}
 	write := func(in packGraphjinUpdate) (*appliedPackGraphjin, error) { return a.applyPackGraphjinConfig(ctx, in) }
-	if _, err := a.writePackGraphjin(ctx, endpoint, "org", in, true, write, newLoginRefused); err == nil || !strings.HasPrefix(err.Error(), "The data source ledger already reads the table sales_order.") {
+	_, err := a.writePackGraphjin(ctx, endpoint, "org", in, true, write, newLoginRefused)
+	var conflict *tableConflictError
+	if !errors.As(err, &conflict) || !strings.HasPrefix(err.Error(), "The data source ledger already reads tables that this pack needs.") ||
+		conflict.detail() != "The data source ledger reads these tables of the pack: sales_order." {
 		t.Fatalf("a table of another source: %v", err)
 	}
 	if got := doc(); got != staleLoginDoc {
@@ -137,5 +141,28 @@ func TestAFailedLoadOfANewLoginNamesWhatStays(t *testing.T) {
 				t.Fatalf("got %v, want %q", err, c.want)
 			}
 		})
+	}
+}
+
+func TestATableConflictPutsTheTableNamesInTheDetails(t *testing.T) {
+	discovered := []any{jsObjOf("name", "sales_order", "source", "store"), jsObjOf("name", "sales_order_item", "source", "store")}
+	requested := []any{jsObjOf("name", "sales_order", "source", "shop"), jsObjOf("name", "sales_order_item", "source", "shop")}
+	err := assertPackShadowsNoTable(requested, discovered, map[string]bool{}, map[string]bool{})
+	w := httptest.NewRecorder()
+	sendPackFailure(w, 409, fmt.Errorf("apply: %w", err), "install")
+	var body struct {
+		Error      string `json:"error"`
+		Diagnostic struct {
+			Causes []string `json:"causes"`
+		} `json:"diagnostic"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(body.Error, "sales_order") || !strings.Contains(body.Error, "The data source store already reads tables that this pack needs.") {
+		t.Fatalf("error: %s", body.Error)
+	}
+	if len(body.Diagnostic.Causes) != 2 || body.Diagnostic.Causes[1] != "The data source store reads these tables of the pack: sales_order, sales_order_item." {
+		t.Fatalf("causes: %q", body.Diagnostic.Causes)
 	}
 }

@@ -42,10 +42,15 @@ type packDiagnostic struct {
 // pack author.
 func sendPackFailure(w http.ResponseWriter, status int, err error, phase string) {
 	message := err.Error()
+	causes := []string{message}
+	var conflict *tableConflictError
+	if errors.As(err, &conflict) {
+		causes = append(causes, conflict.detail())
+	}
 	sendJSON(w, status, struct {
 		Error      string         `json:"error"`
 		Diagnostic packDiagnostic `json:"diagnostic"`
-	}{message, packDiagnostic{Code: "pack_operation_failed", Phase: phase, Causes: []string{message}, NextStep: packFailureNextStep[phase]}})
+	}{message, packDiagnostic{Code: "pack_operation_failed", Phase: phase, Causes: causes, NextStep: packFailureNextStep[phase]}})
 }
 
 func packsEmbeddedRoot() string {

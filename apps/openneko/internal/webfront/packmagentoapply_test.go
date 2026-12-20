@@ -429,10 +429,14 @@ func TestMagentoReviewNamesATableThatAnotherSourceReads(t *testing.T) {
 	if w.Code != 200 {
 		t.Fatalf("review: %d %s", w.Code, w.Body.String())
 	}
-	want := "The data source store already reads the table sales_order. This pack must read that table through its own data source. " +
+	want := "The data source store already reads tables that this pack needs. " +
 		"Remove the data source store in Data settings if nothing else uses it, or ask the publisher of the pack for a version that uses it."
-	if got := decode(t, w)["tableConflict"]; got != want {
+	review := decode(t, w)
+	if got := review["tableConflict"]; got != want {
 		t.Fatalf("table conflict: %v", got)
+	}
+	if got := review["tableConflictDetail"]; got != "The data source store reads these tables of the pack: sales_order." {
+		t.Fatalf("table conflict detail: %v", got)
 	}
 	gj.tables = []catalogRow{{ID: "main.customers", DatabaseName: ptr("main"), TableName: ptr("customers")}}
 	if w := call(f, "POST", "/api/v1/admin/packs/magento/review", string(body), admin); w.Code != 200 || decode(t, w)["tableConflict"] != nil {

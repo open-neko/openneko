@@ -38,7 +38,7 @@ type Inspection = {
   permissions: Record<string, string>;
   permissionFields?: Record<string, string[]>;
 };
-type Review = Inspection & { tableConflict?: string; sourceUnreachable?: string; drift?: string[]; reviewHash: string; inputs: Record<string, Value>; runtime: { source?: { id: string }; bindings: Record<string, string> }; plan: { entries: Array<{ action: string; kind: string; key: string; targetRef: string; reason?: string }> } };
+type Review = Inspection & { tableConflict?: string; tableConflictDetail?: string; sourceUnreachable?: string; drift?: string[]; reviewHash: string; inputs: Record<string, Value>; runtime: { source?: { id: string }; bindings: Record<string, string> }; plan: { entries: Array<{ action: string; kind: string; key: string; targetRef: string; reason?: string }> } };
 export type PackApplied = { packId: string; name: string; operation: PackOperation; status: string };
 
 export async function packApi<T>(path: string, body?: unknown): Promise<T> {
@@ -310,6 +310,7 @@ export default function PackSetup({ packId, variant = "settings", onChanged, onD
     {review ? <section className="grid gap-3" aria-label="Reviewed changes" aria-live="polite">
       <h3>Review before applying</h3>
       {review.result.tableConflict ? <p role="alert" className="break-words text-ui-body-sm text-danger">{review.result.tableConflict}</p> : null}
+      {review.result.tableConflict && review.result.tableConflictDetail ? <Disclosure title="Error details"><p className="break-words text-ui-body-sm">{review.result.tableConflictDetail}</p></Disclosure> : null}
       <p className="text-ui-body-sm">{review.result.manifest.metadata.name} · Version {review.result.manifest.metadata.version}. Applying these changes enables the pack&apos;s configured automations and reads.</p>
       <p className="text-ui-body-sm">{review.result.runtime.source ? `Connection: ${sources.find(source => source.id === review.result.runtime.source?.id)?.label || sources.find(source => source.id === review.result.runtime.source?.id)?.name || "Selected data connection"}.` : "No data connection is required."} {review.result.plan.entries.filter(entry => entry.action === "create").length} additions, {review.result.plan.entries.filter(entry => entry.action === "update").length} updates, {review.result.plan.entries.filter(entry => entry.action === "retire").length} removals.</p>
       <ul className="grid gap-1 text-ui-body-sm">{permissionLines(review.result.permissions).map(line => <li key={line.key}><span className="font-bold">{line.title}:</span> {line.text}</li>)}</ul>

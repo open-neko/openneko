@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -187,9 +188,23 @@ func assertPackOwnsTables(requested, existing []any, owned, ownedSources map[str
 	return nil
 }
 
+type tableConflictError struct {
+	source string
+	tables []string
+}
+
+func (c *tableConflictError) Error() string {
+	return fmt.Sprintf("The data source %[1]s already reads tables that this pack needs. Remove the data source %[1]s in Data settings if nothing else uses it, or ask the publisher of the pack for a version that uses it.", c.source)
+}
+
+func (c *tableConflictError) detail() string {
+	return fmt.Sprintf("The data source %s reads these tables of the pack: %s.", c.source, strings.Join(c.tables, ", "))
+}
+
 // assertPackShadowsNoTable refuses a requested table name that DeepORG
 // already found in another source, unless the pack's earlier install made it.
 func assertPackShadowsNoTable(requested, discovered []any, owned, ownedSources map[string]bool) error {
+	var conflict *tableConflictError
 	for _, item := range requested {
 		entry := item.(*jsObj)
 		name, own := jsStr(entry.vals["name"]), jsStr(entry.vals["source"])
@@ -202,12 +217,21 @@ func assertPackShadowsNoTable(requested, discovered []any, owned, ownedSources m
 		for _, d := range discovered {
 			table := d.(*jsObj)
 			source := jsStr(table.vals["source"])
-			if strings.EqualFold(jsStr(table.vals["name"]), name) && !strings.EqualFold(source, own) && !foldedHas(ownedSources, source) {
-				return fmt.Errorf("The data source %[1]s already reads the table %[2]s. This pack must read that table through its own data source. Remove the data source %[1]s in Data settings if nothing else uses it, or ask the publisher of the pack for a version that uses it.", source, name)
+			if !strings.EqualFold(jsStr(table.vals["name"]), name) || strings.EqualFold(source, own) || foldedHas(ownedSources, source) {
+				continue
+			}
+			if conflict == nil {
+				conflict = &tableConflictError{source: source}
+			}
+			if strings.EqualFold(source, conflict.source) && !slices.Contains(conflict.tables, name) {
+				conflict.tables = append(conflict.tables, name)
 			}
 		}
 	}
-	return nil
+	if conflict == nil {
+		return nil
+	}
+	return conflict
 }
 
 const packCatalogPage = 1000
