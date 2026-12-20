@@ -38,7 +38,16 @@ jobs:
         with:
           node-version: 24.22.1
 
+      - name: Install Bicep
+        run: |
+          set -euo pipefail
+          curl -fsSL -o /tmp/bicep "https://github.com/Azure/bicep/releases/download/v${BICEP_VERSION}/bicep-linux-x64"
+          chmod +x /tmp/bicep
+          /tmp/bicep --version
+
       - name: The templates match SERVERLESS.md
+        env:
+          BICEP: /tmp/bicep
         run: node --test deploy/templates.test.mjs
 
       - name: Install Terraform
@@ -67,8 +76,6 @@ jobs:
         working-directory: deploy/azure
         run: |
           set -euo pipefail
-          curl -fsSL -o /tmp/bicep "https://github.com/Azure/bicep/releases/download/v${BICEP_VERSION}/bicep-linux-x64"
-          chmod +x /tmp/bicep
           /tmp/bicep lint main.bicep
           /tmp/bicep build main.bicep --outfile /tmp/mainTemplate.json
           if ! diff -u mainTemplate.json /tmp/mainTemplate.json; then
