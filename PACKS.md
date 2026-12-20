@@ -952,6 +952,12 @@ price".
 A row of an operation that lists `bodyFields` needs a body. OpenNeko refuses
 an empty body and names the fields that the body may hold.
 
+Before it prepares an update, OpenNeko compares each row with the record that
+it read, by the rules of the check after a write. A row that changes nothing
+leaves the change set, and the card names only the items that differ. When no
+row changes anything, OpenNeko prepares nothing and says so: "MB01 already has
+a special price of €25.00. Nothing needs to change."
+
 ### Units and money
 
 `units` tells the card how to show each changed field:

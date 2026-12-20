@@ -235,8 +235,43 @@ func plainDate(d time.Time, hasTime bool) string {
 	return d.Format("2 January 2006")
 }
 
+// sameFunc reports whether the value of a field in a change equals the
+// stored value.
+type sameFunc func(key string, was, now any) bool
+
+func exactSame(_ string, was, now any) bool { return jsCanonicalEqual(was, now) }
+
+// unitSame compares a value of a field as the check after a write does: by
+// the unit of the field.
+func unitSame(units *jsObj) sameFunc {
+	return func(key string, was, now any) bool {
+		return jsCanonicalEqual(was, now) || sameValue(was, now, unitKind(units, key))
+	}
+}
+
+func unitKind(units *jsObj, key string) string {
+	u := asJSObj(jsGet(units, key))
+	if u == nil {
+		return ""
+	}
+	switch unit := jsStringOrEmpty(u.vals["unit"]); {
+	case unit == "date":
+		return "date"
+	case slices.Contains([]string{"money", "percent", "count"}, unit) || u.vals["unit_by"] != nil:
+		return "number"
+	}
+	return ""
+}
+
+// rowDiffs lists the items of a row whose value differs from the stored
+// value by the unit of their field.
+func rowDiffs(before, after any, units *jsObj) []changeDiff {
+	same := unitSame(units)
+	return keyedDiffs(changeDiffs(before, after, same), units, same)
+}
+
 // changeDiffs lists the fields of after whose value differs from before.
-func changeDiffs(before, after any) []changeDiff {
+func changeDiffs(before, after any, same sameFunc) []changeDiff {
 	a := asJSObj(after)
 	if a == nil {
 		return nil
@@ -248,7 +283,7 @@ func changeDiffs(before, after any) []changeDiff {
 		if b != nil {
 			was = b.vals[k]
 		}
-		if was != nil && jsCanonicalEqual(was, a.vals[k]) {
+		if was != nil && same(k, was, a.vals[k]) {
 			continue
 		}
 		out = append(out, changeDiff{key: k, attr: plainWords(k), before: was, after: a.vals[k]})
@@ -259,7 +294,8 @@ func changeDiffs(before, after any) []changeDiff {
 // keyedDiffs splits the change of a keyed list, such as a list of store
 // attributes, into one change for each item that the body sets. The label
 // of an item comes from the pack, and its value keeps the unit of its field.
-func keyedDiffs(diffs []changeDiff, units *jsObj) []changeDiff {
+// An item that the system sets with a changed item does not show.
+func keyedDiffs(diffs []changeDiff, units *jsObj, same sameFunc) []changeDiff {
 	var out []changeDiff
 	for _, d := range diffs {
 		items, isList := d.after.([]any)
@@ -269,9 +305,32 @@ func keyedDiffs(diffs []changeDiff, units *jsObj) []changeDiff {
 			continue
 		}
 		key := jsStringOrEmpty(list.vals["key"])
+		codes, _ := list.vals["codes"].([]any)
 		prior, _ := d.before.([]any)
+		stored := func(code string) (any, bool) {
+			for _, p := range prior {
+				if jsValueString(jsGet(p, key)) == code {
+					return jsGet(p, field), true
+				}
+			}
+			return nil, false
+		}
+		name := func(code string) string {
+			if slices.Contains(codes, any(code)) {
+				return field
+			}
+			return code
+		}
+		changed := func(item any) bool {
+			code := jsValueString(jsGet(item, key))
+			was, found := stored(code)
+			return !found || !same(name(code), was, jsGet(item, field))
+		}
 		companion := map[string]bool{}
 		for _, item := range items {
+			if !changed(item) {
+				continue
+			}
 			with, _ := jsGet(list.vals["with"], jsValueString(jsGet(item, key))).([]any)
 			for _, c := range with {
 				companion[jsValueString(c)] = true
@@ -279,32 +338,18 @@ func keyedDiffs(diffs []changeDiff, units *jsObj) []changeDiff {
 		}
 		for _, item := range items {
 			code := jsValueString(jsGet(item, key))
-			if code == "" || companion[code] {
+			if code == "" || companion[code] || !changed(item) {
 				continue
 			}
-			var was any
-			found := false
-			for _, p := range prior {
-				if jsValueString(jsGet(p, key)) == code {
-					was, found = jsGet(p, field), true
-					break
-				}
-			}
+			was, found := stored(code)
 			now := jsGet(item, field)
-			if found && jsCanonicalEqual(was, now) {
-				continue
-			}
 			label := jsStringOrEmpty(jsGet(list.vals["labels"], code))
 			if label == "" {
 				label = plainWords(code)
 			}
-			name := code
-			if codes, _ := list.vals["codes"].([]any); slices.Contains(codes, any(code)) {
-				name = field
-			}
 			clearable := jsStringOrEmpty(list.vals["clear"]) != ""
 			missing := !found || was == nil
-			out = append(out, changeDiff{key: name, attr: label, none: jsStringOrEmpty(jsGet(list.vals["none"], code)), before: was, after: now, missing: missing,
+			out = append(out, changeDiff{key: name(code), attr: label, none: jsStringOrEmpty(jsGet(list.vals["none"], code)), before: was, after: now, missing: missing,
 				cleared: clearable && !missing && emptyValue(now), noUndo: missing && !clearable})
 		}
 	}
@@ -505,7 +550,7 @@ func changesetFacts(payload any) (approvalFacts, bool) {
 	for i, row := range rows {
 		ref := factValue(jsStringOrEmpty(jsGet(row, "entity_ref")))
 		before, after := jsGet(row, "before"), jsGet(row, "after")
-		diffs := keyedDiffs(changeDiffs(before, after), units)
+		diffs := rowDiffs(before, after, units)
 		if i == 0 {
 			first = diffs
 		}
@@ -550,7 +595,7 @@ func changesetDoneMessage(op *changesetOperation, rows []changesetStoredRow, min
 	}
 	after := changesetExpectedAfterImage(op, rows[0].after)
 	before := changesetProjectBeforeImage(rows[0].before, after)
-	return changeDoneSentence(ref, keyedDiffs(changeDiffs(before, after), units), changeFormat{units, before, after})
+	return changeDoneSentence(ref, rowDiffs(before, after, units), changeFormat{units, before, after})
 }
 
 // handoffFacts is the card of a handoff. A person does the task in the

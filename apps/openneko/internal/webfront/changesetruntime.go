@@ -2342,6 +2342,41 @@ type preparedRow struct {
 	classification packs.ChangeClassification
 }
 
+// changesetUnchanged reports whether the record already holds every value
+// of a row of an update, by the rules of the check after a write.
+func changesetUnchanged(op *changesetOperation, row preparedRow) bool {
+	if op.Effect == "create" || op.Effect == "delete" || op.ReadPath == "" || len(op.Expect) > 0 || len(row.before.vals) == 0 {
+		return false
+	}
+	return changesetConfirmed(op, row.before, changesetExpectedAfterImage(op, row.input.body))
+}
+
+// changesetNothingToChange says in plain words that the records already
+// hold the requested values.
+func changesetNothingToChange(op *changesetOperation, rows []preparedRow, units *jsObj) string {
+	const nothing = " Nothing needs to change."
+	if len(rows) > 1 {
+		entity := plainWords(op.EntityType)
+		if entity == "" {
+			entity = "record"
+		}
+		return fmt.Sprintf("All %d %ss already hold the requested values.", len(rows), entity) + nothing
+	}
+	ref := factValue(rows[0].input.entityRef)
+	after := changesetExpectedAfterImage(op, rows[0].input.body)
+	before := changesetProjectBeforeImage(rows[0].before, after)
+	if diffs := keyedDiffs(changeDiffs(before, after, exactSame), units, exactSame); len(diffs) == 1 {
+		d := diffs[0]
+		if emptyValue(d.after) {
+			return ref + " already has " + d.absent() + "." + nothing
+		}
+		if value := (changeFormat{units, before, after}).value(d.key, d.before); value != "" {
+			return fmt.Sprintf("%s already has %s of %s.", ref, withArticle(d.attr), value) + nothing
+		}
+	}
+	return ref + " already holds the requested values." + nothing
+}
+
 // changesetPreview is the preview of a change that the approval card and a
 // refusal read.
 func changesetPreview(def *changesetDefinition, op *changesetOperation, prepared []preparedRow, caps packs.CapEvaluation, mode string, inputs map[string]any) *jsObj {
@@ -2466,6 +2501,11 @@ func (a *API) prepareChangeset(ctx context.Context, req *actionRequestRecord, pa
 		payload.rows[i].entityRef = row.entityRef
 		prepared = append(prepared, preparedRow{input: row, before: before, classification: classification})
 	}
+	changes := slices.DeleteFunc(slices.Clone(prepared), func(row preparedRow) bool { return changesetUnchanged(&op, row) })
+	if len(changes) == 0 {
+		return errors.New(changesetNothingToChange(&op, prepared, changesetUnits(&op, pack.inputs)))
+	}
+	prepared = changes
 	classifiedRisk := op.DefaultClass
 	for _, row := range prepared {
 		classifiedRisk = min(classifiedRisk, row.classification.RiskClass)

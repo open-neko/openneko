@@ -340,3 +340,50 @@ func TestTheSameRemovalWaitsOnceInAThread(t *testing.T) {
 		t.Fatalf("the same removal again: %v", err)
 	}
 }
+
+func TestAChangeThatChangesNothingIsRefused(t *testing.T) {
+	a, _, create, text, approve := realStoreRig(t)
+	setRealSpecialPrice(t, a, create, text, approve)
+	before := text(`select count(*) from action_changeset`)
+	_, err := create("magento.manage_catalog", magentoSpecialPrice("special-7000-again", "7000"))
+	if err == nil || err.Error() != "MARINA-CRN2001 already has a special price of AED\u00a07,000.00. Nothing needs to change." {
+		t.Fatalf("the same special price again: %v", err)
+	}
+	_, err = create("magento.manage_catalog", specialEndDate("special-end-none", ""))
+	if err == nil || err.Error() != "MARINA-CRN2001 already has no end date. Nothing needs to change." {
+		t.Fatalf("no end date again: %v", err)
+	}
+	if got := text(`select count(*) from action_changeset`); got != before {
+		t.Fatalf("change sets: %s, want %s", got, before)
+	}
+}
+
+func TestACardListsOnlyTheItemsThatChange(t *testing.T) {
+	a, shop, create, text, approve := realStoreRig(t)
+	other := realStoreProduct()
+	other["id"], other["sku"] = 2056.0, "MARINA-CRN2002"
+	shop.mu.Lock()
+	shop.products["MARINA-CRN2002"] = other
+	shop.mu.Unlock()
+	setRealSpecialPrice(t, a, create, text, approve)
+	reqID, err := create("magento.manage_catalog", `{"operation":"product_update","scope":{"store":"default"},"idempotency_key":"special-and-end-20270120","rows":[{"entity_ref":"MARINA-CRN2001","path":{"sku":"MARINA-CRN2001"},"body":{"product":{"sku":"MARINA-CRN2001","custom_attributes":[{"attribute_code":"special_price","value":"7000"},{"attribute_code":"special_to_date","value":"2027-01-20"}]}}}]}`)
+	if err != nil {
+		t.Fatalf("the same special price with an end date: %v", err)
+	}
+	if got := realStoreFacts(t, a, text, reqID).Lines; !slices.Equal(got, []string{"Change the special price end date of MARINA-CRN2001 from no end date to 20 January 2027."}) {
+		t.Fatalf("card: %q", got)
+	}
+	reqID, err = create("magento.manage_catalog", `{"operation":"product_update","scope":{"store":"default"},"idempotency_key":"special-two-products","rows":[`+
+		`{"entity_ref":"MARINA-CRN2001","path":{"sku":"MARINA-CRN2001"},"body":{"product":{"sku":"MARINA-CRN2001","custom_attributes":[{"attribute_code":"special_price","value":"7000"}]}}},`+
+		`{"entity_ref":"MARINA-CRN2002","path":{"sku":"MARINA-CRN2002"},"body":{"product":{"sku":"MARINA-CRN2002","custom_attributes":[{"attribute_code":"special_price","value":"7000"}]}}}]}`)
+	if err != nil {
+		t.Fatalf("two products, one with this special price: %v", err)
+	}
+	if got := realStoreFacts(t, a, text, reqID).Lines; !slices.Equal(got, []string{"Change the special price of MARINA-CRN2002 from no special price to AED\u00a07,000.00."}) {
+		t.Fatalf("card: %q", got)
+	}
+	changeset := text(`select payload->>'changeset_id' from action_request where id = $1::uuid`, reqID)
+	if got := text(`select string_agg(entity_ref, ',') from action_changeset_row where changeset_id = $1::uuid`, changeset); got != "MARINA-CRN2002" {
+		t.Fatalf("rows: %s", got)
+	}
+}
