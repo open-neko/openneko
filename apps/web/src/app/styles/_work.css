@@ -1266,6 +1266,8 @@ textarea.work-a2ui-input { resize: vertical; }
   display: block;
   margin: 4px 0 0;
   text-align: right;
+  color: inherit;
+  opacity: 0.75;
 }
 .work-status-elapsed { margin-left: auto; flex-shrink: 0; white-space: nowrap; }
 
