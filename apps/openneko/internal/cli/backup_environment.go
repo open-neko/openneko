@@ -22,18 +22,31 @@ import (
 // identity keeps two checkouts that use the same project name apart. The
 // directory is not created here.
 func backupDirectory(sup *compose.Supervisor, project string) (string, error) {
+	dir, _, err := backupDirectoryWith(project, sup.InstallationID)
+	return dir, err
+}
+
+// savedBackupDirectory is backupDirectory for a check: it writes nothing.
+// With no installation identity yet, it returns "" and false.
+func savedBackupDirectory(sup *compose.Supervisor, project string) (string, bool, error) {
+	return backupDirectoryWith(project, sup.SavedInstallationID)
+}
+
+func backupDirectoryWith(project string, identity func() (string, error)) (string, bool, error) {
 	if override := strings.TrimSpace(os.Getenv("OPENNEKO_BACKUP_DIR")); override != "" {
-		return filepath.Abs(override)
+		dir, err := filepath.Abs(override)
+		return dir, err == nil, err
 	}
 	project = strings.TrimSpace(project)
 	if project == "" || strings.ContainsAny(project, `/\`) || project == "." || project == ".." {
-		return "", fmt.Errorf("invalid OpenNeko project name %q", project)
+		return "", false, fmt.Errorf("invalid OpenNeko project name %q", project)
 	}
-	installationID, err := sup.InstallationID()
-	if err != nil {
-		return "", err
+	installationID, err := identity()
+	if err != nil || installationID == "" {
+		return "", false, err
 	}
-	return filepath.Abs(filepath.Join(appdir.Data(), "backups", installationID, project))
+	dir, err := filepath.Abs(filepath.Join(appdir.Data(), "backups", installationID, project))
+	return dir, err == nil, err
 }
 
 // backupKeyPath returns the key file backups are encrypted with:

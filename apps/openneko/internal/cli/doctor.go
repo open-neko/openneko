@@ -78,8 +78,10 @@ func runOperationalDoctor(ctx context.Context, out io.Writer) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	if dir, err := backupDirectory(sup, project); err != nil {
+	if dir, ok, err := savedBackupDirectory(sup, project); err != nil {
 		fmt.Fprintf(out, "backup:   warning — %v\n", err)
+	} else if !ok {
+		fmt.Fprintln(out, "backup:   warning — no backup found; run `openneko backup`")
 	} else if latest, err := latestBackup(dir); err != nil {
 		fmt.Fprintf(out, "backup:   warning — cannot read %s: %v\n", dir, err)
 	} else {

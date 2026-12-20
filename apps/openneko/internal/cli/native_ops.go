@@ -555,8 +555,10 @@ func runNativeDoctor(ctx context.Context, out io.Writer) error {
 		failed = failed || !ok
 	}
 	sup := compose.New(assets.ComposeFS)
-	if dir, err := backupDirectory(sup, nativeBackupProject); err != nil {
+	if dir, ok, err := savedBackupDirectory(sup, nativeBackupProject); err != nil {
 		fmt.Fprintf(out, "backup: warning, %v\n", err)
+	} else if !ok {
+		fmt.Fprintln(out, "backup: warning, no backup found; run `openneko backup`")
 	} else if latest, err := latestBackup(dir); err != nil {
 		fmt.Fprintf(out, "backup: warning, cannot read %s: %v\n", dir, err)
 	} else {
