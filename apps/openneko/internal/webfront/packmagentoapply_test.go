@@ -117,6 +117,7 @@ type magentoGraphjin struct {
 	applies  []string
 	queries  []string
 	catalogs int
+	tables   []catalogRow
 }
 
 func (g *magentoGraphjin) server(t *testing.T) *httptest.Server {
@@ -130,7 +131,11 @@ func (g *magentoGraphjin) server(t *testing.T) *httptest.Server {
 		switch {
 		case strings.Contains(body.Query, "gj_catalog"):
 			g.catalogs++
-			_ = json.NewEncoder(w).Encode(map[string]any{"data": map[string]any{"gj_catalog": []catalogRow{{ID: "main.customers", DatabaseName: ptr("main"), TableName: ptr("customers")}}}})
+			tables := g.tables
+			if tables == nil {
+				tables = []catalogRow{{ID: "main.customers", DatabaseName: ptr("main"), TableName: ptr("customers")}}
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"data": map[string]any{"gj_catalog": tables}})
 		case strings.Contains(body.Query, "PackGraphjinTarget"):
 			reply(map[string]any{"serv": map[string]any{"production": false, "auth": map[string]any{"type": "jwt"}}})
 		case strings.Contains(body.Query, "PackConfigRevision_"):
@@ -399,5 +404,38 @@ func TestMagentoGraphjinUpdateMatchesNode(t *testing.T) {
 		if gotText != wantText {
 			t.Errorf("%s:\n got %s\nwant %s", c.Name, gotText, wantText)
 		}
+	}
+}
+
+func TestMagentoReviewNamesATableThatAnotherSourceReads(t *testing.T) {
+	f, _, admin := packCatalogFront(t)
+	t.Setenv("HOME", t.TempDir())
+	if err := os.WriteFile(filepath.Join(f.API.SecretsDir, "secret-key"), []byte("magento-test-key\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("OPENNEKO_GRAPHJIN_CONFIG", filepath.Join(t.TempDir(), "prod.yml"))
+	storeDocument(t, f.API, "sources: []\ntables: []\n")
+	gj := &magentoGraphjin{tables: []catalogRow{{ID: "store.sales_order", DatabaseName: ptr("store"), TableName: ptr("sales_order")}}}
+	srv := gj.server(t)
+	t.Setenv("OPENNEKO_BUILTIN_GRAPHJIN_URL", srv.URL)
+	seed(t, f.API.DB, `insert into data_source (org_id, kind, name, graphql_url, enabled, is_default, auth_mode)
+		values ('org', 'graphjin', 'GJ', $1, true, true, 'jwt')`, srv.URL)
+	body, _ := json.Marshal(map[string]any{
+		"inputs": map[string]any{"database.host": "db.test", "database.port": 3306, "database.name": "magento", "database.type": "mariadb",
+			"magento.base_url": "https://shop.test", "magento.store_code": "all"},
+		"secrets": map[string]any{"database.analytics_username": "reader", "database.analytics_password": "pw"},
+	})
+	w := call(f, "POST", "/api/v1/admin/packs/magento/review", string(body), admin)
+	if w.Code != 200 {
+		t.Fatalf("review: %d %s", w.Code, w.Body.String())
+	}
+	want := "The data source store already reads the table sales_order. This pack must read that table through its own data source. " +
+		"Remove the data source store in Data settings if nothing else uses it, or ask the publisher of the pack for a version that uses it."
+	if got := decode(t, w)["tableConflict"]; got != want {
+		t.Fatalf("table conflict: %v", got)
+	}
+	gj.tables = []catalogRow{{ID: "main.customers", DatabaseName: ptr("main"), TableName: ptr("customers")}}
+	if w := call(f, "POST", "/api/v1/admin/packs/magento/review", string(body), admin); w.Code != 200 || decode(t, w)["tableConflict"] != nil {
+		t.Fatalf("review with no conflict: %d %s", w.Code, w.Body.String())
 	}
 }

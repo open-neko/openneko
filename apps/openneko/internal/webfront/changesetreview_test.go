@@ -340,8 +340,8 @@ func TestPackTableOwnershipCountsDiscoveredTables(t *testing.T) {
 	}
 	doc := []byte("tables: []\n")
 	in := packGraphjinUpdate{update: jsObjOf("tables", []any{jsObjOf("name", "customers", "source", "pack_api")}), ownedTables: map[string]bool{}, discovered: discovered}
-	if _, err := packDocument(doc, in); err == nil || !strings.Contains(err.Error(), "the data source main already reads the table") ||
-		!strings.Contains(err.Error(), "Remove that data source if nothing else needs it, or ask the pack's publisher for a version that uses it") {
+	if _, err := packDocument(doc, in); err == nil || !strings.Contains(err.Error(), "The data source main already reads the table") ||
+		!strings.Contains(err.Error(), "Remove the data source main in Data settings if nothing else uses it, or ask the publisher of the pack for a version that uses it.") {
 		t.Errorf("stored config: %v", err)
 	}
 	srv.Close()

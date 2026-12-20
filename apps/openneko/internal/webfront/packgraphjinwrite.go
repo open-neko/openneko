@@ -203,7 +203,7 @@ func assertPackShadowsNoTable(requested, discovered []any, owned, ownedSources m
 			table := d.(*jsObj)
 			source := jsStr(table.vals["source"])
 			if strings.EqualFold(jsStr(table.vals["name"]), name) && !strings.EqualFold(source, own) && !foldedHas(ownedSources, source) {
-				return fmt.Errorf("the data source %s already reads the table %s, and this pack needs its own data source for it. Remove that data source if nothing else needs it, or ask the pack's publisher for a version that uses it", source, name)
+				return fmt.Errorf("The data source %[1]s already reads the table %[2]s. This pack must read that table through its own data source. Remove the data source %[1]s in Data settings if nothing else uses it, or ask the publisher of the pack for a version that uses it.", source, name)
 			}
 		}
 	}

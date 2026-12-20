@@ -14,6 +14,7 @@ import { Badge } from "@/components/ui/badge";
 import { newRequestId } from "@/lib/request-id";
 import PackServiceAccess from "@/components/admin/PackServiceAccess";
 import { choiceLabel, fieldLabel, permissionLines, readableWords } from "@/lib/pack-permissions";
+import { PackFailure, failureSentence } from "@/lib/pack-failure";
 
 type Value = string | number | boolean;
 export type PackOperation = "install" | "configure" | "upgrade";
@@ -36,13 +37,13 @@ type Inspection = {
   permissions: Record<string, string>;
   permissionFields?: Record<string, string[]>;
 };
-type Review = Inspection & { reviewHash: string; inputs: Record<string, Value>; runtime: { source?: { id: string }; bindings: Record<string, string> }; plan: { entries: Array<{ action: string; kind: string; key: string; targetRef: string; reason?: string }> } };
+type Review = Inspection & { tableConflict?: string; reviewHash: string; inputs: Record<string, Value>; runtime: { source?: { id: string }; bindings: Record<string, string> }; plan: { entries: Array<{ action: string; kind: string; key: string; targetRef: string; reason?: string }> } };
 export type PackApplied = { packId: string; name: string; operation: PackOperation; status: string };
 
 export async function packApi<T>(path: string, body?: unknown): Promise<T> {
   const response = await fetch(path, body === undefined ? { cache: "no-store" } : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   const result = await response.json();
-  if (!response.ok) throw new Error(result.error ?? `Request failed (${response.status})`);
+  if (!response.ok) throw new PackFailure(result.error ?? `Request failed (${response.status})`, result.diagnostic);
   return result as T;
 }
 
@@ -210,7 +211,9 @@ export default function PackSetup({ packId, variant = "settings", onChanged, onD
       setOperation("configure");
     } catch (error) {
       setReview(null);
-      fail(error, "The pack could not be applied. Read the reason below, correct it, then review the pack again.");
+      setError(`The pack could not be applied. ${failureSentence(error)} Correct it, then review the pack again.`);
+      setErrorDetail(error instanceof PackFailure && error.diagnostic ? JSON.stringify(error.diagnostic, null, 2) : "");
+      requestAnimationFrame(() => errorText.current?.focus());
       const response = await fetch(`/api/v1/admin/packs/${encodeURIComponent(packId)}/status`, { cache: "no-store" }).catch(() => null);
       if (response?.ok) setStatus(await response.json() as Status);
       await onChanged?.();
@@ -250,7 +253,7 @@ export default function PackSetup({ packId, variant = "settings", onChanged, onD
       <Badge variant={status?.status === "installed" ? "success" : status?.status === "failed" ? "danger" : "muted"}>{status?.status === "installed" ? "Installed" : status?.status === "failed" ? "Install failed" : "Not installed"}</Badge>
     </div>
     {chat ? errorBlock : null}
-    {status?.lastError ? <div className="grid gap-2"><p role="alert" className="text-ui-body-sm text-danger">The last installation attempt failed. The error details say whether to change the pack, its settings or this OpenNeko install. Then review it again.</p><Disclosure title="Error details"><p className="break-words text-ui-body-sm">{status.lastError}</p></Disclosure></div> : null}
+    {status?.lastError ? <p role="alert" className="break-words text-ui-body-sm text-danger">The last installation attempt failed. {failureSentence(status.lastError)} Correct it, then review the pack again.</p> : null}
     {status?.status === "installed" ? <ActionGroup align="start">
       {!status.configuration?.required && detail.manifest.management && <ButtonLink href={`/admin/settings/packs/${encodeURIComponent(packId)}/manage`}>{detail.manifest.management.label}</ButtonLink>}
       <ButtonLink href={`/admin/access?type=pack&id=${encodeURIComponent(packId)}`}>Access</ButtonLink>
@@ -298,11 +301,12 @@ export default function PackSetup({ packId, variant = "settings", onChanged, onD
     </div> : <p className="text-ui-body-sm text-text2">Install this built-in pack above to enable its configuration.</p>}
     {review ? <section className="grid gap-3" aria-label="Reviewed changes" aria-live="polite">
       <h3>Review before applying</h3>
+      {review.result.tableConflict ? <p role="alert" className="break-words text-ui-body-sm text-danger">{review.result.tableConflict}</p> : null}
       <p className="text-ui-body-sm">{review.result.manifest.metadata.name} · Version {review.result.manifest.metadata.version}. Applying these changes enables the pack&apos;s configured automations and reads.</p>
       <p className="text-ui-body-sm">{review.result.runtime.source ? `Connection: ${sources.find(source => source.id === review.result.runtime.source?.id)?.label || sources.find(source => source.id === review.result.runtime.source?.id)?.name || "Selected data connection"}.` : "No data connection is required."} {review.result.plan.entries.filter(entry => entry.action === "create").length} additions, {review.result.plan.entries.filter(entry => entry.action === "update").length} updates, {review.result.plan.entries.filter(entry => entry.action === "retire").length} removals.</p>
       <ul className="grid gap-1 text-ui-body-sm">{permissionLines(review.result.permissions).map(line => <li key={line.key}><span className="font-bold">{line.title}:</span> {line.text}</li>)}</ul>
       <Disclosure title="Configuration and change details"><pre className="overflow-x-auto whitespace-pre-wrap break-all text-ui-caption">{JSON.stringify({ inputs: review.result.inputs, sources: review.result.runtime.bindings, permissions: review.result.permissions, fields: review.result.permissionFields ?? {}, changes: review.result.plan.entries.map(({ action, kind, targetRef, reason }) => ({ action, kind, target: targetRef, reason })), content: review.result.bundleHash }, null, 2)}</pre></Disclosure>
-      <Button variant="primary" disabled={busy !== null || review.result.plan.entries.some(entry => entry.action === "conflict")} onClick={() => void apply()}>{busy === operation ? "Applying…" : operation === "install" ? "Approve and install" : "Approve and apply changes"}</Button>
+      <Button variant="primary" disabled={busy !== null || Boolean(review.result.tableConflict) || review.result.plan.entries.some(entry => entry.action === "conflict")} onClick={() => void apply()}>{busy === operation ? "Applying…" : operation === "install" ? "Approve and install" : "Approve and apply changes"}</Button>
       {review.result.plan.entries.some(entry => entry.action === "conflict") ? <p role="alert">Resolve the conflicting changes, then review again.</p> : null}
     </section> : null}
     {!chat && status?.status === "installed" && detail.manifest.service ? <PackServiceAccess packId={packId} /> : null}
