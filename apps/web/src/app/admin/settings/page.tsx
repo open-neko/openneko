@@ -11,7 +11,6 @@ import SetupWizard from "./SetupWizard";
 import ReleaseNotice from "./ReleaseNotice";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { SetupKeyNotice } from "./signin/SetupKeyNotice";
 
 type WizardInitial = Parameters<typeof SetupWizard>[0]["initial"];
 
@@ -54,10 +53,9 @@ export default function SettingsPage() {
               "/api/v1/settings/provider",
               "/api/v1/settings/agent",
               "/api/v1/admin/change-password",
-              "/api/v1/admin/signin/status",
             ]}
           >
-            {([dataSource, providers, agent, password, signin]) => (
+            {([dataSource, providers, agent, password]) => (
               <SetupWizard
                 initial={
                   {
@@ -65,7 +63,6 @@ export default function SettingsPage() {
                     providers,
                     agent,
                     passwordChanged: (password as { changed: boolean }).changed,
-                    signInRequired: Boolean((signin as { signInRequired?: boolean }).signInRequired),
                   } as WizardInitial
                 }
               />
@@ -240,7 +237,6 @@ function SettingsIndex({
           <h2 id={`settings-${group.title}`} className="settings-index-group-title">
             {group.title}
           </h2>
-          {group.title === "Access" && authGate.setupKeyOpen ? <SetupKeyNotice /> : null}
           <div className="settings-index-grid">
             {group.cards.map((card) => (
               <Card

@@ -6,7 +6,6 @@ import { Field, Input, NativeSelect } from "@/components/ui/field";
 import { Alert } from "@/components/ui/alert";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { SetupKeyNotice } from "./SetupKeyNotice";
 
 const MAGIC_LINK = "magic-link";
 
@@ -37,7 +36,6 @@ interface Status {
   users: { total: number; activeAdmins: number };
   selfEmail: string | null;
   selfNeedsEmail: boolean;
-  setupKeyOpen?: boolean;
 }
 
 /**
@@ -129,7 +127,6 @@ export default function SignInSetupCard() {
 
   return (
     <>
-      {status.setupKeyOpen ? <SetupKeyNotice /> : null}
       <StatusBanner status={status} />
       <DeliverySection status={status} onSaved={reload} />
       <UsersSection status={status} onSaved={reload} />

@@ -141,7 +141,6 @@ export const routes: RouteObject[] = [
           { path: "runs", ...page(() => import("@/app/runs/page")) },
           { path: "runs/:workflowRunId", ...page(() => import("@/app/runs/[workflowRunId]/page")) },
           { path: "signin", ...page(() => import("@/app/signin/page")) },
-          { path: "signin/setup-key", ...page(() => import("@/app/signin/setup-key/page")) },
           { path: "device", ...page(() => import("@/app/device/page")) },
           { path: "authorize", ...page(() => import("@/app/authorize/page")) },
           { path: "integrations", ...page(() => import("@/app/integrations/page")) },

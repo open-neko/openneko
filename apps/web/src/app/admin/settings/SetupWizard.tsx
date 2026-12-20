@@ -10,7 +10,6 @@ import { Field, Input } from "@/components/ui/field";
 import SourceSecretsPanel, { type SourceSecretSummary } from "./graphjin/SourceSecretsPanel";
 import SourcesPanel from "./graphjin/SourcesPanel";
 import FirstSourceForm from "./FirstSourceForm";
-import SignInSetupCard from "./signin/SignInSetupCard";
 import { Disclosure } from "@/components/ui/disclosure";
 import { Alert } from "@/components/ui/alert";
 import { Card } from "@/components/ui/card";
@@ -87,7 +86,6 @@ type Initial = {
   providers: SettingsPayload;
   agent: AgentSettingsPayload;
   passwordChanged: boolean;
-  signInRequired?: boolean;
 };
 
 // Step 0 ("Password") is shown only when the admin hasn't picked one yet.
@@ -97,23 +95,6 @@ const STEPS_WITH_PASSWORD = ["Password", "Data", "Agent", "Research"] as const;
 const STEPS_WITHOUT_PASSWORD = ["Data", "Agent", "Research"] as const;
 
 export default function SetupWizard({ initial }: { initial: Initial }) {
-  if (initial.signInRequired) return <SignInFirst />;
-  return <SetupSteps initial={initial} />;
-}
-
-function SignInFirst() {
-  return (
-    <EntryShell
-      className="setup-entry-shell"
-      title="Turn on sign-in first."
-      description="Other computers can reach this OpenNeko. Turn on sign-in, then sign in as yourself to finish setup. Until then, only a person with the setup key can open it."
-    >
-      <SignInSetupCard />
-    </EntryShell>
-  );
-}
-
-function SetupSteps({ initial }: { initial: Initial }) {
   const STEPS = initial.passwordChanged
     ? STEPS_WITHOUT_PASSWORD
     : STEPS_WITH_PASSWORD;

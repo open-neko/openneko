@@ -20,7 +20,6 @@ const ERRORS: Record<string, string> = {
   "not-added": "You have no account in this OpenNeko yet. Ask an administrator to add you.",
   "other-account": "This email address belongs to another sign-in account. Ask an administrator to check it.",
   failed: "The sign-in did not work. Try again.",
-  "signin-on": "Sign-in is on. Sign in to open OpenNeko.",
 };
 
 function SignInBody() {

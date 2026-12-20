@@ -13,8 +13,8 @@ describe("Sign-in page", () => {
   it("shows a fixed message for an error code", () => {
     const html = renderToStaticMarkup(createElement(SignInPage));
     expect(html).toContain("You have no account in this OpenNeko yet. Ask an administrator to add you.");
-    search.value = "error=signin-on";
-    expect(renderToStaticMarkup(createElement(SignInPage))).toContain("Sign-in is on. Sign in to open OpenNeko.");
+    search.value = "error=expired";
+    expect(renderToStaticMarkup(createElement(SignInPage))).toContain("The sign-in took too long. Start again.");
   });
 
   it("never shows the text of the address", () => {

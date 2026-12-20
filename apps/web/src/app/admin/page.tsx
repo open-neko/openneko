@@ -26,7 +26,6 @@ export type AdminOverview = {
 export type SigninStatus = {
   provider: { pluginName: string; providerLabel?: string } | null;
   pending: { pluginName: string } | null;
-  setupKeyOpen?: boolean;
 };
 
 export default function AdminPage() {
