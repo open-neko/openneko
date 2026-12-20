@@ -225,6 +225,10 @@ permissions:
   reach them when an admin allows it. List every host of the OAuth endpoints.
 - `review` sets lines of the review card by key. A key such as `database`,
   `apiWrite`, `oauth` or `network` replaces the line that OpenNeko writes.
+  The card gives each known key a title in business words, such as "Reads
+  customer personal details" for `customerPii` and "Reads payment details"
+  for `paymentData`. Write each value as a short sentence for an operations
+  person, with no field names.
 
 ### Health
 
@@ -988,7 +992,10 @@ units:
   does not check what is inside them, so name a field there only when no
   amount can travel in it. A field in `units` cannot be in `noMoney`; the pack
   check refuses it. The install review shows the money fields that the limits
-  count and, next to them, the fields that the pack says carry no money.
+  count and, next to them, the fields that the pack says carry no money. It
+  writes them in plain words: the `labels` of a keyed list, the name of other
+  lists, and the last part of each field name. The raw names are in its
+  details part.
 - A money field with `in` passes only inside one of its lists.
 
   ```yaml

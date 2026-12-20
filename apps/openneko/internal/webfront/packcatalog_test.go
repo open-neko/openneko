@@ -194,14 +194,17 @@ func TestPackInspect(t *testing.T) {
 	}
 	perms := got["permissions"].(map[string]any)
 	if got["source"] != "embedded" || got["manifestHash"] != b.ManifestHash || got["bundleHash"] != b.BundleHash || got["upload"] != nil ||
-		perms["network"] != "slack.com" || perms["database"] != "none" || got["manifest"].(map[string]any)["metadata"].(map[string]any)["id"] != "slack" {
+		perms["network"] != "slack.com" || perms["database"] != "No database" || got["manifest"].(map[string]any)["metadata"].(map[string]any)["id"] != "slack" {
 		t.Errorf("slack inspect %v", got)
 	}
 	if reqs := got["bindingRequirements"].([]any); len(reqs) != 0 {
 		t.Errorf("slack bindings %v", reqs)
 	}
 	w = call(f, "GET", "/api/v1/admin/packs/magento/inspect", "", admin)
-	if w.Code != 200 || decode(t, w)["permissions"].(map[string]any)["customerPii"] != "available to authenticated read-only queries" {
+	magento := decode(t, w)
+	fields, _ := magento["permissionFields"].(map[string]any)
+	if w.Code != 200 || magento["permissions"].(map[string]any)["customerPii"] != "Only in reports, for people who sign in." ||
+		!slices.Contains(fields["noMoney"].([]any), any("extension_attributes.stock_item")) {
 		t.Errorf("magento: %d %s", w.Code, w.Body.String())
 	}
 	w = call(f, "GET", "/api/v1/admin/packs/no-such-pack/inspect", "", admin)

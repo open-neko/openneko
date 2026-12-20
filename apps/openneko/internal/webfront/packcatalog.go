@@ -259,13 +259,14 @@ type packBinding struct {
 }
 
 type packInspection struct {
-	Source              string            `json:"source"`
-	Upload              *packs.Upload     `json:"upload,omitempty"`
-	Manifest            map[string]any    `json:"manifest"`
-	ManifestHash        string            `json:"manifestHash"`
-	BundleHash          string            `json:"bundleHash"`
-	BindingRequirements []packBinding     `json:"bindingRequirements"`
-	Permissions         map[string]string `json:"permissions"`
+	Source              string              `json:"source"`
+	Upload              *packs.Upload       `json:"upload,omitempty"`
+	Manifest            map[string]any      `json:"manifest"`
+	ManifestHash        string              `json:"manifestHash"`
+	BundleHash          string              `json:"bundleHash"`
+	BindingRequirements []packBinding       `json:"bindingRequirements"`
+	Permissions         map[string]string   `json:"permissions"`
+	PermissionFields    map[string][]string `json:"permissionFields"`
 }
 
 func inspectPack(orgID, packID, version string) (*packInspection, error) {
@@ -274,7 +275,8 @@ func inspectPack(orgID, packID, version string) (*packInspection, error) {
 		return nil, err
 	}
 	out := &packInspection{Source: "embedded", Upload: b.Upload, Manifest: b.Manifest.Normalized(), ManifestHash: b.ManifestHash,
-		BundleHash: b.BundleHash, BindingRequirements: []packBinding{}, Permissions: packs.Permissions(b)}
+		BundleHash: b.BundleHash, BindingRequirements: []packBinding{}, Permissions: packs.Permissions(b),
+		PermissionFields: packs.PermissionFields(b)}
 	if b.Upload != nil {
 		out.Source = "uploaded"
 	}

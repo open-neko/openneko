@@ -3,7 +3,7 @@ kind: SolutionPack
 metadata:
   id: magento
   name: Magento
-  version: 0.4.6
+  version: 0.4.7
   publisher: openneko
   category: commerce
 
@@ -81,10 +81,10 @@ inputs:
 
 permissions:
   review:
-    database: view-only reporting
-    apiWrite: specific Magento changes require approval and must be enabled individually
-    customerPii: available to authenticated read-only queries
-    paymentData: operational fields available; credentials and raw gateway payloads blocked
+    database: Store data for reports only. It changes nothing in the database.
+    apiWrite: Each kind of change works only after an admin turns it on. Each change waits for approval.
+    customerPii: Only in reports, for people who sign in.
+    paymentData: Payment status and amounts only. Never card details or payment logins.
 
 secrets:
   - key: database.analytics_username

@@ -394,7 +394,7 @@ func TestPermissions(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := Permissions(b)
-	if got["network"] != "slack.com" || got["database"] != "none" {
+	if got["network"] != "slack.com" || got["database"] != "No database" || got["apiWrite"] != "Each kind of change works only after an admin turns it on." {
 		t.Fatalf("slack permissions: %v", got)
 	}
 }
@@ -405,11 +405,18 @@ func TestPermissionsNameTheMoneyFields(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := Permissions(b)
-	if !strings.Contains(got["moneyCounted"], "discount amount") || strings.Contains(got["moneyCounted"], "_") {
+	if !strings.Contains(got["moneyCounted"], "discount amount") || !strings.Contains(got["moneyCounted"], "special price") ||
+		!strings.Contains(got["moneyCounted"], "list price") || !strings.Contains(got["moneyCounted"], "tier prices") ||
+		strings.Contains(got["moneyCounted"], "_") || strings.Contains(got["moneyCounted"], "value") {
 		t.Errorf("money fields: %q", got["moneyCounted"])
 	}
-	if !strings.Contains(got["noMoney"], "media gallery entries") || strings.Contains(got["noMoney"], "_") || strings.Contains(got["noMoney"], "price") {
+	if !strings.Contains(got["noMoney"], "media gallery entries") || !strings.Contains(got["noMoney"], "stock item") ||
+		strings.Contains(got["noMoney"], "extension attributes stock item") || strings.Contains(got["noMoney"], "_") || strings.Contains(got["noMoney"], "price") {
 		t.Errorf("fields with no money: %q", got["noMoney"])
+	}
+	raw := PermissionFields(b)
+	if !slices.Contains(raw["noMoney"], "extension_attributes.stock_item") || !slices.Contains(raw["moneyCounted"], "value") {
+		t.Errorf("raw fields: %v", raw)
 	}
 	if slack, err := LoadBundle(repoPath("packs", "slack")); err != nil || Permissions(slack)["moneyCounted"] != "" {
 		t.Errorf("slack names money fields: %v", err)

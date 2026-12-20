@@ -13,6 +13,7 @@ import { LocalDateTime } from "@/components/ui/local-date-time";
 import { Badge } from "@/components/ui/badge";
 import { newRequestId } from "@/lib/request-id";
 import PackServiceAccess from "@/components/admin/PackServiceAccess";
+import { permissionLines, readableWords } from "@/lib/pack-permissions";
 
 type Value = string | number | boolean;
 export type PackOperation = "install" | "configure" | "upgrade";
@@ -33,6 +34,7 @@ type Inspection = {
   };
   bindingRequirements: Array<{ key: string; name: string }>;
   permissions: Record<string, string>;
+  permissionFields?: Record<string, string[]>;
 };
 type Review = Inspection & { reviewHash: string; inputs: Record<string, Value>; runtime: { source?: { id: string }; bindings: Record<string, string> }; plan: { entries: Array<{ action: string; kind: string; key: string; targetRef: string; reason?: string }> } };
 export type PackApplied = { packId: string; name: string; operation: PackOperation; status: string };
@@ -49,10 +51,6 @@ export function installBuiltinPack(packId: string, version?: string): Promise<St
 }
 
 function label(key: string): string {
-  if (key === "apiWrite") return "API changes";
-  if (key === "database") return "Database access";
-  if (key === "moneyCounted") return "Money that the limits count";
-  if (key === "noMoney") return "Fields that carry no money";
   const words = key.replaceAll(/[._-]/g, " ");
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
@@ -277,7 +275,7 @@ export default function PackSetup({ packId, variant = "settings", onChanged, onD
         {detail.manifest.inputs.filter(input => status?.status === "installed" || !detail.manifest.oauth.some(connection => connection.scope === "user" && connection.clientIdInput === input.key)).map(input => input.type === "boolean" ? <Checkbox key={input.key} label={label(input.key)} checked={Boolean(inputs[input.key])} onCheckedChange={checked => { changed(); setInputs({ ...inputs, [input.key]: checked === true }); }} /> :
           <Field key={input.key} label={label(input.key)} hint={input.description} htmlFor={`pack-${packId}-${input.key}`}>
             {input.type === "enum" ? <NativeSelect id={`pack-${packId}-${input.key}`} name={input.key} value={String(inputs[input.key] ?? "")} required={input.required} onChange={event => { changed(); setInputs({ ...inputs, [input.key]: input.values?.find(value => String(value) === event.target.value) ?? "" }); }}>
-              <option value="">Choose a value</option>{input.values?.map(value => <option key={String(value)} value={String(value)}>{String(value)}</option>)}
+              <option value="">Choose a value</option>{input.values?.map(value => <option key={String(value)} value={String(value)}>{readableWords(String(value))}</option>)}
             </NativeSelect> : <Input id={`pack-${packId}-${input.key}`} name={input.key} type={input.type === "url" ? "url" : input.type === "integer" ? "number" : "text"} step={input.type === "integer" ? 1 : undefined} required={input.required} value={String(inputs[input.key] ?? "")} onChange={event => { changed(); setInputs({ ...inputs, [input.key]: input.type === "integer" && event.target.value !== "" ? Number(event.target.value) : event.target.value }); }} />}
           </Field>)}
         {(detail.bindingRequirements ?? []).map(binding => <Field key={binding.key} label={`${label(binding.name)} source`} htmlFor={`binding-${packId}-${binding.key}`} hint="Existing read-only source name in this connection."><Input id={`binding-${packId}-${binding.key}`} required value={bindings[binding.key] ?? ""} onChange={event => { changed(); setBindings({ ...bindings, [binding.key]: event.target.value }); }} /></Field>)}
@@ -307,8 +305,8 @@ export default function PackSetup({ packId, variant = "settings", onChanged, onD
       <h3>Review before applying</h3>
       <p className="text-ui-body-sm">{review.result.manifest.metadata.name} · Version {review.result.manifest.metadata.version}. Applying these changes enables the pack&apos;s configured automations and reads.</p>
       <p className="text-ui-body-sm">{review.result.runtime.source ? `Connection: ${sources.find(source => source.id === review.result.runtime.source?.id)?.label || sources.find(source => source.id === review.result.runtime.source?.id)?.name || "Selected data connection"}.` : "No data connection is required."} {review.result.plan.entries.filter(entry => entry.action === "create").length} additions, {review.result.plan.entries.filter(entry => entry.action === "update").length} updates, {review.result.plan.entries.filter(entry => entry.action === "retire").length} removals.</p>
-      <ul className="grid gap-1 text-ui-body-sm">{Object.entries(review.result.permissions).map(([key, value]) => <li key={key}>{label(key)}: {value}</li>)}</ul>
-      <Disclosure title="Configuration and change details"><pre className="overflow-x-auto whitespace-pre-wrap break-all text-ui-caption">{JSON.stringify({ inputs: review.result.inputs, sources: review.result.runtime.bindings, changes: review.result.plan.entries.map(({ action, kind, targetRef, reason }) => ({ action, kind, target: targetRef, reason })), content: review.result.bundleHash }, null, 2)}</pre></Disclosure>
+      <ul className="grid gap-1 text-ui-body-sm">{permissionLines(review.result.permissions).map(line => <li key={line.key}><span className="font-bold">{line.title}:</span> {line.text}</li>)}</ul>
+      <Disclosure title="Configuration and change details"><pre className="overflow-x-auto whitespace-pre-wrap break-all text-ui-caption">{JSON.stringify({ inputs: review.result.inputs, sources: review.result.runtime.bindings, permissions: review.result.permissions, fields: review.result.permissionFields ?? {}, changes: review.result.plan.entries.map(({ action, kind, targetRef, reason }) => ({ action, kind, target: targetRef, reason })), content: review.result.bundleHash }, null, 2)}</pre></Disclosure>
       <Button variant="primary" disabled={busy !== null || review.result.plan.entries.some(entry => entry.action === "conflict")} onClick={() => void apply()}>{busy === operation ? "Applying…" : operation === "install" ? "Approve and install" : "Approve and apply changes"}</Button>
       {review.result.plan.entries.some(entry => entry.action === "conflict") ? <p role="alert">Resolve the conflicting changes, then review again.</p> : null}
     </section> : null}
