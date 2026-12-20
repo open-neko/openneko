@@ -1032,11 +1032,11 @@ units:
   value: a new end date for a stored special price of 1 on a price of 7,700
   moves 7,699, and the `delta` rule sees the same move. A change to these
   items when the record holds no value for the item counts nothing.
-- A value of a number field matches when it holds the same number, so the
-  check after a write accepts the `7000.000000` that a store reads back for
-  `7000`. A money field compares by value. Another field compares by its
-  digits without trailing zeros. An item that the store adds by itself never
-  fails the check.
+- A value of a field that declares a unit (money, percent, or count)
+  matches when it holds the same exact decimal, so the check after a write
+  accepts the `7000.000000` that a store reads back for `7000`. Every other
+  field compares as text, so `1.10` and `1.1` differ in a product code. An
+  item that the store adds by itself never fails the check.
 - An operation with a money unit must list `bodyFields`: the fields that its
   body may hold, under `bodyKey` when the operation has one. Beside `bodyKey`,
   the body holds no field. OpenNeko refuses a body with any other field, so no

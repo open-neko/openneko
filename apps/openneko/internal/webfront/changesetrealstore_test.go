@@ -98,22 +98,27 @@ func TestSpecialPriceThatTheStoreReadsBackAsTextIsApplied(t *testing.T) {
 	}
 }
 
-func TestSameDecimalReadsNumbersAsNumbers(t *testing.T) {
+func TestSameValueReadsOnlyFieldsWithAUnitAsNumbers(t *testing.T) {
 	for _, c := range []struct {
-		a, b  any
-		money bool
-		want  bool
+		a, b    any
+		numeric bool
+		want    bool
 	}{
 		{"7000.000000", "7000", true, true},
 		{"7000.000000", 7000.0, true, true},
-		{"7000.50", "7000.5", false, true},
-		{"7000.000000", "7000", false, true},
-		{"00123", "123", false, false},
+		{"7000.50", "7000.5", true, true},
+		{"7000.0000000000000001", "7000", true, false},
 		{"7000.01", "7000", true, false},
+		{"7000.50", "7000.5", false, false},
+		{"1.10", "1.1", false, false},
+		{"00123", "123", false, false},
+		{"2", 2.0, false, true},
+		{"SKU-1.10", "SKU-1.10", false, true},
 		{"2026-12-20", "2026-12-20 00:00:00", false, false},
+		{nil, "", false, false},
 	} {
-		if got := sameDecimal(c.a, c.b, c.money); got != c.want {
-			t.Errorf("sameDecimal(%v, %v, %v) = %v", c.a, c.b, c.money, got)
+		if got := sameValue(c.a, c.b, c.numeric); got != c.want {
+			t.Errorf("sameValue(%v, %v, %v) = %v", c.a, c.b, c.numeric, got)
 		}
 	}
 }

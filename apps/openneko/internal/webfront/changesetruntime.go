@@ -9,6 +9,7 @@ import (
 	"log"
 	"maps"
 	"math"
+	"math/big"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -1317,10 +1318,10 @@ func changesetConfirmed(op *changesetOperation, reconciled *jsObj, expected any)
 	if list, ok := expected.([]any); ok && op.Lookup != nil {
 		wanted = list
 	}
-	keyed, money := changesetKeyedLists(op), changesetMoneyFields(op)
+	keyed, numeric := changesetKeyedLists(op), changesetNumberFields(op)
 	for _, want := range wanted {
 		for i := range rules {
-			if rules[i].Contains && !keyed.contains(reconciled, want, money) || !rules[i].Contains && !rules[i].holds(reconciled, want) {
+			if rules[i].Contains && !keyed.contains(reconciled, want, numeric) || !rules[i].Contains && !rules[i].holds(reconciled, want) {
 				return false
 			}
 		}
@@ -1733,48 +1734,47 @@ func emptyBody(v any) bool {
 	return v == nil || o != nil && len(o.vals) == 0
 }
 
-// changesetMoneyFields is the fields of an operation whose unit is money
-// outside a list.
-func changesetMoneyFields(op *changesetOperation) map[string]bool {
+// changesetNumberFields is the fields of an operation that declare a unit:
+// money, percent, or count.
+func changesetNumberFields(op *changesetOperation) map[string]bool {
 	out := map[string]bool{}
 	for field, u := range op.Units {
-		if u.Unit == "money" && len(u.In) == 0 {
+		if slices.Contains([]string{"money", "percent", "count"}, u.Unit) || u.UnitBy != nil {
 			out[field] = true
 		}
 	}
 	return out
 }
 
-// sameDecimal reports whether two plain decimals hold the same number, such
-// as 7000 and the 7000.000000 that a store reads back. Money compares by
-// value; another field compares by its digits without trailing zeros.
-func sameDecimal(actual, expected any, money bool) bool {
+// sameValue reports whether a value that the store reads back holds the
+// expected value. A field with a unit compares as an exact decimal, so 7000
+// matches the 7000.000000 that a store reads back. Another field compares as
+// text.
+func sameValue(actual, expected any, numeric bool) bool {
+	scalar := func(v any) bool {
+		switch v.(type) {
+		case string, float64, bool:
+			return true
+		}
+		return false
+	}
+	if !scalar(actual) || !scalar(expected) {
+		return false
+	}
 	a, b := strings.TrimSpace(jsTemplate(actual)), strings.TrimSpace(jsTemplate(expected))
+	if !numeric {
+		return a == b
+	}
 	if !plainDecimal.MatchString(a) || !plainDecimal.MatchString(b) {
 		return false
 	}
-	if money {
-		x, errX := strconv.ParseFloat(a, 64)
-		y, errY := strconv.ParseFloat(b, 64)
-		return errX == nil && errY == nil && x == y
-	}
-	return decimalDigits(a) == decimalDigits(b)
+	x, okX := new(big.Rat).SetString(a)
+	y, okY := new(big.Rat).SetString(b)
+	return okX && okY && x.Cmp(y) == 0
 }
 
-func decimalDigits(s string) string {
-	whole, frac, ok := strings.Cut(s, ".")
-	if !ok {
-		return s
-	}
-	if frac = strings.TrimRight(frac, "0"); frac == "" {
-		return whole
-	}
-	return whole + "." + frac
-}
-
-// valueContains is jsDeepContains that reads two plain decimals with the
-// same number as the same value.
-func valueContains(actual, expected any, key string, money func(string) bool) bool {
+// valueContains is jsDeepContains that compares each scalar with sameValue.
+func valueContains(actual, expected any, key string, numeric func(string) bool) bool {
 	if list, ok := expected.([]any); ok {
 		got, isList := actual.([]any)
 		if !isList {
@@ -1785,7 +1785,7 @@ func valueContains(actual, expected any, key string, money func(string) bool) bo
 			if i < len(got) {
 				item = got[i]
 			}
-			if !valueContains(item, v, key, money) {
+			if !valueContains(item, v, key, numeric) {
 				return false
 			}
 		}
@@ -1796,20 +1796,20 @@ func valueContains(actual, expected any, key string, money func(string) bool) bo
 			return false
 		}
 		for _, k := range obj.ordered() {
-			if !valueContains(jsLookup(actual, k), obj.vals[k], k, money) {
+			if !valueContains(jsLookup(actual, k), obj.vals[k], k, numeric) {
 				return false
 			}
 		}
 		return true
 	}
-	return jsDeepContains(actual, expected) || sameDecimal(actual, expected, money(key))
+	return jsDeepContains(actual, expected) || sameValue(actual, expected, numeric(key))
 }
 
 // contains is valueContains that pairs the items of a keyed list by their
 // key, and reads a cleared item as one that the record no longer holds. An
 // item that the store holds and the change does not name never fails it.
-func (k keyedLists) contains(actual, expected any, money map[string]bool) bool {
-	top := func(key string) bool { return money[key] }
+func (k keyedLists) contains(actual, expected any, numeric map[string]bool) bool {
+	top := func(key string) bool { return numeric[key] }
 	obj := asJSObj(expected)
 	if obj == nil || len(k) == 0 {
 		return valueContains(actual, expected, "", top)
@@ -1837,8 +1837,8 @@ func (k keyedLists) contains(actual, expected any, money map[string]bool) bool {
 				}
 				continue
 			}
-			itemMoney := func(key string) bool { return key == l.field && slices.Contains(l.list.Codes, code) }
-			if match == nil || !valueContains(match, item, "", itemMoney) {
+			itemNumber := func(key string) bool { return key == l.field && slices.Contains(l.list.Codes, code) }
+			if match == nil || !valueContains(match, item, "", itemNumber) {
 				return false
 			}
 		}
@@ -2716,7 +2716,7 @@ func (a *API) prepareChangesetUndo(ctx context.Context, req *actionRequestRecord
 		if row.reconciled == nil {
 			expected = changesetExpectedAfterImage(current, row.after)
 		}
-		if len(image.vals) > 0 && !changesetKeyedLists(current).contains(image, expected, changesetMoneyFields(current)) {
+		if len(image.vals) > 0 && !changesetKeyedLists(current).contains(image, expected, changesetNumberFields(current)) {
 			if _, err := a.DB.Exec(ctx, `
 				update action_changeset_row
 				   set status = 'drifted', reconciled_image = $2::jsonb,
