@@ -25,3 +25,11 @@ it("shows the installed version and a newer bundled one as an update", () => {
   expect(packVersion({ status: "installed", version: "0.4.12" }, "0.4.12")).toEqual({ version: "0.4.12" });
   expect(packVersion(null, "0.4.12")).toEqual({ version: "0.4.12" });
 });
+
+it("shows one current reason: a failed connection hides an older failure", () => {
+  const older = "DeepORG did not list its tables, so the pack cannot check its table names; try again.";
+  expect(packHeader({ status: "installed", version: "0.4.11", lastError: older, sourceUnreachable: cannot })).toEqual({ badge: "Cannot connect", tone: "danger", unreachable: cannot });
+  expect(packHeader({ status: "installed", version: "0.4.11", lastError: older }, cannot).lastError).toBeUndefined();
+  expect(packHeader({ status: "installed", version: "0.4.11", lastError: older }).lastError).toBe(older);
+  expect(packHeader({ status: "installed", version: "0.4.11", lastError: null }).lastError).toBeUndefined();
+});

@@ -785,23 +785,28 @@ func (a *API) graphjinListsTables(ctx context.Context, orgID, url string) bool {
 }
 
 // packUnreachable is the plain reason when the data connection of an
-// installed pack does not answer, or "".
-func (a *API) packUnreachable(ctx context.Context, orgID, packID string) string {
+// installed pack does not answer, or "". The flag tells that the data
+// connection answered a check.
+func (a *API) packUnreachable(ctx context.Context, orgID, packID string) (string, bool) {
 	bundle, err := packBundle(orgID, packID, "")
 	if err != nil || bundle.Manifest.Artifacts.GraphJin == nil {
-		return ""
+		return "", false
 	}
 	var raw []byte
 	err = a.DB.QueryRow(ctx, `select coalesce(config->'_runtime', '{}'::jsonb)::text from pack_install
 		where org_id = $1 and pack_id = $2 and status = 'installed' order by created_at desc limit 1`, orgID, packID).Scan(&raw)
 	if err != nil {
-		return ""
+		return "", false
 	}
 	runtime, _ := jsParse(raw)
-	if o, ok := runtime.(*jsObj); !ok || a.packSourceAnswers(ctx, orgID, o) {
-		return ""
+	o, ok := runtime.(*jsObj)
+	if !ok {
+		return "", false
 	}
-	return packUnreachableText(bundle)
+	if a.packSourceAnswers(ctx, orgID, o) {
+		return "", jsStr(jsGet(o.vals["source"], "graphqlUrl")) != ""
+	}
+	return packUnreachableText(bundle), false
 }
 
 func (a *API) graphjinAnswers(ctx context.Context, orgID, url string) bool {

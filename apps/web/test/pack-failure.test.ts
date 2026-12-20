@@ -16,7 +16,7 @@ describe("pack apply failure", () => {
   it("shows the reason on the page and a table conflict before approval", async () => {
     const source = await readFile(resolve(here, "../src/components/admin/PackSetup.tsx"), "utf8");
     expect(source).toContain("The pack could not be applied. ${failureSentence(error)}");
-    expect(source).toContain("The last installation attempt failed. {failureSentence(status.lastError)}");
+    expect(source).toContain("The last installation attempt failed. {failureSentence(header.lastError)}");
     expect(source).not.toContain("<Disclosure title=\"Error details\"><p className=\"break-words text-ui-body-sm\">{status.lastError}");
     expect(source).toContain("{review.result.tableConflict}</p>");
     expect(source).toContain("Boolean(review.result.tableConflict)");

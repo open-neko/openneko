@@ -521,8 +521,18 @@ func (a *API) servePackRead(w http.ResponseWriter, r *http.Request, act actor, p
 			sendError(w, http.StatusNotFound, fmt.Sprintf("pack %s is not installed", packID))
 			return
 		}
-		if text := a.packUnreachable(r.Context(), act.OrgID, packID); text != "" {
+		text, answered := a.packUnreachable(r.Context(), act.OrgID, packID)
+		switch {
+		case text != "":
 			out.set("sourceUnreachable", text)
+			out.set("lastError", nil)
+		case answered && out.vals["status"] == "installed" && out.vals["lastError"] != nil:
+			if _, err := a.DB.Exec(r.Context(), `update pack_install set last_error = null, updated_at = now()
+				where org_id = $1 and pack_id = $2 and status = 'installed'`, act.OrgID, packID); err != nil {
+				sendPackFailure(w, http.StatusInternalServerError, err, "inspection")
+				return
+			}
+			out.set("lastError", nil)
 		}
 		sendJSON(w, http.StatusOK, out)
 	case "doctor":

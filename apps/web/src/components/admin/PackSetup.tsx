@@ -260,7 +260,7 @@ export default function PackSetup({ packId, variant = "settings", onChanged, onD
     </div>
     {chat ? errorBlock : null}
     {header.unreachable ? <p role="alert" className="break-words text-ui-body-sm text-danger">{header.unreachable}</p> : null}
-    {status?.lastError ? <p role="alert" className="break-words text-ui-body-sm text-danger">The last installation attempt failed. {failureSentence(status.lastError)} Correct it, then review the pack again.</p> : null}
+    {header.lastError ? <p role="alert" className="break-words text-ui-body-sm text-danger">The last installation attempt failed. {failureSentence(header.lastError)} Correct it, then review the pack again.</p> : null}
     {status?.status === "installed" ? <ActionGroup align="start">
       {!status.configuration?.required && detail.manifest.management && <ButtonLink href={`/admin/settings/packs/${encodeURIComponent(packId)}/manage`}>{detail.manifest.management.label}</ButtonLink>}
       <ButtonLink href={`/admin/access?type=pack&id=${encodeURIComponent(packId)}`}>Access</ButtonLink>

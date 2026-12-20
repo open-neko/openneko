@@ -65,6 +65,49 @@ func TestPackStatusSaysAtOnceWhenTheLoginOfItsSourceFails(t *testing.T) {
 	}
 }
 
+func TestPackStatusShowsOneCurrentReason(t *testing.T) {
+	x := newUninstallFixture(t)
+	const old = "DeepORG did not list its tables, so the pack cannot check its table names; try again."
+	seed(t, x.f.API.DB, `update pack_install set last_error = $1 where id = $2`, old, x.install)
+	status := func() map[string]any {
+		t.Helper()
+		w := call(x.f, "GET", "/api/v1/admin/packs/slack/status", "", x.admin)
+		if w.Code != 200 {
+			t.Fatalf("status: %d %s", w.Code, w.Body.String())
+		}
+		return decode(t, w)
+	}
+	stored := func() any {
+		t.Helper()
+		var v *string
+		if err := x.f.API.DB.QueryRow(context.Background(), `select last_error from pack_install where id = $1`, x.install).Scan(&v); err != nil {
+			t.Fatal(err)
+		}
+		if v == nil {
+			return nil
+		}
+		return *v
+	}
+	x.gj.mu.Lock()
+	x.gj.loginDown = true
+	x.gj.mu.Unlock()
+	if got := status(); got["lastError"] != nil || got["sourceUnreachable"] == nil {
+		t.Fatalf("a source whose login fails: %v", got)
+	}
+	if stored() != old {
+		t.Fatal("a failed check cleared the stored reason")
+	}
+	x.gj.mu.Lock()
+	x.gj.loginDown = false
+	x.gj.mu.Unlock()
+	if got := status(); got["lastError"] != nil || got["sourceUnreachable"] != nil {
+		t.Fatalf("a source that answers again: %v", got)
+	}
+	if got := stored(); got != nil {
+		t.Fatalf("stored reason after a check that succeeds: %v", got)
+	}
+}
+
 func TestPackWithAnUnreachableSourceCanBeRemoved(t *testing.T) {
 	x := newUninstallFixture(t)
 	unreachableSource(t, x)
