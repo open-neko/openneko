@@ -689,3 +689,22 @@ func TestPersonFreeRoutes(t *testing.T) {
 		t.Error("the door with a pack access key")
 	}
 }
+
+func TestSetupKeyPageSaysWhereTheKeyIs(t *testing.T) {
+	f := setupKeyFront(t, `{"provider":null}`, false)
+	f.Gate.CheckRequests, f.Gate.LocalKey = true, true
+	if w := call(f, "GET", "/admin/settings", "", nil); w.Code != http.StatusFound || !strings.HasSuffix(w.Header().Get("Location"), "&where=computer") {
+		t.Fatalf("laptop install: %d %q", w.Code, w.Header().Get("Location"))
+	}
+	if w := enterSetupKey(f, "wrong-"+testSetupKey, "192.0.2.9"); !strings.Contains(w.Header().Get("Location"), "where=computer") {
+		t.Fatalf("laptop install, wrong key: %q", w.Header().Get("Location"))
+	}
+	f.Gate.LocalKey = false
+	if w := call(f, "GET", "/admin/settings", "", nil); strings.Contains(w.Header().Get("Location"), "where=") {
+		t.Fatalf("a key from the environment: %q", w.Header().Get("Location"))
+	}
+	f.Gate.LocalKey, f.Gate.CheckRequests, f.Gate.Exposed = true, false, true
+	if w := call(f, "GET", "/admin/settings", "", nil); strings.Contains(w.Header().Get("Location"), "where=") {
+		t.Fatalf("reachable install: %q", w.Header().Get("Location"))
+	}
+}

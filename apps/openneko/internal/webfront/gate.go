@@ -72,6 +72,9 @@ type Gate struct {
 	// headers tell a local request.
 	PeerUnknown bool
 	SetupKey    string
+	// LocalKey is true when this install made SetupKey for itself in its
+	// local secret store, so `openneko setup-key` on this computer shows it.
+	LocalKey bool
 	// WrongKeyDelay is the wait before the answer to a wrong setup key.
 	WrongKeyDelay time.Duration
 

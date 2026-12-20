@@ -16,6 +16,7 @@ function SetupKeyBody() {
   const code = params.get("error");
   const error = code && Object.hasOwn(ERRORS, code) ? ERRORS[code] : null;
   const returnTo = params.get("returnTo") ?? "/";
+  const onThisComputer = params.get("where") === "computer";
   const [key, setKey] = useState("");
 
   return (
@@ -26,10 +27,17 @@ function SetupKeyBody() {
       <div className="entry-section-head">
         <p className="entry-section-kicker">First setup</p>
         <h2>Enter the setup key</h2>
-        <p>
-          Enter the setup key. On the computer that runs OpenNeko, the command <code>openneko setup-key</code> shows it.
-          On a cloud install, the key is in your secret store. Then turn on sign-in to finish setup.
-        </p>
+        {onThisComputer ? (
+          <p>
+            On the computer that runs OpenNeko, the command <code>openneko setup-key</code> shows the key. Then turn on
+            sign-in to finish setup.
+          </p>
+        ) : (
+          <p>
+            The place where you installed OpenNeko keeps the key. On a cloud install, it is in your secret store. Then
+            turn on sign-in to finish setup.
+          </p>
+        )}
       </div>
 
       {error ? (
@@ -47,7 +55,7 @@ function SetupKeyBody() {
         />
         <FieldInput
           label="Setup key"
-          hint="The place where you installed OpenNeko keeps it with its other secrets. The key stops working after the first administrator signs in."
+          hint="The key stops working after the first administrator signs in."
           type="password"
           name="key"
           value={key}

@@ -188,10 +188,12 @@ with exit code 0, so its supervisor starts it again.`,
 			if err != nil {
 				return err
 			}
+			localKey := false
 			if !reachable && !demo && setupKey == "" {
 				if setupKey, err = webfront.LocalSetupKey(config.Dir("")); err != nil {
 					return fmt.Errorf("make the setup key of this install: %w", err)
 				}
+				localKey = true
 			}
 			if note != "" {
 				fmt.Fprintln(cmd.ErrOrStderr(), note)
@@ -210,6 +212,7 @@ with exit code 0, so its supervisor starts it again.`,
 			}
 			secretsDir := config.Dir("")
 			gate := webGate(secretsDir, pool, reachable, demo, inContainer, setupKey)
+			gate.LocalKey = localKey
 			if shared == nil {
 				gate.ModeCheck = guard.Check
 			} else {

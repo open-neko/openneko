@@ -344,8 +344,18 @@ func (g *Gate) allowSetup(w http.ResponseWriter, r *http.Request, isAPI bool) bo
 	if r.URL.RawQuery != "" {
 		returnTo += "?" + r.URL.RawQuery
 	}
-	http.Redirect(w, r, SetupKeyPage+"?returnTo="+encodeURIComponent(returnTo), http.StatusFound)
+	page := SetupKeyPage + "?returnTo=" + encodeURIComponent(returnTo)
+	if g.keyOnThisComputer() {
+		page += "&where=computer"
+	}
+	http.Redirect(w, r, page, http.StatusFound)
 	return false
+}
+
+// keyOnThisComputer is true when the setup key is in the local secret store
+// of a loopback install, so the command on this computer shows it.
+func (g *Gate) keyOnThisComputer() bool {
+	return g.LocalKey && g.CheckRequests && !g.Exposed && !g.Shared
 }
 
 var forwardHeaders = []string{"Forwarded", "X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto", "X-Real-Ip",
@@ -508,11 +518,14 @@ func localReturnPath(raw string) string {
 	return cleaned
 }
 
-func setupKeyPageURL(code, returnTo string) string {
+func (g *Gate) setupKeyPageURL(code, returnTo string) string {
 	q := url.Values{}
 	q.Set("error", code)
 	if returnTo != "/" {
 		q.Set("returnTo", returnTo)
+	}
+	if g.keyOnThisComputer() {
+		q.Set("where", "computer")
 	}
 	return SetupKeyPage + "?" + q.Encode()
 }
@@ -520,7 +533,7 @@ func setupKeyPageURL(code, returnTo string) string {
 func (a *API) setupKeyEnter(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 4096)
 	if err := r.ParseForm(); err != nil {
-		http.Redirect(w, r, setupKeyPageURL(setupKeyWrongCode, "/"), http.StatusSeeOther)
+		http.Redirect(w, r, a.Gate.setupKeyPageURL(setupKeyWrongCode, "/"), http.StatusSeeOther)
 		return
 	}
 	returnTo := localReturnPath(r.PostForm.Get("returnTo"))
@@ -534,7 +547,7 @@ func (a *API) setupKeyEnter(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if g.SetupKey == "" {
-		http.Redirect(w, r, setupKeyPageURL(setupKeyMissingCode, returnTo), http.StatusSeeOther)
+		http.Redirect(w, r, a.Gate.setupKeyPageURL(setupKeyMissingCode, returnTo), http.StatusSeeOther)
 		return
 	}
 	peer := setupPeer(r)
@@ -543,7 +556,7 @@ func (a *API) setupKeyEnter(w http.ResponseWriter, r *http.Request) {
 			a.auditSetupKey(r, "setup_key.refused", map[string]any{"address": peer, "wrongKeys": tries})
 		}
 		g.setupFails.wait(r.Context(), g.WrongKeyDelay)
-		http.Redirect(w, r, setupKeyPageURL(setupKeyWrongCode, returnTo), http.StatusSeeOther)
+		http.Redirect(w, r, a.Gate.setupKeyPageURL(setupKeyWrongCode, returnTo), http.StatusSeeOther)
 		return
 	}
 	value, expires, err := g.setupCookieValue(r.Context())
