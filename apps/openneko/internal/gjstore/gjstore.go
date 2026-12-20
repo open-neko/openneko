@@ -176,6 +176,10 @@ type Applied struct {
 // old document is back in the store.
 var ErrReload = errors.New("DeepORG did not load the new configuration")
 
+// ErrPutBack is in the error of a change whose old document did not load
+// again after a failed reload.
+var ErrPutBack = errors.New("the old configuration could not be put back")
+
 func lockKey() int64 {
 	h := fnv.New64a()
 	h.Write([]byte("openneko:graphjin-config"))
@@ -246,7 +250,7 @@ func (s *Store) Apply(ctx context.Context, change Change) (Applied, error) {
 			werr = s.Reloaded(back, old, since)
 		}
 		if werr != nil {
-			return Applied{}, fmt.Errorf("%w: %v; the old configuration could not be put back: %v", ErrReload, err, werr)
+			return Applied{}, fmt.Errorf("%w: %v; %w: %v", ErrReload, err, ErrPutBack, werr)
 		}
 		return Applied{}, fmt.Errorf("%w: %v; the old configuration is back", ErrReload, err)
 	}

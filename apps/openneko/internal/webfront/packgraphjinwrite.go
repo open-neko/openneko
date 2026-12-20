@@ -251,7 +251,7 @@ func (a *API) writePackGraphjin(ctx context.Context, endpoint, orgID string, in 
 	applied, err := write(in)
 	if err != nil {
 		if later && errors.Is(err, gjstore.ErrReload) {
-			return nil, errors.New(refused)
+			return nil, a.packReloadRefusal(ctx, endpoint, orgID, err, refused)
 		}
 		return nil, err
 	}
@@ -268,9 +268,24 @@ func (a *API) writePackGraphjin(ctx context.Context, endpoint, orgID string, in 
 		return applied, nil
 	}
 	if applied.restore(context.WithoutCancel(ctx)) != nil {
-		return applied, err
+		return applied, a.packReloadRefusal(ctx, endpoint, orgID, gjstore.ErrPutBack, refused)
 	}
 	return nil, err
+}
+
+const (
+	packGraphjinDown    = "OpenNeko cannot reach DeepORG, so it could not save the new login. Try again in a few minutes."
+	packLoginNotPutBack = "OpenNeko could not save the new login and could not put the old settings back. Open the pack settings and save the login again."
+)
+
+func (a *API) packReloadRefusal(ctx context.Context, endpoint, orgID string, err error, refused string) error {
+	switch {
+	case !a.graphjinAnswers(context.WithoutCancel(ctx), orgID, endpoint):
+		return errors.New(packGraphjinDown)
+	case errors.Is(err, gjstore.ErrPutBack):
+		return errors.New(packLoginNotPutBack)
+	}
+	return errors.New(refused)
 }
 
 func (a *API) packGraphjinMutation(ctx context.Context, endpoint, orgID, query string, variables *jsObj) (any, []string, error) {

@@ -3,12 +3,15 @@ package webfront
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/open-neko/neko/apps/openneko/internal/gjstore/gjstoretest"
 )
@@ -88,5 +91,51 @@ func TestATableOfAnotherSourceFoundAfterTheNewLoginKeepsTheOldSettings(t *testin
 	}
 	if got := doc(); got != staleLoginDoc {
 		t.Fatalf("the old settings did not stay:\n%s", got)
+	}
+}
+
+func TestAFailedLoadOfANewLoginNamesWhatStays(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		loads func(calls int) error
+		down  bool
+		want  string
+	}{
+		{"the old settings load again", func(calls int) error {
+			if calls == 1 {
+				return errors.New("source shop_db did not connect")
+			}
+			return nil
+		}, false, newLoginRefused},
+		{"the old settings do not load again", func(int) error { return errors.New("source shop_db did not connect") }, false, packLoginNotPutBack},
+		{"DeepORG does not answer", func(int) error { return errors.New("timed out") }, true, packGraphjinDown},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			a := &API{SecretsDir: t.TempDir()}
+			if err := os.WriteFile(filepath.Join(a.SecretsDir, "secret-key"), []byte("stale-login-key\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			store := storeDocument(t, a, staleLoginDoc)
+			calls := 0
+			store.Reloaded = func(context.Context, string, time.Time) error {
+				calls++
+				return c.loads(calls)
+			}
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				raw, _ := io.ReadAll(r.Body)
+				if !c.down && strings.Contains(string(raw), "PackSourceAnswers") {
+					_, _ = w.Write([]byte(`{"data":{"gj_config":{"serv":{}}}}`))
+					return
+				}
+				_, _ = w.Write([]byte(`{"errors":[{"message":"Access denied for user 'shop'"}]}`))
+			}))
+			t.Cleanup(srv.Close)
+			ctx := context.Background()
+			write := func(in packGraphjinUpdate) (*appliedPackGraphjin, error) { return a.applyPackGraphjinConfig(ctx, in) }
+			_, err := a.writePackGraphjin(ctx, srv.URL+"/api/v1/graphql", "org", newLoginUpdate("new-secret"), true, write, newLoginRefused)
+			if err == nil || err.Error() != c.want {
+				t.Fatalf("got %v, want %q", err, c.want)
+			}
+		})
 	}
 }
