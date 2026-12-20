@@ -974,6 +974,16 @@ a.chat-bot-chip:hover {
   }
 }
 
+/* The day of the messages below it. It stays at the top while they scroll. */
+.chat-day-chip {
+  position: sticky;
+  top: 8px;
+  z-index: 2;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
 /* Reply and react on a chat message. */
 .work-bubble-row.is-bot-message {
   flex-direction: column;

@@ -136,7 +136,7 @@ export function BotMessageFoot({ actions }: { actions: BotMessageActions }) {
         <ReactButton reaction={actions.reaction} onReact={actions.onReact} />
       </div>
       {actions.reaction ? <ReactionChip emoji={actions.reaction} onRemove={() => actions.onReact(null)} /> : null}
-      {actions.completedAt ? <LocalDateTime value={actions.completedAt} className="work-bubble-time" /> : null}
+      {actions.completedAt ? <LocalDateTime value={actions.completedAt} className="work-bubble-time" timeOnly fallback="" /> : null}
     </div>
   );
 }

@@ -7,9 +7,11 @@ type LocalDateTimeProps = {
   fallback?: string;
   className?: string;
   relativeDay?: boolean;
+  timeOnly?: boolean;
 };
 
-function formatLocal(date: Date, relativeDay: boolean) {
+function formatLocal(date: Date, relativeDay: boolean, timeOnly: boolean) {
+  if (timeOnly) return new Intl.DateTimeFormat(undefined, { timeStyle: "short" }).format(date);
   const now = new Date();
   const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
   const day = date.toDateString();
@@ -25,16 +27,17 @@ export function LocalDateTime({
   fallback = "—",
   className,
   relativeDay = false,
+  timeOnly = false,
 }: LocalDateTimeProps) {
   const iso = value instanceof Date ? value.toISOString() : value;
   const [formatted, setFormatted] = useState<string | null>(null);
 
   useEffect(() => {
     const id = window.setTimeout(() => {
-      setFormatted(formatLocal(new Date(iso), relativeDay));
+      setFormatted(formatLocal(new Date(iso), relativeDay, timeOnly));
     }, 0);
     return () => window.clearTimeout(id);
-  }, [iso, relativeDay]);
+  }, [iso, relativeDay, timeOnly]);
 
   return (
     <time dateTime={iso} className={className}>

@@ -1262,6 +1262,11 @@ textarea.work-a2ui-input { resize: vertical; }
   font-variant-numeric: tabular-nums;
 }
 .work-bubble-time { margin-right: 4px; align-self: center; }
+.work-bubble-time.is-inside {
+  display: block;
+  margin: 4px 0 0;
+  text-align: right;
+}
 .work-status-elapsed { margin-left: auto; flex-shrink: 0; white-space: nowrap; }
 
 /* A finished run's working trail, folded above the answer. */

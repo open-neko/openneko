@@ -265,7 +265,7 @@ export function MessageBubble({
     );
   }
 
-  const showActions = onCopy || onRetry || onEdit || onReply || message.createdAt;
+  const showActions = onCopy || onRetry || onEdit || onReply;
   return (
     <div className={latest ? "work-bubble-row is-user has-actions is-latest" : "work-bubble-row is-user has-actions"}>
       <div className="work-bubble is-user">
@@ -287,11 +287,11 @@ export function MessageBubble({
         ) : (
           <UserCopy content={display} />
         )}
+        {message.createdAt ? <LocalDateTime value={message.createdAt} className="work-bubble-time is-inside" timeOnly fallback="" /> : null}
       </div>
       {message.botReactions?.length ? <BotReactionChips reactions={message.botReactions} /> : null}
       {showActions ? (
         <div className="work-bubble-actions">
-          {message.createdAt ? <LocalDateTime value={message.createdAt} className="work-bubble-time" /> : null}
           {onReply ? <ReplyButton onReply={onReply} /> : null}
           {onCopy ? <CopyButton onCopy={onCopy} /> : null}
           {onEdit ? (

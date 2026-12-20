@@ -54,6 +54,7 @@ import {
 import { useWorkShell } from "../work-shell-context";
 import { joinMessageWithAttachments, uploadFiles } from "./work-attachments";
 import { WorkComposer, useWorkMentions } from "./work-composer";
+import { DayChip, sameLocalDay } from "./work-day-chip";
 import { EmptyAsk, MessageBubble, PendingMemoryPanel } from "./work-messages";
 import { OfflineFailedElsewhere, OfflineLossNotice, WorkFailureNotice } from "./work-notices";
 import {
@@ -1693,6 +1694,7 @@ export default function WorkScreen() {
         ) : null}
         {bundle?.messages.length ? (
           bundle.messages.flatMap((message, index, arr) => {
+            const rows = (() => {
             if (message.role === "assistant" && message.runId) {
               // Assistant turns are reconstructed chronologically from the
               // run event stream (text segments interleaved with tool calls
@@ -1877,6 +1879,10 @@ export default function WorkScreen() {
                   ]
                 : []),
             ];
+          })();
+            const previous = index > 0 ? arr[index - 1] : null;
+            if (!message.createdAt || (previous?.createdAt && sameLocalDay(previous.createdAt, message.createdAt))) return rows;
+            return [<DayChip key={`day-${message.id}`} value={message.createdAt} />, ...(Array.isArray(rows) ? rows : [rows])];
           })
         ) : null}
 
