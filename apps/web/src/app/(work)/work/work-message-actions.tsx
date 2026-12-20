@@ -130,13 +130,13 @@ function ReactButton({ reaction, onReact }: { reaction: string | null; onReact: 
 export function BotMessageFoot({ actions }: { actions: BotMessageActions }) {
   return (
     <div className={actions.latest ? "chat-message-foot is-latest" : "chat-message-foot"}>
+      {actions.completedAt ? <LocalDateTime value={actions.completedAt} className="work-bubble-time" timeOnly fallback="" /> : null}
       <div className="work-bubble-actions chat-message-bar">
         {actions.onCopy ? <CopyButton onCopy={actions.onCopy} /> : null}
         <ReplyButton onReply={actions.onReply} />
         <ReactButton reaction={actions.reaction} onReact={actions.onReact} />
       </div>
       {actions.reaction ? <ReactionChip emoji={actions.reaction} onRemove={() => actions.onReact(null)} /> : null}
-      {actions.completedAt ? <LocalDateTime value={actions.completedAt} className="work-bubble-time" timeOnly fallback="" /> : null}
     </div>
   );
 }
