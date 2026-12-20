@@ -1737,6 +1737,7 @@ export default function WorkScreen() {
                       canAct
                         ? {
                             reaction: message.reaction ?? null,
+                            completedAt: isPending ? null : run?.finishedAt ?? message.createdAt ?? null,
                             onReply: () => startReply(message, author?.name ?? threadBot?.name ?? assistantName),
                             onReact: (reaction) => void react(activeThreadId!, message.id, message.reaction ?? null, reaction),
                           }
