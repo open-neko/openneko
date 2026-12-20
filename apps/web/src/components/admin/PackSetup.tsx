@@ -15,7 +15,7 @@ import { newRequestId } from "@/lib/request-id";
 import PackServiceAccess from "@/components/admin/PackServiceAccess";
 import { choiceLabel, fieldLabel, permissionLines, readableWords } from "@/lib/pack-permissions";
 import { PackFailure, failureSentence } from "@/lib/pack-failure";
-import { packHeader } from "@/lib/pack-status";
+import { packHeader, packVersion } from "@/lib/pack-status";
 
 type Value = string | number | boolean;
 export type PackOperation = "install" | "configure" | "upgrade";
@@ -236,6 +236,7 @@ export default function PackSetup({ packId, variant = "settings", onChanged, onD
   }
 
   const header = packHeader(status, review?.result.sourceUnreachable);
+  const shown = packVersion(status, detail?.manifest.metadata.version ?? "");
   const errorBlock = <>
     {error ? <p ref={errorText} tabIndex={-1} role="alert" className="break-words text-ui-body-sm text-danger">{error}</p> : null}
     {error && errorDetail ? <Disclosure title="Error details"><p className="break-words text-ui-body-sm">{errorDetail}</p></Disclosure> : null}
@@ -252,7 +253,8 @@ export default function PackSetup({ packId, variant = "settings", onChanged, onD
 
   return <Card as="section" className="grid gap-4" aria-label={chat ? `${detail.manifest.metadata.name} setup` : undefined} aria-busy={busy !== null}>
     <div className="flex flex-wrap items-start justify-between gap-3">
-      <div><h2>{detail.manifest.metadata.name}</h2><p className="text-ui-body-sm text-text2">Version {detail.manifest.metadata.version} · Published by {detail.manifest.metadata.publisher}</p>
+      <div><h2>{detail.manifest.metadata.name}</h2><p className="text-ui-body-sm text-text2">Version {shown.version} · Published by {detail.manifest.metadata.publisher}</p>
+        {shown.update ? <p className="text-ui-caption text-text2">{shown.update}</p> : null}
         {status?.status === "installed" && status.installedAt ? <p className="text-ui-caption text-text2">Installed <LocalDateTime value={status.installedAt} /></p> : null}</div>
       <Badge variant={header.tone}>{header.badge}</Badge>
     </div>
