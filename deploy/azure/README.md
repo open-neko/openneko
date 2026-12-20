@@ -105,17 +105,15 @@ az deployment group create --resource-group openneko --template-file main.bicep
 
 ## After the install
 
-Until sign-in is on, OpenNeko lets in only a person who has the setup key.
+Until sign-in is on, the first person who opens OpenNeko is its
+administrator. Open it and turn on sign-in before you share the address.
 
-1. Run the command of the `setupKeyCommand` output. It prints the setup key
-   from the key vault. You can also read the `setup-key` secret in the
-   Azure portal.
-2. Open the `url` output. Enter the setup key.
-3. Turn on email-link sign-in. Give the sender address, the key of your
+1. Open the `url` output.
+2. Turn on email-link sign-in. Give the sender address, the key of your
    email service (Resend, Postmark or SendGrid) and your own email address.
-4. Open the sign-in link that OpenNeko emails you. From now on, the setup
-   key gives no access.
-5. Finish the setup: connect your data and add the model provider key.
+3. Open the sign-in link that OpenNeko emails you. From now on, only people
+   who sign in can open OpenNeko.
+4. Finish the setup: connect your data and add the model provider key.
 
 For your own domain:
 

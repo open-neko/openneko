@@ -390,15 +390,6 @@ Resources:
         PasswordLength: 48
         ExcludePunctuation: true
 
-  SetupKey:
-    Type: AWS::SecretsManager::Secret
-    Properties:
-      Name: !Sub "${NamePrefix}/setup-key"
-      Description: OpenNeko setup key. It opens the first setup until sign-in is on.
-      GenerateSecretString:
-        PasswordLength: 48
-        ExcludePunctuation: true
-
   RunnerSecret:
     Type: AWS::SecretsManager::Secret
     Properties:
@@ -561,7 +552,6 @@ Resources:
                   - !Ref DatabaseSecret
                   - !Ref SecretKey
                   - !Ref TickToken
-                  - !Ref SetupKey
                   - !Ref RunnerSecret
                   - !Ref DataSecret
 
@@ -769,8 +759,6 @@ Resources:
               ValueFrom: !Ref SecretKey
             - Name: OPENNEKO_JOBS_WAKE_TOKEN
               ValueFrom: !Ref TickToken
-            - Name: OPENNEKO_SETUP_KEY
-              ValueFrom: !Ref SetupKey
             - Name: OPENNEKO_RUNNER_SECRET
               ValueFrom: !Ref RunnerSecret
             - Name: OPENNEKO_DATA_SECRET
@@ -1146,11 +1134,8 @@ Resources:
 
 Outputs:
   Url:
-    Description: The address of OpenNeko. Open it and enter the setup key to start the first setup.
+    Description: The address of OpenNeko. Open it to start the first setup.
     Value: !Sub "https://${DomainName}"
-  SetupKeyCommand:
-    Description: The command that prints the setup key. Only the first setup needs it; it stops working when sign-in is on.
-    Value: !Sub "aws secretsmanager get-secret-value --secret-id ${SetupKey} --query SecretString --output text --region ${AWS::Region}"
   LoadBalancerDnsName:
     Description: Point the domain at this name (a CNAME or an alias record) when you gave no hosted zone.
     Value: !GetAtt LoadBalancer.DNSName

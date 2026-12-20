@@ -240,23 +240,17 @@ resource "random_password" "tick_token" {
   special = false
 }
 
-resource "random_password" "setup_key" {
-  length  = 48
-  special = false
-}
-
 resource "random_password" "runner_secret" {
   length  = 48
   special = false
 }
 
 locals {
-  secret_names = ["db-password", "secret-key", "tick-token", "setup-key", "runner-secret", "bucket-key-id", "bucket-key-secret"]
+  secret_names = ["db-password", "secret-key", "tick-token", "runner-secret", "bucket-key-id", "bucket-key-secret"]
   secret_values = {
     "db-password"       = random_password.db.result
     "secret-key"        = random_password.secret_key.result
     "tick-token"        = random_password.tick_token.result
-    "setup-key"         = random_password.setup_key.result
     "runner-secret"     = random_password.runner_secret.result
     "bucket-key-id"     = google_storage_hmac_key.bucket.access_id
     "bucket-key-secret" = google_storage_hmac_key.bucket.secret
@@ -265,7 +259,6 @@ locals {
     "db-password"       = ["web", "setup"]
     "secret-key"        = ["web", "setup"]
     "tick-token"        = ["web"]
-    "setup-key"         = ["web"]
     "runner-secret"     = ["web", "runner"]
     "bucket-key-id"     = ["web", "setup"]
     "bucket-key-secret" = ["web", "setup"]

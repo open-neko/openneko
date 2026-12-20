@@ -199,11 +199,11 @@ const roleRules = {
   web: { must: [...webList], never: [] },
   runner: {
     must: ["OPENNEKO_RUNNER_SECRET", "OPENNEKO_AGENT_RUNS_DIR"],
-    never: ["NEKO_PG_PASSWORD", "NEKO_PG_HOST", "OPENNEKO_SECRET_KEY", "OPENNEKO_DATA_SECRET", "OPENNEKO_JOBS_WAKE_TOKEN", "OPENNEKO_SETUP_KEY", "OPENNEKO_STATE_BUCKET_SECRET", "OPENNEKO_FILES_BUCKET_SECRET"],
+    never: ["NEKO_PG_PASSWORD", "NEKO_PG_HOST", "OPENNEKO_SECRET_KEY", "OPENNEKO_DATA_SECRET", "OPENNEKO_JOBS_WAKE_TOKEN", "OPENNEKO_STATE_BUCKET_SECRET", "OPENNEKO_FILES_BUCKET_SECRET"],
   },
   serve: {
     must: ["OPENNEKO_SERVE_CREDENTIALS", "OPENNEKO_SERVE_ADDR", "OPENNEKO_GRAPHJIN_CONFIG", "OPENNEKO_GRAPHJIN_ADDR", "OPENNEKO_FILES_BUCKET"],
-    never: ["NEKO_PG_PASSWORD", "OPENNEKO_SECRET_KEY", "OPENNEKO_JOBS_WAKE_TOKEN", "OPENNEKO_SETUP_KEY", "OPENNEKO_RUNNER_SECRET"],
+    never: ["NEKO_PG_PASSWORD", "OPENNEKO_SECRET_KEY", "OPENNEKO_JOBS_WAKE_TOKEN", "OPENNEKO_RUNNER_SECRET"],
   },
 };
 
@@ -240,20 +240,3 @@ test("mainTemplate.json is the build of main.bicep", { skip: !bicepWorks && "no 
     rmSync(dir, { recursive: true, force: true });
   }
 });
-
-const setupKeySteps = {
-  gcp: { readme: read("gcp", "cloud-run", "README.md"), output: read("gcp", "cloud-run", "outputs.tf"), command: "setup_key_command" },
-  aws: { readme: read("aws", "README.md"), output: read("aws", "openneko.yaml"), command: "SetupKeyCommand" },
-  azure: { readme: read("azure", "README.md"), output: read("azure", "main.bicep"), command: "setupKeyCommand" },
-};
-
-for (const [platform, { readme, output, command }] of Object.entries(setupKeySteps)) {
-  test(`the ${platform} template makes a setup key and says where to read it`, () => {
-    assert.match(output, new RegExp(`\\b${command}\\b`), "no output prints the setup key");
-    const after = readme.split(/^## After the install$/m)[1]?.split(/^## /m)[0] ?? "";
-    assert.match(after, new RegExp(command), "the steps do not name the setup key output");
-    assert.match(after, /Enter the setup key/);
-    assert.match(after, /sign-in/);
-    assert.doesNotMatch(after, /Create the administrator/);
-  });
-}
