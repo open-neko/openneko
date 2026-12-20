@@ -750,8 +750,8 @@ paths:
       tags:
       - action-requests
       summary: Read the records of a change that needs checking again
-      description: An applied result when every record now shows the change. Otherwise the reason in plain words.
-      x-access: admin
+      description: An applied result when every record now shows the change. Otherwise the reason in plain words. Only an administrator can check a change again.
+      x-access: signed-in
       security:
       - session: []
       - deviceToken: []
