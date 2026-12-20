@@ -2185,7 +2185,8 @@ func (a *API) prepareChangeset(ctx context.Context, req *actionRequestRecord, pa
 	}
 	op, ok := def.Adapter.Operations[payload.operation]
 	if !ok {
-		return fmt.Errorf("%s operation %s is not allowed for %s", pack.name, payload.operation, req.Kind)
+		return fmt.Errorf("%s has no operation %s here. Use one of these operations: %s.", pack.name, payload.operation,
+			strings.Join(slices.Sorted(maps.Keys(def.Adapter.Operations)), ", "))
 	}
 	packID := pack.id
 	control, err := a.packDomainControl(ctx, req.OrgID, packID, pack.name, def.Domain)

@@ -25,6 +25,13 @@ to change. Once the store code, SKU, and before value are known, call
 where the operator reviews it. Do not inspect OpenNeko program files to infer
 the payload shape.
 
+To set or remove a special price, use `product_update` with the
+`special_price` entry in `custom_attributes`. To remove it, send the entry
+with an empty value; the store then sells at the price again.
+
+Send each proposal once. When a call answers with an error, read the error,
+correct the payload it names, and send that one proposal again.
+
 Show the before image, requested diff, approval requirement, limits, row count,
 and whether the operation is reversible. Unknown attributes and price, tax,
 visibility, status, website assignment, or destructive changes escalate to

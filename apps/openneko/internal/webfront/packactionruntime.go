@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -386,6 +387,16 @@ func (a *API) createActionRequestInGo(ctx context.Context, in *jsObj) (*jsObj, e
 	if defErr == nil {
 		if err := guardPackParams(kind, payloadObj.vals["query"], payloadObj.vals["path"]); err != nil {
 			return nil, err
+		}
+	}
+
+	if status == "pending_approval" && workRunID != nil && *workRunID != "" {
+		waiting, err := a.proposalWaitsInThread(ctx, orgID, kind, *workRunID, payloadObj)
+		if err != nil {
+			return nil, err
+		}
+		if waiting {
+			return nil, errors.New("The same change already waits for approval in this conversation. Tell the user that it waits for their decision, and end the turn.")
 		}
 	}
 
@@ -1146,4 +1157,49 @@ func (a *API) setActionRequestPayload(ctx context.Context, req *actionRequestRec
 	}
 	req.Payload = payload
 	return nil
+}
+
+var proposalServerKeys = []string{"idempotency_key", "changeset_id", "preview", "inverse_of", "operation"}
+
+// proposalWaitsInThread reports whether a proposal of the same kind with the
+// same content already waits for approval in the thread of the run.
+func (a *API) proposalWaitsInThread(ctx context.Context, orgID, kind, runID string, payload *jsObj) (bool, error) {
+	rows, err := a.DB.Query(ctx, `
+		select r.payload::text from action_request r join work_run w on w.id = r.work_run_id
+		 where r.org_id = $1 and r.kind = $2 and r.status = 'pending_approval'
+		   and w.thread_id = (select thread_id from work_run where id::text = $3)`, orgID, kind, runID)
+	if err != nil {
+		return false, err
+	}
+	stored, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return false, err
+	}
+	for _, raw := range stored {
+		parsed, err := jsParse([]byte(raw))
+		if err != nil {
+			continue
+		}
+		if sameProposal(asJSObj(parsed), payload) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func sameProposal(stored, given *jsObj) bool {
+	if stored == nil || given == nil {
+		return false
+	}
+	for _, k := range given.ordered() {
+		if k != "idempotency_key" && !jsCanonicalEqual(stored.vals[k], given.vals[k]) {
+			return false
+		}
+	}
+	for _, k := range stored.ordered() {
+		if _, ok := given.vals[k]; !ok && !slices.Contains(proposalServerKeys, k) {
+			return false
+		}
+	}
+	return true
 }

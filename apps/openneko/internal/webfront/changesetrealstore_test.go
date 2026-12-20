@@ -221,3 +221,35 @@ func TestSpecialPriceDeleteNamesThePartAndNeedsABody(t *testing.T) {
 		t.Fatalf("card: %q %q", facts.Headline, facts.Lines)
 	}
 }
+
+func TestTheSameProposalWaitsOnceInAThread(t *testing.T) {
+	a, _, _, text, _ := realStoreRig(t)
+	thread := text(`insert into work_thread (org_id, title, channel) values ('org', 'price', 'web') returning id::text`)
+	other := text(`insert into work_thread (org_id, title, channel) values ('org', 'other', 'web') returning id::text`)
+	run := func(thread string) string {
+		return text(`insert into work_run (org_id, thread_id, backend, actor_user_id, actor_role) values ('org', $1::uuid, 'ax', 'member', 'member') returning id::text`, thread)
+	}
+	first, second, elsewhere := run(thread), run(thread), run(other)
+	propose := func(runID, key, operation string) error {
+		in, _ := jsParse([]byte(`{"orgId":"org","scope":"external","kind":"magento.manage_catalog","status":"pending_approval","summary":"test","workRunId":"` + runID +
+			`","payload":{"operation":"` + operation + `","scope":{"store":"default"},"idempotency_key":"` + key +
+			`","rows":[{"entity_ref":"MARINA-CRN2001","path":{"sku":"MARINA-CRN2001"},"body":{"product":{"sku":"MARINA-CRN2001","custom_attributes":[{"attribute_code":"special_price","value":"7000"}]}}}]}}`))
+		_, err := a.createActionRequestInGo(context.Background(), in.(*jsObj))
+		return err
+	}
+	if err := propose(first, "test-key-12345", "test"); err == nil || !strings.HasPrefix(err.Error(), "Magento has no operation test here. Use one of these operations: base_prices_set, category_create,") {
+		t.Fatalf("an unknown operation: %v", err)
+	}
+	if err := propose(first, "special-7000-a", "product_update"); err != nil {
+		t.Fatal(err)
+	}
+	if err := propose(second, "special-7000-b", "product_update"); err == nil || err.Error() != "The same change already waits for approval in this conversation. Tell the user that it waits for their decision, and end the turn." {
+		t.Fatalf("the same change again: %v", err)
+	}
+	if got := text(`select count(*) from action_request where org_id = 'org' and status = 'pending_approval'`); got != "1" {
+		t.Fatalf("waiting proposals: %s", got)
+	}
+	if err := propose(elsewhere, "special-7000-c", "product_update"); err != nil {
+		t.Fatalf("the same change in another conversation: %v", err)
+	}
+}
