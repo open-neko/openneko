@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"strconv"
 	"syscall"
 	"time"
 )
@@ -64,9 +65,20 @@ func guardedContextClient(refuse func(context.Context, net.IP) error) *http.Clie
 			return refuse(ctx, ip)
 		},
 	}
+	dial := func(ctx context.Context, network, address string) (net.Conn, error) {
+		if host, port, err := net.SplitHostPort(address); err == nil {
+			if ip := net.ParseIP(host); ip != nil && ip.IsUnspecified() {
+				if err := refuse(ctx, ip); err != nil {
+					n, _ := strconv.Atoi(port)
+					return nil, &net.OpError{Op: "dial", Net: network, Addr: &net.TCPAddr{IP: ip, Port: n}, Err: err}
+				}
+			}
+		}
+		return dialer.DialContext(ctx, network, address)
+	}
 	return &http.Client{
 		Transport: &http.Transport{
-			DialContext:         dialer.DialContext,
+			DialContext:         dial,
 			TLSHandshakeTimeout: 10 * time.Second,
 			ForceAttemptHTTP2:   true,
 			DisableKeepAlives:   true,
