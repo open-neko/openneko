@@ -1,6 +1,7 @@
 package webfront
 
 import (
+	"net/http"
 	"slices"
 	"testing"
 )
@@ -88,5 +89,16 @@ func TestACheckThatLosesARaceChangesNothing(t *testing.T) {
 	}
 	if got := r.text(`select c.status || '|' || string_agg(r.status, ',') from action_changeset c join action_changeset_row r on r.changeset_id = c.id where c.id = $1::uuid group by c.status`, r.changes); got != "approved|draft" {
 		t.Fatalf("after the lost race: %s", got)
+	}
+}
+
+func TestACheckThatCannotReadTheStoreAnswersAPlainSentence(t *testing.T) {
+	r := removeRealSpecialPrice(t, true)
+	r.shop.mu.Lock()
+	r.shop.onGet = func() { panic(http.ErrAbortHandler) }
+	r.shop.mu.Unlock()
+	w := call(r.f, "POST", "/api/v1/action-requests/"+r.request+"/recheck", "", sessionCookie("admin"))
+	if w.Code != 502 || w.Body.String() != `{"error":"OpenNeko could not check this change now. Try again in a few minutes."}` {
+		t.Fatalf("a check that cannot read the store: %d %s", w.Code, w.Body.String())
 	}
 }
