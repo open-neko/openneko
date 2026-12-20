@@ -45,6 +45,9 @@ func realStoreMerge(stored, sent any) any {
 			n, _ := strconv.ParseFloat(fmt.Sprint(value), 64)
 			value = fmt.Sprintf("%.6f", n)
 		}
+		if text, ok := value.(string); ok && strings.HasSuffix(fmt.Sprint(code), "_date") && len(text) == len("2006-01-02") {
+			value = text + " 00:00:00"
+		}
 		out = append(out, map[string]any{"attribute_code": code, "value": value})
 		if code == "special_price" && !slices.ContainsFunc(out, func(o any) bool { return o.(map[string]any)["attribute_code"] == "special_from_date" }) {
 			out = append(out, map[string]any{"attribute_code": "special_from_date", "value": "2026-12-20 00:00:00"})
@@ -98,28 +101,63 @@ func TestSpecialPriceThatTheStoreReadsBackAsTextIsApplied(t *testing.T) {
 	}
 }
 
-func TestSameValueReadsOnlyFieldsWithAUnitAsNumbers(t *testing.T) {
+func TestSameValueReadsOnlyFieldsWithAUnitAsNumbersOrDates(t *testing.T) {
 	for _, c := range []struct {
-		a, b    any
-		numeric bool
-		want    bool
+		a, b any
+		kind string
+		want bool
 	}{
-		{"7000.000000", "7000", true, true},
-		{"7000.000000", 7000.0, true, true},
-		{"7000.50", "7000.5", true, true},
-		{"7000.0000000000000001", "7000", true, false},
-		{"7000.01", "7000", true, false},
-		{"7000.50", "7000.5", false, false},
-		{"1.10", "1.1", false, false},
-		{"00123", "123", false, false},
-		{"2", 2.0, false, true},
-		{"SKU-1.10", "SKU-1.10", false, true},
-		{"2026-12-20", "2026-12-20 00:00:00", false, false},
-		{nil, "", false, false},
+		{"7000.000000", "7000", "number", true},
+		{"7000.000000", 7000.0, "number", true},
+		{"7000.50", "7000.5", "number", true},
+		{"7000.0000000000000001", "7000", "number", false},
+		{"7000.01", "7000", "number", false},
+		{"7000.50", "7000.5", "", false},
+		{"1.10", "1.1", "", false},
+		{"00123", "123", "", false},
+		{"2", 2.0, "", true},
+		{"SKU-1.10", "SKU-1.10", "", true},
+		{"2026-12-20", "2026-12-20 00:00:00", "", false},
+		{"2027-01-20 00:00:00", "2027-01-20", "date", true},
+		{"2027-01-20 18:30:00", "2027-01-20", "date", true},
+		{"2027-01-21 00:00:00", "2027-01-20", "date", false},
+		{"2027-01-20 00:00:00", "2027-01-20 00:00:00", "date", true},
+		{"2027-01-20T00:00:00Z", "2027-01-20 00:00:00", "date", true},
+		{"2027-01-20 00:00:00", "2027-01-20 09:00:00", "date", false},
+		{"2027-01-20", "2027-01-20T04:00:00+04:00", "date", true},
+		{"soon", "2027-01-20", "date", false},
+		{nil, "", "", false},
 	} {
-		if got := sameValue(c.a, c.b, c.numeric); got != c.want {
-			t.Errorf("sameValue(%v, %v, %v) = %v", c.a, c.b, c.numeric, got)
+		if got := sameValue(c.a, c.b, c.kind); got != c.want {
+			t.Errorf("sameValue(%v, %v, %q) = %v", c.a, c.b, c.kind, got)
 		}
+	}
+}
+
+func specialEndDate(key, date string) string {
+	return `{"operation":"product_update","scope":{"store":"default"},"idempotency_key":"` + key + `","rows":[{"entity_ref":"MARINA-CRN2001","path":{"sku":"MARINA-CRN2001"},"body":{"product":{"sku":"MARINA-CRN2001","custom_attributes":[{"value":"` + date + `","attribute_code":"special_to_date"}]}}}]}`
+}
+
+func TestSpecialPriceEndDateThatTheStoreReadsBackWithATimeIsApplied(t *testing.T) {
+	a, shop, create, text, approve := realStoreRig(t)
+	setRealSpecialPrice(t, a, create, text, approve)
+	reqID, err := create("magento.manage_catalog", specialEndDate("special-end-20270120", "2027-01-20"))
+	if err != nil {
+		t.Fatalf("an end date: %v", err)
+	}
+	if got := realStoreFacts(t, a, text, reqID).Lines; len(got) != 1 || !strings.HasSuffix(got[0], " to 20 January 2027.") {
+		t.Fatalf("card: %q", got)
+	}
+	approve(reqID)
+	if err := a.ActionExecute(context.Background(), "org", reqID); err != nil {
+		t.Fatalf("run: %v", err)
+	}
+	if got := realStoreAttribute(shop, "special_to_date"); got != "2027-01-20 00:00:00" {
+		t.Fatalf("the store holds %v", got)
+	}
+	changeset := text(`select payload->>'changeset_id' from action_request where id = $1::uuid`, reqID)
+	if got := text(`select c.status || '|' || r.status || '|' || coalesce(r.error, '') from action_changeset c join action_changeset_row r on r.changeset_id = c.id where c.id = $1::uuid`, changeset); got != "applied|applied|" {
+		t.Fatalf("change after the check: %s", got)
 	}
 }
 

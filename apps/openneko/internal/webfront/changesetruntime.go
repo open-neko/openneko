@@ -1318,10 +1318,10 @@ func changesetConfirmed(op *changesetOperation, reconciled *jsObj, expected any)
 	if list, ok := expected.([]any); ok && op.Lookup != nil {
 		wanted = list
 	}
-	keyed, numeric := changesetKeyedLists(op), changesetNumberFields(op)
+	keyed, kinds := changesetKeyedLists(op), changesetCompareKinds(op)
 	for _, want := range wanted {
 		for i := range rules {
-			if rules[i].Contains && !keyed.contains(reconciled, want, numeric) || !rules[i].Contains && !rules[i].holds(reconciled, want) {
+			if rules[i].Contains && !keyed.contains(reconciled, want, kinds) || !rules[i].Contains && !rules[i].holds(reconciled, want) {
 				return false
 			}
 		}
@@ -1473,6 +1473,22 @@ func (k opKeyedList) label(code string) string {
 		return label
 	}
 	return plainWords(code)
+}
+
+// kind is the way the field of an item compares: as a number for a listed
+// code, and as a date for a code whose unit is a date.
+func (k opKeyedList) kind(code string, kinds map[string]string) func(string) string {
+	return func(key string) string {
+		switch {
+		case key != k.field:
+			return ""
+		case slices.Contains(k.list.Codes, code):
+			return "number"
+		case kinds[code] == "date":
+			return "date"
+		}
+		return ""
+	}
 }
 
 func (k opKeyedList) find(items []any, code string) any {
@@ -1734,23 +1750,27 @@ func emptyBody(v any) bool {
 	return v == nil || o != nil && len(o.vals) == 0
 }
 
-// changesetNumberFields is the fields of an operation that declare a unit:
-// money, percent, or count.
-func changesetNumberFields(op *changesetOperation) map[string]bool {
-	out := map[string]bool{}
+// changesetCompareKinds is the way each field with a unit compares: as a
+// number for money, percent, or count, and as a date for a date.
+func changesetCompareKinds(op *changesetOperation) map[string]string {
+	out := map[string]string{}
 	for field, u := range op.Units {
-		if slices.Contains([]string{"money", "percent", "count"}, u.Unit) || u.UnitBy != nil {
-			out[field] = true
+		switch {
+		case u.Unit == "date":
+			out[field] = "date"
+		case slices.Contains([]string{"money", "percent", "count"}, u.Unit) || u.UnitBy != nil:
+			out[field] = "number"
 		}
 	}
 	return out
 }
 
 // sameValue reports whether a value that the store reads back holds the
-// expected value. A field with a unit compares as an exact decimal, so 7000
-// matches the 7000.000000 that a store reads back. Another field compares as
-// text.
-func sameValue(actual, expected any, numeric bool) bool {
+// expected value. A number compares as an exact decimal, so 7000 matches the
+// 7000.000000 that a store reads back. A date compares by calendar day when
+// the expected value has no time, and else by instant. Another field
+// compares as text.
+func sameValue(actual, expected any, kind string) bool {
 	scalar := func(v any) bool {
 		switch v.(type) {
 		case string, float64, bool:
@@ -1762,19 +1782,50 @@ func sameValue(actual, expected any, numeric bool) bool {
 		return false
 	}
 	a, b := strings.TrimSpace(jsTemplate(actual)), strings.TrimSpace(jsTemplate(expected))
-	if !numeric {
-		return a == b
+	switch kind {
+	case "date":
+		return sameDate(a, b)
+	case "number":
+		if !plainDecimal.MatchString(a) || !plainDecimal.MatchString(b) {
+			return false
+		}
+		x, okX := new(big.Rat).SetString(a)
+		y, okY := new(big.Rat).SetString(b)
+		return okX && okY && x.Cmp(y) == 0
 	}
-	if !plainDecimal.MatchString(a) || !plainDecimal.MatchString(b) {
-		return false
+	return a == b
+}
+
+var dateLayouts = []string{time.RFC3339Nano, "2006-01-02T15:04:05", "2006-01-02 15:04:05Z07:00", "2006-01-02 15:04:05", "2006-01-02T15:04", "2006-01-02 15:04"}
+
+// parseDate reads a date with an optional time. hasTime is false for a
+// plain date.
+func parseDate(text string) (t time.Time, hasTime, ok bool) {
+	if d, err := time.Parse(time.DateOnly, text); err == nil {
+		return d, false, true
 	}
-	x, okX := new(big.Rat).SetString(a)
-	y, okY := new(big.Rat).SetString(b)
-	return okX && okY && x.Cmp(y) == 0
+	for _, layout := range dateLayouts {
+		if d, err := time.Parse(layout, text); err == nil {
+			return d, true, true
+		}
+	}
+	return time.Time{}, false, false
+}
+
+func sameDate(actual, expected string) bool {
+	want, wantTime, okWant := parseDate(expected)
+	got, _, okGot := parseDate(actual)
+	if !okWant || !okGot {
+		return actual == expected
+	}
+	if !wantTime {
+		return got.Format(time.DateOnly) == want.Format(time.DateOnly)
+	}
+	return got.Equal(want)
 }
 
 // valueContains is jsDeepContains that compares each scalar with sameValue.
-func valueContains(actual, expected any, key string, numeric func(string) bool) bool {
+func valueContains(actual, expected any, key string, kind func(string) string) bool {
 	if list, ok := expected.([]any); ok {
 		got, isList := actual.([]any)
 		if !isList {
@@ -1785,7 +1836,7 @@ func valueContains(actual, expected any, key string, numeric func(string) bool) 
 			if i < len(got) {
 				item = got[i]
 			}
-			if !valueContains(item, v, key, numeric) {
+			if !valueContains(item, v, key, kind) {
 				return false
 			}
 		}
@@ -1796,20 +1847,20 @@ func valueContains(actual, expected any, key string, numeric func(string) bool) 
 			return false
 		}
 		for _, k := range obj.ordered() {
-			if !valueContains(jsLookup(actual, k), obj.vals[k], k, numeric) {
+			if !valueContains(jsLookup(actual, k), obj.vals[k], k, kind) {
 				return false
 			}
 		}
 		return true
 	}
-	return jsDeepContains(actual, expected) || sameValue(actual, expected, numeric(key))
+	return jsDeepContains(actual, expected) || sameValue(actual, expected, kind(key))
 }
 
 // contains is valueContains that pairs the items of a keyed list by their
 // key, and reads a cleared item as one that the record no longer holds. An
 // item that the store holds and the change does not name never fails it.
-func (k keyedLists) contains(actual, expected any, numeric map[string]bool) bool {
-	top := func(key string) bool { return numeric[key] }
+func (k keyedLists) contains(actual, expected any, kinds map[string]string) bool {
+	top := func(key string) string { return kinds[key] }
 	obj := asJSObj(expected)
 	if obj == nil || len(k) == 0 {
 		return valueContains(actual, expected, "", top)
@@ -1837,8 +1888,7 @@ func (k keyedLists) contains(actual, expected any, numeric map[string]bool) bool
 				}
 				continue
 			}
-			itemNumber := func(key string) bool { return key == l.field && slices.Contains(l.list.Codes, code) }
-			if match == nil || !valueContains(match, item, "", itemNumber) {
+			if match == nil || !valueContains(match, item, "", l.kind(code, kinds)) {
 				return false
 			}
 		}
@@ -2716,7 +2766,7 @@ func (a *API) prepareChangesetUndo(ctx context.Context, req *actionRequestRecord
 		if row.reconciled == nil {
 			expected = changesetExpectedAfterImage(current, row.after)
 		}
-		if len(image.vals) > 0 && !changesetKeyedLists(current).contains(image, expected, changesetNumberFields(current)) {
+		if len(image.vals) > 0 && !changesetKeyedLists(current).contains(image, expected, changesetCompareKinds(current)) {
 			if _, err := a.DB.Exec(ctx, `
 				update action_changeset_row
 				   set status = 'drifted', reconciled_image = $2::jsonb,

@@ -352,6 +352,9 @@ func validateUnitInputs(artifacts []Artifact, m *Manifest) error {
 				if key, ok := unit["currencyInput"].(string); ok && !m.InputDeclared(key) {
 					return fmt.Errorf("action artifact %s: operations.%s.units.%s.currencyInput must name a declared input", a.Path, name, field)
 				}
+				if unit["unit"] == "date" && len(unit) > 1 {
+					return fmt.Errorf("action artifact %s: operations.%s.units.%s: a date unit takes no other setting", a.Path, name, field)
+				}
 				by, _ := unit["unitBy"].(map[string]any)
 				values, _ := by["values"].(map[string]any)
 				money = money || unit["unit"] == "money" || slices.Contains(slices.Collect(maps.Values(values)), any("money"))

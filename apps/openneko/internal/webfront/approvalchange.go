@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 )
 
 type changeDiff struct {
@@ -18,8 +19,8 @@ type changeDiff struct {
 }
 
 // changesetUnit is the declared unit of one field of a change: money with
-// its currency from a pack input or a field of the row, a percent, or a
-// count. unitBy picks another unit from the value of a field of the row.
+// its currency from a pack input or a field of the row, a percent, a count,
+// or a date. unitBy picks another unit from the value of a field of the row.
 type changesetUnit struct {
 	Unit          string `json:"unit"`
 	CurrencyInput string `json:"currencyInput"`
@@ -174,6 +175,11 @@ func (f changeFormat) value(key string, v any) string {
 		return f.items(list)
 	}
 	u := asJSObj(jsGet(f.units, key))
+	if text, ok := v.(string); ok && u != nil && jsStringOrEmpty(u.vals["unit"]) == "date" {
+		if d, hasTime, ok := parseDate(strings.TrimSpace(text)); ok {
+			return plainDate(d, hasTime)
+		}
+	}
 	n, isNumber := orderNumber(v)
 	if u == nil || !isNumber {
 		return changeValue(v)
@@ -199,6 +205,15 @@ func (f changeFormat) value(key string, v any) string {
 		return intlNumber(n, 0, 2) + "%"
 	}
 	return changeValue(v)
+}
+
+// plainDate writes a date as "20 January 2027", with the time when it is
+// not midnight.
+func plainDate(d time.Time, hasTime bool) string {
+	if hasTime && (d.Hour() != 0 || d.Minute() != 0 || d.Second() != 0) {
+		return d.Format("2 January 2006 at 15:04")
+	}
+	return d.Format("2 January 2006")
 }
 
 // changeDiffs lists the fields of after whose value differs from before.

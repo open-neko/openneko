@@ -200,6 +200,7 @@ func TestMoneyFieldNamesADeclaredCurrencyInput(t *testing.T) {
 	for _, c := range []struct{ from, to, want string }{
 		{"currencyInput: magento.base_currency }", "currencyInput: magento.currency }", "units.price.currencyInput must name a declared input"},
 		{"price: { unit: money,", "price: { unit: euro,", ".units.price.unit: expected one of money, percent, count"},
+		{"special_to_date: { unit: date }", "special_to_date: { unit: date, currencyInput: magento.base_currency }", "units.special_to_date: a date unit takes no other setting"},
 		{"      units: *tierPrice\n      bodyFields: *prices\n", "      units: *tierPrice\n", "operations.tier_prices_delete moves money, so it must list its bodyFields"},
 		{"              codes: [price, special_price, cost, msrp]\n", "", "give key and codes together"},
 		{"              key: attribute_code\n              codes: [price, special_price, cost, msrp]\n", "", "labels, clear and baselines need a key"},

@@ -63,6 +63,8 @@ adapter:
               baselines: { special_price: price }
               with: { special_price: [special_from_date, special_to_date] }
             - { list: tier_prices }
+        special_from_date: { unit: date }
+        special_to_date: { unit: date }
       bodyFields: &productFields
         - id
         - sku
@@ -167,6 +169,8 @@ adapter:
       entityIdField: sku
       units: &price
         price: { unit: money, currencyInput: magento.base_currency }
+        price_from: &date { unit: date }
+        price_to: *date
       bodyFields: &prices [prices.sku, prices.price, prices.store_id, prices.price_from, prices.price_to, prices.price_type, prices.website_id, prices.customer_group, prices.quantity]
     special_prices_set:
       operationId: magentoSetSpecialPrices
@@ -203,6 +207,8 @@ adapter:
           currencyInput: magento.base_currency
           unitBy: { field: price_type, values: { discount: percent } }
         quantity: { unit: count }
+        price_from: *date
+        price_to: *date
       bodyFields: *prices
     tier_prices_delete:
       operationId: magentoDeleteTierPrices

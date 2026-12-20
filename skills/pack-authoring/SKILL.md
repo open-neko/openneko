@@ -197,6 +197,11 @@ These mistakes pass a quick read and fail in use.
   sets other items by itself with the item. An undo then clears them too.
   A change to one of these items, while the record holds the item, counts
   as the move from the baseline to the stored value of the item.
+- **Dates.** Give each date field `{ unit: date }`, and each date item of a
+  keyed list a `units` entry under its code, such as
+  `special_to_date: { unit: date }`. The card then writes "20 January 2027",
+  and the check after a write accepts the `2027-01-20 00:00:00` that a store
+  reads back for `2027-01-20`.
 - **A private address typed by the admin.** Core reaches a private or
   loopback address only when one input gives the whole scheme and host of
   `base_url`, the input has no default, no values and no discovery, no probe

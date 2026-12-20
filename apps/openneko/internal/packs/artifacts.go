@@ -103,7 +103,7 @@ var (
 		opt("async", strictObj(req("idFields", array(str(1), 1)), req("statusPath", changesetPath), req("listFields", array(str(1), 1)),
 			req("statusFields", array(str(1), 1)), req("terminal", array(number, 1)), req("success", array(number, 1)),
 			opt("timeoutSeconds", integer(1)))),
-		opt("units", record(str(1), strictObj(req("unit", changeUnit), opt("currencyInput", str(1)), opt("currencyField", str(1)),
+		opt("units", record(str(1), strictObj(req("unit", enum("money", "percent", "count", "date")), opt("currencyInput", str(1)), opt("currencyField", str(1)),
 			opt("unitBy", strictObj(req("field", str(1)), req("values", record(str(1), changeUnit)))),
 			opt("in", array(strictObj(req("list", str(1)), opt("key", str(1)), opt("codes", array(str(1), 1)), opt("labels", record(str(1), str(1))), opt("clear", enum("null", "empty")), opt("baselines", record(str(1), str(1))), opt("with", record(str(1), array(str(1), 1)))), 1))))),
 		opt("bodyFields", array(str(1), 1)),

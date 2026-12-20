@@ -961,13 +961,21 @@ units:
   day_rate: { unit: money, currencyInput: rentals.currency }
   discount: { unit: percent }
   seats: { unit: count }
+  ends_on: { unit: date }
   amount:
     unit: money
     currencyField: currency
     unitBy: { field: amount_type, values: { percent: percent } }
 ```
 
-- `unit` is `money`, `percent` or `count`.
+- `unit` is `money`, `percent`, `count` or `date`.
+- A `date` field holds a date, with or without a time. It takes no other
+  setting. The card writes it in plain form, such as "20 January 2027". The
+  check after a write compares it by calendar day when the asked value has no
+  time, so `2027-01-20` matches the `2027-01-20 00:00:00` that a store reads
+  back. When the asked value has a time, the check compares the instant. An
+  item of a keyed list uses its code as the field name, such as
+  `special_to_date: { unit: date }` for the `special_to_date` item.
 - A money field takes its currency from an input (`currencyInput`), or from a
   field of the same record (`currencyField`). The currency is a three-letter
   code, such as `EUR`. OpenNeko refuses a change with any other currency text.
@@ -1032,10 +1040,10 @@ units:
   value: a new end date for a stored special price of 1 on a price of 7,700
   moves 7,699, and the `delta` rule sees the same move. A change to these
   items when the record holds no value for the item counts nothing.
-- A value of a field that declares a unit (money, percent, or count)
+- A value of a field that declares a number unit (money, percent, or count)
   matches when it holds the same exact decimal, so the check after a write
-  accepts the `7000.000000` that a store reads back for `7000`. Every other
-  field compares as text, so `1.10` and `1.1` differ in a product code. An
+  accepts the `7000.000000` that a store reads back for `7000`. A `date` field
+  compares as a date. Every other field compares as text, so `1.10` and `1.1` differ in a product code. An
   item that the store adds by itself never fails the check.
 - An operation with a money unit must list `bodyFields`: the fields that its
   body may hold, under `bodyKey` when the operation has one. Beside `bodyKey`,
@@ -2222,7 +2230,7 @@ The check also accepts an older form of an API action with one operation and
 | `confirm` | no | `ignore[]`, `map`, `rules[]` |
 | `expect` | no | list of `{set, fromPath}` or `{set, read: {path, param, from, field, add}, otherwise}` |
 | `async` | no | `idFields[]`, `statusPath`, `listFields[]`, `statusFields[]`, `terminal[]`, `success[]`; optional `timeoutSeconds` |
-| `units` | no | map of field to `{unit, currencyInput, currencyField, unitBy, in[]}`; `in` items are `{list, key, codes[], labels}` |
+| `units` | no | map of field to `{unit, currencyInput, currencyField, unitBy, in[]}` or `{unit: date}`; `in` items are `{list, key, codes[], labels}` |
 | `bodyFields` | with a money unit | the only fields that the body may hold |
 | `noMoney` | no | fields that carry no money; OpenNeko does not check inside them; never a field of `units` |
 
@@ -2251,6 +2259,7 @@ common errors.
 | `lstat …/<folder>: no such file or directory` | The manifest names a folder or file that does not exist | Make the folder, or remove its entry |
 | `uses the kind <kind>, which OpenNeko keeps for its own actions` | The action kind is a core kind | Start the kind with the pack id |
 | `currencyInput must name a declared input` | A money unit names an unknown input | Declare the input, or fix the key |
+| `a date unit takes no other setting` | A `date` unit has a currency, `unitBy` or `in` | Keep only `unit: date` |
 | `moves money, so it must list its bodyFields` | An operation with a money unit has no `bodyFields` | List the fields that the body may hold |
 | `give key and codes together` | An `in` item has `key` without `codes`, or the reverse | Give both, or neither |
 | `labels, clear and baselines need a key` | An `in` item has `labels`, `clear` or `baselines` without `key` | Add `key` and `codes`, or remove them |
