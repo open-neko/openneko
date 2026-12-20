@@ -122,7 +122,7 @@ var (
 				opt("readPrefix", str(0)), opt("pathDefaults", record(str(1), str(0))),
 				req("roles", strictObj(opt("1", gqlName), opt("2", gqlName))),
 				opt("receipt", strictObj(req("name", str(1)), req("query", str(1)), req("field", gqlName))),
-				opt("minimizePreview", boolean), opt("legacyKinds", legacyKinds),
+				opt("minimizePreview", boolean), opt("legacyKinds", legacyKinds), opt("systemLabel", strMax(1, 40)),
 			),
 			"changeset_undo": strictObj(req("kind", literal("changeset_undo")), opt("legacyKinds", legacyKinds)),
 			"handoff": strictObj(req("kind", literal("handoff")), req("handoffKinds", array(str(1), 1)),

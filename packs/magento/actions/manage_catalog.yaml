@@ -25,6 +25,7 @@ adapter:
   spec: magento-operator-v2
   ambiguousOutcome: reconcile_required
   retry: never
+  systemLabel: the store
   readPrefix: "/rest/{{magento.store_code}}"
   pathDefaults:
     storeCode: "{{magento.store_code}}"
@@ -58,7 +59,7 @@ adapter:
               key: attribute_code
               codes: [price, special_price, cost, msrp]
               labels: { price: price, special_price: special price, cost: cost, msrp: list price }
-              clear: empty
+              clear: "null"
               baselines: { special_price: price }
               with: { special_price: [special_from_date, special_to_date] }
             - { list: tier_prices }

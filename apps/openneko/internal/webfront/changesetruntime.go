@@ -149,6 +149,7 @@ type changesetDefinition struct {
 		MinimizePreview bool                          `json:"minimizePreview"`
 		HandoffKinds    []string                      `json:"handoffKinds"`
 		RecordLabels    map[string]string             `json:"recordLabels"`
+		SystemLabel     string                        `json:"systemLabel"`
 	} `json:"adapter"`
 }
 
@@ -1788,6 +1789,58 @@ func (k keyedLists) contains(actual, expected any, money map[string]bool) bool {
 	return true
 }
 
+// changesetSystem names the system of a pack in its own words, such as "the
+// store", or by the pack name.
+func changesetSystem(def *changesetDefinition, rt *changesetRuntime) string {
+	if label := strings.TrimSpace(def.Adapter.SystemLabel); label != "" {
+		return label
+	}
+	return rt.packName
+}
+
+// changesetUnconfirmed says in plain words why the read after a write does
+// not confirm it: an item that the change removes and that the record still
+// holds, or else the record that does not show the requested values.
+func changesetUnconfirmed(op *changesetOperation, system, ref string, units, reconciled *jsObj, expected any) string {
+	record := op.RecordLabel
+	if record == "" {
+		record = "record"
+	}
+	if ref == "" {
+		ref = "the " + record
+	}
+	lead := strings.ToUpper(system[:1]) + system[1:]
+	keyed := changesetKeyedLists(op)
+	if exp := asJSObj(expected); exp != nil {
+		for _, name := range exp.ordered() {
+			l, ok := keyed[name]
+			items, isList := exp.vals[name].([]any)
+			if !ok || !isList {
+				continue
+			}
+			have, _ := jsGet(reconciled, name).([]any)
+			for _, item := range items {
+				code := l.code(item)
+				held := jsGet(l.find(have, code), l.field)
+				if !l.cleared(jsGet(item, l.field)) || emptyValue(held) {
+					continue
+				}
+				value := changeValue(held)
+				if slices.Contains(l.list.Codes, code) {
+					value = changeFormat{units: units}.value(l.field, held)
+				}
+				label := l.label(code)
+				article := "a"
+				if strings.ContainsAny(label[:1], "aeiouAEIOU") {
+					article = "an"
+				}
+				return fmt.Sprintf("%s still holds %s %s of %s for %s. Check the %s in %s.", lead, article, label, value, ref, record, system)
+			}
+		}
+	}
+	return fmt.Sprintf("%s does not show the requested values for %s. Check the %s in %s.", lead, ref, record, system)
+}
+
 var changesetFieldName = regexp.MustCompile(`^[_A-Za-z][_0-9A-Za-z]*$`)
 
 // changesetMutationField is the expose_as alias DeepORG gives the namespaced
@@ -3013,7 +3066,7 @@ func (a *API) executeChangeset(ctx context.Context, req *actionRequestRecord) (*
 			}
 			rowStatus, rowError := "applied", any(nil)
 			if !confirmed {
-				rowStatus, rowError = "reconcile_required", "The write succeeded but the read after it did not confirm the requested values"
+				rowStatus, rowError = "reconcile_required", changesetUnconfirmed(op, changesetSystem(def, rt), row.entityRef, changesetUnits(op, pack.inputs), reconciled, expected)
 			}
 			if err := a.setChangesetRow(ctx, row.id, `status = $2, external_ref = $3, reconciled_image = $4::jsonb, error = $5, finished_at = now()`,
 				rowStatus, nullableStringPtr(&externalRef), jsonbArg(reconciled), rowError); err != nil {

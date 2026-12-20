@@ -206,7 +206,7 @@ func TestMoneyFieldNamesADeclaredCurrencyInput(t *testing.T) {
 		{"baselines: { special_price: price }", "baselines: { special_price: weight }", "baselines.special_price must pair a listed code with another money field or code"},
 		{"baselines: { special_price: price }", "baselines: { gift_wrap: price }", "baselines.gift_wrap must pair a listed code with another money field or code"},
 		{"with: { special_price: [", "with: { news_from_date: [", "with.news_from_date needs key, clear and a listed code"},
-		{"              clear: empty\n", "", "with.special_price needs key, clear and a listed code"},
+		{"              clear: \"null\"\n", "", "with.special_price needs key, clear and a listed code"},
 		{"noMoney: &productNoMoney [extension_attributes.stock_item,", "noMoney: &productNoMoney [price, extension_attributes.stock_item,", "the field price is in units and in noMoney"},
 		{"fieldLabels: &productFieldLabels {", "fieldLabels: &productFieldLabels {weight: weight, ", "fieldLabels.weight must name a field in noMoney"},
 		{"noMoney: &productNoMoney [extension_attributes.stock_item,", "noMoney: &productNoMoney [extension_attributes.price, extension_attributes.stock_item,", "the field extension_attributes.price is in units and in noMoney"},

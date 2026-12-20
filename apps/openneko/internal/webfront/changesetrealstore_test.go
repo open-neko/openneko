@@ -164,7 +164,7 @@ func TestUndoOfASpecialPriceClearsTheStartDateThatTheStoreAdded(t *testing.T) {
 	if err := a.ActionExecute(context.Background(), "org", undoID); err != nil {
 		t.Fatalf("undo run: %v", err)
 	}
-	if got := lastStoreBody(shop); got != `{"product":{"custom_attributes":[{"attribute_code":"special_price","value":""},{"attribute_code":"special_from_date","value":""}],"sku":"MARINA-CRN2001"}}` {
+	if got := lastStoreBody(shop); got != `{"product":{"custom_attributes":[{"attribute_code":"special_price","value":null},{"attribute_code":"special_from_date","value":null}],"sku":"MARINA-CRN2001"}}` {
 		t.Fatalf("the undo sent %s", got)
 	}
 	if got := text(`select status from action_changeset where id = $1::uuid`, inverse); got != "applied" {
@@ -198,7 +198,7 @@ func TestRemovingASpecialPriceCountsTheMoveBackToThePrice(t *testing.T) {
 	if err := a.ActionExecute(context.Background(), "org", reqID); err != nil {
 		t.Fatalf("run: %v", err)
 	}
-	if got := lastStoreBody(shop); got != `{"product":{"custom_attributes":[{"attribute_code":"special_price","value":""},{"attribute_code":"special_from_date","value":""}],"sku":"MARINA-CRN2001"}}` {
+	if got := lastStoreBody(shop); got != `{"product":{"custom_attributes":[{"attribute_code":"special_price","value":null},{"attribute_code":"special_from_date","value":null}],"sku":"MARINA-CRN2001"}}` {
 		t.Fatalf("the change sent %s", got)
 	}
 	if got := text(`select status from action_changeset where id = $1::uuid`, changeset); got != "applied" {

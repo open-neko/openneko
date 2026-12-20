@@ -889,6 +889,7 @@ query.
 | `pathDefaults` | Path values that every row gets, from inputs |
 | `receipt` | A read that OpenNeko runs after the change: `name`, `query`, `field`. The query is one read query with no variables, fragments or directives. Each root field must be a table in the `allowlist.tables` of a database source of the pack |
 | `minimizePreview` | Show only field names and hashes in the preview. Use it for personal data |
+| `systemLabel` | The business name of the system, such as `the store`. At most 40 characters. The reason that a change needs checking uses it: "The store still holds a special price of AED 0.00 for MB01. Check the product in the store." Without it, the reason uses the pack name |
 
 OpenNeko reads records at the source's `base_url` only, through the egress
 guard, and follows no redirect.
