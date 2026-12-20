@@ -21,6 +21,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/open-neko/neko/apps/openneko/internal/diagreport"
+	"github.com/open-neko/neko/apps/openneko/internal/ownonly"
 	"github.com/open-neko/neko/apps/openneko/internal/version"
 )
 
@@ -99,7 +100,7 @@ func writeDoctorReport(c *cobra.Command, args []string, run func(*cobra.Command,
 	if path == "auto" {
 		path = "openneko-diagnosis-" + now.UTC().Format("20060102-150405") + ".txt"
 	}
-	if err := os.WriteFile(path, []byte(rep.Text()), 0o600); err != nil {
+	if err := writeOwnOnly(path, []byte(rep.Text())); err != nil {
 		return err
 	}
 	abs, _ := filepath.Abs(path)
@@ -108,6 +109,22 @@ func writeDoctorReport(c *cobra.Command, args []string, run func(*cobra.Command,
 	}
 	fmt.Fprintf(out, "The diagnosis report is in %s.\nRead all of it before you send it. OpenNeko sent it nowhere.\n", abs)
 	return nil
+}
+
+func writeOwnOnly(path string, data []byte) error {
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+	if err != nil {
+		return err
+	}
+	if err := ownonly.Set(path); err != nil {
+		_ = f.Close()
+		return err
+	}
+	if _, err := f.Write(data); err != nil {
+		_ = f.Close()
+		return err
+	}
+	return f.Close()
 }
 
 func webDiagnosis(ctx context.Context, socket string, salt []byte) ([]diagreport.Section, error) {

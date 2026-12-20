@@ -16,6 +16,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/open-neko/neko/apps/openneko/internal/diagreport"
+	"github.com/open-neko/neko/apps/openneko/internal/ownonly"
 	"github.com/open-neko/neko/apps/openneko/internal/testsock"
 )
 
@@ -73,8 +74,8 @@ func TestDoctorReportHoldsNoSecret(t *testing.T) {
 	if len(codes) != 2 || codes[0] != codes[1] || gotSalt == "" {
 		t.Errorf("web and doctor must share host codes: %v", codes)
 	}
-	if info, _ := os.Stat(out); info.Mode().Perm() != 0o600 {
-		t.Errorf("mode %v", info.Mode().Perm())
+	if err := ownonly.Verify(out); err != nil {
+		t.Error(err)
 	}
 	if !strings.Contains(stdout.String(), "sent it nowhere") || strings.Contains(stdout.String(), "FAIL") {
 		t.Errorf("stdout %q", stdout.String())
