@@ -583,12 +583,16 @@ func (p *packApplyRun) run(ctx context.Context) (*jsObj, error) {
 		}
 		update["tables"] = append([]any{}, tables...)
 		in := packGraphjinUpdate{ownedSources: ownedSources, ownedTables: ownedTables}
-		if len(tables) > 0 {
-			if in.discovered, err = a.packDiscoveredTables(ctx, graphjinGraphQLEndpoint(graphqlURL), orgID); err != nil {
-				return nil, err
-			}
+		refused := "OpenNeko cannot connect to the " + packSourceLabel(bundle) + ". Check the login in the pack settings."
+		if secretsChanged {
+			refused = "OpenNeko cannot connect to the " + packSourceLabel(bundle) + " with the new login. The old settings stay. Check the user name and password, then try again."
 		}
-		var applied *appliedPackGraphjin
+		write := func(in packGraphjinUpdate) (*appliedPackGraphjin, error) {
+			if graphjin.Mode == "api" {
+				return a.applyPackGraphjinConfigLive(ctx, graphjin.Endpoint, orgID, in)
+			}
+			return a.applyPackGraphjinConfig(ctx, in)
+		}
 		if graphjin.Mode == "api" {
 			if len(retiredQueries) > 0 {
 				update["remove_saved_queries"] = retiredQueries
@@ -599,17 +603,17 @@ func (p *packApplyRun) run(ctx context.Context) (*jsObj, error) {
 					in.ownedSavedQueries[name] = true
 				}
 			}
-			in.update = jsObjOrEmpty(jsValueOf(update))
-			applied, err = a.applyPackGraphjinConfigLive(ctx, graphjin.Endpoint, orgID, in)
 		} else {
-			in.update = jsObjOrEmpty(jsValueOf(update))
 			in.reason = "pack " + bundle.Manifest.Metadata.ID + " applied"
-			applied, err = a.applyPackGraphjinConfig(ctx, in)
+		}
+		in.update = jsObjOrEmpty(jsValueOf(update))
+		applied, err := a.writePackGraphjin(ctx, graphjinGraphQLEndpoint(graphqlURL), orgID, in, len(tables) > 0, write, refused)
+		if applied != nil {
+			p.graphjin = applied.restore
 		}
 		if err != nil {
 			return nil, err
 		}
-		p.graphjin = applied.restore
 		if bundle.Probes != nil && len(bundle.Probes.Canaries) > 0 {
 			err = a.runPackCanaries(ctx, bundle.Probes, graphjinGraphQLEndpoint(graphqlURL), orgID)
 		} else {

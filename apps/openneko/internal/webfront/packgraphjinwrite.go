@@ -236,6 +236,43 @@ func (a *API) packDiscoveredTables(ctx context.Context, endpoint, orgID string) 
 	return tables, nil
 }
 
+// writePackGraphjin writes the DeepORG update of a pack with its table check.
+// When DeepORG cannot list its tables before the write, as with a stale
+// login, it writes first and checks the tables after the write. When DeepORG
+// still cannot list them, the write goes back, so the old settings stay, and
+// the error is refused.
+func (a *API) writePackGraphjin(ctx context.Context, endpoint, orgID string, in packGraphjinUpdate, check bool,
+	write func(packGraphjinUpdate) (*appliedPackGraphjin, error), refused string) (*appliedPackGraphjin, error) {
+	later := false
+	if check {
+		discovered, err := a.packDiscoveredTables(ctx, endpoint, orgID)
+		in.discovered, later = discovered, err != nil
+	}
+	applied, err := write(in)
+	if err != nil {
+		if later && errors.Is(err, gjstore.ErrReload) {
+			return nil, errors.New(refused)
+		}
+		return nil, err
+	}
+	if !later {
+		return applied, nil
+	}
+	discovered, err := a.packDiscoveredTables(ctx, endpoint, orgID)
+	if err != nil {
+		err = errors.New(refused)
+	} else {
+		err = assertPackShadowsNoTable(configObjects(in.update.vals["tables"]), discovered, in.ownedTables, in.ownedSources)
+	}
+	if err == nil {
+		return applied, nil
+	}
+	if applied.restore(context.WithoutCancel(ctx)) != nil {
+		return applied, err
+	}
+	return nil, err
+}
+
 func (a *API) packGraphjinMutation(ctx context.Context, endpoint, orgID, query string, variables *jsObj) (any, []string, error) {
 	token, err := a.mintGraphjinToken(graphjinClaims{orgID: orgID, userID: "pack-installer", role: "admin"}, 120*time.Second)
 	if err != nil {
