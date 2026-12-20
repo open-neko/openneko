@@ -392,7 +392,6 @@ const (
 	signInErrorNotAdded     = "not-added"
 	signInErrorOtherAccount = "other-account"
 	signInErrorFailed       = "failed"
-	signInErrorSignInOn     = "signin-on"
 )
 
 // signInErrorPath is the sign-in page with an error code. The page shows a

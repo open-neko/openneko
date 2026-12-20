@@ -1001,39 +1001,3 @@ func TestTelegramPollLoopDropsAHungLockConnection(t *testing.T) {
 		t.Fatalf("a lock connection that stopped answering held the loop for 5 s with no log line; logs:\n%s", logs.String())
 	}
 }
-
-func TestSignedWebhookPassesALoopbackInstallThroughATunnel(t *testing.T) {
-	f, _ := inboundFront(t)
-	f.Gate.CheckRequests, f.Gate.SetupKey = true, ""
-	if err := secrets.Change(f.API.SecretsDir, func(s secrets.Store) (secrets.Store, error) {
-		next, _ := secrets.Unset(s, signInSectionName, "PROVIDER")
-		return next, nil
-	}); err != nil {
-		t.Fatal(err)
-	}
-	f.Gate.Reset()
-	if status := f.Gate.Status(t.Context()); status.Live() || status.Unknown {
-		t.Fatal("sign-in is live")
-	}
-	tunnel := func(method, path, body string, headers map[string]string) string {
-		r := httptest.NewRequest(method, path, strings.NewReader(body))
-		r.RemoteAddr, r.Host = "127.0.0.1:50000", "neko-laptop.tunnel.example"
-		r.Header.Set("X-Forwarded-For", "203.0.113.5")
-		for k, v := range headers {
-			r.Header.Set(k, v)
-		}
-		w := httptest.NewRecorder()
-		f.ServeHTTP(w, r)
-		return fmt.Sprintf("%d %s", w.Code, strings.TrimSpace(w.Body.String()))
-	}
-	update := `{"update_id":9,"message":{"chat":{"id":7},"from":{"id":1},"text":"hello"}}`
-	if got := tunnel("POST", "/api/v1/channels/telegram/inbound", update, map[string]string{"X-Telegram-Bot-Api-Secret-Token": "tg-secret"}); got != `200 {"dispatched":1,"ok":true}` {
-		t.Errorf("signed webhook through a tunnel: %s", got)
-	}
-	if got := tunnel("POST", "/api/v1/channels/telegram/inbound", update, map[string]string{"X-Telegram-Bot-Api-Secret-Token": "nope"}); got != `401 {"error":"the signature does not match"}` {
-		t.Errorf("bad signature through a tunnel: %s", got)
-	}
-	if got := tunnel("GET", "/api/v1/auth/session", "", nil); !strings.HasPrefix(got, "401 ") || !strings.Contains(got, "waits for its owner") {
-		t.Errorf("session route through a tunnel: %s", got)
-	}
-}

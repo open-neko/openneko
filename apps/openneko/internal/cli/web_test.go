@@ -5,7 +5,6 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -23,8 +22,6 @@ func freeAddr(t *testing.T) string {
 	return ln.Addr().String()
 }
 
-const testWebSetupKey = "kx7Qp2mV9sLw4Rt8Yb3Nc6Hd1Fg5Jz0Ae-web"
-
 func runWeb(t *testing.T, ctx context.Context) (string, <-chan error) {
 	t.Helper()
 	app := t.TempDir()
@@ -33,7 +30,6 @@ func runWeb(t *testing.T, ctx context.Context) (string, <-chan error) {
 	}
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("OPENNEKO_DATABASE_URL_FILE", "")
-	t.Setenv("OPENNEKO_SETUP_KEY", testWebSetupKey)
 	checkoutAssets(t)
 	addr := freeAddr(t)
 	cmd := newWebCmd()
@@ -78,20 +74,7 @@ func TestWebServesAppAndAPIAndStops(t *testing.T) {
 	if string(page) != "<html>app</html>" {
 		t.Fatalf("app page %q", page)
 	}
-	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	entered, err := client.PostForm(base+"/api/v1/auth/setup-key", url.Values{"key": {testWebSetupKey}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	_ = entered.Body.Close()
-	removed, err := http.NewRequest("GET", base+"/api/v1/work/config/history", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, c := range entered.Cookies() {
-		removed.AddCookie(c)
-	}
-	res, err = client.Do(removed)
+	res, err = http.Get(base + "/api/v1/work/config/history")
 	if err != nil {
 		t.Fatal(err)
 	}

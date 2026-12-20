@@ -15,6 +15,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/open-neko/neko/apps/openneko/internal/llm"
+	"github.com/open-neko/neko/apps/openneko/internal/testpg"
 	"github.com/open-neko/neko/apps/openneko/internal/testsock"
 	"github.com/open-neko/openneko/apps/ax-harness/embedding"
 	"github.com/open-neko/openneko/apps/ax-harness/inference"
@@ -486,6 +487,59 @@ func TestSettingsFinish(t *testing.T) {
 	}
 	if !finished() {
 		t.Errorf("setup_complete_at is not set")
+	}
+}
+
+func TestWithoutSignInEveryVisitorIsTheSoloAdministrator(t *testing.T) {
+	db := testpg.Migrated(t)
+	seedOrg(t, db)
+	f, _ := newSetupFront(t, `{"provider":null}`, db)
+	t.Setenv("OPENNEKO_SERVE_URL", "")
+	servicesMu.Lock()
+	clear(servicesCache)
+	servicesMu.Unlock()
+	if s := f.Gate.Status(t.Context()); s.Live() || s.Unknown {
+		t.Fatalf("sign-in state: %+v", s)
+	}
+	visit := func(method, target, peer string, header map[string]string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, target, nil)
+		r.RemoteAddr = peer
+		for k, v := range header {
+			r.Header.Set(k, v)
+		}
+		w := httptest.NewRecorder()
+		f.ServeHTTP(w, r)
+		return w
+	}
+	visitors := map[string]map[string]string{
+		"another host":      {"Host": "example.com"},
+		"a proxy":           {"X-Forwarded-For": "203.0.113.9"},
+		"another site page": {"Origin": "https://other.example", "Sec-Fetch-Site": "cross-site"},
+	}
+	for _, peer := range []string{"127.0.0.1:50000", "203.0.113.5:50000"} {
+		for name, header := range visitors {
+			w := visit("GET", "/api/v1/auth/session", peer, header)
+			got := decode(t, w)
+			if w.Code != 200 || got["role"] != "admin" || got["authEnabled"] != false {
+				t.Errorf("%s from %s: %d %v", name, peer, w.Code, got)
+			}
+			if w := visit("GET", "/admin/settings", peer, header); w.Code != 200 {
+				t.Errorf("%s from %s on the settings page: %d", name, peer, w.Code)
+			}
+		}
+	}
+	seed(t, db, `update organization set setup_complete_at = null where id = 'org'`)
+	seed(t, db, `insert into data_source (org_id, kind, name, graphql_url) values ('org', 'graphjin', 'main', 'http://graphjin:8080/api/v1/graphql')`)
+	seedPrimary(t, db, "openai", "gpt-5", `{}`, `{"apiKey":"k"}`)
+	socket := filepath.Join(testsock.Dir(t), "serve.sock")
+	ln, err := net.Listen("unix", socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { ln.Close() })
+	t.Setenv("OPENNEKO_SERVE_SOCKET", socket)
+	if w := visit("POST", "/api/v1/settings/finish", "203.0.113.5:50000", visitors["another host"]); w.Code != 200 || strings.TrimSpace(w.Body.String()) != `{"ok":true}` {
+		t.Fatalf("finish with sign-in off: %d %s", w.Code, w.Body.String())
 	}
 }
 

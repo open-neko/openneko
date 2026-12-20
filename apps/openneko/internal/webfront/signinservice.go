@@ -181,13 +181,6 @@ func savedPublicURL(ctx context.Context, db *pgxpool.Pool) (string, error) {
 	return *saved, nil
 }
 
-// savedURLReach is true when the public URL that an admin saved names a host
-// that other computers can open. A read that fails counts as reachable.
-func savedURLReach(ctx context.Context, db *pgxpool.Pool) bool {
-	saved, err := savedPublicURL(ctx, db)
-	return err != nil || ReachableURL(saved)
-}
-
 func (g *Gate) publicURL(ctx context.Context) (string, error) {
 	if g == nil {
 		return "", nil
@@ -211,69 +204,10 @@ func (g *Gate) fetchProvider(ctx context.Context) (AuthStatus, error) {
 	if err != nil {
 		return AuthStatus{}, err
 	}
-	status, err := g.providerStatus(ctx, store)
-	if err != nil {
-		return status, err
-	}
-	status.SavedURLReach = savedURLReach(ctx, g.DB)
-	return g.recordLive(store, status), nil
-}
-
-// recordLive stamps a sign-in change when sign-in went live or stopped
-// against the stored value, for any reason. It tries one write for each
-// change. When the write fails, this process uses a stamp of its own, so the
-// setup cookies from before the change end.
-func (g *Gate) recordLive(store secrets.Store, status AuthStatus) AuthStatus {
-	g.liveMu.Lock()
-	defer g.liveMu.Unlock()
-	changed := (store[signInSectionName][signInLiveKey] == "on") != status.Live()
-	switch {
-	case !changed:
-		g.live.tried = false
-	case !g.live.tried || g.live.to != status.Live():
-		g.live.tried, g.live.to = true, status.Live()
-		stamp, err := g.writeLive(status.Live())
-		if err == nil {
-			status.SignInStamp = stamp
-			break
-		}
-		log.Printf("the sign-in change cannot be saved: %v", err)
-		g.live.from, g.live.stamp = status.SignInStamp, "unsaved "+g.now().UTC().Format(time.RFC3339Nano)
-	}
-	if g.live.stamp != "" && status.SignInStamp == g.live.from {
-		status.SignInStamp = g.live.stamp
-	}
-	return status
-}
-
-func (g *Gate) writeLive(live bool) (string, error) {
-	var stamp string
-	err := secrets.Change(g.SecretsDir, func(current secrets.Store) (secrets.Store, error) {
-		if (current[signInSectionName][signInLiveKey] == "on") == live {
-			stamp = current[signInSectionName][signInChangedKey]
-			return nil, nil
-		}
-		next := current
-		if live {
-			var err error
-			if next, err = secrets.Set(current, signInSectionName, signInLiveKey, "on"); err != nil {
-				return nil, err
-			}
-		} else {
-			next, _ = secrets.Unset(current, signInSectionName, signInLiveKey)
-		}
-		next, err := markSignInChanged(next)
-		if err != nil {
-			return nil, err
-		}
-		stamp = next[signInSectionName][signInChangedKey]
-		return next, nil
-	})
-	return stamp, err
+	return g.providerStatus(ctx, store)
 }
 
 func (g *Gate) providerStatus(ctx context.Context, store secrets.Store) (AuthStatus, error) {
-	stamp := store[signInSectionName][signInChangedKey]
 	id := store[signInSectionName]["PROVIDER"]
 	spec, ok := signInProviders[id]
 	if !ok && len(store) == 0 {
@@ -286,7 +220,7 @@ func (g *Gate) providerStatus(ctx context.Context, store secrets.Store) (AuthSta
 		}
 	}
 	if !ok {
-		return AuthStatus{SignInStamp: stamp}, nil
+		return AuthStatus{}, nil
 	}
 	values := store[signInProviderSection(id)]
 	missingEnv := []string{}
@@ -333,7 +267,7 @@ func (g *Gate) providerStatus(ctx context.Context, store secrets.Store) (AuthSta
 		if err != nil {
 			return AuthStatus{}, err
 		}
-		return AuthStatus{Provider: raw, AdminSignedIn: g.adminSignedIn(ctx), SignInStamp: stamp}, nil
+		return AuthStatus{Provider: raw}, nil
 	}
 	raw, err := json.Marshal(signInPendingDescriptor{
 		PluginName:        id,
@@ -347,18 +281,7 @@ func (g *Gate) providerStatus(ctx context.Context, store secrets.Store) (AuthSta
 	if err != nil {
 		return AuthStatus{}, err
 	}
-	return AuthStatus{Pending: raw, SignInStamp: stamp}, nil
-}
-
-const (
-	signInChangedKey = "CHANGED_AT"
-	signInLiveKey    = "LIVE"
-)
-
-// markSignInChanged stamps a change of the sign-in settings. A setup cookie
-// from before the stamp stops working.
-func markSignInChanged(store secrets.Store) (secrets.Store, error) {
-	return secrets.Set(store, signInSectionName, signInChangedKey, time.Now().UTC().Format(time.RFC3339Nano))
+	return AuthStatus{Pending: raw}, nil
 }
 
 // SignInWorks returns the check that the gate uses for filled sign-in
@@ -385,27 +308,6 @@ func signInSettingsReady(store secrets.Store, public string) bool {
 		}
 	}
 	return id != magicLinkPlugin || public != ""
-}
-
-// adminSignedIn is true when an active administrator signed in through a
-// provider once. When OpenNeko cannot tell, it says yes, so the setup key
-// opens nothing.
-func (g *Gate) adminSignedIn(ctx context.Context) bool {
-	if g.DB == nil {
-		return true
-	}
-	var found bool
-	if err := g.DB.QueryRow(ctx, `
-		select exists (
-			select 1 from app_user u
-			join user_group_membership m on m.user_id = u.id
-			join user_group g on g.id = m.group_id and g.slug = 'administrators'
-			where u.last_login_at is not null and u.disabled_at is null
-		)`).Scan(&found); err != nil {
-		log.Printf("administrator sign-in check: %v", err)
-		return true
-	}
-	return found
 }
 
 var errSettingsLost = errors.New("the saved settings are empty, but this install had sign-in settings before")
@@ -488,7 +390,7 @@ func (a *API) selectSignInProvider(id string) error {
 		if !changed {
 			return nil, nil
 		}
-		return markSignInChanged(store)
+		return store, nil
 	})
 	if err != nil {
 		return err
@@ -551,7 +453,7 @@ func (a *API) setSignInProviderValues(id string, values map[string]*string) erro
 				return nil, err
 			}
 		}
-		return markSignInChanged(store)
+		return store, nil
 	})
 	if err != nil {
 		return err

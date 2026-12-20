@@ -9,7 +9,6 @@ import (
 	"maps"
 	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -23,12 +22,11 @@ var ErrNotEmpty = errors.New("the shared stores already hold saved settings or f
 var ErrNoLocalSettings = errors.New("this install has no saved settings in secrets.json, so --replace would clear the saved settings of the shared install, sign-in included; run the copy from the install that holds the settings, or add --replace-empty-settings to clear them")
 
 // ErrSignInOff stops a replace that would turn sign-in off.
-var ErrSignInOff = errors.New("the shared install has sign-in on and this install has none, so --replace would turn sign-in off: other computers would then need the setup key, and anyone on this computer would act as the administrator; set up the same sign-in on this install first, or add --allow-sign-in-off")
+var ErrSignInOff = errors.New("the shared install has sign-in on and this install has none, so --replace would turn sign-in off and anyone who opens OpenNeko would act as the administrator; set up the same sign-in on this install first, or add --allow-sign-in-off")
 
 const (
-	signInSection    = "signin"
-	signInKey        = "PROVIDER"
-	signInChangedKey = "CHANGED_AT"
+	signInSection = "signin"
+	signInKey     = "PROVIDER"
 )
 
 // CopyOptions controls CopyLocal. Report gets each line of the plan of a
@@ -118,14 +116,6 @@ func (s *Shared) CopyLocal(ctx context.Context, dir string, opts CopyOptions) (C
 			for _, line := range replacePlan(shared, local, from, to) {
 				opts.Report(line)
 			}
-		}
-	}
-	if raw != nil {
-		if local, err = secrets.Set(local, signInSection, signInChangedKey, time.Now().UTC().Format(time.RFC3339Nano)); err != nil {
-			return out, err
-		}
-		if raw, err = secrets.Render(local, dir, raw); err != nil {
-			return out, err
 		}
 	}
 	files := map[string][]change{}
@@ -263,7 +253,7 @@ func replacePlan(shared, local secrets.Store, from, to string) []string {
 	case from == to:
 		plan = append(plan, "Sign-in stays on with "+from+".")
 	case to == "":
-		plan = append(plan, "Sign-in goes off. Other computers then need the setup key, and anyone on this computer acts as the administrator.")
+		plan = append(plan, "Sign-in goes off. Anyone who opens OpenNeko then acts as the administrator.")
 	case from == "":
 		plan = append(plan, "Sign-in goes on with "+to+".")
 	default:

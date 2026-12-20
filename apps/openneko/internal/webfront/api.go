@@ -6,9 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"iter"
 	"log"
-	"maps"
 	"net/http"
 	"net/netip"
 	"net/url"
@@ -153,7 +151,6 @@ var GoRoutes = map[string][]string{
 	"/api/v1/auth/begin":                                          {"GET"},
 	"/api/v1/auth/callback":                                       {"GET"},
 	"/api/v1/auth/logout":                                         {"POST"},
-	"/api/v1/auth/setup-key":                                      {"POST"},
 	"/api/v1/auth/device/code":                                    {"POST"},
 	"/api/v1/auth/device/token":                                   {"POST"},
 	"/api/v1/auth/device/approve":                                 {"GET", "POST"},
@@ -358,7 +355,6 @@ func (a *API) table() map[string]map[string]http.HandlerFunc {
 			"/api/v1/auth/begin":                                          {"GET": a.authBegin},
 			"/api/v1/auth/callback":                                       {"GET": a.authCallback},
 			"/api/v1/auth/logout":                                         {"POST": a.logout},
-			"/api/v1/auth/setup-key":                                      {"POST": a.setupKeyEnter},
 			"/api/v1/auth/device/code":                                    {"POST": a.deviceCode},
 			"/api/v1/auth/device/token":                                   {"POST": a.deviceToken},
 			"/api/v1/auth/device/approve":                                 {"GET": a.deviceRequest, "POST": a.deviceApprove},
@@ -590,44 +586,15 @@ func (a *API) Handler(r *http.Request) http.HandlerFunc {
 }
 
 // templateMatch finds a route with {name} segments and sets the path values,
-// decoded per segment.
+// decoded per segment. A route with more fixed segments wins. Between routes
+// with as many fixed segments, the route whose first fixed segment comes
+// earlier wins, then the route text in sort order.
 func (a *API) templateMatch(r *http.Request) map[string]http.HandlerFunc {
-	table := a.table()
-	route, values := matchTemplate(func(yield func(string) bool) {
-		for route := range table {
-			if !yield(route) {
-				return
-			}
-		}
-	}, r)
-	if route == "" {
-		return nil
-	}
-	for k, v := range values {
-		r.SetPathValue(k, v)
-	}
-	return table[route]
-}
-
-// matchedRoute is the route of GoRoutes that the router picks for r, or "".
-func matchedRoute(r *http.Request) string {
-	if p := APIV1Path(r.URL.Path); GoRoutes[p] != nil {
-		return p
-	}
-	route, _ := matchTemplate(maps.Keys(GoRoutes), r)
-	return route
-}
-
-// matchTemplate finds the route with {name} segments that the escaped path
-// of r matches, and its values, decoded per segment. A route with more
-// fixed segments wins. Between routes with as many fixed segments, the route
-// whose first fixed segment comes earlier wins, then the route text in sort
-// order.
-func matchTemplate(routes iter.Seq[string], r *http.Request) (string, map[string]string) {
 	got := strings.Split(APIV1Path(r.URL.EscapedPath()), "/")
+	var best map[string]http.HandlerFunc
 	var bestValues map[string]string
 	bestFixed, bestShape, bestRoute := -1, "", ""
-	for route := range routes {
+	for route, methods := range a.table() {
 		if !strings.Contains(route, "{") {
 			continue
 		}
@@ -666,10 +633,13 @@ func matchTemplate(routes iter.Seq[string], r *http.Request) (string, map[string
 		}
 		fixed, shape := len(want)-strings.Count(route, "{"), routeShape(want)
 		if fixed > bestFixed || fixed == bestFixed && (shape > bestShape || shape == bestShape && route < bestRoute) {
-			bestValues, bestFixed, bestShape, bestRoute = values, fixed, shape, route
+			best, bestValues, bestFixed, bestShape, bestRoute = methods, values, fixed, shape, route
 		}
 	}
-	return bestRoute, bestValues
+	for k, v := range bestValues {
+		r.SetPathValue(k, v)
+	}
+	return best
 }
 
 // routeShape marks each segment: "1" for a fixed one, "0" for a {name}.

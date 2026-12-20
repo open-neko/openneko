@@ -39,12 +39,6 @@ x-embedding-api-key: &embedding-api-key
   gid: "1001"
   mode: 0400
 
-x-setup-key: &setup-key
-  source: setup-key
-  uid: "1001"
-  gid: "1001"
-  mode: 0400
-
 services:
   # Start steps. Services in the "steps" profile are not part of `up`.
   # `openneko start`, `upgrade` and `restore` run them in this order with
@@ -217,13 +211,10 @@ services:
         mode: 0400
       - *sandbox-key
       - *embedding-api-key
-      - *setup-key
     environment:
       <<: *neko-app-env
-      OPENNEKO_SETUP_KEY_FILE: /run/secrets/setup-key
       OPENNEKO_WEB_ADMIN_SOCKET: /tmp/openneko-web-admin.sock
       OPENNEKO_RESTART_WEB_ON_PASSWORD_CHANGE: "1"
-      OPENNEKO_WEB_PUBLISHED_ADDRESS: ${OPENNEKO_WEB_BIND_ADDRESS:-0.0.0.0}
       # Base URL for emailed sign-in links and OAuth callbacks. Set it to the
       # URL people open when the web port is behind a proxy or another host.
       OPENNEKO_PUBLIC_URL: ${OPENNEKO_PUBLIC_URL:-http://localhost:${OPENNEKO_PORT:-3000}}
@@ -270,11 +261,9 @@ volumes:
 secrets:
   database-url:
     environment: OPENNEKO_DATABASE_URL
-  # `openneko` sets these to empty when they are unset; an empty secret
+  # `openneko` sets these two to empty when they are unset; an empty secret
   # mounts no file, and web and serve read that as off.
   sandbox-key:
     environment: OPENNEKO_SANDBOX_KEY
   embedding-api-key:
     environment: NEKO_EMBEDDING_API_KEY
-  setup-key:
-    environment: OPENNEKO_SETUP_KEY

@@ -136,12 +136,6 @@ func ChangeRaw(overrideDir string, change func(full map[string]json.RawMessage) 
 	})
 }
 
-// Render is the document that holds store in place of the CLI-owned sections
-// of current. It keeps the other sections of current.
-func Render(store Store, overrideDir string, current []byte) ([]byte, error) {
-	return render(store, overrideDir, current)
-}
-
 func render(store Store, overrideDir string, current []byte) ([]byte, error) {
 	preserved := map[string]json.RawMessage{}
 	if len(current) > 0 {

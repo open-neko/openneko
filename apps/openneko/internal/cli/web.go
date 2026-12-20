@@ -31,10 +31,7 @@ import (
 	"github.com/open-neko/neko/apps/openneko/internal/webfront"
 )
 
-const (
-	jobsStopGrace          = 5 * time.Second
-	webPublishedAddressEnv = "OPENNEKO_WEB_PUBLISHED_ADDRESS"
-)
+const jobsStopGrace = 5 * time.Second
 
 func newWebCmd() *cobra.Command {
 	var addr, dir string
@@ -80,23 +77,6 @@ With OPENNEKO_EVAL_TRACE_FILE set, web appends each run's semantic trace
 with its step content (query text and rows, scrubbed) to that file, mode
 600. Only an eval install sets it. Web refuses a path inside the agent,
 stage or files folders.
-
-When other computers can reach web by its address, or by OPENNEKO_PUBLIC_URL
-or OPENNEKO_APP_URL, web lets in only a person who enters OPENNEKO_SETUP_KEY
-(at least 32 characters) on the setup key page until the first administrator
-signs in, and refuses to start when the key is not set. On a loopback
-address, a request from this computer to a loopback host, with no proxy
-header and from no page of another origin, is local. A saved public URL with a
-host for other computers makes no request local. Every request that is not
-local needs the key. The setup key page, the version and health checks and
-the sign-in status (/api/v1/auth/status) need no key. Sign-in, webhooks,
-pack events, the workflow run API, the pack door with an access key and
-account connection callbacks check their own caller and need no key. With no OPENNEKO_SETUP_KEY, a loopback install makes its own key
-once; ` + "`openneko setup-key`" + ` shows it. Web answers a wrong key after
-one second; when 64 wrong keys wait, it refuses the next one at once. In a
-container, OPENNEKO_WEB_PUBLISHED_ADDRESS names the host address that Docker
-publishes web on. The demo (OPENNEKO_STACK_MODE=demo) on a loopback address
-stays open to every request.
 
 Web refuses to start on a database that lacks a migration of this release,
 unless OPENNEKO_SKIP_MIGRATE is set.
@@ -174,32 +154,12 @@ with exit code 0, so its supervisor starts it again.`,
 			if trace != nil {
 				fmt.Fprintf(cmd.OutOrStdout(), "openneko web: the eval trace is on; every run's queries and rows go to %s\n", tracePath)
 			}
-			status := (&webfront.Gate{SecretsDir: config.Dir(""), DB: pool}).Status(ctx)
-			live := status.Live()
-			inContainer := llm.InContainer()
-			listen, note, err := webListenAddr(addr, cmd.Flags().Changed("addr"), live, inContainer)
+			listen, note, err := webListenAddr(addr, cmd.Flags().Changed("addr"), signInLive(ctx, pool), llm.InContainer())
 			if err != nil {
 				return err
-			}
-			demo := webfront.DemoStack()
-			byAddress := webReachable(listen, inContainer, os.Getenv(webPublishedAddressEnv), os.Getenv("OPENNEKO_PUBLIC_URL"), os.Getenv("OPENNEKO_APP_URL"), demo)
-			reachable := byAddress || shared != nil
-			setupKey, err := webfront.CheckSetupKey(byAddress, shared != nil, status, strings.TrimSpace(secretenv.Get(webfront.SetupKeyEnv)))
-			if err != nil {
-				return err
-			}
-			localKey := false
-			if !reachable && !demo && setupKey == "" {
-				if setupKey, err = webfront.LocalSetupKey(config.Dir("")); err != nil {
-					return fmt.Errorf("make the setup key of this install: %w", err)
-				}
-				localKey = true
 			}
 			if note != "" {
 				fmt.Fprintln(cmd.ErrOrStderr(), note)
-			}
-			if access := webAccessNote(reachable, demo, live); access != "" {
-				fmt.Fprintln(cmd.ErrOrStderr(), access)
 			}
 			ln, err := net.Listen("tcp", listen)
 			if err != nil {
@@ -211,8 +171,7 @@ with exit code 0, so its supervisor starts it again.`,
 				return err
 			}
 			secretsDir := config.Dir("")
-			gate := webGate(secretsDir, pool, reachable, demo, inContainer, setupKey)
-			gate.LocalKey = localKey
+			gate := &webfront.Gate{SecretsDir: secretsDir, DB: pool}
 			if shared == nil {
 				gate.ModeCheck = guard.Check
 			} else {

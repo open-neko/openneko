@@ -60,39 +60,12 @@ type Gate struct {
 	ModeCheck func(context.Context) error
 	// Shared is true when the saved settings live in the shared stores.
 	Shared bool
-	// Exposed is true when other computers can reach web. With sign-in off,
-	// only a holder of SetupKey then passes.
-	Exposed bool
-	// CheckRequests is true when web listens on loopback only: with sign-in
-	// off, a request that does not come from this computer then needs
-	// SetupKey.
-	CheckRequests bool
-	// PeerUnknown is true in a container that Docker publishes on loopback:
-	// the connection address is Docker's, so only the host and the proxy
-	// headers tell a local request.
-	PeerUnknown bool
-	SetupKey    string
-	// LocalKey is true when this install made SetupKey for itself in its
-	// local secret store, so `openneko setup-key` on this computer shows it.
-	LocalKey bool
-	// WrongKeyDelay is the wait before the answer to a wrong setup key.
-	WrongKeyDelay time.Duration
-
-	setupFails setupFails
-
-	liveMu sync.Mutex
-	live   liveRecord
 
 	mu       sync.Mutex
 	provider *providerProbe
 	marker   *markerState
 	admins   map[string]adminProbe
 	secret   string
-}
-
-type liveRecord struct {
-	tried, to   bool
-	from, stamp string
 }
 
 type providerProbe struct {
@@ -108,16 +81,6 @@ type AuthStatus struct {
 	Provider json.RawMessage
 	Pending  json.RawMessage
 	Unknown  bool
-	// AdminSignedIn is true when an administrator signed in through the
-	// live provider once. Until then, the setup key still opens a
-	// reachable install.
-	AdminSignedIn bool
-	// SavedURLReach is true when the public URL that an admin saved names a
-	// host that other computers can open. A proxy can then make each visitor
-	// look local.
-	SavedURLReach bool
-	// SignInStamp changes with each change of the sign-in settings.
-	SignInStamp string
 }
 
 const settingsUnreadable = "OpenNeko cannot read its saved settings. Ask the person who runs OpenNeko to check the install."
@@ -156,18 +119,6 @@ func (g *Gate) Allow(w http.ResponseWriter, r *http.Request) bool {
 			w.WriteHeader(http.StatusNotFound)
 		}
 		return false
-	}
-	if status, reachable := g.reachableStatus(r); reachable {
-		if status.Unknown {
-			refuseUnavailable(w, isAPI, settingsUnreadable)
-			return false
-		}
-		if !status.Live() {
-			return g.allowSetup(w, r, isAPI)
-		}
-		if !status.AdminSignedIn && g.setupCookieOnly(r) {
-			return true
-		}
 	}
 	if policy.Rule == Public || policy.Rule == Token {
 		return true
@@ -424,7 +375,7 @@ func (g *Gate) Status(ctx context.Context) AuthStatus {
 		}
 	} else if err != nil {
 		if provider := g.readMarker().provider; provider != nil {
-			status = AuthStatus{Provider: provider, AdminSignedIn: true}
+			status = AuthStatus{Provider: provider}
 		} else {
 			status = AuthStatus{Unknown: true}
 		}

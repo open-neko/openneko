@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/netip"
 	"os"
-	"strconv"
 	"strings"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -16,126 +16,16 @@ import (
 	"github.com/open-neko/neko/apps/openneko/internal/compose"
 	"github.com/open-neko/neko/apps/openneko/internal/config"
 	"github.com/open-neko/neko/apps/openneko/internal/db"
-	"github.com/open-neko/neko/apps/openneko/internal/llm"
-	"github.com/open-neko/neko/apps/openneko/internal/statestore"
 	"github.com/open-neko/neko/apps/openneko/internal/webfront"
 )
 
-func loopbackHost(host string) bool { return webfront.LoopbackHost(host) }
-
-// webExposed is true when other computers can reach web. In a container the
-// published address, when set, decides; else the listen address does.
-func webExposed(listen string, inContainer bool, published string) bool {
-	host, _, err := net.SplitHostPort(listen)
-	if err != nil {
+func loopbackHost(host string) bool {
+	host = strings.TrimSpace(host)
+	if strings.EqualFold(host, "localhost") {
 		return true
 	}
-	if p := strings.TrimSpace(published); inContainer && p != "" {
-		host = p
-	}
-	return !loopbackHost(host)
-}
-
-// webReachable is true when other computers reach the whole install: by its
-// listen or published address, or by a public URL or an app URL in the
-// environment, as through a reverse proxy. For the demo, only the address
-// counts.
-func webReachable(listen string, inContainer bool, published, publicURL, appURL string, demo bool) bool {
-	if webExposed(listen, inContainer, published) {
-		return true
-	}
-	return !demo && (webfront.ReachableURL(publicURL) || webfront.ReachableURL(appURL))
-}
-
-// webGate is the request gate of web. On a loopback address it judges each
-// request, except for the demo.
-func webGate(secretsDir string, pool *pgxpool.Pool, reachable, demo, inContainer bool, setupKey string) *webfront.Gate {
-	return &webfront.Gate{SecretsDir: secretsDir, DB: pool, Exposed: reachable, CheckRequests: !reachable && !demo,
-		PeerUnknown: inContainer, SetupKey: setupKey, WrongKeyDelay: webfront.SetupWrongDelay}
-}
-
-// webAccessNote is the start line that tells who can open web, or "".
-func webAccessNote(reachable, demo, live bool) string {
-	switch {
-	case reachable || live:
-		return ""
-	case demo:
-		return "openneko web: WARNING: this demo is open to anyone who can reach its address, and each visitor acts as the administrator."
-	}
-	return "openneko web: until sign-in is on, people on other computers need the setup key. Run `openneko setup-key` on this computer to see it."
-}
-
-const (
-	setupKeyElsewhere = "This OpenNeko is open to other computers, so its setup key is not kept here. The person who installed OpenNeko keeps the key: in the secret store of the cloud install, or in the start settings of the server."
-	setupKeyNotYet    = "This OpenNeko has no setup key yet. Start OpenNeko once, then run this command again."
-	setupKeyDemo      = "This demo needs no setup key on this computer."
-)
-
-func newSetupKeyCmd() *cobra.Command {
-	return &cobra.Command{
-		Use:   "setup-key",
-		Short: "Show the setup key that lets people on other computers open OpenNeko until sign-in is on",
-		Long: `Shows the setup key of an install on this computer that listens on a
-loopback address. People on other computers enter this key until sign-in
-is on. OpenNeko makes the key at its first start.
-
-An install that other computers can reach, or that keeps its settings in a
-shared store, uses the key that the person who installed it chose. That
-person keeps it in the secret store of the cloud install (for example the
-setup-key secret), or in the start settings of the server (OPENNEKO_SETUP_KEY).
-This command does not show that key.`,
-		Args: cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, args []string) error {
-			if code, proxied := MaybeProxyToWeb(cmd); proxied {
-				return WithExit(code, nil)
-			}
-			outside, demo := setupKeyOutside(cmd.Context())
-			message := ""
-			switch {
-			case outside:
-				message = setupKeyElsewhere
-			case demo:
-				message = setupKeyDemo
-			default:
-				key, err := webfront.SavedLocalSetupKey(config.Dir(""))
-				if err != nil {
-					return err
-				}
-				if key != "" {
-					_, err = fmt.Fprintln(cmd.OutOrStdout(), key)
-					return err
-				}
-				message = setupKeyNotYet
-			}
-			fmt.Fprintln(cmd.ErrOrStderr(), message)
-			return WithExit(1, nil)
-		},
-	}
-}
-
-// setupKeyOutside is true when web takes its setup key from its start
-// settings: other computers reach the install, or it keeps its settings in
-// the shared store. demo is true for the demo on a loopback address.
-func setupKeyOutside(ctx context.Context) (outside, demo bool) {
-	if strings.EqualFold(strings.TrimSpace(os.Getenv(statestore.ModeEnv)), "shared") {
-		return true, false
-	}
-	inContainer := llm.InContainer()
-	listen := strings.TrimSpace(os.Getenv("OPENNEKO_WEB_ADDR"))
-	if listen == "" {
-		listen = webPortAddr()
-		if settings, ok, err := loadCurrentInstallation(); err == nil && ok && settings.Native() {
-			listen = net.JoinHostPort(settings.WebBindAddress, strconv.Itoa(settings.WebPort))
-		}
-	}
-	if !inContainer && webExposed(listen, false, "") && !signInLiveHere(ctx) {
-		listen = "127.0.0.1:0"
-	}
-	demo = webfront.DemoStack()
-	if webReachable(listen, inContainer, os.Getenv(webPublishedAddressEnv), os.Getenv("OPENNEKO_PUBLIC_URL"), os.Getenv("OPENNEKO_APP_URL"), demo) {
-		return true, false
-	}
-	return false, demo
+	ip, err := netip.ParseAddr(strings.Trim(host, "[]"))
+	return err == nil && ip.IsLoopback()
 }
 
 func signInLive(ctx context.Context, pool *pgxpool.Pool) bool {

@@ -90,9 +90,6 @@ func (a *API) currentUser(ctx context.Context, r *http.Request, orgID string) (*
 		}
 		userID = id
 	}
-	if userID == "" && a.Gate.SetupGrant(r) {
-		return a.soloAdmin(ctx, orgID)
-	}
 	if userID == "" {
 		return nil, nil
 	}

@@ -273,8 +273,8 @@ func newAcceptEmptySettingsCmd() *cobra.Command {
 		Long: `When the saved settings in the database are empty but this install had
 settings before, web refuses every request that needs sign-in, because it
 cannot tell a loss from a choice. This command records that the settings
-are empty on purpose. Sign-in is then off. A web that other computers can
-reach then asks for the setup key until someone turns sign-in on. Run it
+are empty on purpose. Sign-in is then off, and anyone who opens OpenNeko
+acts as the administrator until someone turns sign-in on. Run it
 with OPENNEKO_STATE_STORE=shared, the database of the install and its
 secret key. It changes nothing when the saved settings hold values.`,
 		Args: cobra.NoArgs,
@@ -297,7 +297,7 @@ secret key. It changes nothing when the saved settings hold values.`,
 				return err
 			}
 			defer pool.Close()
-			fmt.Fprintln(out, "This records that the saved settings in the database are empty on purpose. Sign-in goes off. Until someone turns sign-in on, a web that other computers can reach asks for the setup key.")
+			fmt.Fprintln(out, "This records that the saved settings in the database are empty on purpose. Sign-in goes off. Until someone turns sign-in on, anyone who opens OpenNeko acts as the administrator.")
 			if err := (&statestore.PGSecrets{Pool: pool}).AcceptEmpty("", time.Now()); err != nil {
 				return err
 			}

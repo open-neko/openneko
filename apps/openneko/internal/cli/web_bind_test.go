@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -14,8 +13,6 @@ import (
 	"time"
 
 	"github.com/open-neko/neko/apps/openneko/internal/compose"
-	"github.com/open-neko/neko/apps/openneko/internal/config"
-	"github.com/open-neko/neko/apps/openneko/internal/webfront"
 )
 
 func TestWebListenAddrKeepsLoopbackUntilSignIn(t *testing.T) {
@@ -175,118 +172,82 @@ func TestWebWithoutSignInListensOnLoopbackOnly(t *testing.T) {
 	}
 }
 
-func TestWebExposedFollowsThePublishedAddressInAContainer(t *testing.T) {
-	for _, c := range []struct {
-		listen, published string
-		container, want   bool
+func TestWebWithoutSignInLetsEveryVisitorInAsTheAdministrator(t *testing.T) {
+	for name, c := range map[string]struct {
+		listen, container string
 	}{
-		{listen: "127.0.0.1:3000", want: false},
-		{listen: "0.0.0.0:3000", want: true},
-		{listen: ":8080", container: true, want: true},
-		{listen: ":8080", container: true, published: "127.0.0.1", want: false},
-		{listen: ":8080", container: true, published: "0.0.0.0", want: true},
-		{listen: "127.0.0.1:3000", published: "0.0.0.0", want: false},
-	} {
-		if got := webExposed(c.listen, c.container, c.published); got != c.want {
-			t.Errorf("%+v: got %v", c, got)
-		}
-	}
-}
-
-func TestWebReachableFollowsThePublicAddress(t *testing.T) {
-	for _, c := range []struct {
-		listen, publicURL, appURL string
-		demo, want                bool
-	}{
-		{listen: "127.0.0.1:3000", want: false},
-		{listen: "127.0.0.1:3000", publicURL: "http://localhost:3000", want: false},
-		{listen: "127.0.0.1:3000", publicURL: "http://127.0.0.1:3000", want: false},
-		{listen: "127.0.0.1:3000", publicURL: "https://openneko.example.com", want: true},
-		{listen: "127.0.0.1:3000", publicURL: "http://localhost:3000", appURL: "https://vpn.example.com", want: true},
-		{listen: "127.0.0.1:3000", publicURL: "https://openneko.example.com", demo: true, want: false},
-		{listen: "0.0.0.0:3000", demo: true, want: true},
-	} {
-		if got := webReachable(c.listen, false, "", c.publicURL, c.appURL, c.demo); got != c.want {
-			t.Errorf("%+v: got %v", c, got)
-		}
-	}
-}
-
-func TestWebAccessNote(t *testing.T) {
-	if got := webAccessNote(false, true, false); !strings.Contains(got, "open to anyone") || !strings.Contains(got, "administrator") {
-		t.Errorf("open demo: %q", got)
-	}
-	if got := webAccessNote(false, false, false); !strings.Contains(got, "openneko setup-key") {
-		t.Errorf("laptop: %q", got)
-	}
-	for _, c := range [][3]bool{{true, false, false}, {false, false, true}, {false, true, true}} {
-		if got := webAccessNote(c[0], c[1], c[2]); got != "" {
-			t.Errorf("%v: %q", c, got)
-		}
-	}
-}
-
-func TestSetupKeyCommand(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	for _, name := range []string{"OPENNEKO_PUBLIC_URL", "OPENNEKO_APP_URL", webPublishedAddressEnv, "OPENNEKO_STATE_STORE", "OPENNEKO_STACK_MODE"} {
-		t.Setenv(name, "")
-	}
-	t.Setenv("OPENNEKO_WEB_ADDR", "127.0.0.1:3000")
-	const shellKey = "kx7Qp2mV9sLw4Rt8Yb3Nc6Hd1Fg5Jz0Ae"
-	t.Setenv(webfront.SetupKeyEnv, shellKey)
-	run := func() (string, string, int) {
-		root := NewRoot()
-		var out, errOut bytes.Buffer
-		root.SetOut(&out)
-		root.SetErr(&errOut)
-		root.SetArgs([]string{"--local", "setup-key"})
-		code := ExitCodeFor(root.Execute())
-		return strings.TrimSpace(out.String()), errOut.String(), code
-	}
-	if out, msg, code := run(); out != "" || code != 1 || !strings.Contains(msg, "Start OpenNeko once") {
-		t.Fatalf("no key yet: %q %q %d", out, msg, code)
-	}
-	if saved, err := webfront.SavedLocalSetupKey(config.Dir("")); err != nil || saved != "" {
-		t.Fatalf("the command made a key: %v", err)
-	}
-	made, err := webfront.LocalSetupKey(config.Dir(""))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if out, _, code := run(); out != made || code != 0 {
-		t.Fatalf("the saved key of a loopback install: %d %d", len(out), code)
-	}
-	for name, env := range map[string][2]string{
-		"a public URL":   {"OPENNEKO_PUBLIC_URL", "https://openneko.example.com"},
-		"an app URL":     {"OPENNEKO_APP_URL", "https://openneko.example.com"},
-		"a shared store": {"OPENNEKO_STATE_STORE", "shared"},
+		"loopback":                     {listen: "127.0.0.1", container: "false"},
+		"all addresses in a container": {listen: "0.0.0.0", container: "true"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			t.Setenv(env[0], env[1])
-			out, msg, code := run()
-			if out != "" || code != 1 || !strings.Contains(msg, "person who installed OpenNeko") || strings.Contains(msg, made) || strings.Contains(msg, shellKey) || strings.Contains(msg, webfront.SetupKeyEnv) {
-				t.Fatalf("%q %q %d", out, msg, code)
+			_, port, _ := net.SplitHostPort(freeAddr(t))
+			app := t.TempDir()
+			if err := os.WriteFile(filepath.Join(app, "index.html"), []byte("<html>app</html>"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+			t.Setenv("OPENNEKO_DATABASE_URL_FILE", "")
+			t.Setenv("OPENNEKO_IN_CONTAINER", c.container)
+			checkoutAssets(t)
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			cmd := newWebCmd()
+			cmd.SetOut(io.Discard)
+			cmd.SetErr(io.Discard)
+			cmd.SetArgs([]string{"--addr", net.JoinHostPort(c.listen, port), "--dir", app, "--jobs=false"})
+			done := make(chan error, 1)
+			go func() { done <- cmd.ExecuteContext(ctx) }()
+			base := "http://" + net.JoinHostPort("127.0.0.1", port)
+			deadline := time.Now().Add(10 * time.Second)
+			for {
+				res, err := http.Get(base + "/api/v1/version")
+				if err == nil {
+					_ = res.Body.Close()
+					break
+				}
+				select {
+				case err := <-done:
+					t.Fatalf("web stopped: %v", err)
+				default:
+				}
+				if time.Now().After(deadline) {
+					t.Fatalf("web did not answer: %v", err)
+				}
+				time.Sleep(50 * time.Millisecond)
+			}
+			for visitor, header := range map[string][2]string{
+				"another host":      {"Host", "example.com"},
+				"a proxy":           {"X-Forwarded-For", "203.0.113.9"},
+				"another site page": {"Origin", "https://other.example"},
+			} {
+				req, err := http.NewRequest("GET", base+"/admin/settings", nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if header[0] == "Host" {
+					req.Host = header[1]
+				} else {
+					req.Header.Set(header[0], header[1])
+				}
+				res, err := http.DefaultClient.Do(req)
+				if err != nil {
+					t.Fatal(err)
+				}
+				page, _ := io.ReadAll(res.Body)
+				_ = res.Body.Close()
+				if res.StatusCode != http.StatusOK || string(page) != "<html>app</html>" {
+					t.Errorf("%s: %d %q", visitor, res.StatusCode, page)
+				}
+			}
+			cancel()
+			select {
+			case err := <-done:
+				if err != nil {
+					t.Fatalf("web stopped with %v", err)
+				}
+			case <-time.After(15 * time.Second):
+				t.Fatal("web did not stop")
 			}
 		})
-	}
-	t.Setenv("OPENNEKO_STACK_MODE", "demo")
-	if out, msg, code := run(); out != "" || code != 1 || !strings.Contains(msg, "demo") {
-		t.Fatalf("the demo: %q %q %d", out, msg, code)
-	}
-}
-
-func TestWebGate(t *testing.T) {
-	laptop := webGate(t.TempDir(), nil, false, false, false, "")
-	if laptop.Exposed || !laptop.CheckRequests || laptop.PeerUnknown || laptop.WrongKeyDelay != webfront.SetupWrongDelay {
-		t.Errorf("laptop: %+v", laptop)
-	}
-	if docker := webGate(t.TempDir(), nil, false, false, true, ""); !docker.CheckRequests || !docker.PeerUnknown {
-		t.Errorf("Docker on loopback: %+v", docker)
-	}
-	if cloud := webGate(t.TempDir(), nil, true, false, true, "k"); !cloud.Exposed || cloud.CheckRequests {
-		t.Errorf("cloud: %+v", cloud)
-	}
-	if demo := webGate(t.TempDir(), nil, false, true, true, ""); demo.Exposed || demo.CheckRequests {
-		t.Errorf("demo on loopback: %+v", demo)
 	}
 }
