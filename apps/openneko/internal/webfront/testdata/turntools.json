@@ -2057,7 +2057,7 @@
     },
     {
      "name": "user_manager_request_user_change",
-     "description": "Propose a user-management change: invite (email + role), set_role (userId + role admin|member), deactivate or reactivate (userId). NEVER applies directly — files an action request that an ADMIN must approve on the approvals surface. Tell the operator what you proposed and end your turn.",
+     "description": "Propose a user-management change: invite (email + role), set_role (userId + role admin|member), deactivate or reactivate (userId). NEVER applies directly — files an action request that an ADMIN must approve on the approvals surface. Name the change in business words, say that it waits for the operator's decision on the card, and end your turn.",
      "inputSchema": {
       "type": "object",
       "properties": {
@@ -2116,7 +2116,7 @@
     },
     {
      "name": "user_manager_request_group_change",
-     "description": "Propose a group change: create_group (name, description?), delete_group (groupId), add_member or remove_member (groupId + userId), add_idp_rule (ssoGroupId + groupId) or remove_idp_rule (ruleId). NEVER applies directly — files an action request an ADMIN must approve. Tell the operator what you proposed and end your turn.",
+     "description": "Propose a group change: create_group (name, description?), delete_group (groupId), add_member or remove_member (groupId + userId), add_idp_rule (ssoGroupId + groupId) or remove_idp_rule (ruleId). NEVER applies directly — files an action request an ADMIN must approve. Name the change in business words, say that it waits for the operator's decision on the card, and end your turn.",
      "inputSchema": {
       "type": "object",
       "properties": {
@@ -2414,7 +2414,7 @@
     },
     {
      "name": "channel_manager_request_channel_change",
-     "description": "Propose a channel-identity change: link (identityId + appUserId), unlink, block or unblock (identityId). NEVER applies directly — files an action request that an ADMIN must approve on the approvals surface. Tell the operator what you proposed and end your turn.",
+     "description": "Propose a channel-identity change: link (identityId + appUserId), unlink, block or unblock (identityId). NEVER applies directly — files an action request that an ADMIN must approve on the approvals surface. Name the change in business words, say that it waits for the operator's decision on the card, and end your turn.",
      "inputSchema": {
       "type": "object",
       "properties": {
@@ -2466,7 +2466,7 @@
     },
     {
      "name": "data_source_manager_request_data_source_change",
-     "description": "Propose a data-source registry change: register (name + optional label — creates a DISABLED placeholder; the admin completes the connection in Settings, credentials never pass through chat), enable, disable, set_default, or remove (name). NEVER applies directly — files an action request that an ADMIN must approve. Tell the operator what you proposed and end your turn.",
+     "description": "Propose a data-source registry change: register (name + optional label — creates a DISABLED placeholder; the admin completes the connection in Settings, credentials never pass through chat), enable, disable, set_default, or remove (name). NEVER applies directly — files an action request that an ADMIN must approve. Name the change in business words, say that it waits for the operator's decision on the card, and end your turn.",
      "inputSchema": {
       "type": "object",
       "properties": {
@@ -8118,7 +8118,7 @@
     "content": [
      {
       "type": "text",
-      "text": "{\"ok\":true,\"decision\":\"pending_approval\",\"action_request_id\":\"99999999-9999-4999-8999-999999999999\",\"policy\":\"external_default\",\"intent\":\"Reindex the catalog so prices show\",\"note\":\"Tell the user that the change waits for their decision on the card, for example \\\"I prepared this change. Approve or reject it on the card.\\\" Name the change in business words. Then end your turn.\"}"
+      "text": "{\"ok\":true,\"decision\":\"pending_approval\",\"action_request_id\":\"99999999-9999-4999-8999-999999999999\",\"policy\":\"external_default\",\"intent\":\"Reindex the catalog so prices show\",\"note\":\"Name the change in business words, say that it waits for the user's decision on the card, and end your turn, for example \\\"I prepared this change. It waits for your decision on the card.\\\"\"}"
      }
     ]
    },
@@ -8260,7 +8260,7 @@
     "content": [
      {
       "type": "text",
-      "text": "{\"ok\":true,\"decision\":\"pending_approval\",\"action_request_id\":\"99999999-9999-4999-8999-999999999999\",\"policy\":\"external_default\",\"intent\":\"Reindex the catalog\",\"note\":\"Tell the user that the change waits for their decision on the card, for example \\\"I prepared this change. Approve or reject it on the card.\\\" Name the change in business words. Then end your turn.\"}"
+      "text": "{\"ok\":true,\"decision\":\"pending_approval\",\"action_request_id\":\"99999999-9999-4999-8999-999999999999\",\"policy\":\"external_default\",\"intent\":\"Reindex the catalog\",\"note\":\"Name the change in business words, say that it waits for the user's decision on the card, and end your turn, for example \\\"I prepared this change. It waits for your decision on the card.\\\"\"}"
      }
     ]
    },
@@ -8476,7 +8476,7 @@
     "content": [
      {
       "type": "text",
-      "text": "{\"ok\":true,\"decision\":\"pending_approval\",\"action_request_id\":\"99999999-9999-4999-8999-999999999999\",\"policy\":\"external_default\",\"intent\":\"Auto-fired slack_post (no explicit intent supplied).\",\"note\":\"Tell the user that the change waits for their decision on the card, for example \\\"I prepared this change. Approve or reject it on the card.\\\" Name the change in business words. Then end your turn.\"}"
+      "text": "{\"ok\":true,\"decision\":\"pending_approval\",\"action_request_id\":\"99999999-9999-4999-8999-999999999999\",\"policy\":\"external_default\",\"intent\":\"Auto-fired slack_post (no explicit intent supplied).\",\"note\":\"Name the change in business words, say that it waits for the user's decision on the card, and end your turn, for example \\\"I prepared this change. It waits for your decision on the card.\\\"\"}"
      }
     ]
    },
@@ -12351,7 +12351,7 @@
     "content": [
      {
       "type": "text",
-      "text": "{\"ok\":true,\"decision\":\"pending_approval\",\"action_request_id\":\"99999999-9999-4999-8999-999999999999\",\"note\":\"Tell the operator in one sentence that you prepared this change for their approval, such as \\\"I prepared this change for your approval.\\\" Name the change in business words. Then end your turn.\"}"
+      "text": "{\"ok\":true,\"decision\":\"pending_approval\",\"action_request_id\":\"99999999-9999-4999-8999-999999999999\",\"note\":\"Name the change in business words, say that it waits for the operator's decision on the card, and end your turn, for example \\\"I prepared this change. It waits for your decision on the card.\\\"\"}"
      }
     ]
    },
@@ -12695,7 +12695,7 @@
     "content": [
      {
       "type": "text",
-      "text": "{\"ok\":true,\"decision\":\"pending_approval\",\"action_request_id\":\"99999999-9999-4999-8999-999999999999\",\"note\":\"Tell the operator in one sentence that you prepared this change for their approval, such as \\\"I prepared this change for your approval.\\\" Name the change in business words. Then end your turn.\"}"
+      "text": "{\"ok\":true,\"decision\":\"pending_approval\",\"action_request_id\":\"99999999-9999-4999-8999-999999999999\",\"note\":\"Name the change in business words, say that it waits for the operator's decision on the card, and end your turn, for example \\\"I prepared this change. It waits for your decision on the card.\\\"\"}"
      }
     ]
    },
@@ -12996,7 +12996,7 @@
     "content": [
      {
       "type": "text",
-      "text": "{\"ok\":true,\"decision\":\"pending_approval\",\"action_request_id\":\"99999999-9999-4999-8999-999999999999\",\"note\":\"Tell the operator in one sentence that you prepared this change for their approval, such as \\\"I prepared this change for your approval.\\\" Name the change in business words. Then end your turn.\"}"
+      "text": "{\"ok\":true,\"decision\":\"pending_approval\",\"action_request_id\":\"99999999-9999-4999-8999-999999999999\",\"note\":\"Name the change in business words, say that it waits for the operator's decision on the card, and end your turn, for example \\\"I prepared this change. It waits for your decision on the card.\\\"\"}"
      }
     ]
    },
@@ -13178,7 +13178,7 @@
     "content": [
      {
       "type": "text",
-      "text": "{\"ok\":true,\"decision\":\"pending_approval\",\"action_request_id\":\"99999999-9999-4999-8999-999999999999\",\"note\":\"Tell the operator in one sentence that you prepared this change for their approval, such as \\\"I prepared this change for your approval.\\\" Name the change in business words. Then end your turn.\"}"
+      "text": "{\"ok\":true,\"decision\":\"pending_approval\",\"action_request_id\":\"99999999-9999-4999-8999-999999999999\",\"note\":\"Name the change in business words, say that it waits for the operator's decision on the card, and end your turn, for example \\\"I prepared this change. It waits for your decision on the card.\\\"\"}"
      }
     ]
    },
@@ -13264,7 +13264,7 @@
     "content": [
      {
       "type": "text",
-      "text": "{\"ok\":true,\"decision\":\"pending_approval\",\"action_request_id\":\"99999999-9999-4999-8999-999999999999\",\"note\":\"Tell the operator in one sentence that you prepared this change for their approval, such as \\\"I prepared this change for your approval.\\\" Name the change in business words. Then end your turn.\"}"
+      "text": "{\"ok\":true,\"decision\":\"pending_approval\",\"action_request_id\":\"99999999-9999-4999-8999-999999999999\",\"note\":\"Name the change in business words, say that it waits for the operator's decision on the card, and end your turn, for example \\\"I prepared this change. It waits for your decision on the card.\\\"\"}"
      }
     ]
    },
@@ -13350,7 +13350,7 @@
     "content": [
      {
       "type": "text",
-      "text": "{\"ok\":true,\"decision\":\"pending_approval\",\"action_request_id\":\"99999999-9999-4999-8999-999999999999\",\"note\":\"Tell the operator in one sentence that you prepared this change for their approval, such as \\\"I prepared this change for your approval.\\\" Name the change in business words. Then end your turn.\"}"
+      "text": "{\"ok\":true,\"decision\":\"pending_approval\",\"action_request_id\":\"99999999-9999-4999-8999-999999999999\",\"note\":\"Name the change in business words, say that it waits for the operator's decision on the card, and end your turn, for example \\\"I prepared this change. It waits for your decision on the card.\\\"\"}"
      }
     ]
    },
@@ -13509,7 +13509,7 @@
     "content": [
      {
       "type": "text",
-      "text": "{\"ok\":true,\"decision\":\"pending_approval\",\"action_request_id\":\"99999999-9999-4999-8999-999999999999\",\"note\":\"Tell the operator in one sentence that you prepared this change for their approval, such as \\\"I prepared this change for your approval.\\\" Name the change in business words. Then end your turn.\"}"
+      "text": "{\"ok\":true,\"decision\":\"pending_approval\",\"action_request_id\":\"99999999-9999-4999-8999-999999999999\",\"note\":\"Name the change in business words, say that it waits for the operator's decision on the card, and end your turn, for example \\\"I prepared this change. It waits for your decision on the card.\\\"\"}"
      }
     ]
    },
@@ -13655,7 +13655,7 @@
     "content": [
      {
       "type": "text",
-      "text": "{\"ok\":true,\"decision\":\"pending_approval\",\"action_request_id\":\"99999999-9999-4999-8999-999999999999\",\"note\":\"Tell the operator in one sentence that you prepared this change for their approval, such as \\\"I prepared this change for your approval.\\\" Name the change in business words. Then end your turn.\"}"
+      "text": "{\"ok\":true,\"decision\":\"pending_approval\",\"action_request_id\":\"99999999-9999-4999-8999-999999999999\",\"note\":\"Name the change in business words, say that it waits for the operator's decision on the card, and end your turn, for example \\\"I prepared this change. It waits for your decision on the card.\\\"\"}"
      }
     ]
    },
@@ -13774,7 +13774,7 @@
     "content": [
      {
       "type": "text",
-      "text": "{\"ok\":true,\"decision\":\"pending_approval\",\"action_request_id\":\"99999999-9999-4999-8999-999999999999\",\"note\":\"Tell the operator in one sentence that you prepared this change for their approval, such as \\\"I prepared this change for your approval.\\\" Name the change in business words. Then end your turn.\"}"
+      "text": "{\"ok\":true,\"decision\":\"pending_approval\",\"action_request_id\":\"99999999-9999-4999-8999-999999999999\",\"note\":\"Name the change in business words, say that it waits for the operator's decision on the card, and end your turn, for example \\\"I prepared this change. It waits for your decision on the card.\\\"\"}"
      }
     ]
    },
@@ -14124,7 +14124,7 @@
     "content": [
      {
       "type": "text",
-      "text": "{\"ok\":true,\"decision\":\"pending_approval\",\"action_request_id\":\"99999999-9999-4999-8999-999999999999\",\"note\":\"Tell the operator in one sentence that you prepared this change for their approval, such as \\\"I prepared this change for your approval.\\\" Name the change in business words. Then end your turn.\"}"
+      "text": "{\"ok\":true,\"decision\":\"pending_approval\",\"action_request_id\":\"99999999-9999-4999-8999-999999999999\",\"note\":\"Name the change in business words, say that it waits for the operator's decision on the card, and end your turn, for example \\\"I prepared this change. It waits for your decision on the card.\\\"\"}"
      }
     ]
    },
@@ -14264,7 +14264,7 @@
     "content": [
      {
       "type": "text",
-      "text": "{\"ok\":true,\"decision\":\"pending_approval\",\"action_request_id\":\"99999999-9999-4999-8999-999999999999\",\"note\":\"Tell the operator in one sentence that you prepared this change for their approval, such as \\\"I prepared this change for your approval.\\\" Name the change in business words. Then end your turn.\"}"
+      "text": "{\"ok\":true,\"decision\":\"pending_approval\",\"action_request_id\":\"99999999-9999-4999-8999-999999999999\",\"note\":\"Name the change in business words, say that it waits for the operator's decision on the card, and end your turn, for example \\\"I prepared this change. It waits for your decision on the card.\\\"\"}"
      }
     ]
    },
@@ -14488,7 +14488,7 @@
     "content": [
      {
       "type": "text",
-      "text": "{\"ok\":true,\"decision\":\"pending_approval\",\"action_request_id\":\"99999999-9999-4999-8999-999999999999\",\"note\":\"Tell the operator in one sentence that you prepared this change for their approval, such as \\\"I prepared this change for your approval.\\\" Name the change in business words. Then end your turn.\"}"
+      "text": "{\"ok\":true,\"decision\":\"pending_approval\",\"action_request_id\":\"99999999-9999-4999-8999-999999999999\",\"note\":\"Name the change in business words, say that it waits for the operator's decision on the card, and end your turn, for example \\\"I prepared this change. It waits for your decision on the card.\\\"\"}"
      }
     ]
    },

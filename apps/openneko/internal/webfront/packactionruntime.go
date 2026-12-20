@@ -396,7 +396,7 @@ func (a *API) createActionRequestInGo(ctx context.Context, in *jsObj) (*jsObj, e
 			return nil, err
 		}
 		if waiting {
-			return nil, errors.New("The same change already waits for approval in this conversation. Tell the user that it waits for their decision, and end the turn.")
+			return nil, errors.New("The same change already waits for the user's decision on the card. Say that it waits for their decision on the card, and end your turn.")
 		}
 	}
 

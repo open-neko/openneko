@@ -475,7 +475,7 @@ func (b turnBinding) runPackAction(ctx context.Context, be toolBackend, kind, sc
 		out := jsObjOf("ok", true, "decision", "pending_approval", "action_request_id", requestID)
 		setPresent(out, "policy", policy, "name")
 		out.set("intent", intent)
-		note := `Tell the user that the change waits for their decision on the card, for example "I prepared this change. Approve or reject it on the card." Name the change in business words. Then end your turn.`
+		note := `Name the change in business words, say that it waits for the user's decision on the card, and end your turn, for example "I prepared this change. It waits for your decision on the card."`
 		facts, _ := jsField(request, "facts")
 		if lines, ok := jsField(facts, "lines"); ok {
 			out.set("card", lines)

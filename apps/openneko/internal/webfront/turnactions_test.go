@@ -332,7 +332,7 @@ func TestTurnActionsDatabase(t *testing.T) {
 	out, _ = callTool(t, s, "pack_actions_shop_refund", map[string]any{"intent": "Refund order 7", "payload": map[string]any{"order": 7}})
 	if !strings.Contains(out, `\"decision\":\"pending_approval\"`) || lastRefund().intent != "Refund order 7" ||
 		!strings.Contains(out, `\"card\":[\"order: 7\"]`) || !strings.Contains(out, "Write each amount as the card writes it") ||
-		!strings.Contains(out, "the change waits for their decision on the card") || !strings.Contains(out, "I prepared this change. Approve or reject it on the card.") {
+		!strings.Contains(out, "say that it waits for the user's decision on the card, and end your turn") {
 		t.Fatalf("pack ask: %s", out)
 	}
 	pack := b

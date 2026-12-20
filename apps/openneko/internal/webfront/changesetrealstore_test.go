@@ -299,7 +299,7 @@ func TestTheSameProposalWaitsOnceInAThread(t *testing.T) {
 	if err := propose(first, "special-7000-a", "product_update"); err != nil {
 		t.Fatal(err)
 	}
-	if err := propose(second, "special-7000-b", "product_update"); err == nil || err.Error() != "The same change already waits for approval in this conversation. Tell the user that it waits for their decision, and end the turn." {
+	if err := propose(second, "special-7000-b", "product_update"); err == nil || err.Error() != "The same change already waits for the user's decision on the card. Say that it waits for their decision on the card, and end your turn." {
 		t.Fatalf("the same change again: %v", err)
 	}
 	if got := text(`select count(*) from action_request where org_id = 'org' and status = 'pending_approval'`); got != "1" {
@@ -336,7 +336,7 @@ func TestTheSameRemovalWaitsOnceInAThread(t *testing.T) {
 	if got := text(`select count(*) from action_changeset_row where after_image::text like '%special_from_date%'`); got != "1" {
 		t.Fatalf("prepared rows that clear the start date: %s", got)
 	}
-	if err := propose(run(), "remove-special-b"); err == nil || err.Error() != "The same change already waits for approval in this conversation. Tell the user that it waits for their decision, and end the turn." {
+	if err := propose(run(), "remove-special-b"); err == nil || err.Error() != "The same change already waits for the user's decision on the card. Say that it waits for their decision on the card, and end your turn." {
 		t.Fatalf("the same removal again: %v", err)
 	}
 }

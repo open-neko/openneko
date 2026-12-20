@@ -126,7 +126,7 @@ func TestPromptsClaimAnApprovalOnlyWhenOneExists(t *testing.T) {
 	for _, want := range []string{"`mutation { <operation>(call: { body: { ... } }) { ok response_json } }`",
 		"Give the call an `intent`: one sentence for the approver",
 		"No purchasing system is connected, so I can't\nplace this order. Here is the draft to place by hand.",
-		"Say that you prepared a change for approval only when a tool result gave\nits approval request, for example \"I prepared this change for your approval.\"",
+		"Say that you prepared a change only when a tool result gave its approval\nrequest. Then name the change in business words, say that it waits for the\noperator's decision on the card, and end your turn",
 		"call the action tool that fits.",
 		"To undo or revert an earlier change, call the undo action of its system.",
 		"Write the draft in plain business words: what changes, its value now and its\nnew value"} {

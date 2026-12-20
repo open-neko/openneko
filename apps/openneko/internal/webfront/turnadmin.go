@@ -195,7 +195,7 @@ func (b turnBinding) proposeAdmin(ctx context.Context, be toolBackend, kind, tar
 	if err := be.emitEvent(ctx, event); err != nil {
 		return toolResult{}, err
 	}
-	note := `Tell the operator in one sentence that you prepared this change for their approval, such as "I prepared this change for your approval." Name the change in business words. Then end your turn.`
+	note := `Name the change in business words, say that it waits for the operator's decision on the card, and end your turn, for example "I prepared this change. It waits for your decision on the card."`
 	if status == "approved" {
 		note = "Queued for execution; the result lands in this run."
 	}
@@ -227,8 +227,9 @@ func userManagerTools(b turnBinding, be toolBackend) []toolDef {
 			description: joinWords("Propose a user-management change: invite (email + role),",
 				"set_role (userId + role admin|member), deactivate or reactivate",
 				"(userId). NEVER applies directly — files an action request that an",
-				"ADMIN must approve on the approvals surface. Tell the operator what",
-				"you proposed and end your turn."),
+				"ADMIN must approve on the approvals surface. Name the change in",
+				"business words, say that it waits for the operator's decision on the",
+				"card, and end your turn."),
 			call: func(ctx context.Context, args *jsObj) (toolResult, error) {
 				action := stringArg(args, "action")
 				if action == "invite" && (!jsTruthy(args.vals["email"]) || !jsTruthy(args.vals["role"])) {
@@ -254,7 +255,8 @@ func userManagerTools(b turnBinding, be toolBackend) []toolDef {
 				"delete_group (groupId), add_member or remove_member (groupId + userId),",
 				"add_idp_rule (ssoGroupId + groupId) or remove_idp_rule (ruleId).",
 				"NEVER applies directly — files an action request an ADMIN must approve.",
-				"Tell the operator what you proposed and end your turn."),
+				"Name the change in business words, say that it waits for the",
+				"operator's decision on the card, and end your turn."),
 			call: func(ctx context.Context, args *jsObj) (toolResult, error) {
 				action := stringArg(args, "action")
 				needs := map[string][]string{
@@ -330,7 +332,8 @@ func channelManagerTools(b turnBinding, be toolBackend) []toolDef {
 			description: joinWords("Propose a channel-identity change: link (identityId + appUserId),",
 				"unlink, block or unblock (identityId). NEVER applies directly —",
 				"files an action request that an ADMIN must approve on the approvals",
-				"surface. Tell the operator what you proposed and end your turn."),
+				"surface. Name the change in business words, say that it waits for the",
+				"operator's decision on the card, and end your turn."),
 			call: func(ctx context.Context, args *jsObj) (toolResult, error) {
 				action, identity := stringArg(args, "action"), stringArg(args, "identityId")
 				if action == "link" && !jsTruthy(args.vals["appUserId"]) {
@@ -360,7 +363,8 @@ func dataSourceManagerTools(b turnBinding, be toolBackend) []toolDef {
 				"connection in Settings, credentials never pass through chat),",
 				"enable, disable, set_default, or remove (name). NEVER applies",
 				"directly — files an action request that an ADMIN must approve.",
-				"Tell the operator what you proposed and end your turn."),
+				"Name the change in business words, say that it waits for the",
+				"operator's decision on the card, and end your turn."),
 			call: func(ctx context.Context, args *jsObj) (toolResult, error) {
 				name := stringArg(args, "name")
 				payload := copyTruthy(jsObjOf("action", stringArg(args, "action"), "name", name), args, "label", "sourceKind")
