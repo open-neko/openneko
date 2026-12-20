@@ -148,11 +148,11 @@ func TestPackStatusShowsOneCurrentReason(t *testing.T) {
 	x.gj.loginDown = false
 	x.gj.mu.Unlock()
 	forgetPackChecks(x.f.API)
-	if got := status(); got["lastError"] != nil || got["sourceUnreachable"] != nil {
+	if got := status(); got["lastError"] != old || got["sourceUnreachable"] != nil {
 		t.Fatalf("a source that answers again: %v", got)
 	}
-	if got := stored(); got != nil {
-		t.Fatalf("stored reason after a check that succeeds: %v", got)
+	if got := stored(); got != old {
+		t.Fatalf("a check that succeeds erased the reason of the failed change: %v", got)
 	}
 }
 

@@ -786,36 +786,35 @@ func (a *API) graphjinListsTables(ctx context.Context, orgID, url string) bool {
 }
 
 // packUnreachable is the plain reason when the data connection of an
-// installed pack does not answer, or "". The flag tells that the data
-// connection answered a check.
-func (a *API) packUnreachable(ctx context.Context, orgID, packID string) (string, bool) {
+// installed pack does not answer, or "".
+func (a *API) packUnreachable(ctx context.Context, orgID, packID string) string {
 	bundle, err := packBundle(orgID, packID, "")
 	if err != nil || bundle.Manifest.Artifacts.GraphJin == nil {
-		return "", false
+		return ""
 	}
 	var raw []byte
 	err = a.DB.QueryRow(ctx, `select coalesce(config->'_runtime', '{}'::jsonb)::text from pack_install
 		where org_id = $1 and pack_id = $2 and status = 'installed' order by created_at desc limit 1`, orgID, packID).Scan(&raw)
 	if err != nil {
-		return "", false
+		return ""
 	}
 	runtime, _ := jsParse(raw)
 	o, ok := runtime.(*jsObj)
 	if !ok {
-		return "", false
+		return ""
 	}
 	key := orgID + "\x00" + packID
-	if text, answered, ok := a.packChecks.get(key); ok {
-		return text, answered
+	if text, ok := a.packChecks.get(key); ok {
+		return text
 	}
 	checkCtx, cancel := context.WithTimeout(ctx, packCheckLimit)
 	defer cancel()
-	text, answered := packUnreachableText(bundle), false
+	text := packUnreachableText(bundle)
 	if a.packSourceAnswers(checkCtx, orgID, o) {
-		text, answered = "", jsStr(jsGet(o.vals["source"], "graphqlUrl")) != ""
+		text = ""
 	}
-	a.packChecks.put(key, text, answered)
-	return text, answered
+	a.packChecks.put(key, text)
+	return text
 }
 
 const (
@@ -824,9 +823,8 @@ const (
 )
 
 type packReach struct {
-	text     string
-	answered bool
-	at       time.Time
+	text string
+	at   time.Time
 }
 
 type packCheckCache struct {
@@ -834,17 +832,17 @@ type packCheckCache struct {
 	checks map[string]packReach
 }
 
-func (c *packCheckCache) get(key string) (string, bool, bool) {
+func (c *packCheckCache) get(key string) (string, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	check, ok := c.checks[key]
 	if !ok || time.Since(check.at) > packCheckKeep {
-		return "", false, false
+		return "", false
 	}
-	return check.text, check.answered, true
+	return check.text, true
 }
 
-func (c *packCheckCache) put(key, text string, answered bool) {
+func (c *packCheckCache) put(key, text string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.checks == nil {
@@ -855,7 +853,7 @@ func (c *packCheckCache) put(key, text string, answered bool) {
 			delete(c.checks, k)
 		}
 	}
-	c.checks[key] = packReach{text: text, answered: answered, at: time.Now()}
+	c.checks[key] = packReach{text: text, at: time.Now()}
 }
 
 func (a *API) graphjinAnswers(ctx context.Context, orgID, url string) bool {
