@@ -32,6 +32,11 @@ with an empty value; the store then sells at the price again.
 Send each proposal once. When a call answers with an error, read the error,
 correct the payload it names, and send that one proposal again.
 
+Talk to the person in business words. Name a product by its SKU and name, and
+each item by its label, such as special price or special price start date.
+When a limit refuses a change, give the refusal sentence and the refused change
+as the answer writes them, then offer the next step that the sentence names.
+
 Show the before image, requested diff, approval requirement, limits, row count,
 and whether the operation is reversible. Unknown attributes and price, tax,
 visibility, status, website assignment, or destructive changes escalate to

@@ -245,11 +245,44 @@ func TestMagentoPriceChangeOverTheCeilingCountsTheDifference(t *testing.T) {
 	_, create, text, _ := magentoShapeRig(t, magentoShapeProduct(), 0, false)
 	_, err := create("magento.manage_catalog", `{"operation":"product_update","scope":{"store":"default"},"idempotency_key":"price-marina-big","rows":[{"entity_ref":"MARINA-CRN2001","path":{"sku":"MARINA-CRN2001"},"body":{"product":{"sku":"MARINA-CRN2001","price":1600}}}]}`)
 	want := "This change moves " + changeMoney(6100, "AED") + ". One change may move " + changeMoney(5000, "AED") + " at most. Make a smaller change, or ask an administrator to raise the limit in the pack settings."
-	if err == nil || err.Error() != want {
+	if err == nil || err.Error() != want+" Refused change: Change the price of MARINA-CRN2001 from "+changeMoney(7700, "AED")+" to "+changeMoney(1600, "AED")+"." {
 		t.Fatalf("a price change of 6,100: %v", err)
 	}
 	if got := text(`select failure_reason from action_request where org_id = 'org'`); got != want {
 		t.Fatalf("stored reason: %s", got)
+	}
+}
+
+func TestARefusedChangeNamesTheRecordAndItemsInBusinessWords(t *testing.T) {
+	product := magentoShapeNoSpecialPrice()
+	product["custom_attributes"] = append(product["custom_attributes"].([]any),
+		map[string]any{"attribute_code": "special_price", "value": "700.000000"},
+		map[string]any{"attribute_code": "special_from_date", "value": "2026-12-01 00:00:00"})
+	a, create, text, _ := magentoShapeRig(t, product, 0, false)
+	_, err := create("magento.manage_catalog", `{"operation":"product_update","scope":{"store":"default"},"idempotency_key":"clear-special-marina","rows":[{"entity_ref":"MARINA-CRN2001","path":{"sku":"MARINA-CRN2001"},"body":{"product":{"sku":"MARINA-CRN2001","custom_attributes":[{"attribute_code":"special_price","value":""},{"attribute_code":"special_from_date","value":""}]}}}]}`)
+	sentence := "This change moves " + changeMoney(7000, "AED") + ". One change may move " + changeMoney(5000, "AED") + " at most. Make a smaller change, or ask an administrator to raise the limit in the pack settings."
+	if err == nil || !strings.HasPrefix(err.Error(), sentence+" Refused change: ") {
+		t.Fatalf("refusal: %v", err)
+	}
+	for _, raw := range []string{"special_price", "special_from_date", "attribute_code", "entity_ref", "product_update", "clear-special-marina", "idempotency"} {
+		if strings.Contains(err.Error(), raw) {
+			t.Fatalf("the refusal carries %q: %v", raw, err)
+		}
+	}
+	if !strings.Contains(err.Error(), "special price") || !strings.Contains(err.Error(), "MARINA-CRN2001") {
+		t.Fatalf("the refusal names no record or item: %v", err)
+	}
+	if got := text(`select failure_reason from action_request where org_id = 'org'`); got != sentence {
+		t.Fatalf("stored reason: %s", got)
+	}
+	lines := magentoShapeCard(t, a, text, text(`select id::text from action_request where org_id = 'org'`))
+	if len(lines) == 0 || !strings.HasSuffix(err.Error(), strings.Join(lines, " ")) {
+		t.Fatalf("task details: %q", lines)
+	}
+	for _, line := range lines {
+		if strings.Contains(line, "_") || strings.Contains(line, ": ") {
+			t.Fatalf("task detail in raw words: %q", line)
+		}
 	}
 }
 
@@ -258,7 +291,7 @@ func TestMagentoChangeOverTheDailyLimitSaysWhatToDo(t *testing.T) {
 	_, err := create("magento.manage_catalog", `{"operation":"product_update","scope":{"store":"default"},"idempotency_key":"price-marina-day","rows":[{"entity_ref":"MARINA-CRN2001","path":{"sku":"MARINA-CRN2001"},"body":{"product":{"sku":"MARINA-CRN2001","price":7400}}}]}`)
 	want := "This change moves " + changeMoney(300, "AED") + ". With the changes of the last 24 hours in this area, the total is " + changeMoney(15100, "AED") +
 		". The changes of one day may move " + changeMoney(15000, "AED") + " at most. Try again later, make a smaller change, or ask an administrator to raise the limit in the pack settings."
-	if err == nil || err.Error() != want {
+	if err == nil || err.Error() != want+" Refused change: Change the price of MARINA-CRN2001 from "+changeMoney(7700, "AED")+" to "+changeMoney(7400, "AED")+"." {
 		t.Fatalf("a change over the daily limit: %v", err)
 	}
 	if got := text(`select failure_reason from action_request where org_id = 'org'`); got != want {

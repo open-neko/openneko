@@ -2229,6 +2229,70 @@ func (a *API) requireHumanApproval(ctx context.Context, req *actionRequestRecord
 	return nil
 }
 
+type preparedRow struct {
+	input          changesetChangeRow
+	before         *jsObj
+	classification packs.ChangeClassification
+}
+
+// changesetPreview is the preview of a change that the approval card and a
+// refusal read.
+func changesetPreview(def *changesetDefinition, op *changesetOperation, prepared []preparedRow, caps packs.CapEvaluation, mode string, inputs map[string]any) *jsObj {
+	previewRows := make([]any, len(prepared))
+	for i, row := range prepared {
+		after := changesetExpectedAfterImage(op, row.input.body)
+		before := changesetProjectBeforeImage(row.before, after)
+		if def.Adapter.MinimizePreview {
+			attrs := make([]any, len(row.classification.Attributes))
+			for j, attr := range row.classification.Attributes {
+				attrs[j] = attr.Attribute
+			}
+			previewRows[i] = jsObjOf(
+				"entity_ref", row.input.entityRef,
+				"attributes", attrs,
+				"before_hash", jsHash(before),
+				"after_hash", jsHash(after),
+				"data_minimized", true,
+			)
+			continue
+		}
+		requirements := make([]any, len(row.classification.Attributes))
+		for j, attr := range row.classification.Attributes {
+			requirements[j] = jsObjOf(
+				"attribute", attr.Attribute,
+				"category", attr.Category,
+				"reviewed", attr.Reviewed,
+				"execution_mode", string(packs.ExecutionModeFor(attr.RiskClass)),
+			)
+		}
+		previewRows[i] = jsObjOf(
+			"entity_ref", row.input.entityRef,
+			"before", before,
+			"after", after,
+			"approval_requirements", requirements,
+		)
+	}
+	var previewExposure any
+	if caps.ProjectedExposure != nil {
+		previewExposure = *caps.ProjectedExposure
+	}
+	preview := jsObjOf(
+		"execution_mode", mode,
+		"entity_type", op.EntityType,
+		"effect", op.Effect,
+		"record_label", changesetPartLabel(op),
+		"row_count", float64(len(prepared)),
+		"projected_exposure", previewExposure,
+		"escalations", jsValueOf(caps.Escalations),
+		"caps", jsValueOf(caps.Snapshot),
+		"rows", previewRows,
+	)
+	if units := changesetUnits(op, inputs); units != nil && !def.Adapter.MinimizePreview {
+		preview.set("units", units)
+	}
+	return preview
+}
+
 // prepareChangeset reads the before-images, classifies and caps the change,
 // and stores the change-set preview.
 func (a *API) prepareChangeset(ctx context.Context, req *actionRequestRecord, pack *installedPack, def *changesetDefinition) error {
@@ -2256,11 +2320,6 @@ func (a *API) prepareChangeset(ctx context.Context, req *actionRequestRecord, pa
 	classifications, err := a.packClassifications(ctx, req.OrgID, packID, def.Domain, op.EntityType, rt.controls)
 	if err != nil {
 		return err
-	}
-	type preparedRow struct {
-		input          changesetChangeRow
-		before         *jsObj
-		classification packs.ChangeClassification
 	}
 	prepared := make([]preparedRow, 0, len(payload.rows))
 	for _, row := range payload.rows {
@@ -2342,9 +2401,19 @@ func (a *API) prepareChangeset(ctx context.Context, req *actionRequestRecord, pa
 		CooldownBreaches:  auto.cooldownBreaches,
 		Money:             day.money(sameCurrency),
 	})
+	mode := string(packs.ExecutionModeFor(caps.RiskClass))
+	preview := changesetPreview(def, &op, prepared, caps, mode, pack.inputs)
+	refuse := func(err error) error {
+		next := cloneJSObj(req.Payload)
+		next.set("preview", preview)
+		if stored := a.setActionRequestPayload(ctx, req, next); stored != nil {
+			return stored
+		}
+		return err
+	}
 	if !caps.Allowed {
 		log.Printf("[packs] %s %s refused by the change limits: moved %v, %s", rt.packID, op.OperationID, moved, strings.Join(caps.Violations, "; "))
-		return limitRefusal(strings.Join(caps.Violations, " "))
+		return refuse(limitRefusal(strings.Join(caps.Violations, " ")))
 	}
 	if req.Status == "approved" && caps.RiskClass == 1 {
 		if err := a.requireHumanApproval(ctx, req, rt.packName); err != nil {
@@ -2424,10 +2493,12 @@ func (a *API) prepareChangeset(ctx context.Context, req *actionRequestRecord, pa
 		}
 		return nil
 	})
+	if errors.As(err, new(limitRefusal)) {
+		return refuse(err)
+	}
 	if err != nil {
 		return err
 	}
-	mode := string(packs.ExecutionModeFor(caps.RiskClass))
 	a.recordAudit(ctx, auditEvent{
 		OrgID:      req.OrgID,
 		EntityKind: "action_changeset",
@@ -2443,60 +2514,9 @@ func (a *API) prepareChangeset(ctx context.Context, req *actionRequestRecord, pa
 			"escalations":     jsValueOf(caps.Escalations),
 		},
 	})
-	previewRows := make([]any, len(prepared))
-	for i, row := range prepared {
-		after := changesetExpectedAfterImage(&op, row.input.body)
-		before := changesetProjectBeforeImage(row.before, after)
-		if def.Adapter.MinimizePreview {
-			attrs := make([]any, len(row.classification.Attributes))
-			for j, attr := range row.classification.Attributes {
-				attrs[j] = attr.Attribute
-			}
-			previewRows[i] = jsObjOf(
-				"entity_ref", row.input.entityRef,
-				"attributes", attrs,
-				"before_hash", jsHash(before),
-				"after_hash", jsHash(after),
-				"data_minimized", true,
-			)
-			continue
-		}
-		requirements := make([]any, len(row.classification.Attributes))
-		for j, attr := range row.classification.Attributes {
-			requirements[j] = jsObjOf(
-				"attribute", attr.Attribute,
-				"category", attr.Category,
-				"reviewed", attr.Reviewed,
-				"execution_mode", string(packs.ExecutionModeFor(attr.RiskClass)),
-			)
-		}
-		previewRows[i] = jsObjOf(
-			"entity_ref", row.input.entityRef,
-			"before", before,
-			"after", after,
-			"approval_requirements", requirements,
-		)
-	}
-	var previewExposure any
-	if caps.ProjectedExposure != nil {
-		previewExposure = *caps.ProjectedExposure
-	}
 	next := cloneJSObj(req.Payload)
 	next.set("changeset_id", changesetID)
-	next.set("preview", jsObjOf(
-		"execution_mode", mode,
-		"entity_type", op.EntityType,
-		"effect", op.Effect,
-		"record_label", changesetPartLabel(&op),
-		"row_count", float64(len(prepared)),
-		"projected_exposure", previewExposure,
-		"escalations", jsValueOf(caps.Escalations),
-		"caps", jsValueOf(caps.Snapshot),
-		"rows", previewRows,
-	))
-	if units := changesetUnits(&op, pack.inputs); units != nil && !def.Adapter.MinimizePreview {
-		asJSObj(next.vals["preview"]).set("units", units)
-	}
+	next.set("preview", preview)
 	if err := a.setActionRequestPayload(ctx, req, next); err != nil {
 		return err
 	}

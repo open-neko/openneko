@@ -504,11 +504,23 @@ func (a *API) createActionRequestInGo(ctx context.Context, in *jsObj) (*jsObj, e
 				"error": msg,
 			},
 		})
+		if errors.As(err, new(limitRefusal)) {
+			return nil, limitRefusal(refusalWithChange(msg, a.approvalFactsFor(ctx, orgID, kind, record.Payload)))
+		}
 		return nil, err
 	}
 
 	facts := a.approvalFactsFor(ctx, orgID, kind, record.Payload)
 	return jsObjOf("id", record.ID, "status", record.Status, "facts", jsFromGo(facts)), nil
+}
+
+// refusalWithChange is the refusal sentence and the refused change in the
+// business words of the approval card.
+func refusalWithChange(reason string, facts approvalFacts) string {
+	if !facts.Plain || len(facts.Lines) == 0 {
+		return reason
+	}
+	return reason + " Refused change: " + strings.Join(facts.Lines, " ")
 }
 
 func (a *API) listEnabledPolicies(ctx context.Context, orgID string) ([]*jsObj, error) {
