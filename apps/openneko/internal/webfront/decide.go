@@ -139,6 +139,11 @@ func (a *API) applyDecisionWithPasskey(ctx context.Context, rp passkeyRP, act ac
 				where org_id = $1 and id = $2`, act.OrgID, id, status, nullable(act.UserID), reason); err != nil {
 				return err
 			}
+			if status == "rejected" {
+				if err := cancelWaitingChangeset(ctx, tx, act.OrgID, id); err != nil {
+					return err
+				}
+			}
 			if status == "approved" {
 				event = auditEvent{Event: "approved", Payload: approvedPayload(act, kind, method, pk)}
 			} else {
@@ -172,6 +177,14 @@ func (a *API) applyDecisionWithPasskey(ctx context.Context, rp passkeyRP, act ac
 	event.OrgID, event.EntityKind, event.EntityID = act.OrgID, "action_request", id
 	a.recordAudit(ctx, event)
 	return status, nil
+}
+
+// cancelWaitingChangeset cancels the prepared change of a request that a
+// person rejected or that failed.
+func cancelWaitingChangeset(ctx context.Context, tx pgx.Tx, orgID, requestID string) error {
+	_, err := tx.Exec(ctx, `update action_changeset set status = 'cancelled', updated_at = now()
+		where org_id = $1 and action_request_id::text = $2 and status in ('draft', 'previewed', 'pending_approval', 'approved')`, orgID, requestID)
+	return err
 }
 
 // mayDecide is assertMayDecide() in action-store.ts. Each decision passes no

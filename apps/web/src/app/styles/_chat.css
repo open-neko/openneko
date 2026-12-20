@@ -974,6 +974,16 @@ a.chat-bot-chip:hover {
   }
 }
 
+/* The day of the messages below it. It stays at the top while they scroll. */
+.chat-day-chip {
+  position: sticky;
+  top: 8px;
+  z-index: 2;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
 /* Reply and react on a chat message. */
 .work-bubble-row.is-bot-message {
   flex-direction: column;
@@ -986,18 +996,6 @@ a.chat-bot-chip:hover {
   align-items: center;
   gap: 6px;
   min-height: var(--control-sm);
-}
-
-.work-bubble-row.is-bot-message:hover .work-bubble-actions,
-.work-bubble-row.is-bot-message:focus-within .work-bubble-actions,
-.chat-message-bar:has([data-state="open"]) {
-  opacity: 1;
-}
-
-@media (hover: none) {
-  .work-bubble-actions.chat-message-bar {
-    opacity: 0.7;
-  }
 }
 
 .chat-react-bar {

@@ -8,7 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -16,18 +16,19 @@ import (
 
 	"github.com/open-neko/neko/apps/openneko/internal/config"
 	"github.com/open-neko/neko/apps/openneko/internal/packs"
+	"github.com/open-neko/neko/apps/openneko/internal/releasefeed"
 )
 
 var packFailureNextStep = map[string]string{
-	"upload":           "Correct the archive layout or manifest, then upload the pack again.",
-	"inspection":       "Correct the reported manifest or artifact, then inspect the pack again.",
-	"review":           "Correct the reported configuration or artifact, then review the pack again.",
-	"install":          "Correct the reported configuration or artifact, then review and install the pack again.",
-	"configure":        "Correct the reported configuration or artifact, then review and apply the change again.",
-	"upgrade":          "Correct the reported configuration or artifact, then review and apply the upgrade again.",
-	"uninstall":        "Check the reported pack state, then try removing the pack again.",
-	"oauth":            "Check the OAuth client, redirect URI, and requested scopes, then connect the account again.",
-	"store_management": "Review the Magento store-management setting or rule limits and try again.",
+	"upload":     "Correct the archive layout or manifest, then upload the pack again.",
+	"inspection": "Correct the reported manifest or artifact, then inspect the pack again.",
+	"review":     "Correct the reported configuration or artifact, then review the pack again.",
+	"install":    "Correct the reported configuration or artifact, then review and install the pack again.",
+	"configure":  "Correct the reported configuration or artifact, then review and apply the change again.",
+	"upgrade":    "Correct the reported configuration or artifact, then review and apply the upgrade again.",
+	"uninstall":  "Check the reported pack state, then try removing the pack again.",
+	"oauth":      "Check the OAuth client, redirect URI, and requested scopes, then connect the account again.",
+	"controls":   "Review the pack setting or rule limits and try again.",
 }
 
 type packDiagnostic struct {
@@ -41,10 +42,15 @@ type packDiagnostic struct {
 // pack author.
 func sendPackFailure(w http.ResponseWriter, status int, err error, phase string) {
 	message := err.Error()
+	causes := []string{message}
+	var conflict *tableConflictError
+	if errors.As(err, &conflict) {
+		causes = append(causes, conflict.detail())
+	}
 	sendJSON(w, status, struct {
 		Error      string         `json:"error"`
 		Diagnostic packDiagnostic `json:"diagnostic"`
-	}{message, packDiagnostic{Code: "pack_operation_failed", Phase: phase, Causes: []string{message}, NextStep: packFailureNextStep[phase]}})
+	}{message, packDiagnostic{Code: "pack_operation_failed", Phase: phase, Causes: causes, NextStep: packFailureNextStep[phase]}})
 }
 
 func packsEmbeddedRoot() string {
@@ -134,12 +140,10 @@ func packBundle(orgID, packID, version string) (*packs.Bundle, error) {
 	if err != nil {
 		return nil, err
 	}
-	if packID != "magento" {
-		for i, a := range bundle.Artifacts {
-			v := a.Record()
-			if a.Kind == packs.KindSource && v["kind"] == "database" && !packTruthy(v["host"]) {
-				bundle.Artifacts[i].TargetRef = packID + ".binding." + packString(v["name"])
-			}
+	for i, a := range bundle.Artifacts {
+		v := a.Record()
+		if a.Kind == packs.KindSource && v["kind"] == "database" && !packTruthy(v["host"]) {
+			bundle.Artifacts[i].TargetRef = packID + ".binding." + packString(v["name"])
 		}
 	}
 	return bundle, nil
@@ -179,32 +183,12 @@ type packListEntry struct {
 	LastError *string `json:"lastError"`
 }
 
-func (a *API) packList(ctx context.Context, orgID string) ([]packListEntry, error) {
+// packCatalogBundles reads every pack that the org can install: the packs
+// that ship with OpenNeko and the packs that an admin uploaded.
+func packCatalogBundles(orgID string) ([]*packs.Bundle, error) {
 	root := packsEmbeddedRoot()
 	dirs, err := embeddedPackDirs(root)
 	if err != nil {
-		return nil, err
-	}
-	type install struct {
-		status    string
-		lastError *string
-	}
-	installs := map[string]install{}
-	rows, err := a.DB.Query(ctx, `select pack_id, status, last_error from pack_install where org_id = $1`, orgID)
-	if err != nil {
-		return nil, err
-	}
-	for rows.Next() {
-		var id string
-		var row install
-		if err := rows.Scan(&id, &row.status, &row.lastError); err != nil {
-			rows.Close()
-			return nil, err
-		}
-		installs[id] = row
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
 		return nil, err
 	}
 	var bundles []*packs.Bundle
@@ -229,7 +213,36 @@ func (a *API) packList(ctx context.Context, orgID string) ([]packListEntry, erro
 	if err != nil {
 		return nil, err
 	}
-	bundles = append(bundles, uploaded...)
+	return append(bundles, uploaded...), nil
+}
+
+func (a *API) packList(ctx context.Context, orgID string) ([]packListEntry, error) {
+	type install struct {
+		status    string
+		lastError *string
+	}
+	installs := map[string]install{}
+	rows, err := a.DB.Query(ctx, `select pack_id, status, last_error from pack_install where org_id = $1 order by created_at`, orgID)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var id string
+		var row install
+		if err := rows.Scan(&id, &row.status, &row.lastError); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		installs[id] = row
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	bundles, err := packCatalogBundles(orgID)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]packListEntry, 0, len(bundles))
 	for _, b := range bundles {
 		meta := b.Manifest.Metadata
@@ -245,26 +258,20 @@ func (a *API) packList(ctx context.Context, orgID string) ([]packListEntry, erro
 	return out, nil
 }
 
-var magentoPermissions = map[string]string{
-	"database":    "view-only reporting",
-	"apiWrite":    "specific Magento changes require approval and must be enabled individually",
-	"customerPii": "available to authenticated read-only queries",
-	"paymentData": "operational fields available; credentials and raw gateway payloads blocked",
-}
-
 type packBinding struct {
 	Key  string `json:"key"`
 	Name string `json:"name"`
 }
 
 type packInspection struct {
-	Source              string            `json:"source"`
-	Upload              *packs.Upload     `json:"upload,omitempty"`
-	Manifest            map[string]any    `json:"manifest"`
-	ManifestHash        string            `json:"manifestHash"`
-	BundleHash          string            `json:"bundleHash"`
-	BindingRequirements []packBinding     `json:"bindingRequirements"`
-	Permissions         map[string]string `json:"permissions"`
+	Source              string              `json:"source"`
+	Upload              *packs.Upload       `json:"upload,omitempty"`
+	Manifest            map[string]any      `json:"manifest"`
+	ManifestHash        string              `json:"manifestHash"`
+	BundleHash          string              `json:"bundleHash"`
+	BindingRequirements []packBinding       `json:"bindingRequirements"`
+	Permissions         map[string]string   `json:"permissions"`
+	PermissionFields    map[string][]string `json:"permissionFields"`
 }
 
 func inspectPack(orgID, packID, version string) (*packInspection, error) {
@@ -273,7 +280,8 @@ func inspectPack(orgID, packID, version string) (*packInspection, error) {
 		return nil, err
 	}
 	out := &packInspection{Source: "embedded", Upload: b.Upload, Manifest: b.Manifest.Normalized(), ManifestHash: b.ManifestHash,
-		BundleHash: b.BundleHash, BindingRequirements: []packBinding{}, Permissions: magentoPermissions}
+		BundleHash: b.BundleHash, BindingRequirements: []packBinding{}, Permissions: packs.Permissions(b),
+		PermissionFields: packs.PermissionFields(b)}
 	if b.Upload != nil {
 		out.Source = "uploaded"
 	}
@@ -283,13 +291,8 @@ func inspectPack(orgID, packID, version string) (*packInspection, error) {
 			out.BindingRequirements = append(out.BindingRequirements, packBinding{Key: art.Key, Name: packString(v["name"])})
 		}
 	}
-	if packID != "magento" {
-		out.Permissions = packs.Permissions(b)
-	}
 	return out, nil
 }
-
-var operatorReason = regexp.MustCompile(`^operator:([^:]+):(.*)$`)
 
 func isoMillis(t time.Time) string { return t.UTC().Format("2006-01-02T15:04:05.000Z") }
 
@@ -320,6 +323,7 @@ func (a *API) packStatus(ctx context.Context, orgID, packID string) (*jsObj, err
 	if packTruthy(cfg.vals["_definitionOnly"]) {
 		readiness.set("setup", readinessEntry("blocked", "configuration_required"))
 	}
+	gates := packCapabilities(orgID, packID, version)
 	rows, err := a.DB.Query(ctx, `select readiness, readiness_reason from pack_artifact where pack_install_id = $1`, id)
 	if err != nil {
 		return nil, err
@@ -331,15 +335,23 @@ func (a *API) packStatus(ctx context.Context, orgID, packID string) (*jsObj, err
 			rows.Close()
 			return nil, err
 		}
-		if reason == nil || !strings.HasPrefix(*reason, "operator:") {
+		if reason == nil {
 			continue
 		}
-		capability, why := "operator", strings.TrimPrefix(*reason, "operator:")
-		if m := operatorReason.FindStringSubmatch(*reason); m != nil {
-			capability, why = m[1], m[2]
+		gate, rest, _ := strings.Cut(*reason, ":")
+		if !gates[gate] || rest == "" {
+			continue
+		}
+		capability, why := gate, rest
+		if part, after, ok := strings.Cut(rest, ":"); ok {
+			capability, why = part, after
 		}
 		if _, ok := readiness.vals[capability]; !ok || state == "blocked" {
-			readiness.set(capability, readinessEntry(state, why))
+			entry := readinessEntry(state, why)
+			if capability == gate {
+				entry.set("optional", true)
+			}
+			readiness.set(capability, entry)
 		}
 	}
 	rows.Close()
@@ -354,11 +366,14 @@ func (a *API) packStatus(ctx context.Context, orgID, packID string) (*jsObj, err
 			if _, ok := readiness.vals[capability]; ok {
 				continue
 			}
+			entry := readinessEntry("blocked", "pack_not_active")
 			if status == "installed" {
-				readiness.set(capability, readinessEntry("ready", nil))
-			} else {
-				readiness.set(capability, readinessEntry("blocked", "pack_not_active"))
+				entry = readinessEntry("ready", nil)
 			}
+			if gates[capability] {
+				entry.set("optional", true)
+			}
+			readiness.set(capability, entry)
 		}
 	}
 	inputs := &jsObj{vals: map[string]any{}}
@@ -387,6 +402,26 @@ func (a *API) packStatus(ctx context.Context, orgID, packID string) (*jsObj, err
 	out.set("version", version)
 	out.set("status", status)
 	out.set("readiness", readiness)
+	if bundle, err := packBundle(orgID, packID, ""); err == nil && bundle.Upload == nil && releasefeed.NewerThan(bundle.Manifest.Metadata.Version, version) {
+		out.set("availableVersion", bundle.Manifest.Metadata.Version)
+	}
+	if bundle, err := packBundle(orgID, packID, ""); err == nil && bundle.Controls != nil {
+		hints := &jsObj{vals: map[string]any{}}
+		for _, capability := range readiness.ordered() {
+			entry, _ := readiness.vals[capability].(*jsObj)
+			if entry == nil {
+				continue
+			}
+			if reason, ok := entry.vals["reason"].(string); ok {
+				if hint, ok := bundle.Controls.ReadinessHints[reason]; ok {
+					hints.set(reason, hint)
+				}
+			}
+		}
+		if len(hints.vals) > 0 {
+			out.set("readinessHints", hints)
+		}
+	}
 	if installedAt != nil {
 		out.set("installedAt", isoMillis(*installedAt))
 	} else {
@@ -399,6 +434,28 @@ func (a *API) packStatus(ctx context.Context, orgID, packID string) (*jsObj, err
 	}
 	out.set("configuration", configuration)
 	return out, nil
+}
+
+// packCapabilities are the gate names and the action readiness capabilities
+// that a pack declares. A readiness reason "capability:part:reason" names one.
+func packCapabilities(orgID, packID, version string) map[string]bool {
+	out := map[string]bool{}
+	bundle, err := packBundle(orgID, packID, version)
+	if err != nil {
+		return out
+	}
+	if bundle.Probes != nil {
+		for _, g := range bundle.Probes.Gates {
+			out[g.Name] = true
+		}
+	}
+	for _, art := range bundle.Artifacts {
+		readiness, _ := art.Record()["readiness"].(map[string]any)
+		if capability := packStringOr(readiness["capability"]); art.Kind == packs.KindAction && capability != "" {
+			out[capability] = true
+		}
+	}
+	return out
 }
 
 func readinessEntry(status string, reason any) *jsObj {
@@ -431,7 +488,8 @@ func (a *API) servePackUpload(w http.ResponseWriter, r *http.Request, act actor,
 	if act.UserID != "" {
 		actorID = &act.UserID
 	}
-	upload, err := packs.StoreUpload(r.Context(), packUploadsRoot(act.OrgID), act.OrgID, data, append([]string{"magento"}, dirs...), actorID)
+	reserved := slices.Concat(builtinPackIDs(), dirs)
+	upload, err := packs.StoreUpload(r.Context(), packUploadsRoot(act.OrgID), act.OrgID, data, reserved, actorID)
 	if err != nil {
 		sendPackFailure(w, http.StatusBadRequest, err, "upload")
 		return
@@ -468,6 +526,10 @@ func (a *API) servePackRead(w http.ResponseWriter, r *http.Request, act actor, p
 			sendError(w, http.StatusNotFound, fmt.Sprintf("pack %s is not installed", packID))
 			return
 		}
+		if text := a.packUnreachable(r.Context(), act.OrgID, packID); text != "" {
+			out.set("sourceUnreachable", text)
+			out.set("lastError", nil)
+		}
 		sendJSON(w, http.StatusOK, out)
 	case "doctor":
 		out, err := a.packDoctor(context.WithoutCancel(r.Context()), act.OrgID, packID)
@@ -477,4 +539,11 @@ func (a *API) servePackRead(w http.ResponseWriter, r *http.Request, act actor, p
 		}
 		sendJSON(w, http.StatusOK, out)
 	}
+}
+
+func packStringOr(v any) string {
+	if v == nil {
+		return ""
+	}
+	return packString(v)
 }

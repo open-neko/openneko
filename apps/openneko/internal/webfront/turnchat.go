@@ -204,6 +204,7 @@ func (a *API) runChatTurn(ctx context.Context, o chatTurnOptions) (chatTurnResul
 	if err := st.wrapped(ctx, statusEvent("Preparing secure agent workspace…")); err != nil {
 		return t.fail(ctx, err)
 	}
+	a.pullSharedFolders(ctx)
 	stage, err := stageTurn(tc.Workspace, stageOptions{Allowed: tc.AllowedSkills, Own: tc.OwnSkills, Terminal: tc.Terminal, Actor: tc.Actor,
 		Library: func(stageOrg string) error {
 			return a.stageRunLibrary(ctx, o.OrgID, o.RunID, tc.Actor.UserID, stageOrg)
@@ -235,6 +236,7 @@ func (a *API) runChatTurn(ctx context.Context, o chatTurnOptions) (chatTurnResul
 	for _, notice := range stage.finish(bg, a, o.OrgID, o.RunID, ctx.Err() != nil, evidence).notices() {
 		_ = st.wrapped(bg, notice)
 	}
+	a.kickSharedFolders()
 	if err != nil {
 		return t.fail(ctx, err)
 	}

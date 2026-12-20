@@ -281,3 +281,19 @@ func TestRoleDatabaseURLKeepsHostAndTLS(t *testing.T) {
 		t.Fatal("a non-postgres URL must fail")
 	}
 }
+
+func TestServeWaitsForTheCredentialsOfServeInit(t *testing.T) {
+	dir := t.TempDir()
+	if err := waitServeCredentials(context.Background(), dir, 300*time.Millisecond); err == nil {
+		t.Fatal("an empty folder passed")
+	}
+	go func() {
+		time.Sleep(200 * time.Millisecond)
+		for file := range serveHandNames {
+			_ = writeFileAtomic(filepath.Join(dir, file), []byte("value"))
+		}
+	}()
+	if err := waitServeCredentials(context.Background(), dir, 5*time.Second); err != nil {
+		t.Fatalf("the credentials came late: %v", err)
+	}
+}

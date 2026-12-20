@@ -1,0 +1,47 @@
+key: action.change_day_rates
+targetRef: bike-rentals.change_day_rates
+kind: bike_rentals.change_day_rates
+description: >-
+  Change the day rate of one or more bikes. Give each bike's code in entity_ref,
+  its id in path.bikeId and the new rate in body.day_rate.
+domain: rates
+readiness:
+  capability: operator
+  domain: rates
+  unavailableReasons: [token_missing, token_invalid]
+inputSchema:
+  type: object
+  additionalProperties: false
+  required: [operation, scope, rows, idempotency_key]
+  properties:
+    operation: { type: string, enum: [rate_update] }
+    scope: { type: object }
+    rows: { type: array, minItems: 1, maxItems: 20 }
+    idempotency_key: { type: string, minLength: 8, maxLength: 200 }
+adapter:
+  kind: changeset
+  source: rentals
+  spec: rentals
+  ambiguousOutcome: reconcile_required
+  retry: never
+  roles:
+    "1": rentals_approved_executor
+    "2": rentals_routine_executor
+  operations:
+    rate_update:
+      operationId: updateBike
+      mutationRoot: rentals_update_bike
+      readPath: /bikes/{bikeId}
+      numericPathParams: [bikeId]
+      defaultClass: 2
+      entityType: bike
+      recordLabel: day rate
+      entityIdField: code
+      reversible: true
+      inverseOperation: rate_update
+      units:
+        day_rate: { unit: money, currencyInput: rentals.currency }
+      bodyFields: [day_rate]
+      confirm:
+        rules:
+          - equals: { read: day_rate, expected: day_rate }

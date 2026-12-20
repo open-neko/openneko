@@ -14,7 +14,6 @@ schedule:
   cron: "0 9 * * *"
   timezoneInput: magento.timezone
   enabled: false
-activation: admin_confirms_schedule_and_channel
 outputContract:
   kind: finding
   required: [title, body, mood, evidence]

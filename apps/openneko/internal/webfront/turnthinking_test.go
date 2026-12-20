@@ -231,3 +231,15 @@ func TestStepTitleThatRepeatsTheQuestionIsDropped(t *testing.T) {
 		t.Fatalf("events: %d", len(events))
 	}
 }
+
+func TestAFailedModelCallKeepsTheProviderErrorInTheDetails(t *testing.T) {
+	clearAxEnv(t, nil)
+	srv := newScriptedServe(t, [][]json.RawMessage{
+		frames(`{"type":"event","event":{"version":1,"run_id":"workrun-1","sequence":1,"type":"run.finished","result":{"status":"failed","code":"model_http_403","detail":"model error: status 403, reason spending_limit"}}}`,
+			`{"type":"exit","code":1}`),
+	})
+	res, err := runAx(context.Background(), plainCfg, axTurnOptions{Prompt: "p", Tag: "work run-1", Socket: srv.socket})
+	if err != nil || !strings.HasPrefix(res.Error, "ax run failed: model_http_403: model error: status 403, reason spending_limit") {
+		t.Fatalf("got %+v %v", res, err)
+	}
+}

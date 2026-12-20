@@ -1,0 +1,67 @@
+apiVersion: openneko.app/v1
+kind: SolutionPack
+metadata:
+  id: bike-rentals
+  name: Bike rentals
+  version: 0.1.0
+  publisher: example
+  category: operations
+
+management:
+  label: Manage bike rentals
+  page: page.yaml
+
+inputs:
+  - key: rentals.base_url
+    label: Booking system address
+    type: url
+    required: true
+    description: The address of the booking system API, such as https://api.bikes.example.
+  - key: rentals.currency
+    label: Rate currency
+    type: string
+    default: EUR
+    description: The currency of the day rates, as a three-letter code.
+  - key: rentals.max_bikes_per_change
+    label: Most bikes in one change
+    type: integer
+    default: 20
+    description: The most bikes that one change can touch.
+  - key: rentals.max_rate_change_percent
+    label: Largest rate change without approval (percent)
+    type: integer
+    default: 15
+    description: A larger change of a day rate waits for a person.
+  - key: rentals.timezone
+    label: Shop time zone
+    type: timezone
+    default: Europe/Amsterdam
+
+secrets:
+  - key: rentals.api_token
+    label: Booking system access key
+    purpose: graphjin_api_auth
+    required: true
+
+permissions:
+  review:
+    apiWrite: Day-rate changes and booking notes wait for approval.
+
+controls: controls.yaml
+probes: probes.yaml
+
+artifacts:
+  graphjin:
+    sources: graphjin/sources.yaml
+    relationships: graphjin/relationships.yaml
+    specs:
+      - graphjin/specs/rentals.yaml
+  workflows: workflows
+  actions: actions
+  policies: policies
+  skills:
+    - skills/bike-rentals-desk
+
+health:
+  readiness:
+    rentals: [rentals-reachable]

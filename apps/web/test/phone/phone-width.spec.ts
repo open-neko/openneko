@@ -40,7 +40,7 @@ const screens: Array<[path: string, heading: string, wideText?: string]> = [
   ["/device", "Sign in on a device."],
   ["/integrations", "Connections"],
   ["/onboarding", "Map the business"],
-  ["/admin/settings/packs/magento/operations", "Store operations"],
+  ["/admin/settings/packs/magento/manage", "Store operations"],
   ...cardThreads.map((card): [string, string] => [`/work/${card.threadId}`, `Card ${card.key}`]),
 ];
 

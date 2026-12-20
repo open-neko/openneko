@@ -56,9 +56,10 @@ type doorRefusal string
 
 func (e doorRefusal) Error() string { return string(e) }
 
-// doorOrigin names the bot and the bot turn that start a server thread. It
-// is empty for an outside client.
-type doorOrigin struct{ BotID, RunID string }
+// doorOrigin names the bot and the bot turn that start a server thread, or
+// the access key of the pack service that starts it. It is empty for an
+// outside client.
+type doorOrigin struct{ BotID, RunID, ServiceKeyID string }
 
 // doorAsk gives one message to the server agent as act and returns when the
 // run ends. An empty threadID starts a new server thread.
@@ -71,12 +72,12 @@ func (a *API) doorAsk(ctx context.Context, act actor, threadID, message string, 
 		return doorRun{}, doorRefusal("sign in first")
 	}
 	if threadID == "" {
-		if err := a.DB.QueryRow(ctx, `insert into work_thread (org_id, title, channel, created_by_user_id, backend_state, origin_bot_id, origin_run_id)
-			values ($1, $2, $3, $4, '{}', nullif($5, '')::uuid, nullif($6, '')::uuid) returning id::text`,
-			act.OrgID, suggestThreadTitle(message), doorChannel, act.UserID, origin.BotID, origin.RunID).Scan(&threadID); err != nil {
+		if err := a.DB.QueryRow(ctx, `insert into work_thread (org_id, title, channel, created_by_user_id, backend_state, origin_bot_id, origin_run_id, pack_service_key_id)
+			values ($1, $2, $3, $4, '{}', nullif($5, '')::uuid, nullif($6, '')::uuid, nullif($7, '')::uuid) returning id::text`,
+			act.OrgID, suggestThreadTitle(message), doorChannel, act.UserID, origin.BotID, origin.RunID, origin.ServiceKeyID).Scan(&threadID); err != nil {
 			return doorRun{}, err
 		}
-	} else if ok, err := a.doorThreadOwned(ctx, act, threadID); err != nil {
+	} else if ok, err := a.doorThreadOwned(ctx, act, threadID, origin.ServiceKeyID); err != nil {
 		return doorRun{}, err
 	} else if !ok {
 		return doorRun{}, doorRefusal("task not found")
@@ -160,13 +161,15 @@ func (a *API) followRun(ctx context.Context, runID string, done <-chan struct{},
 	}
 }
 
-func (a *API) doorThreadOwned(ctx context.Context, act actor, threadID string) (bool, error) {
+// doorThreadOwned reports whether a door thread belongs to act and was
+// started by the same pack access key, or by no key when serviceKeyID is "".
+func (a *API) doorThreadOwned(ctx context.Context, act actor, threadID, serviceKeyID string) (bool, error) {
 	if act.UserID == "" || !isUUID(threadID) {
 		return false, nil
 	}
 	var owned bool
-	err := a.DB.QueryRow(ctx, `select coalesce(created_by_user_id = $3, false) from work_thread
-		where org_id = $1 and id = $2 and channel = $4`, act.OrgID, threadID, act.UserID, doorChannel).Scan(&owned)
+	err := a.DB.QueryRow(ctx, `select coalesce(created_by_user_id = $3, false) and pack_service_key_id is not distinct from nullif($5, '')::uuid
+		from work_thread where org_id = $1 and id = $2 and channel = $4`, act.OrgID, threadID, act.UserID, doorChannel, serviceKeyID).Scan(&owned)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
 	}
@@ -185,8 +188,8 @@ func (a *API) doorRunState(ctx context.Context, act actor, runID string) (doorRu
 }
 
 // doorTaskState reads the latest run of a door thread that act owns.
-func (a *API) doorTaskState(ctx context.Context, act actor, threadID string) (doorRun, error) {
-	if ok, err := a.doorThreadOwned(ctx, act, threadID); err != nil {
+func (a *API) doorTaskState(ctx context.Context, act actor, threadID, serviceKeyID string) (doorRun, error) {
+	if ok, err := a.doorThreadOwned(ctx, act, threadID, serviceKeyID); err != nil {
 		return doorRun{}, err
 	} else if !ok {
 		return doorRun{}, doorRefusal("task not found")
@@ -233,10 +236,10 @@ func (a *API) doorRunRow(ctx context.Context, orgID, runID string) (doorRun, err
 		return out, err
 	}
 	if len(list) > 0 {
-		domains, known := a.orgEmailDomains(ctx, orgID), a.knownActionHost(ctx, orgID)
+		env := a.approvalEnv(ctx, orgID)
 		for _, r := range list {
 			payload, _ := jsParse(r.payload)
-			facts := buildApprovalFacts(r.kind, payload, domains, known)
+			facts := buildApprovalFacts(r.kind, payload, env)
 			r.Request, r.Details, r.Flags = facts.Headline, facts.Lines, facts.Flags
 			out.Actions = append(out.Actions, r.doorAction)
 		}

@@ -22,7 +22,7 @@ function Connections({ canSetUp }: { canSetUp: boolean }) {
   return (
     <IntegrationsList
       variant="chat"
-      initial={{ workspace: [], connectors: loaded.connectors, personal: loaded.personal }}
+      initial={{ workspace: [], connectors: loaded.connectors, personal: loaded.personal, available: loaded.available }}
       isAdmin={false}
       canSetUp={canSetUp}
     />

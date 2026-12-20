@@ -1,0 +1,143 @@
+{
+  "packs": {
+    "google-workspace": {
+      "actions": {
+        "google_workspace.gmail": {
+          "bodyChecks": [
+            {
+              "check": "mimeMessage",
+              "fields": [
+                "raw"
+              ]
+            }
+          ],
+          "label": "Send or draft an email"
+        }
+      },
+      "legacyKinds": {}
+    },
+    "magento": {
+      "legacyKinds": {
+        "magento_changeset": [
+          "changeset",
+          "changeset_undo"
+        ],
+        "magento_financial_handoff": [
+          "handoff"
+        ]
+      }
+    },
+    "parallel-search": {
+      "actions": {
+        "parallel_search.web_search": {
+          "bodyChecks": [
+            {
+              "check": "textLimit",
+              "field": "objective",
+              "label": "search objective",
+              "max": 500,
+              "owner": "search"
+            },
+            {
+              "check": "listLimit",
+              "field": "search_queries",
+              "item": "search query",
+              "items": "queries",
+              "maxItemLength": 200,
+              "maxItems": 5,
+              "owner": "search"
+            }
+          ]
+        }
+      },
+      "legacyKinds": {}
+    },
+    "resend": {
+      "actions": {
+        "resend.email": {
+          "bodyChecks": [
+            {
+              "check": "noAttachments",
+              "fields": [
+                "attachments"
+              ],
+              "noun": "email",
+              "receiver": "Resend"
+            },
+            {
+              "check": "safeHTML",
+              "fields": [
+                "html"
+              ],
+              "noun": "email"
+            }
+          ],
+          "label": "Send an email"
+        }
+      },
+      "legacyKinds": {}
+    },
+    "shopify": {
+      "legacyKinds": {}
+    },
+    "slack": {
+      "actions": {
+        "slack.message": {
+          "bodyChecks": [
+            {
+              "blockTypes": [
+                "image"
+              ],
+              "check": "fetchedFields",
+              "fields": [
+                "image_url",
+                "thumb_url",
+                "thumbnail_url",
+                "video_url",
+                "author_icon",
+                "footer_icon",
+                "icon_url",
+                "provider_icon_url"
+              ],
+              "receiver": "Slack"
+            },
+            {
+              "check": "linkText"
+            },
+            {
+              "check": "linksOnly",
+              "fields": [
+                "blocks",
+                "attachments"
+              ],
+              "links": [
+                {
+                  "type": "button"
+                },
+                {
+                  "textShowsHost": true,
+                  "type": "link"
+                }
+              ]
+            },
+            {
+              "check": "switchOff",
+              "fields": [
+                "unfurl_links",
+                "unfurl_media"
+              ],
+              "when": "channel"
+            },
+            {
+              "channel": "slack",
+              "check": "channelReplyRule",
+              "field": "channel"
+            }
+          ],
+          "label": "Post a Slack message"
+        }
+      },
+      "legacyKinds": {}
+    }
+  }
+}

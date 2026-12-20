@@ -233,11 +233,6 @@ func serviceHealthEntries(t *testing.T) []zipEntry {
 		}
 	}
 	walk(src, "service-health")
-	for _, kind := range []string{"actions", "policies"} {
-		if !slices.ContainsFunc(entries, func(e zipEntry) bool { return e.name == "service-health/"+kind+"/" }) {
-			entries = append(entries, zipEntry{name: "service-health/" + kind + "/"})
-		}
-	}
 	return entries
 }
 
@@ -399,31 +394,93 @@ func TestPermissions(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := Permissions(b)
-	if got["network"] != "slack.com" || got["database"] != "none" {
+	if got["network"] != "slack.com" || got["database"] != "No database" || got["apiWrite"] != "Each kind of change works only after an admin turns it on." {
 		t.Fatalf("slack permissions: %v", got)
 	}
 }
 
-func TestManifestOpenNekoRangeIsOptional(t *testing.T) {
+func TestPermissionsNameTheMoneyFields(t *testing.T) {
+	b, err := LoadBundle(repoPath("packs", "magento"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := Permissions(b)
+	if !strings.Contains(got["moneyCounted"], "discount amount") || !strings.Contains(got["moneyCounted"], "special price") ||
+		!strings.Contains(got["moneyCounted"], "list price") || !strings.Contains(got["moneyCounted"], "tier prices") ||
+		strings.Contains(got["moneyCounted"], "_") || strings.Contains(got["moneyCounted"], "value") {
+		t.Errorf("money fields: %q", got["moneyCounted"])
+	}
+	if got["noMoney"] != "item conditions, product images, related products, rule conditions, stock details" {
+		t.Errorf("fields with no money: %q", got["noMoney"])
+	}
+	raw := PermissionFields(b)
+	if !slices.Contains(raw["noMoney"], "extension_attributes.stock_item") || !slices.Contains(raw["noMoney"], "extension_attributes") || !slices.Contains(raw["moneyCounted"], "value") {
+		t.Errorf("raw fields: %v", raw)
+	}
+	if missing := b.Manifest.UnlabeledFields(); len(missing) > 0 {
+		t.Errorf("fields with no label: %v", missing)
+	}
+	if slack, err := LoadBundle(repoPath("packs", "slack")); err != nil || Permissions(slack)["moneyCounted"] != "" {
+		t.Errorf("slack names money fields: %v", err)
+	}
+}
+
+func TestRetiredFieldsLoadButAnUploadRefusesThem(t *testing.T) {
 	raw, err := os.ReadFile(filepath.Join("testdata", "service-health", "pack.yaml"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	with, err := ParseYAML(raw)
+	old, err := ParseYAML(raw)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ParseManifest(with); err != nil {
-		t.Fatalf("manifest with compatibility.openneko: %v", err)
-	}
-	without, _ := ParseYAML(raw)
-	compat := without.(map[string]any)["compatibility"].(map[string]any)
-	delete(compat, "openneko")
-	m, err := ParseManifest(without)
+	manifest := old.(map[string]any)
+	manifest["compatibility"] = map[string]any{"openneko": ">=2.27.0", "graphjin": map[string]any{"analytics": ">=3.20.77", "operator": "unused"},
+		"applications": []any{}, "databases": []any{}}
+	health := manifest["health"].(map[string]any)
+	health["requiredPreflight"], health["postInstall"], health["postWriteCanary"] = []any{"queries"}, []any{}, []any{}
+	m, err := ParseManifest(old)
 	if err != nil {
-		t.Fatalf("manifest without compatibility.openneko: %v", err)
+		t.Fatalf("an older manifest did not load: %v", err)
 	}
-	if _, has := m.Normalized()["compatibility"].(map[string]any)["openneko"]; has {
-		t.Fatal("normalized manifest gained compatibility.openneko")
+	if _, kept := m.Normalized()["compatibility"].(map[string]any)["graphjin"]; !kept {
+		t.Fatal("the stored manifest lost a field, so its hash changes")
+	}
+	want := []string{"compatibility.openneko", "compatibility.graphjin", "compatibility.applications", "health.requiredPreflight", "health.postInstall", "health.postWriteCanary"}
+	if !slices.Equal(m.Retired, want) {
+		t.Fatalf("retired: %v", m.Retired)
+	}
+
+	entries := serviceHealthEntries(t)
+	for i, e := range entries {
+		switch e.name {
+		case "service-health/pack.yaml":
+			entries[i].data = append(slices.Clone(e.data), []byte("  postInstall: []\n")...)
+		case "service-health/workflows/health.yaml":
+			entries[i].data = append(slices.Clone(e.data), []byte("activation: always\n")...)
+		}
+	}
+	_, _, err = StageArchive(context.Background(), buildZip(t, entries, false), t.TempDir(), nil)
+	if err == nil || err.Error() != "OpenNeko no longer reads these fields: pack.yaml health.postInstall, workflows/health.yaml activation. Remove them, then upload the pack again." {
+		t.Fatalf("an upload with retired fields: %v", err)
+	}
+}
+
+func TestWatcherActivationIsRetired(t *testing.T) {
+	stored := map[string]any{"key": "watcher.health", "targetRef": "service-health.watch", "name": "Health", "description": "", "workflow": "workflow.health",
+		"enabled": false, "activation": "admin_confirms_threshold", "query": "health", "valuePath": "health.0.ok", "operator": "eq", "threshold": 0.0,
+		"cadenceSeconds": 900.0, "debounceSeconds": 0.0, "cooldownSeconds": 0.0, "severity": "low", "dedupeKey": "health"}
+	if err := ValidateArtifactContent(KindWatcher, stored, "watchers/health.yaml"); err != nil {
+		t.Fatalf("a stored watcher with activation did not load: %v", err)
+	}
+	entries := serviceHealthEntries(t)
+	for i, e := range entries {
+		if e.name == "service-health/watchers/health.yaml" {
+			entries[i].data = append(slices.Clone(e.data), []byte("activation: admin_confirms_threshold\n")...)
+		}
+	}
+	_, _, err := StageArchive(context.Background(), buildZip(t, entries, false), t.TempDir(), nil)
+	if err == nil || !strings.Contains(err.Error(), "watchers/health.yaml activation") {
+		t.Fatalf("an upload with a watcher activation: %v", err)
 	}
 }

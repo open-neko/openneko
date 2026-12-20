@@ -20,4 +20,5 @@ var (
 	fieldPathRe    = regexp.MustCompile(`^[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)*$`)
 	bodyFieldRe    = regexp.MustCompile(`^[A-Za-z0-9_]+$`)
 	zipPartRe      = regexp.MustCompile(`^[A-Za-z0-9_.-]+$`)
+	reviewKeyRe    = regexp.MustCompile(`^[a-z][A-Za-z0-9]*$`)
 )

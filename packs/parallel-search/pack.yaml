@@ -3,19 +3,9 @@ kind: SolutionPack
 metadata:
   id: parallel-search
   name: Parallel web search
-  version: 0.2.0
+  version: 0.2.2
   publisher: openneko
   category: research
-
-compatibility:
-  graphjin:
-    analytics: ">=3.21.0 <4.0.0"
-    operator: ">=3.21.0 <4.0.0"
-  applications:
-    - id: parallel
-      editions: [cloud]
-      versions: v1beta
-  databases: []
 
 inputs:
   - key: parallel_search.approval
@@ -24,6 +14,9 @@ inputs:
     default: ask
     required: true
     description: The search text leaves this install for Parallel (api.parallel.ai). Choose ask to approve each search, or auto to let searches run without approval.
+    upgradeChoice:
+      question: Parallel web search runs each search with no approval.
+      line: Each search sends its search text out of this install to Parallel. Choose whether a person approves each search.
 
 secrets:
   - key: parallel-search.api_key
@@ -47,8 +40,5 @@ artifacts:
     - skills/parallel-web-search
 
 health:
-  requiredPreflight: []
   readiness:
     search: []
-  postInstall: []
-  postWriteCanary: []

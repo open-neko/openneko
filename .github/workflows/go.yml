@@ -142,11 +142,13 @@ jobs:
           fi
 
   # macOS capacity is short, so one macOS job per run runs the tests and then
-  # checks the Linux-built archive and its Homebrew cask.
+  # checks the Linux-built archive and its Homebrew cask. A release commit
+  # follows its merge commit by minutes and gets no runner, so it skips.
   test-macos:
     name: test (macos-15)
     runs-on: macos-15
     needs: native-archives
+    if: "${{ !(github.event_name == 'push' && startsWith(github.event.head_commit.message, 'chore(main): release')) }}"
     defaults:
       run:
         working-directory: apps/openneko
@@ -239,8 +241,20 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
+      mariadb:
+        image: mariadb:10.11
+        env:
+          MARIADB_ROOT_PASSWORD: secret
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "healthcheck.sh --connect --innodb_initialized"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
     env:
       OPENNEKO_TEST_DATABASE_URL: postgres://neko:secret@127.0.0.1:5432/openneko_test?sslmode=disable
+      OPENNEKO_TEST_MAGENTO_MYSQL: "root:secret@tcp(127.0.0.1:3306)/"
       OPENNEKO_TEST_DUCKDB: ${{ github.workspace }}/.bin/duckdb
       OPENNEKO_TEST_REQUIRE_DB: "1"
     defaults:
@@ -296,6 +310,12 @@ jobs:
           set -euo pipefail
           go test -count=1 -v -run '^TestConfinedServeDoesItsWork$' ./internal/webfront | tee "$RUNNER_TEMP/confined-serve.log"
           ../../scripts/require-tests-ran.sh "$RUNNER_TEMP/confined-serve.log" TestConfinedServeDoesItsWork
+
+      - name: The pack tests on MariaDB run and do not skip
+        run: |
+          set -euo pipefail
+          go test -count=1 -v -run '^(TestMagentoPreflightDatabase|TestMagentoPackApplyRoute|TestMagentoPackApplyRefusesAPIMode)$' ./internal/webfront | tee "$RUNNER_TEMP/pack-mariadb.log"
+          ../../scripts/require-tests-ran.sh "$RUNNER_TEMP/pack-mariadb.log" TestMagentoPreflightDatabase TestMagentoPackApplyRoute TestMagentoPackApplyRefusesAPIMode
 
   integration-migrator:
     name: integration - migrator (real postgres)

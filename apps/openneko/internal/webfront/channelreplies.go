@@ -108,26 +108,39 @@ func (p replyPlaces) private(place string) bool {
 	return !slices.Contains(p.Places, place)
 }
 
-// slackPlaceProblem applies the org's Slack answer rule to a pack action
-// that posts to a channel: data goes to a shared channel only where the
-// rule lets answers go.
-func (a *API) slackPlaceProblem(ctx context.Context, orgID, kind string, body any) error {
-	if !strings.HasPrefix(kind, "slack.") {
-		return nil
-	}
-	channel, _ := jsGet(body, "channel").(string)
-	channel = strings.TrimSpace(channel)
-	if channel == "" || strings.HasPrefix(channel, "D") || strings.HasPrefix(channel, "U") || strings.HasPrefix(channel, "W") {
+// channelPlaceProblem applies the org's answer rule for a channel to a pack
+// action that posts to that channel: data goes to a group chat only where
+// the rule lets answers go.
+func (a *API) channelPlaceProblem(ctx context.Context, orgID, kind string, check bodyCheck, body any) error {
+	place, _ := jsGet(body, check.Field).(string)
+	place = strings.TrimSpace(place)
+	if !groupPlace(check.Channel, place) {
 		return nil
 	}
 	rules, err := a.channelReplyRules(ctx, orgID)
 	if err != nil {
 		return err
 	}
-	if !rules.Slack.private(channel) {
+	if p := rules.of(check.Channel); p == nil || !p.private(place) {
 		return nil
 	}
-	return fmt.Errorf("pack action %s: the org's Slack answer rule keeps data out of the channel %s. An admin lists the channel at Admin, Settings, Channels, or the message goes to one person by user ID", kind, channel)
+	label := check.Channel
+	if ch := findBuiltInChannel(check.Channel); ch != nil {
+		label = ch.Label
+	}
+	return fmt.Errorf("pack action %s: the org's %s answer rule keeps data out of the channel %s. An admin lists the channel at Admin, Settings, Channels, or the message goes to one person by user ID", kind, label, place)
+}
+
+// groupPlace says whether a place id on a channel is a group chat. A Slack
+// direct message or user id and a Telegram private chat are not.
+func groupPlace(channel, place string) bool {
+	switch channel {
+	case "slack":
+		return place != "" && !strings.ContainsAny(place[:1], "DUW")
+	case "telegram":
+		return strings.HasPrefix(place, "-") || strings.HasPrefix(place, "@")
+	}
+	return false
 }
 
 // answersPrivately says whether a send to this recipient goes to one person

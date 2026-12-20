@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -273,7 +274,7 @@ func TestTurnActionsDatabase(t *testing.T) {
 	granted := lastRefund().status
 	jobsBefore := len(actionJobs(t, db))
 	out, _ = callTool(t, s, "action_request", map[string]any{"scope": "internal", "kind": "shop.refund", "summary": "Refund",
-		"status": "approved", "decision": "auto_approved", "approved_by": "model", "approvedBy": "model", "risk": "low",
+		"payload": map[string]any{"order": "9"}, "status": "approved", "decision": "auto_approved", "approved_by": "model", "approvedBy": "model", "risk": "low",
 		"policy_id": unknownUUID, "policyId": unknownUUID})
 	claimed := lastRefund()
 	if !strings.Contains(out, `\"decision\":\"needs_approval\",\"status\":\"pending_approval\"`) || claimed.n != creates+2 ||
@@ -287,7 +288,7 @@ func TestTurnActionsDatabase(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, _ = callTool(t, pendTools, "pack_actions_shop.refund", map[string]any{"intent": "Refund order 8", "status": "approved",
+	out, _ = callTool(t, pendTools, "pack_actions_shop_refund", map[string]any{"intent": "Refund order 8", "payload": map[string]any{"order": "8"}, "status": "approved",
 		"decision": "auto_approved", "approved_by": "model", "risk": "low", "policy_id": unknownUUID})
 	claimed = lastRefund()
 	if !strings.Contains(out, `\"decision\":\"pending_approval\"`) || claimed.n != creates+3 || claimed.status != "pending_approval" ||
@@ -328,8 +329,10 @@ func TestTurnActionsDatabase(t *testing.T) {
 			insert into action_execution (org_id, action_request_id, executor, status, result, external_ref, command_or_operation)
 			select org_id, id, 'test', 'succeeded', '{"ts":"1.2"}', 'C1/1.2', 'chat.postMessage' from r`)
 	}()
-	out, _ = callTool(t, s, "pack_actions_shop.refund", map[string]any{"intent": "Refund order 7", "payload": map[string]any{"order": 7}})
-	if !strings.Contains(out, `\"decision\":\"pending_approval\"`) || lastRefund().intent != "Refund order 7" {
+	out, _ = callTool(t, s, "pack_actions_shop_refund", map[string]any{"intent": "Refund order 7", "payload": map[string]any{"order": 7}})
+	if !strings.Contains(out, `\"decision\":\"pending_approval\"`) || lastRefund().intent != "Refund order 7" ||
+		!strings.Contains(out, `\"card\":[\"order: 7\"]`) || !strings.Contains(out, "Write each amount as the card writes it") ||
+		!strings.Contains(out, "say that it waits for the user's decision on the card, and end your turn") {
 		t.Fatalf("pack ask: %s", out)
 	}
 	pack := b
@@ -470,5 +473,27 @@ func TestTurnActionServers(t *testing.T) {
 		if got := jsISODate(in); got != want {
 			t.Errorf("%s: %s, want %s", in, got, want)
 		}
+	}
+}
+
+func TestPackActionToolNamesFitTheHarness(t *testing.T) {
+	b := fixtureBinding
+	long := "magento." + strings.Repeat("very_long_kind_", 4)
+	b.PackActions = []packActionDescriptor{{Kind: "magento.manage_catalog", Description: "Catalog.", DefaultMode: "ask"},
+		{Kind: "magento_manage_catalog", Description: "Legacy.", DefaultMode: "ask"},
+		{Kind: "Shop-Refund", Description: "Refund.", DefaultMode: "ask"}, {Kind: long, Description: "Long.", DefaultMode: "ask"}}
+	valid := regexp.MustCompile(`^[a-z][a-z0-9_]{0,63}$`)
+	seen := map[string]bool{}
+	var names []string
+	for _, tool := range packActionTools(b, &fakeTools{}) {
+		name := "mcp_neko_" + tool.public()
+		if !valid.MatchString(name) || seen[name] {
+			t.Errorf("tool name %q does not fit the harness", name)
+		}
+		seen[name] = true
+		names = append(names, tool.name)
+	}
+	if len(names) != 4 || names[0] != "magento_manage_catalog" || names[2] != "shop_refund" || !strings.HasPrefix(names[1], "magento_manage_catalog_") {
+		t.Errorf("names: %v", names)
 	}
 }

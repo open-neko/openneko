@@ -1,0 +1,15 @@
+key: workflow.followup
+targetRef: service-door.followup
+name: Follow up a call
+description: Write the follow-up of an ended call
+enabled: true
+status: active
+goal: Write the follow-up of the call
+schedule:
+  cron: 0 9 * * *
+  timezoneInput: calls.timezone
+  enabled: false
+outputContract:
+  kind: brief
+  required:
+    - summary

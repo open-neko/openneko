@@ -99,6 +99,9 @@ type Store struct {
 	Dir string
 	// Reloaded waits until the running DeepORG serves version. Nil skips the wait.
 	Reloaded func(ctx context.Context, version string, since time.Time) error
+	// ReadState reads the state of the running DeepORG; nil reads the state
+	// file in Dir.
+	ReadState func(ctx context.Context) (gjhost.State, error)
 	// Loads checks a document in place of the DeepORG loader. Tests set it.
 	Loads func(doc []byte) error
 }
@@ -173,6 +176,10 @@ type Applied struct {
 // old document is back in the store.
 var ErrReload = errors.New("DeepORG did not load the new configuration")
 
+// ErrPutBack is in the error of a change whose old document did not load
+// again after a failed reload.
+var ErrPutBack = errors.New("the old configuration could not be put back")
+
 func lockKey() int64 {
 	h := fnv.New64a()
 	h.Write([]byte("openneko:graphjin-config"))
@@ -243,7 +250,7 @@ func (s *Store) Apply(ctx context.Context, change Change) (Applied, error) {
 			werr = s.Reloaded(back, old, since)
 		}
 		if werr != nil {
-			return Applied{}, fmt.Errorf("%w: %v; the old configuration could not be put back: %v", ErrReload, err, werr)
+			return Applied{}, fmt.Errorf("%w: %v; %w: %v", ErrReload, err, ErrPutBack, werr)
 		}
 		return Applied{}, fmt.Errorf("%w: %v; the old configuration is back", ErrReload, err)
 	}
@@ -352,7 +359,7 @@ var reloadLimit = 10 * time.Minute
 func (s *Store) waitForState(ctx context.Context, version string, since time.Time) error {
 	deadline := time.Now().Add(reloadLimit)
 	for {
-		st, err := gjhost.ReadState(filepath.Join(s.Dir, "state"))
+		st, err := s.state(ctx)
 		switch {
 		case err != nil:
 		case st.State == gjhost.StateRunning && st.ConfigVersion == version:
@@ -374,4 +381,11 @@ func (s *Store) waitForState(ctx context.Context, version string, since time.Tim
 		case <-time.After(500 * time.Millisecond):
 		}
 	}
+}
+
+func (s *Store) state(ctx context.Context) (gjhost.State, error) {
+	if s.ReadState != nil {
+		return s.ReadState(ctx)
+	}
+	return gjhost.ReadState(filepath.Join(s.Dir, "state"))
 }

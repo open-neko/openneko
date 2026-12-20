@@ -1,0 +1,4 @@
+key: relationships.mysystem
+targetRef: mysystem
+source: mysystem
+relationships: []

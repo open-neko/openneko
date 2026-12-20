@@ -84,11 +84,6 @@ func serviceHealthBundle(t *testing.T) *packs.Bundle {
 	if err := os.CopyFS(root, os.DirFS(filepath.Join("..", "packs", "testdata", "service-health"))); err != nil {
 		t.Fatal(err)
 	}
-	for _, dir := range []string{"actions", "policies"} {
-		if err := os.Mkdir(filepath.Join(root, dir), 0o755); err != nil {
-			t.Fatal(err)
-		}
-	}
 	b, err := packs.LoadBundle(root)
 	if err != nil {
 		t.Fatal(err)

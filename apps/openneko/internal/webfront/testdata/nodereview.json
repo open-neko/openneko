@@ -785,18 +785,11 @@
         "service.api_token": "t"
       },
       "health": {
-        "requiredPreflight": [
-          "queries"
-        ],
         "readiness": {
           "reporting": [
             "queries"
           ]
-        },
-        "postInstall": [
-          "graphjin-reload"
-        ],
-        "postWriteCanary": []
+        }
       },
       "artifacts": [
         {
@@ -979,7 +972,7 @@
           "key": "watcher.health",
           "targetRef": "service-health.watch",
           "path": "watchers/health.yaml",
-          "hash": "ec15f0e772df98be227032cf1be373809eda351291e633207918fc183a2d7f8f",
+          "hash": "4298d5903c1008f1b5a1424774c1e651d18aeed2157abbd025d86b388dcda8a5",
           "content": {
             "key": "watcher.health",
             "targetRef": "service-health.watch",
@@ -1041,18 +1034,11 @@
       },
       "secrets": {},
       "health": {
-        "requiredPreflight": [
-          "queries"
-        ],
         "readiness": {
           "reporting": [
             "queries"
           ]
-        },
-        "postInstall": [
-          "graphjin-reload"
-        ],
-        "postWriteCanary": []
+        }
       },
       "artifacts": [
         {
@@ -1235,7 +1221,7 @@
           "key": "watcher.health",
           "targetRef": "service-health.watch",
           "path": "watchers/health.yaml",
-          "hash": "ec15f0e772df98be227032cf1be373809eda351291e633207918fc183a2d7f8f",
+          "hash": "4298d5903c1008f1b5a1424774c1e651d18aeed2157abbd025d86b388dcda8a5",
           "content": {
             "key": "watcher.health",
             "targetRef": "service-health.watch",
@@ -1299,18 +1285,11 @@
         "service.api_token": "t"
       },
       "health": {
-        "requiredPreflight": [
-          "queries"
-        ],
         "readiness": {
           "reporting": [
             "queries"
           ]
-        },
-        "postInstall": [
-          "graphjin-reload"
-        ],
-        "postWriteCanary": []
+        }
       },
       "artifacts": [
         {
@@ -1493,7 +1472,7 @@
           "key": "watcher.health",
           "targetRef": "service-health.watch",
           "path": "watchers/health.yaml",
-          "hash": "ec15f0e772df98be227032cf1be373809eda351291e633207918fc183a2d7f8f",
+          "hash": "4298d5903c1008f1b5a1424774c1e651d18aeed2157abbd025d86b388dcda8a5",
           "content": {
             "key": "watcher.health",
             "targetRef": "service-health.watch",
@@ -1557,18 +1536,11 @@
         "service.api_token": "t"
       },
       "health": {
-        "requiredPreflight": [
-          "queries"
-        ],
         "readiness": {
           "reporting": [
             "queries"
           ]
-        },
-        "postInstall": [
-          "graphjin-reload"
-        ],
-        "postWriteCanary": []
+        }
       },
       "artifacts": [
         {
@@ -1751,7 +1723,7 @@
           "key": "watcher.health",
           "targetRef": "service-health.watch",
           "path": "watchers/health.yaml",
-          "hash": "ec15f0e772df98be227032cf1be373809eda351291e633207918fc183a2d7f8f",
+          "hash": "4298d5903c1008f1b5a1424774c1e651d18aeed2157abbd025d86b388dcda8a5",
           "content": {
             "key": "watcher.health",
             "targetRef": "service-health.watch",
@@ -1815,18 +1787,11 @@
         "service.api_token": "t"
       },
       "health": {
-        "requiredPreflight": [
-          "queries"
-        ],
         "readiness": {
           "reporting": [
             "queries"
           ]
-        },
-        "postInstall": [
-          "graphjin-reload"
-        ],
-        "postWriteCanary": []
+        }
       },
       "artifacts": [
         {
@@ -2009,7 +1974,7 @@
           "key": "watcher.health",
           "targetRef": "service-health.watch",
           "path": "watchers/health.yaml",
-          "hash": "ec15f0e772df98be227032cf1be373809eda351291e633207918fc183a2d7f8f",
+          "hash": "4298d5903c1008f1b5a1424774c1e651d18aeed2157abbd025d86b388dcda8a5",
           "content": {
             "key": "watcher.health",
             "targetRef": "service-health.watch",
@@ -2073,18 +2038,11 @@
         "service.api_token": "t"
       },
       "health": {
-        "requiredPreflight": [
-          "queries"
-        ],
         "readiness": {
           "reporting": [
             "queries"
           ]
-        },
-        "postInstall": [
-          "graphjin-reload"
-        ],
-        "postWriteCanary": []
+        }
       },
       "artifacts": [
         {
@@ -2267,7 +2225,7 @@
           "key": "watcher.health",
           "targetRef": "service-health.watch",
           "path": "watchers/health.yaml",
-          "hash": "ec15f0e772df98be227032cf1be373809eda351291e633207918fc183a2d7f8f",
+          "hash": "4298d5903c1008f1b5a1424774c1e651d18aeed2157abbd025d86b388dcda8a5",
           "content": {
             "key": "watcher.health",
             "targetRef": "service-health.watch",
@@ -2331,18 +2289,11 @@
         "service.api_token": "t"
       },
       "health": {
-        "requiredPreflight": [
-          "queries"
-        ],
         "readiness": {
           "reporting": [
             "nope"
           ]
-        },
-        "postInstall": [
-          "graphjin-reload"
-        ],
-        "postWriteCanary": []
+        }
       },
       "artifacts": [
         {
@@ -2525,7 +2476,7 @@
           "key": "watcher.health",
           "targetRef": "service-health.watch",
           "path": "watchers/health.yaml",
-          "hash": "ec15f0e772df98be227032cf1be373809eda351291e633207918fc183a2d7f8f",
+          "hash": "4298d5903c1008f1b5a1424774c1e651d18aeed2157abbd025d86b388dcda8a5",
           "content": {
             "key": "watcher.health",
             "targetRef": "service-health.watch",
@@ -2589,18 +2540,11 @@
         "service.api_token": "t"
       },
       "health": {
-        "requiredPreflight": [
-          "queries"
-        ],
         "readiness": {
           "reporting": [
-            "queries"
+            "db-read-only"
           ]
-        },
-        "postInstall": [
-          "db-read-only"
-        ],
-        "postWriteCanary": []
+        }
       },
       "artifacts": [
         {
@@ -2783,7 +2727,7 @@
           "key": "watcher.health",
           "targetRef": "service-health.watch",
           "path": "watchers/health.yaml",
-          "hash": "ec15f0e772df98be227032cf1be373809eda351291e633207918fc183a2d7f8f",
+          "hash": "4298d5903c1008f1b5a1424774c1e651d18aeed2157abbd025d86b388dcda8a5",
           "content": {
             "key": "watcher.health",
             "targetRef": "service-health.watch",
@@ -2847,18 +2791,11 @@
         "service.api_token": "t"
       },
       "health": {
-        "requiredPreflight": [
-          "queries"
-        ],
         "readiness": {
           "reporting": [
             "queries"
           ]
-        },
-        "postInstall": [
-          "graphjin-reload"
-        ],
-        "postWriteCanary": []
+        }
       },
       "artifacts": [
         {
@@ -3041,7 +2978,7 @@
           "key": "watcher.health",
           "targetRef": "service-health.watch",
           "path": "watchers/health.yaml",
-          "hash": "ec15f0e772df98be227032cf1be373809eda351291e633207918fc183a2d7f8f",
+          "hash": "4298d5903c1008f1b5a1424774c1e651d18aeed2157abbd025d86b388dcda8a5",
           "content": {
             "key": "watcher.health",
             "targetRef": "service-health.watch",
@@ -3105,18 +3042,11 @@
         "service.api_token": "t"
       },
       "health": {
-        "requiredPreflight": [
-          "queries"
-        ],
         "readiness": {
           "reporting": [
             "queries"
           ]
-        },
-        "postInstall": [
-          "graphjin-reload"
-        ],
-        "postWriteCanary": []
+        }
       },
       "artifacts": [
         {
@@ -3300,7 +3230,7 @@
           "key": "watcher.health",
           "targetRef": "service-health.watch",
           "path": "watchers/health.yaml",
-          "hash": "ec15f0e772df98be227032cf1be373809eda351291e633207918fc183a2d7f8f",
+          "hash": "4298d5903c1008f1b5a1424774c1e651d18aeed2157abbd025d86b388dcda8a5",
           "content": {
             "key": "watcher.health",
             "targetRef": "service-health.watch",
@@ -3364,18 +3294,11 @@
         "service.api_token": "t"
       },
       "health": {
-        "requiredPreflight": [
-          "queries"
-        ],
         "readiness": {
           "reporting": [
             "queries"
           ]
-        },
-        "postInstall": [
-          "graphjin-reload"
-        ],
-        "postWriteCanary": []
+        }
       },
       "artifacts": [
         {
@@ -3558,7 +3481,7 @@
           "key": "watcher.health",
           "targetRef": "service-health.watch",
           "path": "watchers/health.yaml",
-          "hash": "ec15f0e772df98be227032cf1be373809eda351291e633207918fc183a2d7f8f",
+          "hash": "4298d5903c1008f1b5a1424774c1e651d18aeed2157abbd025d86b388dcda8a5",
           "content": {
             "key": "watcher.health",
             "targetRef": "service-health.watch",
@@ -3622,18 +3545,11 @@
         "service.api_token": "t"
       },
       "health": {
-        "requiredPreflight": [
-          "queries"
-        ],
         "readiness": {
           "reporting": [
             "queries"
           ]
-        },
-        "postInstall": [
-          "graphjin-reload"
-        ],
-        "postWriteCanary": []
+        }
       },
       "artifacts": [
         {
@@ -3817,7 +3733,7 @@
           "key": "watcher.health",
           "targetRef": "service-health.watch",
           "path": "watchers/health.yaml",
-          "hash": "ec15f0e772df98be227032cf1be373809eda351291e633207918fc183a2d7f8f",
+          "hash": "4298d5903c1008f1b5a1424774c1e651d18aeed2157abbd025d86b388dcda8a5",
           "content": {
             "key": "watcher.health",
             "targetRef": "service-health.watch",
@@ -3881,18 +3797,11 @@
         "service.api_token": "t"
       },
       "health": {
-        "requiredPreflight": [
-          "queries"
-        ],
         "readiness": {
           "reporting": [
             "queries"
           ]
-        },
-        "postInstall": [
-          "graphjin-reload"
-        ],
-        "postWriteCanary": []
+        }
       },
       "artifacts": [
         {
@@ -4077,7 +3986,7 @@
           "key": "watcher.health",
           "targetRef": "service-health.watch",
           "path": "watchers/health.yaml",
-          "hash": "ec15f0e772df98be227032cf1be373809eda351291e633207918fc183a2d7f8f",
+          "hash": "4298d5903c1008f1b5a1424774c1e651d18aeed2157abbd025d86b388dcda8a5",
           "content": {
             "key": "watcher.health",
             "targetRef": "service-health.watch",
@@ -4141,18 +4050,11 @@
         "service.api_token": "t"
       },
       "health": {
-        "requiredPreflight": [
-          "queries"
-        ],
         "readiness": {
           "reporting": [
             "queries"
           ]
-        },
-        "postInstall": [
-          "graphjin-reload"
-        ],
-        "postWriteCanary": []
+        }
       },
       "artifacts": [
         {
@@ -4334,7 +4236,7 @@
           "key": "watcher.health",
           "targetRef": "service-health.watch",
           "path": "watchers/health.yaml",
-          "hash": "ec15f0e772df98be227032cf1be373809eda351291e633207918fc183a2d7f8f",
+          "hash": "4298d5903c1008f1b5a1424774c1e651d18aeed2157abbd025d86b388dcda8a5",
           "content": {
             "key": "watcher.health",
             "targetRef": "service-health.watch",
@@ -4398,18 +4300,11 @@
         "service.api_token": "t"
       },
       "health": {
-        "requiredPreflight": [
-          "queries"
-        ],
         "readiness": {
           "reporting": [
             "queries"
           ]
-        },
-        "postInstall": [
-          "graphjin-reload"
-        ],
-        "postWriteCanary": []
+        }
       },
       "artifacts": [
         {
@@ -4595,7 +4490,7 @@
           "key": "watcher.health",
           "targetRef": "service-health.watch",
           "path": "watchers/health.yaml",
-          "hash": "ec15f0e772df98be227032cf1be373809eda351291e633207918fc183a2d7f8f",
+          "hash": "4298d5903c1008f1b5a1424774c1e651d18aeed2157abbd025d86b388dcda8a5",
           "content": {
             "key": "watcher.health",
             "targetRef": "service-health.watch",
@@ -4659,18 +4554,11 @@
         "service.api_token": "t"
       },
       "health": {
-        "requiredPreflight": [
-          "queries"
-        ],
         "readiness": {
           "reporting": [
             "queries"
           ]
-        },
-        "postInstall": [
-          "graphjin-reload"
-        ],
-        "postWriteCanary": []
+        }
       },
       "artifacts": [
         {
@@ -4854,7 +4742,7 @@
           "key": "watcher.health",
           "targetRef": "service-health.watch",
           "path": "watchers/health.yaml",
-          "hash": "ec15f0e772df98be227032cf1be373809eda351291e633207918fc183a2d7f8f",
+          "hash": "4298d5903c1008f1b5a1424774c1e651d18aeed2157abbd025d86b388dcda8a5",
           "content": {
             "key": "watcher.health",
             "targetRef": "service-health.watch",
@@ -4918,18 +4806,11 @@
         "service.api_token": "t"
       },
       "health": {
-        "requiredPreflight": [
-          "queries"
-        ],
         "readiness": {
           "reporting": [
             "queries"
           ]
-        },
-        "postInstall": [
-          "graphjin-reload"
-        ],
-        "postWriteCanary": []
+        }
       },
       "artifacts": [
         {
@@ -5115,7 +4996,7 @@
           "key": "watcher.health",
           "targetRef": "service-health.watch",
           "path": "watchers/health.yaml",
-          "hash": "ec15f0e772df98be227032cf1be373809eda351291e633207918fc183a2d7f8f",
+          "hash": "4298d5903c1008f1b5a1424774c1e651d18aeed2157abbd025d86b388dcda8a5",
           "content": {
             "key": "watcher.health",
             "targetRef": "service-health.watch",
@@ -5179,18 +5060,11 @@
         "service.api_token": "t"
       },
       "health": {
-        "requiredPreflight": [
-          "queries"
-        ],
         "readiness": {
           "reporting": [
             "queries"
           ]
-        },
-        "postInstall": [
-          "graphjin-reload"
-        ],
-        "postWriteCanary": []
+        }
       },
       "artifacts": [
         {
@@ -5377,7 +5251,7 @@
           "key": "watcher.health",
           "targetRef": "service-health.watch",
           "path": "watchers/health.yaml",
-          "hash": "ec15f0e772df98be227032cf1be373809eda351291e633207918fc183a2d7f8f",
+          "hash": "4298d5903c1008f1b5a1424774c1e651d18aeed2157abbd025d86b388dcda8a5",
           "content": {
             "key": "watcher.health",
             "targetRef": "service-health.watch",
@@ -5441,18 +5315,11 @@
         "service.api_token": "t"
       },
       "health": {
-        "requiredPreflight": [
-          "queries"
-        ],
         "readiness": {
           "reporting": [
             "queries"
           ]
-        },
-        "postInstall": [
-          "graphjin-reload"
-        ],
-        "postWriteCanary": []
+        }
       },
       "artifacts": [
         {
@@ -5640,7 +5507,7 @@
           "key": "watcher.health",
           "targetRef": "service-health.watch",
           "path": "watchers/health.yaml",
-          "hash": "ec15f0e772df98be227032cf1be373809eda351291e633207918fc183a2d7f8f",
+          "hash": "4298d5903c1008f1b5a1424774c1e651d18aeed2157abbd025d86b388dcda8a5",
           "content": {
             "key": "watcher.health",
             "targetRef": "service-health.watch",
@@ -5704,18 +5571,11 @@
         "service.api_token": "t"
       },
       "health": {
-        "requiredPreflight": [
-          "queries"
-        ],
         "readiness": {
           "reporting": [
             "queries"
           ]
-        },
-        "postInstall": [
-          "graphjin-reload"
-        ],
-        "postWriteCanary": []
+        }
       },
       "artifacts": [
         {
@@ -5904,7 +5764,7 @@
           "key": "watcher.health",
           "targetRef": "service-health.watch",
           "path": "watchers/health.yaml",
-          "hash": "ec15f0e772df98be227032cf1be373809eda351291e633207918fc183a2d7f8f",
+          "hash": "4298d5903c1008f1b5a1424774c1e651d18aeed2157abbd025d86b388dcda8a5",
           "content": {
             "key": "watcher.health",
             "targetRef": "service-health.watch",
@@ -5968,18 +5828,11 @@
         "service.api_token": "t"
       },
       "health": {
-        "requiredPreflight": [
-          "queries"
-        ],
         "readiness": {
           "reporting": [
             "queries"
           ]
-        },
-        "postInstall": [
-          "graphjin-reload"
-        ],
-        "postWriteCanary": []
+        }
       },
       "artifacts": [
         {
@@ -6167,7 +6020,7 @@
           "key": "watcher.health",
           "targetRef": "service-health.watch",
           "path": "watchers/health.yaml",
-          "hash": "ec15f0e772df98be227032cf1be373809eda351291e633207918fc183a2d7f8f",
+          "hash": "4298d5903c1008f1b5a1424774c1e651d18aeed2157abbd025d86b388dcda8a5",
           "content": {
             "key": "watcher.health",
             "targetRef": "service-health.watch",
@@ -6231,18 +6084,11 @@
         "service.api_token": "t"
       },
       "health": {
-        "requiredPreflight": [
-          "queries"
-        ],
         "readiness": {
           "reporting": [
             "queries"
           ]
-        },
-        "postInstall": [
-          "graphjin-reload"
-        ],
-        "postWriteCanary": []
+        }
       },
       "artifacts": [
         {
@@ -6425,7 +6271,7 @@
           "key": "watcher.health",
           "targetRef": "service-health.watch",
           "path": "watchers/health.yaml",
-          "hash": "ec15f0e772df98be227032cf1be373809eda351291e633207918fc183a2d7f8f",
+          "hash": "4298d5903c1008f1b5a1424774c1e651d18aeed2157abbd025d86b388dcda8a5",
           "content": {
             "key": "watcher.health",
             "targetRef": "service-health.watch",
@@ -6509,18 +6355,11 @@
         "service.api_token": "t"
       },
       "health": {
-        "requiredPreflight": [
-          "queries"
-        ],
         "readiness": {
           "reporting": [
             "queries"
           ]
-        },
-        "postInstall": [
-          "graphjin-reload"
-        ],
-        "postWriteCanary": []
+        }
       },
       "artifacts": [
         {
@@ -6703,7 +6542,7 @@
           "key": "watcher.health",
           "targetRef": "service-health.watch",
           "path": "watchers/health.yaml",
-          "hash": "ec15f0e772df98be227032cf1be373809eda351291e633207918fc183a2d7f8f",
+          "hash": "4298d5903c1008f1b5a1424774c1e651d18aeed2157abbd025d86b388dcda8a5",
           "content": {
             "key": "watcher.health",
             "targetRef": "service-health.watch",
@@ -6787,18 +6626,11 @@
         "service.api_token": "t"
       },
       "health": {
-        "requiredPreflight": [
-          "queries"
-        ],
         "readiness": {
           "reporting": [
             "queries"
           ]
-        },
-        "postInstall": [
-          "graphjin-reload"
-        ],
-        "postWriteCanary": []
+        }
       },
       "artifacts": [
         {
@@ -6981,7 +6813,7 @@
           "key": "watcher.health",
           "targetRef": "service-health.watch",
           "path": "watchers/health.yaml",
-          "hash": "ec15f0e772df98be227032cf1be373809eda351291e633207918fc183a2d7f8f",
+          "hash": "4298d5903c1008f1b5a1424774c1e651d18aeed2157abbd025d86b388dcda8a5",
           "content": {
             "key": "watcher.health",
             "targetRef": "service-health.watch",
@@ -7065,18 +6897,11 @@
         "service.api_token": "t"
       },
       "health": {
-        "requiredPreflight": [
-          "queries"
-        ],
         "readiness": {
           "reporting": [
             "queries"
           ]
-        },
-        "postInstall": [
-          "graphjin-reload"
-        ],
-        "postWriteCanary": []
+        }
       },
       "artifacts": [
         {
@@ -7259,7 +7084,7 @@
           "key": "watcher.health",
           "targetRef": "service-health.watch",
           "path": "watchers/health.yaml",
-          "hash": "ec15f0e772df98be227032cf1be373809eda351291e633207918fc183a2d7f8f",
+          "hash": "4298d5903c1008f1b5a1424774c1e651d18aeed2157abbd025d86b388dcda8a5",
           "content": {
             "key": "watcher.health",
             "targetRef": "service-health.watch",
@@ -7343,18 +7168,11 @@
         "service.api_token": "t"
       },
       "health": {
-        "requiredPreflight": [
-          "queries"
-        ],
         "readiness": {
           "reporting": [
             "queries"
           ]
-        },
-        "postInstall": [
-          "graphjin-reload"
-        ],
-        "postWriteCanary": []
+        }
       },
       "artifacts": [
         {
@@ -7537,7 +7355,7 @@
           "key": "watcher.health",
           "targetRef": "service-health.watch",
           "path": "watchers/health.yaml",
-          "hash": "ec15f0e772df98be227032cf1be373809eda351291e633207918fc183a2d7f8f",
+          "hash": "4298d5903c1008f1b5a1424774c1e651d18aeed2157abbd025d86b388dcda8a5",
           "content": {
             "key": "watcher.health",
             "targetRef": "service-health.watch",
@@ -7622,18 +7440,11 @@
         "service.api_token": "t"
       },
       "health": {
-        "requiredPreflight": [
-          "queries"
-        ],
         "readiness": {
           "reporting": [
             "queries"
           ]
-        },
-        "postInstall": [
-          "graphjin-reload"
-        ],
-        "postWriteCanary": []
+        }
       },
       "artifacts": [
         {
@@ -7816,7 +7627,7 @@
           "key": "watcher.health",
           "targetRef": "service-health.watch",
           "path": "watchers/health.yaml",
-          "hash": "ec15f0e772df98be227032cf1be373809eda351291e633207918fc183a2d7f8f",
+          "hash": "4298d5903c1008f1b5a1424774c1e651d18aeed2157abbd025d86b388dcda8a5",
           "content": {
             "key": "watcher.health",
             "targetRef": "service-health.watch",
@@ -7900,18 +7711,11 @@
         "service.api_token": "t"
       },
       "health": {
-        "requiredPreflight": [
-          "queries"
-        ],
         "readiness": {
           "reporting": [
             "queries"
           ]
-        },
-        "postInstall": [
-          "graphjin-reload"
-        ],
-        "postWriteCanary": []
+        }
       },
       "artifacts": [
         {
@@ -8099,7 +7903,7 @@
           "key": "watcher.health",
           "targetRef": "service-health.watch",
           "path": "watchers/health.yaml",
-          "hash": "ec15f0e772df98be227032cf1be373809eda351291e633207918fc183a2d7f8f",
+          "hash": "4298d5903c1008f1b5a1424774c1e651d18aeed2157abbd025d86b388dcda8a5",
           "content": {
             "key": "watcher.health",
             "targetRef": "service-health.watch",
@@ -8203,18 +8007,11 @@
         "service.api_token": "t"
       },
       "health": {
-        "requiredPreflight": [
-          "queries"
-        ],
         "readiness": {
           "reporting": [
             "queries"
           ]
-        },
-        "postInstall": [
-          "graphjin-reload"
-        ],
-        "postWriteCanary": []
+        }
       },
       "artifacts": [
         {
@@ -8401,7 +8198,7 @@
           "key": "watcher.health",
           "targetRef": "service-health.watch",
           "path": "watchers/health.yaml",
-          "hash": "ec15f0e772df98be227032cf1be373809eda351291e633207918fc183a2d7f8f",
+          "hash": "4298d5903c1008f1b5a1424774c1e651d18aeed2157abbd025d86b388dcda8a5",
           "content": {
             "key": "watcher.health",
             "targetRef": "service-health.watch",
@@ -8465,18 +8262,11 @@
         "service.api_token": "t"
       },
       "health": {
-        "requiredPreflight": [
-          "queries"
-        ],
         "readiness": {
           "reporting": [
             "queries"
           ]
-        },
-        "postInstall": [
-          "graphjin-reload"
-        ],
-        "postWriteCanary": []
+        }
       },
       "artifacts": [
         {
@@ -8664,7 +8454,7 @@
           "key": "watcher.health",
           "targetRef": "service-health.watch",
           "path": "watchers/health.yaml",
-          "hash": "ec15f0e772df98be227032cf1be373809eda351291e633207918fc183a2d7f8f",
+          "hash": "4298d5903c1008f1b5a1424774c1e651d18aeed2157abbd025d86b388dcda8a5",
           "content": {
             "key": "watcher.health",
             "targetRef": "service-health.watch",
@@ -8728,18 +8518,11 @@
         "service.api_token": "t"
       },
       "health": {
-        "requiredPreflight": [
-          "queries"
-        ],
         "readiness": {
           "reporting": [
             "queries"
           ]
-        },
-        "postInstall": [
-          "graphjin-reload"
-        ],
-        "postWriteCanary": []
+        }
       },
       "artifacts": [
         {
@@ -8922,7 +8705,7 @@
           "key": "watcher.health",
           "targetRef": "service-health.watch",
           "path": "watchers/health.yaml",
-          "hash": "ec15f0e772df98be227032cf1be373809eda351291e633207918fc183a2d7f8f",
+          "hash": "4298d5903c1008f1b5a1424774c1e651d18aeed2157abbd025d86b388dcda8a5",
           "content": {
             "key": "watcher.health",
             "targetRef": "service-health.watch",
@@ -8986,18 +8769,11 @@
         "service.api_token": "t"
       },
       "health": {
-        "requiredPreflight": [
-          "queries"
-        ],
         "readiness": {
           "reporting": [
             "queries"
           ]
-        },
-        "postInstall": [
-          "graphjin-reload"
-        ],
-        "postWriteCanary": []
+        }
       },
       "artifacts": [
         {
@@ -9180,7 +8956,7 @@
           "key": "watcher.health",
           "targetRef": "service-health.watch",
           "path": "watchers/health.yaml",
-          "hash": "ec15f0e772df98be227032cf1be373809eda351291e633207918fc183a2d7f8f",
+          "hash": "4298d5903c1008f1b5a1424774c1e651d18aeed2157abbd025d86b388dcda8a5",
           "content": {
             "key": "watcher.health",
             "targetRef": "service-health.watch",
@@ -9267,7 +9043,7 @@
       "plan": {
         "packId": "service-health",
         "version": "0.1.0",
-        "bundleHash": "3245b0092943242730a1893835a59aa02d2559a40d4ef1a083d1b9ef1e1f2a82",
+        "bundleHash": "168ab990f49f6bb7bdd9c980abc660b165ce8e1a37a745489bfdebc074e810f4",
         "entries": [
           {
             "action": "create",
@@ -9322,7 +9098,7 @@
             "kind": "watcher",
             "key": "watcher.health",
             "targetRef": "service-health.watch",
-            "desiredHash": "ec15f0e772df98be227032cf1be373809eda351291e633207918fc183a2d7f8f",
+            "desiredHash": "4298d5903c1008f1b5a1424774c1e651d18aeed2157abbd025d86b388dcda8a5",
             "currentHash": null
           },
           {
@@ -9334,9 +9110,9 @@
             "currentHash": null
           }
         ],
-        "hash": "f3805f533617ff8a755381b98406e9b94c2b14082fbd562b082c8c5abf3297c6"
+        "hash": "d2086005673ce12d4a7702789ebddff010043151610ab81fcb86ba69deed5f83"
       },
-      "hash": "cbbf3b8c9c19a9749ce37e062f59ebef25bbdaa5e72544e57ae0cfea0faeb325"
+      "hash": "bb608bf42daaa304b3a0c9e871a93bce1170a6e39aca9bc47e1137a4406b9682"
     },
     {
       "operation": "upgrade",
@@ -9364,7 +9140,7 @@
       "plan": {
         "packId": "service-health",
         "version": "0.1.0",
-        "bundleHash": "3245b0092943242730a1893835a59aa02d2559a40d4ef1a083d1b9ef1e1f2a82",
+        "bundleHash": "168ab990f49f6bb7bdd9c980abc660b165ce8e1a37a745489bfdebc074e810f4",
         "entries": [
           {
             "action": "create",
@@ -9419,7 +9195,7 @@
             "kind": "watcher",
             "key": "watcher.health",
             "targetRef": "service-health.watch",
-            "desiredHash": "ec15f0e772df98be227032cf1be373809eda351291e633207918fc183a2d7f8f",
+            "desiredHash": "4298d5903c1008f1b5a1424774c1e651d18aeed2157abbd025d86b388dcda8a5",
             "currentHash": null
           },
           {
@@ -9431,9 +9207,9 @@
             "currentHash": null
           }
         ],
-        "hash": "f3805f533617ff8a755381b98406e9b94c2b14082fbd562b082c8c5abf3297c6"
+        "hash": "d2086005673ce12d4a7702789ebddff010043151610ab81fcb86ba69deed5f83"
       },
-      "hash": "a0887627c51686ce31030440e1168ab3e17565b3e0afdf8f2ca799521578c9ca"
+      "hash": "dd27e97ceb3354412f16c6b771bec19356dba0efec2e6325b071dfacb50ce142"
     }
   ]
 }

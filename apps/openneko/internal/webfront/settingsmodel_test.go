@@ -229,9 +229,14 @@ func TestDataSourceTest(t *testing.T) {
 	var mu sync.Mutex
 	var reply, mcpStatus = `{"data":{"__typename":"Query"}}`, 200
 	var gotQuery, gotAccept string
+	var needToken bool
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
 		defer mu.Unlock()
+		if needToken && !strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ey") {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
 		var body map[string]any
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		if r.URL.Path == "/mcp" {
@@ -259,9 +264,14 @@ func TestDataSourceTest(t *testing.T) {
 	}
 	t.Setenv("OPENNEKO_GRAPHJIN_CONFIG", "/srv/on/graphjin/agentic.yml")
 	t.Setenv("OPENNEKO_BUILTIN_GRAPHJIN_URL", srv.URL)
-	if code, got := probe(`{"builtin":true}`); code != 200 || !strings.Contains(got, `"graphqlOk":true`) {
-		t.Errorf("built-in: %d %s", code, got)
+	needToken = true
+	if code, got := probe(`{"builtin":true}`); code != 200 || got != `{"graphqlOk":true,"mcpOk":true}` {
+		t.Errorf("built-in that needs a signed token: %d %s", code, got)
 	}
+	if code, _ := probe(`{"graphqlUrl":"` + srv.URL + `/graphql"}`); code != 400 {
+		t.Errorf("a typed address got a signed token: %d", code)
+	}
+	needToken = false
 	t.Setenv("OPENNEKO_GRAPHJIN_CONFIG", "")
 	mcpStatus = 500
 	if code, got := probe(`{"graphqlUrl":"` + srv.URL + `/graphql","mcpUrl":"` + srv.URL + `/mcp"}`); code != 200 || got != `{"graphqlOk":true,"mcpOk":false}` {

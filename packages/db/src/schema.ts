@@ -11,6 +11,7 @@ import {
   integer,
   jsonb,
   numeric,
+  pgSequence,
   pgTable,
   primaryKey,
   real,
@@ -1069,6 +1070,7 @@ export const work_thread = pgTable(
       { onDelete: "set null" },
     ),
     backend_state: jsonb("backend_state").notNull().default(sql`'{}'::jsonb`),
+    pack_service_key_id: uuid("pack_service_key_id"),
     created_at: ts("created_at").notNull().defaultNow(),
     updated_at: ts("updated_at").notNull().defaultNow(),
     last_message_at: ts("last_message_at").notNull().defaultNow(),
@@ -1097,6 +1099,69 @@ export const skill_embedding = pgTable(
   },
   (t) => ({
     org_skill_idx: uniqueIndex("skill_embedding_org_id_skill_name_key").on(t.org_id, t.skill_name),
+  }),
+);
+
+export const pack_service_key = pgTable(
+  "pack_service_key",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    org_id: text("org_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    pack_id: text("pack_id").notNull(),
+    pack_install_id: uuid("pack_install_id").references(() => pack_install.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    token_prefix: text("token_prefix").notNull().unique(),
+    token_verifier: text("token_verifier").notNull(),
+    rights: text("rights").array().notNull().default(sql`'{}'`),
+    expires_at: ts("expires_at"),
+    created_by_user_id: text("created_by_user_id").references(() => app_user.id, {
+      onDelete: "set null",
+    }),
+    created_at: ts("created_at").notNull().defaultNow(),
+    rotated_at: ts("rotated_at"),
+    last_used_at: ts("last_used_at"),
+    revoked_at: ts("revoked_at"),
+    revoked_by_user_id: text("revoked_by_user_id").references(() => app_user.id, {
+      onDelete: "set null",
+    }),
+  },
+  (t) => ({
+    org_pack_idx: index("pack_service_key_org_pack_idx").on(t.org_id, t.pack_id),
+    install_idx: index("pack_service_key_install_idx").on(t.pack_install_id),
+  }),
+);
+
+export const pack_service_key_person = pgTable(
+  "pack_service_key_person",
+  {
+    key_id: uuid("key_id")
+      .notNull()
+      .references(() => pack_service_key.id, { onDelete: "cascade" }),
+    user_id: text("user_id")
+      .notNull()
+      .references(() => app_user.id, { onDelete: "cascade" }),
+    added_at: ts("added_at").notNull().defaultNow(),
+  },
+  (t) => ({
+    pk: primaryKey({ columns: [t.key_id, t.user_id] }),
+    user_idx: index("pack_service_key_person_user_idx").on(t.user_id),
+  }),
+);
+
+export const pack_service_event = pgTable(
+  "pack_service_event",
+  {
+    key_id: uuid("key_id")
+      .notNull()
+      .references(() => pack_service_key.id, { onDelete: "cascade" }),
+    event_id: text("event_id").notNull(),
+    received_at: ts("received_at").notNull().defaultNow(),
+  },
+  (t) => ({
+    pk: primaryKey({ columns: [t.key_id, t.event_id] }),
+    received_idx: index("pack_service_event_received_idx").on(t.received_at),
   }),
 );
 
@@ -1315,6 +1380,7 @@ export const work_message = pgTable(
     run_id: uuid("run_id").references(() => work_run.id, { onDelete: "set null" }),
     role: text("role").notNull(),
     content: text("content").notNull(),
+    author_pack_id: text("author_pack_id"),
     created_at: ts("created_at").notNull().defaultNow(),
   },
   (t) => ({
@@ -2444,6 +2510,7 @@ export const action_changeset = pgTable(
       () => action_request.id,
       { onDelete: "set null" },
     ),
+    pack_id: text("pack_id"),
     // The SQL migration owns the self-reference; omitting it here avoids a
     // circular initializer while retaining the database-level foreign key.
     inverse_of_id: uuid("inverse_of_id"),
@@ -2466,6 +2533,7 @@ export const action_changeset = pgTable(
       precision: 18,
       scale: 4,
     }),
+    projected_currency: text("projected_currency"),
     previewed_at: ts("previewed_at"),
     approved_by_user_id: text("approved_by_user_id").references(
       () => app_user.id,
@@ -2488,6 +2556,11 @@ export const action_changeset = pgTable(
     ),
     request_idx: index("action_changeset_request_idx").on(
       t.action_request_id,
+      t.created_at.desc(),
+    ),
+    org_pack_idx: index("action_changeset_org_pack_idx").on(
+      t.org_id,
+      t.pack_id,
       t.created_at.desc(),
     ),
   }),
@@ -2719,6 +2792,153 @@ export const magento_financial_handoff = pgTable(
   (t) => ({
     org_status_idx: index("magento_financial_handoff_org_status_idx").on(
       t.org_id,
+      t.status,
+      t.created_at.desc(),
+    ),
+  }),
+);
+
+export const pack_domain_control = pgTable(
+  "pack_domain_control",
+  {
+    org_id: text("org_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    pack_id: text("pack_id").notNull(),
+    domain: text("domain").notNull(),
+    risk_class: smallint("risk_class").notNull(),
+    enabled: boolean("enabled").notNull().default(true),
+    auto_execute: boolean("auto_execute").notNull().default(false),
+    caps: jsonb("caps")
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default(sql`'{}'::jsonb`),
+    scope: jsonb("scope")
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default(sql`'{}'::jsonb`),
+    updated_by_user_id: text("updated_by_user_id").references(
+      () => app_user.id,
+      { onDelete: "set null" },
+    ),
+    created_at: ts("created_at").notNull().defaultNow(),
+    updated_at: ts("updated_at").notNull().defaultNow(),
+  },
+  (t) => ({
+    pk: primaryKey({ columns: [t.org_id, t.pack_id, t.domain] }),
+  }),
+);
+
+export const pack_attribute_classification = pgTable(
+  "pack_attribute_classification",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    org_id: text("org_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    pack_id: text("pack_id").notNull(),
+    domain: text("domain").notNull(),
+    entity_type: text("entity_type").notNull(),
+    attribute: text("attribute").notNull(),
+    risk_class: smallint("risk_class").notNull(),
+    category: text("category").notNull(),
+    rationale: text("rationale").notNull().default(""),
+    reviewed: boolean("reviewed").notNull().default(true),
+    pack_default: boolean("pack_default").notNull().default(true),
+    created_at: ts("created_at").notNull().defaultNow(),
+    updated_at: ts("updated_at").notNull().defaultNow(),
+  },
+  (t) => ({
+    identity_unique: uniqueIndex(
+      "pack_attribute_classification_identity_unique",
+    ).on(t.org_id, t.pack_id, t.domain, t.entity_type, t.attribute),
+    lookup_idx: index("pack_attribute_classification_lookup_idx").on(
+      t.org_id,
+      t.pack_id,
+      t.domain,
+      t.entity_type,
+    ),
+  }),
+);
+
+export const pack_auto_rule = pgTable(
+  "pack_auto_rule",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    org_id: text("org_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    pack_id: text("pack_id").notNull(),
+    name: text("name").notNull(),
+    instruction: text("instruction").notNull(),
+    domain: text("domain").notNull(),
+    action_kind: text("action_kind").notNull(),
+    compiled_policy: jsonb("compiled_policy")
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default(sql`'{}'::jsonb`),
+    daily_cap: integer("daily_cap").notNull(),
+    cooldown_seconds: integer("cooldown_seconds").notNull().default(0),
+    enabled: boolean("enabled").notNull().default(false),
+    suspended_reason: text("suspended_reason"),
+    last_fired_at: ts("last_fired_at"),
+    created_by_user_id: text("created_by_user_id").references(
+      () => app_user.id,
+      { onDelete: "set null" },
+    ),
+    created_at: ts("created_at").notNull().defaultNow(),
+    updated_at: ts("updated_at").notNull().defaultNow(),
+  },
+  (t) => ({
+    org_name_unique: uniqueIndex("pack_auto_rule_org_name_unique").on(
+      t.org_id,
+      t.pack_id,
+      t.name,
+    ),
+    active_idx: index("pack_auto_rule_active_idx").on(
+      t.org_id,
+      t.pack_id,
+      t.enabled,
+      t.domain,
+    ),
+  }),
+);
+
+export const pack_handoff = pgTable(
+  "pack_handoff",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    org_id: text("org_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    pack_id: text("pack_id").notNull(),
+    action_request_id: uuid("action_request_id").references(
+      () => action_request.id,
+      { onDelete: "set null" },
+    ),
+    kind: text("kind").notNull(),
+    entity_ref: text("entity_ref").notNull(),
+    status: text("status").notNull().default("draft"),
+    draft: jsonb("draft")
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default(sql`'{}'::jsonb`),
+    evidence: jsonb("evidence")
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default(sql`'{}'::jsonb`),
+    completed_by_user_id: text("completed_by_user_id").references(
+      () => app_user.id,
+      { onDelete: "set null" },
+    ),
+    completed_at: ts("completed_at"),
+    created_at: ts("created_at").notNull().defaultNow(),
+    updated_at: ts("updated_at").notNull().defaultNow(),
+  },
+  (t) => ({
+    org_status_idx: index("pack_handoff_org_status_idx").on(
+      t.org_id,
+      t.pack_id,
       t.status,
       t.created_at.desc(),
     ),
@@ -3097,3 +3317,36 @@ export const spend_ledger = pgTable(
     org_created_idx: index("spend_ledger_org_created_idx").on(t.org_id, t.created_at),
   }),
 );
+
+export const state_secret = pgTable("state_secret", {
+  name: text("name").primaryKey(),
+  body: text("body").notNull().default(""),
+  version: bigint("version", { mode: "number" }).notNull().default(0),
+  updated_at: ts("updated_at").notNull().defaultNow(),
+});
+
+export const state_file_seq = pgSequence("state_file_seq");
+
+export const state_file = pgTable(
+  "state_file",
+  {
+    folder: text("folder").notNull(),
+    path: text("path").notNull(),
+    sha256: text("sha256").notNull().default(""),
+    size: bigint("size", { mode: "number" }).notNull().default(0),
+    mode: integer("mode").notNull().default(420),
+    deleted: boolean("deleted").notNull().default(false),
+    seq: bigint("seq", { mode: "number" }).notNull(),
+    updated_at: ts("updated_at").notNull().defaultNow(),
+  },
+  (t) => ({
+    pk: primaryKey({ columns: [t.folder, t.path] }),
+    folder_seq_idx: index("state_file_folder_seq_idx").on(t.folder, t.seq),
+  }),
+);
+
+export const install_state = pgTable("install_state", {
+  name: text("name").primaryKey(),
+  value: jsonb("value").notNull().default(sql`'{}'::jsonb`),
+  updated_at: ts("updated_at").notNull().defaultNow(),
+});

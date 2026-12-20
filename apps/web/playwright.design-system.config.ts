@@ -8,7 +8,7 @@ const binary = path.join(__dirname, "node_modules/.cache/openneko-design/opennek
 
 export default defineConfig({
   testDir: "./test/visual",
-  testMatch: ["magento-design-system.spec.ts", "ui-polish.spec.ts", "library-browser.spec.ts"],
+  testMatch: ["pack-page-design-system.spec.ts", "ui-polish.spec.ts", "library-browser.spec.ts"],
   fullyParallel: false,
   workers: 1,
   retries: 0,

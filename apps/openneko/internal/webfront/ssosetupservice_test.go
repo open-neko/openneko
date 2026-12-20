@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strconv"
 	"strings"
@@ -358,5 +359,40 @@ func TestScalekitConcurrentCallsRefreshOnce(t *testing.T) {
 	stored, err := readScalekitOperatorCredential(dir)
 	if err != nil || stored == nil || stored.Tokens["refresh_token"] != "rt-1" {
 		t.Fatalf("stored credential = %+v (%v)", stored, err)
+	}
+}
+
+func TestScalekitConnectRefusesADamagedSettingsFile(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("OPENNEKO_SECRET_KEY", "test-key")
+	corruptSignInSecrets(t, dir)
+	err := writeScalekitOperatorCredential(dir, &scalekitOperatorCredential{
+		Tokens:      map[string]any{"access_token": "at", "refresh_token": "rt"},
+		ConnectedAt: "2026-01-01T00:00:00.000Z",
+	})
+	if err == nil {
+		t.Fatal("a connect on a damaged settings file must fail, not report success")
+	}
+	if removed, err := removeDeploymentCredential(dir, scalekitPlugin); removed || err != nil {
+		t.Errorf("disconnect on a damaged file: %v %v", removed, err)
+	}
+	if moved, err := migrateLegacyScalekitOperatorCredential(dir); moved || err != nil {
+		t.Errorf("legacy move on a damaged file: %v %v", moved, err)
+	}
+}
+
+func TestScalekitRefreshEndsWhenTheCallerLeaves(t *testing.T) {
+	ctx, leave := context.WithCancel(context.Background())
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		leave()
+		time.Sleep(50 * time.Millisecond)
+		_, _ = w.Write([]byte(`{"access_token":"at-new","refresh_token":"rt-new","expires_in":3600}`))
+	}))
+	defer server.Close()
+	api := &API{SignInClient: server.Client()}
+	next, err := api.refreshScalekitCredential(ctx, &scalekitOperatorCredential{Tokens: map[string]any{
+		"token_endpoint": server.URL, "client_id": "c", "refresh_token": "rt-old"}})
+	if err != nil || next.Tokens["refresh_token"] != "rt-new" {
+		t.Fatalf("the rotated token was lost when the caller left: %v", err)
 	}
 }

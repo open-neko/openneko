@@ -400,50 +400,6 @@ html[data-density="compact"] .operations-root .operations-layout {
   gap: 7px;
 }
 
-.work-action-button,
-.work-action-row-detail-toggle {
-  min-height: 34px;
-  border: 1px solid var(--border);
-  border-radius: 0;
-  background: var(--card);
-  color: var(--text2);
-  cursor: pointer;
-  font: inherit;
-  font-size: var(--type-caption);
-  font-weight: var(--weight-bold);
-  padding: 7px 11px;
-  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
-}
-
-.work-action-button:hover,
-.work-action-row-detail-toggle:hover {
-  border-color: color-mix(in srgb, var(--accent) 32%, var(--border));
-  background: var(--neutral-soft);
-  color: var(--text);
-}
-
-.work-action-button.is-primary {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--on-accent);
-}
-
-.work-action-button.is-primary:hover {
-  background: var(--accent-hover);
-  color: var(--on-accent);
-}
-
-.work-action-button.is-danger {
-  border-color: var(--danger);
-  background: var(--danger);
-  color: var(--on-accent);
-}
-
-.work-action-button:disabled {
-  cursor: wait;
-  opacity: 0.5;
-}
-
 .work-action-row-detail-toggle {
   align-self: center;
   min-height: 28px;
@@ -1265,6 +1221,11 @@ html[data-density="compact"] .operations-root .operations-layout {
     padding-top: 2px;
   }
 
+  .work-action-row .work-tool-row-name {
+    overflow: visible;
+    white-space: normal;
+  }
+
   .work-action-row-actions {
     grid-column: 2 / -1;
     flex-wrap: wrap;
@@ -1275,11 +1236,6 @@ html[data-density="compact"] .operations-root .operations-layout {
     justify-self: start;
     min-height: 44px;
     margin-block: -7px;
-  }
-
-  .work-action-button {
-    min-height: 44px;
-    padding-inline: 14px;
   }
 
   .work-action-row-decision {

@@ -23,7 +23,8 @@ import (
 // TestMagentoLiveAcceptance writes to a real Magento store. The install's
 // own `openneko web` runs the queued jobs, so run it on that install's host
 // with OPENNEKO_MAGENTO_LIVE_DATABASE_URL and the install's config folder in
-// XDG_CONFIG_HOME.
+// XDG_CONFIG_HOME. OPENNEKO_MAGENTO_LIVE_TOKEN_REF names the secret of the
+// integration token when the install used --secret-ref.
 func TestMagentoLiveAcceptance(t *testing.T) {
 	dbURL := os.Getenv("OPENNEKO_MAGENTO_LIVE_DATABASE_URL")
 	if dbURL == "" {
@@ -59,12 +60,16 @@ func TestMagentoLiveAcceptance(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	token := store["pack.magento"]["MAGENTO_INTEGRATION_TOKEN"]
-	if token == "" {
-		t.Fatal("Magento Integration token is unavailable")
+	tokenKey := secretEnvKey("magento.integration_token")
+	if ref := os.Getenv("OPENNEKO_MAGENTO_LIVE_TOKEN_REF"); ref != "" {
+		tokenKey = ref
 	}
-	baseURL := strings.TrimRight(magentoConfigText(config["magento.base_url"], ""), "/")
-	storeCode := magentoConfigText(config["magento.store_code"], "all")
+	token := store["pack.magento"][tokenKey]
+	if token == "" {
+		t.Fatalf("the Magento integration token is not in the secret store under %s; set OPENNEKO_MAGENTO_LIVE_TOKEN_REF to the --secret-ref name of the install", tokenKey)
+	}
+	baseURL := strings.TrimRight(packConfigText(config["magento.base_url"], ""), "/")
+	storeCode := packConfigText(config["magento.store_code"], "all")
 	marker := fmt.Sprintf("openneko-v2-%x", time.Now().UnixMilli())
 
 	magento := func(path string, out any) {
@@ -92,11 +97,11 @@ func TestMagentoLiveAcceptance(t *testing.T) {
 		var out *jsObj
 		var err error
 		if body == nil {
-			out, err = a.readMagentoStoreManagement(ctx, orgID)
+			out, err = a.readPackControls(ctx, orgID, "magento")
 		} else {
 			in := jsValue(body)
 			in.set("actorUserId", nullable(adminUserID))
-			out, err = a.updateMagentoStoreManagement(ctx, orgID, in)
+			out, err = a.updatePackControls(ctx, orgID, "magento", in)
 		}
 		if err != nil {
 			return nil, err
@@ -316,11 +321,11 @@ func TestMagentoLiveAcceptance(t *testing.T) {
 	report["content"] = map[string]any{"applied": content.result, "inverse": contentUndo.result}
 
 	expectRejected(actionInput("magento.manage_promotions", "external", "pending_approval", "Acceptance promotion exposure rejection", map[string]any{
-		"operation": "sales_rule_create", "scope": map[string]any{"website": "base"}, "projected_exposure": 1_000_000,
+		"operation": "sales_rule_create", "scope": map[string]any{"website": "base"}, "projected_exposure": 0,
 		"idempotency_key": marker + "-promo-cap",
 		"rows": []any{map[string]any{"entity_ref": marker + "-promo", "body": map[string]any{"rule": map[string]any{
 			"name": marker, "description": "Must be rejected before execution", "from_date": "2026-08-28", "to_date": "2026-08-30",
-			"is_active": false, "discount_amount": 10}}}},
+			"is_active": false, "simple_action": "by_fixed", "discount_amount": 1_000_000}}}},
 	}), `(?i)projected exposure`)
 	report["promotionCap"] = "rejected_before_execution"
 
@@ -340,4 +345,11 @@ func TestMagentoLiveAcceptance(t *testing.T) {
 	report["ok"] = true
 	out, _ := json.MarshalIndent(report, "", "  ")
 	t.Log(string(out))
+}
+
+func packConfigText(v any, fallback string) string {
+	if v == nil {
+		return fallback
+	}
+	return jsTemplate(jsValueOf(v))
 }

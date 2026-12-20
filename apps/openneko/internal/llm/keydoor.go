@@ -322,6 +322,9 @@ func (d *KeyDoor) grant(token string) *doorGrant {
 
 var doorKeyHeaders = []string{"Authorization", "X-Api-Key", "X-Goog-Api-Key", "Api-Key"}
 
+// DoorToken is the key door token that a model call carries.
+func DoorToken(h http.Header) string { return tokenFrom(h) }
+
 func tokenFrom(h http.Header) string {
 	for _, name := range doorKeyHeaders {
 		if v := strings.TrimSpace(h.Get(name)); v != "" {

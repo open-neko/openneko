@@ -41,7 +41,11 @@ func TestBotTurn(t *testing.T) {
 		if task == "" {
 			return axRunResult{Status: "completed", FinalText: "Hello. How can I help?"}, nil
 		}
-		res, err := a.botDoorTools(in)[0].call(ctx, jsObjOf("task", task))
+		tools := a.botDoorTools(in)
+		res, err := tools[0].call(ctx, jsObjOf("task", task))
+		if err == nil && strings.Contains(task, "again") {
+			res, err = tools[0].call(ctx, jsObjOf("task", " "+task))
+		}
 		if err != nil {
 			return axRunResult{}, err
 		}
@@ -163,6 +167,27 @@ func TestBotTurn(t *testing.T) {
 		}
 		if got := rowText(t, db, `select count(*)::text from work_message where thread_id = $1 and content = 'Five orders are open.'`, threadMine); got != "0" {
 			t.Fatal("the server agent's answer is in the bot chat")
+		}
+	})
+
+	t.Run("the same task twice in one turn reads the first task", func(t *testing.T) {
+		plan = func(in agentCoreInput) string {
+			if in.Bot != nil {
+				return "Count the open orders again."
+			}
+			return ""
+		}
+		runID := send(threadMine, "Count them again.")
+		if status := waitRun(t, db, runID); status != "completed" {
+			t.Fatalf("status %s", status)
+		}
+		taskID := rowText(t, db, `select string_agg(id::text, ',') from work_thread where channel = 'door' and origin_run_id = $1`, runID)
+		mu.Lock()
+		text := toolText
+		mu.Unlock()
+		if strings.Contains(taskID, ",") || taskID == "" || !strings.Contains(text, `"task_id":"`+taskID+`"`) ||
+			rowText(t, db, `select count(*)::text from work_run where thread_id::text = $1`, taskID) != "1" {
+			t.Fatalf("tasks %q, result %s", taskID, text)
 		}
 	})
 

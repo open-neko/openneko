@@ -73,7 +73,7 @@ func readGraphjinRunState(configFile string) *graphjinRunState {
 func (a *API) graphjinStoredView(ctx context.Context) graphjinFileView {
 	view := graphjinFileView{}
 	if dir := graphjinFolder(); dir != "" {
-		view.State = readGraphjinRunState(filepath.Join(dir, "agentic.yml"))
+		view.State = dataRunState(ctx, filepath.Join(dir, "agentic.yml"))
 	}
 	store, err := a.graphjinStore(ctx)
 	if err != nil {

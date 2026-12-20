@@ -258,3 +258,35 @@ func TestPackPlanReadsTheLiveGraphjin(t *testing.T) {
 		t.Errorf("a moved data source must read as missing: %d %v", w.Code, got)
 	}
 }
+
+func TestPackGraphjinTargetKnowsTheManagedDeepORG(t *testing.T) {
+	f, _, _ := packCatalogFront(t)
+	if err := os.WriteFile(filepath.Join(f.API.SecretsDir, "secret-key"), []byte("target-test-key\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	production := false
+	gj := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{"data": map[string]any{"gj_config": map[string]any{
+			"serv": map[string]any{"production": production, "auth": map[string]any{"type": "jwt"}}}}})
+	}))
+	t.Cleanup(gj.Close)
+	configFile := filepath.Join(t.TempDir(), "agentic.yml")
+	t.Setenv("OPENNEKO_GRAPHJIN_CONFIG", configFile)
+	storeDocument(t, f.API, "sources: []\ntables: []\n")
+	ctx := context.Background()
+
+	t.Setenv("OPENNEKO_BUILTIN_GRAPHJIN_URL", gj.URL)
+	target, err := f.API.resolvePackGraphjinTarget(ctx, "org", gj.URL)
+	if err != nil || target.Mode != "files" || target.ConfigFile != configFile {
+		t.Fatalf("managed DeepORG: %+v %v", target, err)
+	}
+
+	t.Setenv("OPENNEKO_BUILTIN_GRAPHJIN_URL", "http://127.0.0.1:1")
+	if target, err = f.API.resolvePackGraphjinTarget(ctx, "org", gj.URL); err != nil || target.Mode != "api" {
+		t.Fatalf("other DeepORG: %+v %v", target, err)
+	}
+	production = true
+	if target, err = f.API.resolvePackGraphjinTarget(ctx, "org", gj.URL); err == nil {
+		t.Fatalf("other DeepORG in production mode got %+v", target)
+	}
+}

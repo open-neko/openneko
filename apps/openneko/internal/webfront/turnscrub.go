@@ -2,10 +2,8 @@ package webfront
 
 import (
 	"log"
-	"os"
 	"regexp"
 	"sync"
-	"time"
 
 	"github.com/open-neko/neko/apps/openneko/internal/secrets"
 )
@@ -14,8 +12,7 @@ import (
 // secrets file, read again when the file changes.
 type eventScrubber struct {
 	mu      sync.Mutex
-	mtime   time.Time
-	size    int64
+	stamp   string
 	read    bool
 	scrub   func(string) string
 	pattern *regexp.Regexp
@@ -33,12 +30,8 @@ func (a *API) runEventSecrets() (func(string) string, *regexp.Regexp, []string) 
 	e := &a.eventScrub
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	var mtime time.Time
-	var size int64
-	if info, err := os.Stat(secrets.Path(a.SecretsDir)); err == nil {
-		mtime, size = info.ModTime(), info.Size()
-	}
-	if e.read && mtime.Equal(e.mtime) && size == e.size {
+	stamp := secrets.Stamp(a.SecretsDir)
+	if e.read && stamp == e.stamp {
 		return e.scrub, e.pattern, e.values
 	}
 	values, err := secrets.AllValuesFull(a.SecretsDir)
@@ -48,7 +41,7 @@ func (a *API) runEventSecrets() (func(string) string, *regexp.Regexp, []string) 
 			return e.scrub, e.pattern, e.values
 		}
 	}
-	e.mtime, e.size, e.read, e.scrub = mtime, size, true, nil
+	e.stamp, e.read, e.scrub = stamp, true, nil
 	e.pattern, e.values = secretPattern(values)
 	if e.pattern != nil {
 		rx := e.pattern

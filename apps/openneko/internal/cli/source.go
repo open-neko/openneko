@@ -52,7 +52,7 @@ SQL for the database administrator.
 Give the password as a stored source secret (--secret, the name saved in
 Admin settings) or on standard input (--password-stdin).`,
 		Example: `  openneko source check --type postgres --host db.internal --database sales --user reader --secret sales-password
-  printf '%s' "$PW" | openneko source check --type mysql --host 10.0.0.5 --database magento --user openneko_ro --password-stdin`,
+  printf '%s' "$PW" | openneko source check --type mysql --host 10.0.0.5 --database shop --user openneko_ro --password-stdin`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if code, proxied := MaybeProxyToWeb(cmd); proxied {

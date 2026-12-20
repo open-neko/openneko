@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/open-neko/neko/apps/openneko/assets"
 	"github.com/open-neko/neko/apps/openneko/internal/packs"
 	"github.com/open-neko/neko/apps/openneko/internal/secrets"
 )
@@ -53,7 +54,7 @@ func TestDeclarativeGraphjinUpdateMatchesNode(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		got, err := declarativeGraphjinUpdate(bundle, c.Inputs, c.Secrets, retired, map[string]string{}, api, access)
+		got, err := declarativeGraphjinUpdate(bundle, c.Inputs, c.Secrets, retired, map[string]string{}, api, access, nil)
 		if err != nil {
 			t.Fatalf("%s %s: %v", c.Pack, c.Mode, err)
 		}
@@ -72,6 +73,7 @@ type applyFixture struct {
 
 func newApplyFixture(t *testing.T) *applyFixture {
 	f, wk, admin := packCatalogFront(t)
+	f.API.Resolver = fakeHosts{"slack.com": "93.184.216.36"}
 	t.Setenv("HOME", t.TempDir())
 	if err := os.WriteFile(filepath.Join(f.API.SecretsDir, "secret-key"), []byte("apply-test-key\n"), 0o600); err != nil {
 		t.Fatal(err)
@@ -338,5 +340,82 @@ outputContract:
 	}
 	if got := x.scalar(t, `select description || ',' || enabled::text || ',' || (paused_until is null)::text from workflow_definition where name = 'Slack digest'`); got != "Summarize the approved channels each day.,false,true" {
 		t.Errorf("after a re-apply that sets the workflow off: description,enabled,pause cleared = %s", got)
+	}
+}
+
+func TestPackConfigChangedAfterDefinitionInstall(t *testing.T) {
+	bundle := magentoTestBundle(t)
+	given := &jsObj{vals: map[string]any{}}
+	for k, v := range map[string]any{"magento.base_url": "http://localhost:8081", "database.host": "127.0.0.1", "database.name": "magento"} {
+		given.set(k, v)
+	}
+	inputs, err := resolvePackInputs(bundle, given)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runtime := &jsObj{vals: map[string]any{}}
+	if changed, err := packConfigChanged(bundle, &jsObj{vals: map[string]any{}}, inputs, nil, runtime); err != nil || !changed {
+		t.Errorf("empty prior configuration: changed %v, error %v", changed, err)
+	}
+	if changed, err := packConfigChanged(bundle, given, inputs, runtime, runtime); err != nil || changed {
+		t.Errorf("same configuration: changed %v, error %v", changed, err)
+	}
+}
+
+func TestPackReinstallMakesANewInstallAndUpgradeKeepsIt(t *testing.T) {
+	x := newApplyFixture(t)
+	x.gj.onApply = func(mutation string) {
+		x.gj.mu.Lock()
+		x.gj.noQuery = strings.Contains(mutation, "remove_saved_queries")
+		x.gj.mu.Unlock()
+	}
+	x.post(t, "install", strings.Replace(slackInstall, "%s", "k1", 1))
+	first := x.scalar(t, `select id::text from pack_install where pack_id = 'slack'`)
+	seed(t, x.f.API.DB, `insert into pack_service_key (org_id, pack_id, pack_install_id, name, token_prefix, token_verifier)
+		values ('org', 'slack', $1, 'Bridge', 'onk_pak_000000000001', 'v')`, first)
+	live := func() string {
+		return x.scalar(t, `select count(*)::text from pack_service_key k join pack_install i on i.id = k.pack_install_id
+			and i.org_id = k.org_id and i.pack_id = k.pack_id and i.status <> 'removed' where k.revoked_at is null`)
+	}
+	x.post(t, "upgrade", `{"idempotencyKey":"k2"}`)
+	if got := x.scalar(t, `select count(*)::text || ',' || min(id::text) from pack_install where pack_id = 'slack'`); got != "1,"+first || live() != "1" {
+		t.Fatalf("upgrade: installs %s, live keys %s", got, live())
+	}
+	x.post(t, "uninstall", `{"idempotencyKey":"k3"}`)
+	seed(t, x.f.API.DB, `update pack_service_key set revoked_at = null`)
+	x.post(t, "install", strings.Replace(slackInstall, "%s", "k4", 1))
+	if got := x.scalar(t, `select string_agg(status, ',' order by created_at) from pack_install where pack_id = 'slack'`); got != "removed,installed" {
+		t.Fatalf("installs %s", got)
+	}
+	if got := live(); got != "0" {
+		t.Errorf("a key of the earlier install opens the new install: %s", got)
+	}
+	if got := x.post(t, "configure", `{"idempotencyKey":"k5"}`); got["status"] != "installed" {
+		t.Errorf("status %v", got)
+	}
+}
+
+func TestPackServiceKeyBackfillSkipsKeysBeforeAnUninstall(t *testing.T) {
+	_, db := signedInChatFront(t)
+	install := "e0000000-0000-4000-8000-0000000000aa"
+	seed(t, db, `insert into pack_install (id, org_id, pack_id, version, status, manifest_hash, config, created_at)
+		values ($1, 'org', 'service-door', '0.1.0', 'installed', 'h', '{}', now() - interval '3 days')`, install)
+	seed(t, db, `insert into pack_operation (pack_install_id, org_id, operation_type, status, idempotency_key, plan_hash, created_at, completed_at)
+		values ($1, 'org', 'uninstall', 'succeeded', 'u1', 'h', now() - interval '2 days', now() - interval '2 days')`, install)
+	seed(t, db, `insert into pack_service_key (org_id, pack_id, name, token_prefix, token_verifier, created_at) values
+		('org', 'service-door', 'Old', 'onk_pak_00000000000a', 'v', now() - interval '52 hours'),
+		('org', 'service-door', 'New', 'onk_pak_00000000000b', 'v', now() - interval '1 day')`)
+	ddl, err := assets.MigrationsFS.ReadFile("migrations/0186_pack_service_key_install.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	seed(t, db, string(ddl))
+	var got string
+	if err := db.QueryRow(context.Background(), `select string_agg(name || '=' || coalesce(pack_install_id::text, 'none') || ',' || (revoked_at is not null)::text, ';' order by name)
+		from pack_service_key`).Scan(&got); err != nil {
+		t.Fatal(err)
+	}
+	if want := "New=" + install + ",false;Old=none,true"; got != want {
+		t.Errorf("keys %s, want %s", got, want)
 	}
 }

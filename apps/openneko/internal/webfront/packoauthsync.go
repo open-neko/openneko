@@ -15,8 +15,9 @@ import (
 )
 
 const (
-	packOAuthRefreshEvery  = time.Minute
-	packOAuthRefreshMargin = 5 * time.Minute
+	packOAuthRefreshEvery   = time.Minute
+	packOAuthRefreshMargin  = 5 * time.Minute
+	packOAuthRefreshTimeout = 30 * time.Second
 )
 
 func (a *API) installedPackInstall(ctx context.Context, orgID, packID string) (*packInstallRow, error) {
@@ -141,7 +142,7 @@ func (a *API) syncPackOAuth(ctx context.Context, orgID, packID, connectionKey st
 				m, _ := q.(map[string]any)
 				in.ownedSavedQueries[packString(m["name"])] = true
 			}
-			if update, err = declarativeGraphjinUpdate(bundle, inputs, secretValues, nil, bindings, api, access); err != nil {
+			if update, err = declarativeGraphjinUpdate(bundle, inputs, secretValues, nil, bindings, api, access, nil); err != nil {
 				return err
 			}
 		}
@@ -149,7 +150,7 @@ func (a *API) syncPackOAuth(ctx context.Context, orgID, packID, connectionKey st
 		_, err = a.applyPackGraphjinConfigLive(ctx, graphjin.Endpoint, orgID, in)
 	} else {
 		if enabled {
-			if update, err = declarativeGraphjinUpdate(bundle, inputs, secretValues, nil, bindings, nil, access); err != nil {
+			if update, err = declarativeGraphjinUpdate(bundle, inputs, secretValues, nil, bindings, nil, access, nil); err != nil {
 				return err
 			}
 		}
@@ -194,6 +195,9 @@ func (a *API) StartPackOAuthRefresh(ctx context.Context) {
 				log.Printf("[packs] OAuth refresh failed: %v", err)
 			} else if n > 0 {
 				log.Printf("[packs] refreshed %d OAuth connection(s)", n)
+			}
+			if err := a.FinishPackSourceRemovals(ctx); err != nil {
+				log.Printf("[packs] removal of the sources of removed packs failed: %v", err)
 			}
 			select {
 			case <-ctx.Done():
@@ -292,7 +296,9 @@ func (a *API) refreshPackOAuthConnection(ctx context.Context, row *packInstallRo
 		if s, ok := section[oauthStateKey(c.Key, "SCOPES")]; ok {
 			scopes = strings.Fields(s)
 		}
-		tokens, err := refreshPackToken(ctx, p.connection(), clientID, clientSecret, refreshToken, scopes)
+		refreshCtx, cancelRefresh := context.WithTimeout(context.WithoutCancel(ctx), packOAuthRefreshTimeout)
+		tokens, err := refreshPackToken(refreshCtx, p.connection(), clientID, clientSecret, refreshToken, scopes)
+		cancelRefresh()
 		if err != nil {
 			return false, err
 		}

@@ -13,10 +13,13 @@ import (
 
 	"github.com/open-neko/neko/apps/openneko/internal/appdir"
 	"github.com/open-neko/neko/apps/openneko/internal/config"
+	"github.com/open-neko/neko/apps/openneko/internal/datarole"
 	"github.com/open-neko/neko/apps/openneko/internal/files"
 	"github.com/open-neko/neko/apps/openneko/internal/filestore"
+	"github.com/open-neko/neko/apps/openneko/internal/llm"
 	"github.com/open-neko/neko/apps/openneko/internal/native"
 	"github.com/open-neko/neko/apps/openneko/internal/secretenv"
+	"github.com/open-neko/neko/apps/openneko/internal/statestore"
 	"github.com/open-neko/neko/apps/openneko/internal/webfront"
 	"github.com/open-neko/openneko/apps/ax-harness/ownacl"
 )
@@ -52,12 +55,21 @@ func newServeCmd() *cobra.Command {
 			if credentials == "" && !handed && !development {
 				return errors.New("openneko serve needs its credentials from `openneko serve-init` in production mode, so that no part of serve holds the secret-key or the main database login")
 			}
+			if credentials != "" && !handed && llm.InContainer() {
+				if err := waitServeCredentials(cmd.Context(), credentials, serveCredentialsWait); err != nil {
+					return err
+				}
+			}
 			key, dsn, err := serveKeyAndDatabase(credentials, handed)
 			if err != nil {
 				return err
 			}
 			in := networkStart{TokenKey: key, DatabaseURL: dsn, Addr: addr, FilesDir: filesDir, IndexDir: indexDir, DuckDB: duckdb,
-				GraphJinConfig: gjConfig, GraphJinAddr: gjAddr, FileStore: filestore.FromEnv(filesDir), GraphJinSecrets: graphJinSecrets()}
+				GraphJinConfig: gjConfig, GraphJinAddr: gjAddr, FileStore: filestore.FromEnv(filesDir), GraphJinSecrets: graphJinSecrets(),
+				DataSecret: datarole.Secret()}
+			if in.StateBucket, err = dataStateBucket(os.Getenv, in.DataSecret, gjConfig); err != nil {
+				return err
+			}
 			if credentials != "" || handed {
 				dir := credentials
 				if handed {
@@ -196,4 +208,17 @@ func reportFileStore(ctx context.Context, w io.Writer, store filestore.Store, di
 		}
 		fmt.Fprintf(w, "file store: the local folder %s still holds %s, and serve does not read them. To copy them to the bucket, run `openneko files copy-to-bucket`. When the bucket holds them, remove them from the folder\n", dir, count)
 	}
+}
+
+// dataStateBucket is the shared state bucket of a data service in another
+// container: one with the data secret, a DeepORG and OPENNEKO_STATE_STORE=shared.
+func dataStateBucket(getenv func(string) string, dataSecret, gjConfig string) (*filestore.Config, error) {
+	if dataSecret == "" || gjConfig == "" {
+		return nil, nil
+	}
+	c, err := statestore.FromEnv(getenv)
+	if err != nil || !c.Shared {
+		return nil, err
+	}
+	return &c.Bucket, nil
 }

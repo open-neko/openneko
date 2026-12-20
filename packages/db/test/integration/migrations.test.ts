@@ -7,7 +7,7 @@
  * global pg_constraint guard runs in isolation.
  */
 
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import pg from "pg";
 import { afterAll, describe, expect, it } from "vitest";
@@ -60,6 +60,8 @@ const M_0064 = join(
   "0064_magento_store_management_v2.sql",
 );
 const M_0065 = join(REPO_ROOT, "db", "migrations", "0065_skill_usage.sql");
+const M_0180 = join(REPO_ROOT, "db", "migrations", "0180_pack_controls.sql");
+const M_0181 = join(REPO_ROOT, "db", "migrations", "0181_changeset_pack.sql");
 const M_0066 = join(REPO_ROOT, "db", "migrations", "0066_skill_learn.sql");
 const M_0067 = join(REPO_ROOT, "db", "migrations", "0067_workflow_api.sql");
 
@@ -576,6 +578,85 @@ describeIfDb("schema migrations", () => {
          where changeset_id = '10000000-0000-0000-0000-000000000064'
       `);
       expect(linked.rows[0]?.count).toBe("1");
+    });
+  });
+
+  it("0180 copies the Magento controls into the general pack tables", async () => {
+    await withTempDb(async (client) => {
+      for (const path of [M_0001, M_0006, M_0009, M_0010, M_0011, M_0064]) {
+        await applyFile(client, path);
+      }
+      await client.query(`
+        insert into organization (id, name) values ('pack-org', 'Pack Org');
+        insert into magento_store_control (org_id, domain, risk_class, enabled, auto_execute, caps)
+        values ('pack-org', 'catalog', 2, true, true, '{"maxRowsPerChangeset":50}');
+        insert into magento_attribute_classification (org_id, domain, entity_type, attribute, risk_class, category)
+        values ('pack-org', 'catalog', 'product', 'cost', 1, 'financial');
+        insert into magento_auto_rule (id, org_id, name, instruction, domain, action_kind, daily_cap)
+        values ('00000000-0000-0000-0000-000000000180', 'pack-org', 'rename', 'Rename', 'catalog', 'magento.manage_catalog', 3);
+        insert into magento_financial_handoff (org_id, kind, entity_ref, status)
+        values ('pack-org', 'online_refund', 'order:1', 'ready_for_human');
+      `);
+      await applyFile(client, M_0180);
+      await applyFile(client, M_0180);
+
+      const copied = await client.query<{ name: string; pack_id: string }>(`
+        select 'pack_domain_control' as name, pack_id from pack_domain_control
+        union all select 'pack_attribute_classification', pack_id from pack_attribute_classification
+        union all select 'pack_auto_rule', pack_id from pack_auto_rule
+          where id = '00000000-0000-0000-0000-000000000180'
+        union all select 'pack_handoff', pack_id from pack_handoff
+        order by name
+      `);
+      expect(copied.rows).toEqual([
+        { name: "pack_attribute_classification", pack_id: "magento" },
+        { name: "pack_auto_rule", pack_id: "magento" },
+        { name: "pack_domain_control", pack_id: "magento" },
+        { name: "pack_handoff", pack_id: "magento" },
+      ]);
+      const kept = await client.query<{ count: string }>(`
+        select ((select count(*) from magento_store_control)
+          + (select count(*) from magento_attribute_classification)
+          + (select count(*) from magento_auto_rule)
+          + (select count(*) from magento_financial_handoff))::text as count
+      `);
+      expect(kept.rows[0]?.count).toBe("4");
+    });
+  });
+
+  it("0181 names the pack of each change set", async () => {
+    await withTempDb(async (client) => {
+      const folder = join(REPO_ROOT, "db", "migrations");
+      for (const name of (await readdir(folder)).sort()) {
+        if (name.endsWith(".sql") && name < "0181") {
+          await applyFile(client, join(folder, name));
+        }
+      }
+      await client.query(`
+        insert into organization (id, name) values ('pack-org', 'Pack Org'), ('plain-org', 'Plain Org');
+        insert into pack_install (id, org_id, pack_id, version, status, manifest_hash) values
+          ('00000000-0000-0000-0000-000000000181', 'pack-org', 'magento', '0.3.1', 'installed', 'h'),
+          ('00000000-0000-0000-0000-000000000182', 'pack-org', 'ledger', '1.0.0', 'installed', 'h');
+        insert into pack_artifact (pack_install_id, org_id, artifact_kind, artifact_key, target_ref, desired_hash, last_applied_hash)
+        values ('00000000-0000-0000-0000-000000000182', 'pack-org', 'action', 'ledger.post', 'ledger.post', 'h', 'h');
+        insert into action_request (id, org_id, scope, kind, status, payload)
+        values ('00000000-0000-0000-0000-000000000183', 'pack-org', 'external', 'ledger.post', 'executed', '{}');
+        insert into action_changeset (org_id, action_request_id, domain, operation_id, risk_class, idempotency_key, status) values
+          ('pack-org', '00000000-0000-0000-0000-000000000183', 'books', 'post', 2, 'key-ledger', 'applied'),
+          ('pack-org', null, 'catalog', 'product_update', 2, 'key-old', 'applied'),
+          ('plain-org', null, 'catalog', 'product_update', 2, 'key-plain', 'applied');
+      `);
+      await applyFile(client, M_0181);
+      await applyFile(client, M_0181);
+
+      const named = await client.query<{ key: string; pack_id: string | null }>(`
+        select idempotency_key as key, pack_id from action_changeset order by idempotency_key
+      `);
+      expect(named.rows).toEqual([
+        { key: "key-ledger", pack_id: "ledger" },
+        { key: "key-old", pack_id: "magento" },
+        { key: "key-plain", pack_id: null },
+      ]);
     });
   });
 

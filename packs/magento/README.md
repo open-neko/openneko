@@ -57,42 +57,32 @@ with `--database-connectivity remote`.
 
 ## Install
 
-For a normal installation, run one command:
+Install the pack from Admin settings, Solution packs. The page asks for the
+Magento URL, the database address and name, and the read-only analytics
+username and password. OpenNeko saves the credentials in its local secret
+store. It finds the table prefix, the database engine, the currency, the
+timezone, and the active store IDs. When `OPENNEKO_METRICS_REFRESH` is `on` for
+`web`, the installation queues the first metric refresh. The refresh is off by
+default (`INSTALL.md` "Metric refresh (optional)").
 
-```sh
-openneko pack install magento
-```
-
-The guided installer asks only for the Magento URL, database address/name, and
-the dedicated read-only analytics username/password. Password input is hidden,
-and the credentials are saved in OpenNeko's local secret store automatically.
-The Magento table prefix, database engine, currency, timezone, and active store
-IDs are discovered. When `OPENNEKO_METRICS_REFRESH` is `on` for `web`, the
-installation queues the first metric refresh. The refresh is off by default
-(`INSTALL.md` "Metric refresh (optional)").
-
-For automation or unattended installs, store credentials first and use the
-advanced flags. This example targets the US sample catalog's `default` store
-view:
+For an unattended install, store the credentials first. Then give each setting
+with `--input` and each stored credential with `--secret-ref`. This example
+targets the US sample catalog's `default` store view:
 
 ```sh
 openneko secrets set pack.magento ANALYTICS_USER
 openneko secrets set pack.magento ANALYTICS_PASSWORD
 
-openneko pack install magento \
-  --non-interactive \
-  --base-url http://host.docker.internal:8080 \
-  --store-code default \
-  --database-connectivity host_gateway \
-  --database-host host.docker.internal \
-  --database-port 3306 \
-  --database-name magento \
-  --analytics-username-ref ANALYTICS_USER \
-  --analytics-password-ref ANALYTICS_PASSWORD
+openneko pack install magento --yes \
+  --input magento.base_url=http://host.docker.internal:8080 \
+  --input magento.store_code=default \
+  --input database.connectivity_mode=host_gateway \
+  --input database.host=host.docker.internal \
+  --input database.port=3306 \
+  --input database.name=magento \
+  --secret-ref database.analytics_username=ANALYTICS_USER \
+  --secret-ref database.analytics_password=ANALYTICS_PASSWORD
 ```
-
-The flags are an automation interface, not the expected first-run user
-experience.
 
 ## Everyday operator skills
 
@@ -129,8 +119,8 @@ enable, then store and apply its token:
 
 ```sh
 openneko secrets set pack.magento MAGENTO_INTEGRATION_TOKEN
-openneko pack configure magento \
-  --integration-token-ref MAGENTO_INTEGRATION_TOKEN
+openneko pack configure magento --yes \
+  --secret-ref magento.integration_token=MAGENTO_INTEGRATION_TOKEN
 ```
 
 The health check probes each enabled domain independently. A domain with a

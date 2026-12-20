@@ -1,0 +1,12 @@
+key: policy.refund_handoffs
+targetRef: bike-rentals.policy.refund_handoffs
+name: Bike rental refund handoffs
+description: OpenNeko prepares refund evidence. It never pays out money.
+appliesToKinds: [bike_rentals.refund_handoff]
+appliesToScopes: [internal]
+mode: auto
+priority: 20
+enabled: true
+allowedTargets: {}
+limits:
+  executePath: false

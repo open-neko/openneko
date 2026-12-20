@@ -203,7 +203,7 @@ func (a *API) loadTurnContext(ctx context.Context, o turnOptions) (*turnContext,
 				return nil, err
 			}
 			for i, m := range kept {
-				prompt[i].Name = pick(m.Role == "user", orDefault(person, "User"), orDefault(authors[m.ID], "A bot"))
+				prompt[i].Name = pick(m.Role == "user", orDefault(person, "User"), pick(m.Role == "service", "Service", orDefault(authors[m.ID], "A bot")))
 			}
 		}
 		notes, err := a.botPromptNotes(ctx, bot.ID, o.Message+" "+o.Event+" "+o.Routine)
@@ -322,15 +322,32 @@ func (a *API) turnTranscript(ctx context.Context, orgID, threadID string) ([]tra
 	if err != nil {
 		return nil, nil, false, err
 	}
-	rows, err := a.DB.Query(ctx, `select id::text, role, content, run_id::text from work_message
+	rows, err := a.DB.Query(ctx, `select id::text, role, content, run_id::text, coalesce(author_pack_id, '') from work_message
 		where org_id = $1 and thread_id = $2 order by created_at`, orgID, threadID)
 	if err != nil {
 		return nil, nil, false, err
 	}
+	var packIDs []string
 	messages, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (transcriptMessage, error) {
 		var m transcriptMessage
-		return m, row.Scan(&m.ID, &m.Role, &m.Content, &m.RunID)
+		var pack string
+		err := row.Scan(&m.ID, &m.Role, &m.Content, &m.RunID, &pack)
+		packIDs = append(packIDs, pack)
+		return m, err
 	})
+	if err != nil {
+		return nil, nil, false, err
+	}
+	labels := map[string]string{}
+	for i, m := range messages {
+		if m.Role != "service" {
+			continue
+		}
+		if _, ok := labels[packIDs[i]]; !ok {
+			_, labels[packIDs[i]], _ = a.packService(ctx, orgID, packIDs[i])
+		}
+		messages[i].Content = packServiceQuote(labels[packIDs[i]], m.Content)
+	}
 	return messages, state, true, err
 }
 
@@ -538,7 +555,7 @@ func compactTranscript(ctx context.Context, orgID string, messages []transcriptM
 	fold, kept := pending[:len(pending)-keepLastValue], pending[len(pending)-keepLastValue:]
 	turns := make([]string, len(fold))
 	for i, m := range fold {
-		turns[i] = pick(m.Role == "user", "Operator", "Agent") + ": " + m.Content
+		turns[i] = pick(m.Role == "user", "Operator", pick(m.Role == "service", "Service", "Agent")) + ": " + m.Content
 	}
 	previous := ""
 	if prior != nil {

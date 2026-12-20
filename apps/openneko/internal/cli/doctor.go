@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
 	"strings"
 	"time"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/open-neko/neko/apps/openneko/internal/host"
 	"github.com/open-neko/neko/apps/openneko/internal/preflight"
+	"github.com/open-neko/neko/apps/openneko/internal/webfront"
 )
 
 func newDoctorCmd() *cobra.Command {
@@ -21,6 +23,14 @@ func newDoctorCmd() *cobra.Command {
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			out := cmd.OutOrStdout()
+			schedulerFailed := schedulerDoctor(out, os.Getenv)
+			if mode, _ := webfront.SchedulerMode(); mode == "external" {
+				stateSyncDoctor(cmd.Context(), out, os.Getenv)
+				if schedulerFailed {
+					return WithExit(1, nil)
+				}
+				return nil
+			}
 			if _, ok := nativeInstall(); ok {
 				return runNativeDoctor(cmd.Context(), out)
 			}
@@ -68,8 +78,10 @@ func runOperationalDoctor(ctx context.Context, out io.Writer) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	if dir, err := backupDirectory(sup, project); err != nil {
+	if dir, ok, err := savedBackupDirectory(sup, project); err != nil {
 		fmt.Fprintf(out, "backup:   warning — %v\n", err)
+	} else if !ok {
+		fmt.Fprintln(out, "backup:   warning — no backup found; run `openneko backup`")
 	} else if latest, err := latestBackup(dir); err != nil {
 		fmt.Fprintf(out, "backup:   warning — cannot read %s: %v\n", dir, err)
 	} else {

@@ -57,6 +57,10 @@ type doorNoInput struct{}
 // door answers one MCP request. Each request gets its own server, bound to
 // the person behind the request.
 func (a *API) door(w http.ResponseWriter, r *http.Request) {
+	if packKeyBearer.MatchString(r.Header.Get("Authorization")) {
+		a.packDoor(w, r)
+		return
+	}
 	act, err := a.currentActor(r.Context(), r)
 	if err != nil {
 		a.fail(w, r, err)
@@ -111,7 +115,7 @@ func (a *API) doorServer(act actor, request context.Context) *mcp.Server {
 	mcp.AddTool(s, &mcp.Tool{Name: "get_task_result",
 		Description: "Read the state, the latest answer and the state of each action of a task by its task_id."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in doorTaskInput) (*mcp.CallToolResult, doorTask, error) {
-			out, err := a.doorTaskState(ctx, act, in.TaskID)
+			out, err := a.doorTaskState(ctx, act, in.TaskID, "")
 			return doorResult(out, true, err)
 		})
 	mcp.AddTool(s, &mcp.Tool{Name: "list_workflows",

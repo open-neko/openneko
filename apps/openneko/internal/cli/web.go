@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -25,6 +26,7 @@ import (
 	"github.com/open-neko/neko/apps/openneko/internal/llm"
 	"github.com/open-neko/neko/apps/openneko/internal/native"
 	"github.com/open-neko/neko/apps/openneko/internal/secretenv"
+	"github.com/open-neko/neko/apps/openneko/internal/statestore"
 	"github.com/open-neko/neko/apps/openneko/internal/version"
 	"github.com/open-neko/neko/apps/openneko/internal/webfront"
 )
@@ -57,6 +59,20 @@ inserts the due cron jobs. On a web with its jobs off, the call then runs the
 queues until no job is ready or max_seconds (default 50, at most 300) passes.
 Without OPENNEKO_JOBS_WAKE_TOKEN, every call gets 401.
 
+With OPENNEKO_SCHEDULER=external, web starts no timer for the timed work:
+an outside scheduler calls POST /internal/tick with the same token, for
+example each minute. One call inserts the due cron jobs, runs the stale-run
+sweep, the pack OAuth refresh and the inbound channel retry once, and, on a
+web with its jobs off, runs the queues for up to max_seconds (at most 3540).
+GET /readyz answers 200 while web reaches its database and is not stopping.
+
+With OPENNEKO_STATE_STORE=shared, web keeps the saved settings sealed in the
+database in place of secrets.json, and keeps the agent folder and the DeepORG
+folder in step with the bucket of OPENNEKO_STATE_BUCKET. It gets the shared
+files at start, sends local changes every 5 seconds and after each request
+that can change them, and sends the last changes at stop. ` + "`openneko migrate state`" + `
+copies a local install into these stores.
+
 With OPENNEKO_EVAL_TRACE_FILE set, web appends each run's semantic trace
 with its step content (query text and rows, scrubbed) to that file, mode
 600. Only an eval install sets it. Web refuses a path inside the agent,
@@ -88,6 +104,19 @@ with exit code 0, so its supervisor starts it again.`,
 			if err := webfront.Check(dir); err != nil {
 				return err
 			}
+			mode, err := webfront.SchedulerMode()
+			if err != nil {
+				return err
+			}
+			external := mode == "external"
+			wakeToken := strings.TrimSpace(secretenv.Get("OPENNEKO_JOBS_WAKE_TOKEN"))
+			tickIdentity, err := webfront.TickIdentityFromEnv()
+			if err != nil {
+				return err
+			}
+			if external && wakeToken == "" && tickIdentity == nil {
+				return errors.New("OPENNEKO_SCHEDULER=external needs OPENNEKO_JOBS_WAKE_TOKEN or " + webfront.TickAudienceEnv + ": the outside scheduler proves itself on each call to " + webfront.TickPath)
+			}
 			if err := bundledAssetsCheck(); err != nil {
 				return err
 			}
@@ -103,6 +132,18 @@ with exit code 0, so its supervisor starts it again.`,
 			if err := checkSchema(ctx, cmd.ErrOrStderr(), pool); err != nil {
 				return err
 			}
+			refused := make(chan error, 1)
+			guard := &statestore.LocalGuard{Pool: pool, Getenv: os.Getenv, Refused: func(err error) {
+				select {
+				case refused <- err:
+				default:
+				}
+			}}
+			shared, err := startSharedState(ctx, pool, guard, cmd.OutOrStdout())
+			if err != nil {
+				return err
+			}
+			defer shared.stop(cmd.ErrOrStderr())
 			webfront.ReportDeploymentProfile(func(format string, args ...any) { fmt.Fprintf(cmd.OutOrStdout(), format+"\n", args...) })
 			tracePath := os.Getenv(webfront.EvalTraceEnv)
 			trace, err := webfront.OpenEvalTrace(tracePath, webfront.EvalTraceRefused(envOr("OPENNEKO_FILES_DIR", filepath.Join(appdir.Data(), "files"))), os.Environ())
@@ -131,7 +172,15 @@ with exit code 0, so its supervisor starts it again.`,
 			}
 			secretsDir := config.Dir("")
 			gate := &webfront.Gate{SecretsDir: secretsDir, DB: pool}
+			if shared == nil {
+				gate.ModeCheck = guard.Check
+			} else {
+				gate.Shared = true
+			}
 			api := newWebAPI(gate, pool, webfront.AppVersion(dir, version.Version), secretsDir, stop, inserter, trace, cmd.ErrOrStderr())
+			if shared != nil {
+				api.Shared = shared
+			}
 			api.OpenGraphJinStore = func(ctx context.Context) (*gjstore.Store, error) {
 				return openGraphjinStore(ctx, pool, conn, secretsDir)
 			}
@@ -160,8 +209,8 @@ with exit code 0, so its supervisor starts it again.`,
 				DirectorySync: api.DirectorySync, ActionExecute: api.ActionExecute,
 				SkillLearn: api.SkillLearn, BotNameSweep: api.BotNameSweep, Build: api.RunBuild, WorkflowRunFire: api.WorkflowRunFire,
 				WorkflowAPISweep: api.WorkflowAPISweep, SSOSetupPoll: api.SSOSetupPoll, WorkRun: api.WorkRun, BotWake: api.BotWake, ChannelDeliver: api.ChannelDeliver, WebPush: api.WebPushDeliver,
-				Embedding: jobs.Embedding{Model: api.EmbeddingModel, Embed: api.EmbedText},
-				Logf:      func(format string, args ...any) { fmt.Fprintf(cmd.OutOrStdout(), format+"\n", args...) }}
+				Embedding: jobs.Embedding{Model: api.EmbeddingModel, Embed: api.EmbedText}, External: external,
+				Logf: func(format string, args ...any) { fmt.Fprintf(cmd.OutOrStdout(), format+"\n", args...) }}
 			runner := startWebJobs(ctx, api, cmd.OutOrStdout(), cmd.ErrOrStderr(), func() *jobs.Runner {
 				return startJobs(context.WithoutCancel(ctx), runJobs, queue, cmd.OutOrStdout(), cmd.ErrOrStderr())
 			})
@@ -192,21 +241,26 @@ with exit code 0, so its supervisor starts it again.`,
 					}
 				}()
 			}
-			if runner != nil {
-				api.StartChannelInbound(ctx)
-				api.StartPackOAuthRefresh(ctx)
-				api.StartWorkflowScheduler(ctx)
-				api.StartRunReconcile(ctx)
-				api.StartKnowledgeRefresh(ctx)
-				api.StartSubscriptionManager(ctx)
+			if runner != nil && shared != nil {
+				shared.leadLoops(ctx, pool, webLoops(api, external), cmd.OutOrStdout())
+			} else if runner != nil {
+				for _, loop := range webLoops(api, external) {
+					loop.start(ctx)
+				}
+			}
+			wake := &webfront.Wake{Token: wakeToken, Queue: queue, JobsOn: runner != nil}
+			if external {
+				wake.Sweep, wake.MaxSeconds, wake.Stop, wake.Identity = api.TickSweeps, webfront.TickMaxSeconds, ctx, tickIdentity
+				fmt.Fprintf(cmd.OutOrStdout(), "openneko web: an outside scheduler runs the timed work; it calls POST %s\n", webfront.TickPath)
 			}
 			front := &webfront.Front{
-				App:  os.DirFS(dir),
-				Gate: gate,
-				API:  api,
-				Wake: &webfront.Wake{Token: strings.TrimSpace(secretenv.Get("OPENNEKO_JOBS_WAKE_TOKEN")), Queue: queue, JobsOn: runner != nil},
+				App:   os.DirFS(dir),
+				Gate:  gate,
+				API:   api,
+				Wake:  wake,
+				Ready: &webfront.Ready{DB: pool, Stop: ctx},
 			}
-			srv := &http.Server{Handler: front, ReadHeaderTimeout: 10 * time.Second}
+			srv := &http.Server{Handler: shared.wrap(front), ReadHeaderTimeout: 10 * time.Second}
 			fmt.Fprintf(cmd.OutOrStdout(), "openneko web listening on %s, app from %s\n", ln.Addr(), dir)
 			errc := make(chan error, 1)
 			go func() { errc <- srv.Serve(ln) }()
@@ -219,7 +273,13 @@ with exit code 0, so its supervisor starts it again.`,
 				}
 			case err := <-doorDone:
 				result = fmt.Errorf("the key door stopped: %w", err)
+			case err := <-refused:
+				result = err
 			case <-ctx.Done():
+			}
+			if external {
+				stopTogether(srv, api, runner)
+				return result
 			}
 			shut, cancel := context.WithTimeout(context.Background(), time.Second)
 			defer cancel()
@@ -239,6 +299,55 @@ with exit code 0, so its supervisor starts it again.`,
 	cmd.Flags().StringVar(&dir, "dir", envOr("OPENNEKO_WEB_DIR", "apps/web/dist"), "Folder of the built web app, from pnpm --filter @neko/web build:spa")
 	cmd.Flags().BoolVar(&runJobs, "jobs", envBool("OPENNEKO_WEB_JOBS", true), "Run the background jobs; false leaves them to another web")
 	return cmd
+}
+
+const stopGrace = 8 * time.Second
+
+// stopTogether stops the requests, the agent turns and the jobs at once.
+func stopTogether(srv *http.Server, api *webfront.API, runner *jobs.Runner) {
+	ctx, cancel := context.WithTimeout(context.Background(), stopGrace)
+	defer cancel()
+	var wg sync.WaitGroup
+	wg.Go(func() { _ = srv.Shutdown(ctx) })
+	wg.Go(func() {
+		turns, cancelTurns := context.WithTimeout(ctx, webfront.TurnStopGrace)
+		defer cancelTurns()
+		api.StopTurns(turns)
+	})
+	if runner != nil {
+		wg.Go(func() {
+			jobsCtx, cancelJobs := context.WithTimeout(ctx, jobsStopGrace)
+			defer cancelJobs()
+			runner.Stop(jobsCtx)
+		})
+	}
+	wg.Wait()
+}
+
+type webLoop struct {
+	name  string
+	start func(context.Context)
+}
+
+// webLoops are the timers that web runs with its jobs on. With an outside
+// scheduler, the tick does the work of the timed sweeps; the loops that
+// follow a live connection stay.
+func webLoops(api *webfront.API, external bool) []webLoop {
+	if external {
+		return []webLoop{
+			{"channel-inbound", api.StartChannelInbound},
+			{"knowledge-refresh", api.StartKnowledgeRefresh},
+			{"subscription-manager", api.StartSubscriptionManager},
+		}
+	}
+	return []webLoop{
+		{"channel-inbound", api.StartChannelInbound},
+		{"pack-oauth-refresh", api.StartPackOAuthRefresh},
+		{"workflow-scheduler", api.StartWorkflowScheduler},
+		{"run-reconcile", api.StartRunReconcile},
+		{"knowledge-refresh", api.StartKnowledgeRefresh},
+		{"subscription-manager", api.StartSubscriptionManager},
+	}
 }
 
 // startWebJobs applies the Concurrent jobs setting before the first job can
@@ -265,12 +374,16 @@ func openGraphjinStore(ctx context.Context, pool *pgxpool.Pool, conn db.ConnConf
 	if err := pool.QueryRow(ctx, "select id::text from organization order by created_at asc, id asc limit 1").Scan(&orgID); err != nil {
 		return nil, fmt.Errorf("find the organization: %w", err)
 	}
-	return gjstore.Open(ctx, pool, conn, secretsDir, filepath.Dir(file), orgID)
+	store, err := gjstore.Open(ctx, pool, conn, secretsDir, filepath.Dir(file), orgID)
+	if err == nil {
+		store.ReadState = webfront.DataRoleState()
+	}
+	return store, err
 }
 
 func newWebAPI(gate *webfront.Gate, pool *pgxpool.Pool, appVersion, secretsDir string, stop func(), inserter *jobs.Inserter, trace *webfront.EvalTrace, errOut io.Writer) *webfront.API {
 	api := &webfront.API{Gate: gate, DB: pool, Version: appVersion, Development: webfront.Development(), SecretsDir: secretsDir,
-		Restart: stop, Jobs: inserter, EvalTrace: trace, MetricsRefresh: jobs.MetricsRefreshOn(),
+		Restart: stop, Jobs: inserter, EvalTrace: trace, MetricsRefresh: jobs.MetricsRefreshOn(), Resolver: net.DefaultResolver,
 		ComputerURL: strings.TrimSpace(os.Getenv("OPENNEKO_COMPUTER_URL")), ComputerKey: secretenv.Get("OPENNEKO_COMPUTER_KEY")}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()

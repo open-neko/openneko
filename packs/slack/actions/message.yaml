@@ -2,6 +2,25 @@ key: action.slack_message
 targetRef: slack.message
 kind: slack.message
 description: Post a Slack message to a channel, a thread, or a user's DM with the app, or add an emoji reaction to a message.
+label: Post a Slack message
+bodyChecks:
+  - check: fetchedFields
+    fields: [image_url, thumb_url, thumbnail_url, video_url, author_icon, footer_icon, icon_url, provider_icon_url]
+    blockTypes: [image]
+    receiver: Slack
+  - check: linkText
+  - check: linksOnly
+    fields: [blocks, attachments]
+    links:
+      - type: button
+      - type: link
+        textShowsHost: true
+  - check: switchOff
+    fields: [unfurl_links, unfurl_media]
+    when: channel
+  - check: channelReplyRule
+    channel: slack
+    field: channel
 readiness:
   capability: operator
   unavailableReasons: [secret_not_configured, graphjin_restart_required]

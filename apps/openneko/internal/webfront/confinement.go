@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"runtime"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"github.com/open-neko/neko/apps/openneko/internal/confine"
+	"github.com/open-neko/neko/apps/openneko/internal/runnerlink"
 	"github.com/open-neko/openneko/apps/ax-harness/serve"
 )
 
@@ -21,6 +23,9 @@ func (a *API) confinementService() externalService {
 		whenOff: "Agent turns are off: OPENNEKO_SERVE_SOCKET is not set.",
 		settings: func(context.Context, string) (*serviceSettings, error) {
 			socket := strings.TrimSpace(os.Getenv("OPENNEKO_SERVE_SOCKET"))
+			if runnerlink.Remote() {
+				return &serviceSettings{url: runnerlink.URL(), where: "agent runner service"}, nil
+			}
 			if socket == "" {
 				return nil, nil
 			}
@@ -45,6 +50,9 @@ func (a *API) confinementService() externalService {
 			}
 			if !st.runner.Confined && st.production {
 				return "", "", errors.New(confine.NotAvailable + ": agent turns run unconfined")
+			}
+			if runnerlink.Remote() {
+				return fmt.Sprintf("The agent runner service at %s runs each agent turn under %s.", s.url, st.runner), "", nil
 			}
 			if !st.network.Confined {
 				detail := fmt.Sprintf("Confinement of openneko serve on %s is not built yet: %s.", runtime.GOOS, st.network.Reason)
@@ -82,15 +90,11 @@ type serveStates struct {
 // and its agent runners.
 func serveConfinement(ctx context.Context, socket string) (serveStates, error) {
 	var st serveStates
-	var d net.Dialer
-	conn, err := d.DialContext(ctx, "unix", socket)
+	conn, err := dialAgentStatus(ctx, socket)
 	if err != nil {
-		return st, errors.New("openneko serve did not answer on its agent socket")
+		return st, err
 	}
 	defer conn.Close()
-	if deadline, ok := ctx.Deadline(); ok {
-		_ = conn.SetDeadline(deadline)
-	}
 	var reply serve.Frame
 	if err := json.NewEncoder(conn).Encode(serve.Frame{Type: "status"}); err == nil {
 		err = json.NewDecoder(conn).Decode(&reply)
@@ -105,4 +109,26 @@ func serveConfinement(ctx context.Context, socket string) (serveStates, error) {
 	}
 	st.turnsOff, st.production, st.hostName, st.hostID, st.kernel = status.TurnsOff, status.RequireDoor, status.Host, status.HostID, status.Kernel
 	return st, nil
+}
+
+// dialAgentStatus opens a connection for one status frame: to the runner
+// service when web has one, else to serve's agent socket.
+func dialAgentStatus(ctx context.Context, socket string) (io.ReadWriteCloser, error) {
+	if runnerlink.Remote() {
+		link, err := runnerlink.Dial(ctx, runnerlink.URL(), runnerlink.Secret())
+		if err != nil {
+			return nil, err
+		}
+		context.AfterFunc(ctx, func() { _ = link.Close() })
+		return link.Turn, nil
+	}
+	var d net.Dialer
+	conn, err := d.DialContext(ctx, "unix", socket)
+	if err != nil {
+		return nil, errors.New("openneko serve did not answer on its agent socket")
+	}
+	if deadline, ok := ctx.Deadline(); ok {
+		_ = conn.SetDeadline(deadline)
+	}
+	return conn, nil
 }

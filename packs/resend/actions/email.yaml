@@ -2,6 +2,15 @@ key: action.resend_email
 targetRef: resend.email
 kind: resend.email
 description: Send one email through Resend from the configured sender, using a Resend template, HTML, or plain text.
+label: Send an email
+bodyChecks:
+  - check: noAttachments
+    fields: [attachments]
+    receiver: Resend
+    noun: email
+  - check: safeHTML
+    fields: [html]
+    noun: email
 readiness:
   capability: operator
   unavailableReasons: [secret_not_configured, graphjin_restart_required]

@@ -335,6 +335,7 @@ func (a *API) settingsDataSourceGet(w http.ResponseWriter, r *http.Request) {
 type dataSourceDraft struct {
 	graphqlURL    string
 	mcpURL, label *string
+	builtin       bool
 }
 
 // readDataSourceDraft is `String(body.graphqlUrl ?? "")` and
@@ -353,7 +354,7 @@ func readDataSourceDraft(parsed any) dataSourceDraft {
 	}
 	if root := builtinDataRoot(); root != "" && val("builtin") == true {
 		mcp := root + "/api/v1/mcp"
-		d.graphqlURL, d.mcpURL = root+"/api/v1/graphql", &mcp
+		d.graphqlURL, d.mcpURL, d.builtin = root+"/api/v1/graphql", &mcp, true
 		if v := val("label"); v != nil {
 			s := jsDisplay(v)
 			d.label = &s
@@ -444,7 +445,8 @@ func (a *API) settingsDataSourcePut(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *API) settingsDataSourceTest(w http.ResponseWriter, r *http.Request) {
-	if _, ok := a.settingsAdmin(w, r); !ok {
+	act, ok := a.settingsAdmin(w, r)
+	if !ok {
 		return
 	}
 	parsed, ok := readSettingsBody(w, r)
@@ -458,7 +460,15 @@ func (a *API) settingsDataSourceTest(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
-	status, body, err := postJSON(ctx, strings.TrimSpace(d.graphqlURL), `{"query":"{ __typename }"}`, "application/json")
+	var token string
+	if d.builtin {
+		var err error
+		if token, err = a.graphjinToken(act.OrgID, "service", time.Minute); err != nil {
+			a.fail(w, r, err)
+			return
+		}
+	}
+	status, body, err := postJSON(ctx, strings.TrimSpace(d.graphqlURL), `{"query":"{ __typename }"}`, "application/json", token)
 	if err != nil {
 		sendError(w, http.StatusBadRequest, "GraphQL URL unreachable: "+err.Error())
 		return
@@ -490,11 +500,11 @@ func (a *API) settingsDataSourceTest(w http.ResponseWriter, r *http.Request) {
 		sendJSON(w, http.StatusOK, map[string]any{"graphqlOk": true, "mcpOk": nil})
 		return
 	}
-	mcpStatus, _, err := postJSON(ctx, *mcp, `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`, "application/json, text/event-stream")
+	mcpStatus, _, err := postJSON(ctx, *mcp, `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`, "application/json, text/event-stream", token)
 	sendJSON(w, http.StatusOK, map[string]any{"graphqlOk": true, "mcpOk": err == nil && mcpStatus >= 200 && mcpStatus <= 299})
 }
 
-func postJSON(ctx context.Context, target, body, accept string) (int, []byte, error) {
+func postJSON(ctx context.Context, target, body, accept, token string) (int, []byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, target, bytes.NewReader([]byte(body)))
 	if err != nil {
 		return 0, nil, err
@@ -502,6 +512,9 @@ func postJSON(ctx context.Context, target, body, accept string) (int, []byte, er
 	req.Header.Set("Content-Type", "application/json")
 	if accept != "application/json" {
 		req.Header.Set("Accept", accept)
+	}
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
 	}
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {

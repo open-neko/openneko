@@ -88,7 +88,7 @@ describe("static app route table", () => {
       "/integrations",
       "/profile",
       "/onboarding",
-      "/admin/settings/packs/magento/operations",
+      "/admin/settings/packs/magento/manage",
     ]) {
       const matched = matchRoutes(routes, route);
       expect(matched, route).not.toBeNull();

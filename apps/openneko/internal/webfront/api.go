@@ -8,6 +8,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"os"
 	"sort"
@@ -25,6 +26,9 @@ import (
 // API answers the routes that moved from Node to Go. A route it does not
 // hold goes to Node.
 type API struct {
+	// Shared keeps the agent folder in step with the other copies of web.
+	// It is nil on a laptop.
+	Shared  SharedFolders
 	Gate    *Gate
 	DB      *pgxpool.Pool
 	Version string
@@ -51,9 +55,12 @@ type API struct {
 	SignInClient *http.Client
 	// DirectorySource replaces the Scalekit directory; tests set it.
 	DirectorySource DirectorySource
-	inboundMu       sync.Mutex
-	inbound         *channelLoops
-	settingsMu      sync.Mutex
+	// Resolver resolves the host of a pack source at install. Web starts
+	// with net.DefaultResolver; nil also uses it.
+	Resolver   HostResolver
+	inboundMu  sync.Mutex
+	inbound    *channelLoops
+	settingsMu sync.Mutex
 	// Jobs adds River jobs in a route's transaction.
 	Jobs *jobs.Inserter
 	// MetricsRefresh lets the metric_refresh jobs run; see jobs.MetricsRefreshOn.
@@ -91,6 +98,10 @@ type API struct {
 	orgMu       sync.Mutex
 	orgID       string
 
+	packDoorOnce    sync.Once
+	packDoorHandler http.Handler
+	packChecks      packCheckCache
+
 	hookWaiters atomic.Int64
 	runs        runRegistry
 	slots       agentSlots
@@ -123,6 +134,11 @@ type API struct {
 	GroupGrantsDeps      func(orgID string) groupGrantsDeps
 	groupGrantsMu        sync.Mutex
 	groupGrantsTimers    map[string]*time.Timer
+}
+
+// HostResolver resolves a host name to its addresses. *net.Resolver is one.
+type HostResolver interface {
+	LookupNetIP(ctx context.Context, network, host string) ([]netip.Addr, error)
 }
 
 // GoRoutes lists the /api/v1 routes that Go answers, by method.
@@ -171,6 +187,7 @@ var GoRoutes = map[string][]string{
 	"/api/v1/approvals":                                           {"GET"},
 	"/api/v1/action-requests":                                     {"GET"},
 	"/api/v1/action-requests/{actionRequestId}":                   {"GET", "PATCH"},
+	"/api/v1/action-requests/{actionRequestId}/recheck":           {"POST"},
 	"/api/v1/insights/ensure":                                     {"POST"},
 	"/api/v1/work/memories":                                       {"GET"},
 	"/api/v1/work/memories/decide":                                {"POST"},
@@ -214,6 +231,7 @@ var GoRoutes = map[string][]string{
 	"/api/v1/workflow-runs":                                       {"GET"},
 	"/api/v1/hooks/{workflowId}":                                  {"POST"},
 	"/api/v1/hooks/{workflowId}/result/{runId}":                   {"GET"},
+	"/api/v1/hooks/packs/{packId}":                                {"POST"},
 	"/api/v1/channels/{channelId}/inbound":                        {"POST"},
 	"/api/v1/workflow-runs/{workflowRunId}":                       {"GET"},
 	"/api/v1/workflow-runs/{workflowRunId}/artifact":              {"GET"},
@@ -282,6 +300,9 @@ var GoRoutes = map[string][]string{
 	"/api/v1/admin/public-url":                                    {"GET", "PUT"},
 	"/api/v1/admin/channels/settings":                             {"GET", "POST"},
 	"/api/v1/admin/channels/replies":                              {"GET", "PUT"},
+	"/api/v1/admin/release-notice":                                {"GET"},
+	"/api/v1/admin/release-notice/dismiss":                        {"POST"},
+	"/api/v1/admin/diagnosis":                                     {"POST"},
 	"/api/v1/admin/spend":                                         {"GET", "PUT"},
 	"/api/v1/admin/spend/alerts/{alertId}":                        {"DELETE"},
 	"/api/v1/admin/spend/workflows/{workflowId}":                  {"PUT", "DELETE"},
@@ -292,7 +313,7 @@ var GoRoutes = map[string][]string{
 	"/api/v1/admin/packs":                                         {"GET"},
 	"/api/v1/admin/packs/upload":                                  {"POST"},
 	"/api/v1/admin/packs/{packId}/{action}":                       {"GET", "POST"},
-	"/api/v1/admin/packs/magento/store-management":                {"GET", "POST"},
+	"/api/v1/admin/packs/{packId}/controls":                       {"GET", "POST"},
 	"/api/v1/admin/reckon-webhooks":                               {"GET", "POST"},
 	"/api/v1/admin/reckon-webhooks/{reckonWorkflowId}":            {"DELETE"},
 	"/api/v1/bots":                                                {"GET", "POST"},
@@ -373,6 +394,7 @@ func (a *API) table() map[string]map[string]http.HandlerFunc {
 			"/api/v1/approvals":                                           {"GET": a.approvals},
 			"/api/v1/action-requests":                                     {"GET": a.actionRequests},
 			"/api/v1/action-requests/{actionRequestId}":                   {"GET": a.actionRequest, "PATCH": a.actionRequestDecision},
+			"/api/v1/action-requests/{actionRequestId}/recheck":           {"POST": a.actionRequestRecheck},
 			"/api/v1/insights/ensure":                                     {"POST": a.ensureInsights},
 			"/api/v1/work/memories":                                       {"GET": a.workMemories},
 			"/api/v1/work/memories/decide":                                {"POST": a.decidePendingMemory},
@@ -419,6 +441,7 @@ func (a *API) table() map[string]map[string]http.HandlerFunc {
 			"/api/v1/workflow-runs/{workflowRunId}/artifact":       {"GET": a.workflowRunArtifact},
 			"/api/v1/hooks/{workflowId}":                           {"POST": a.hookStart},
 			"/api/v1/hooks/{workflowId}/result/{runId}":            {"GET": a.hookResult},
+			"/api/v1/hooks/packs/{packId}":                         {"POST": a.packEvent},
 			"/api/v1/channels/{channelId}/inbound":                 {"POST": a.channelWebhook},
 			"/api/v1/workflows/{workflowId}/runs":                  {"POST": a.workflowAPIStart},
 			"/api/v1/workflows/{workflowId}/runs/{runId}":          {"GET": a.workflowAPIRun},
@@ -485,6 +508,9 @@ func (a *API) table() map[string]map[string]http.HandlerFunc {
 			"/api/v1/admin/public-url":                             {"GET": a.adminPublicURL, "PUT": a.adminPublicURLSave},
 			"/api/v1/admin/channels/settings":                      {"GET": a.adminChannelSettings, "POST": a.adminChannelSettings},
 			"/api/v1/admin/channels/replies":                       {"GET": a.channelRepliesGet, "PUT": a.channelRepliesPut},
+			"/api/v1/admin/release-notice":                         {"GET": a.adminReleaseNotice},
+			"/api/v1/admin/release-notice/dismiss":                 {"POST": a.adminReleaseNoticeDismiss},
+			"/api/v1/admin/diagnosis":                              {"POST": a.adminDiagnosis},
 			"/api/v1/admin/spend":                                  {"GET": a.adminSpend, "PUT": a.adminSpendSave},
 			"/api/v1/admin/spend/alerts/{alertId}":                 {"DELETE": a.adminSpendAlertAck},
 			"/api/v1/admin/spend/workflows/{workflowId}":           {"PUT": a.adminWorkflowSpend, "DELETE": a.adminWorkflowSpend},
@@ -495,7 +521,7 @@ func (a *API) table() map[string]map[string]http.HandlerFunc {
 			"/api/v1/admin/packs":                                  {"GET": a.adminPacks},
 			"/api/v1/admin/packs/upload":                           {"POST": a.adminPackUpload},
 			"/api/v1/admin/packs/{packId}/{action}":                {"GET": a.adminPackRead, "POST": a.adminPackWrite},
-			"/api/v1/admin/packs/magento/store-management":         {"GET": a.adminStoreManagement, "POST": a.adminStoreManagement},
+			"/api/v1/admin/packs/{packId}/controls":                {"GET": a.adminPackControls, "POST": a.adminPackControls},
 			"/api/v1/admin/reckon-webhooks":                        {"GET": a.adminCompatWebhooks, "POST": a.adminCompatWebhookImport},
 			"/api/v1/admin/reckon-webhooks/{reckonWorkflowId}":     {"DELETE": a.adminCompatWebhookRemove},
 			"/api/v1/bots":                                         {"GET": a.bots, "POST": a.botCreate},
@@ -560,9 +586,14 @@ func (a *API) Handler(r *http.Request) http.HandlerFunc {
 }
 
 // templateMatch finds a route with {name} segments and sets the path values,
-// decoded per segment as Next does.
+// decoded per segment. A route with more fixed segments wins. Between routes
+// with as many fixed segments, the route whose first fixed segment comes
+// earlier wins, then the route text in sort order.
 func (a *API) templateMatch(r *http.Request) map[string]http.HandlerFunc {
 	got := strings.Split(APIV1Path(r.URL.EscapedPath()), "/")
+	var best map[string]http.HandlerFunc
+	var bestValues map[string]string
+	bestFixed, bestShape, bestRoute := -1, "", ""
 	for route, methods := range a.table() {
 		if !strings.Contains(route, "{") {
 			continue
@@ -597,14 +628,31 @@ func (a *API) templateMatch(r *http.Request) map[string]http.HandlerFunc {
 				break
 			}
 		}
-		if matched {
-			for k, v := range values {
-				r.SetPathValue(k, v)
-			}
-			return methods
+		if !matched {
+			continue
+		}
+		fixed, shape := len(want)-strings.Count(route, "{"), routeShape(want)
+		if fixed > bestFixed || fixed == bestFixed && (shape > bestShape || shape == bestShape && route < bestRoute) {
+			best, bestValues, bestFixed, bestShape, bestRoute = methods, values, fixed, shape, route
 		}
 	}
-	return nil
+	for k, v := range bestValues {
+		r.SetPathValue(k, v)
+	}
+	return best
+}
+
+// routeShape marks each segment: "1" for a fixed one, "0" for a {name}.
+func routeShape(segments []string) string {
+	var b strings.Builder
+	for _, seg := range segments {
+		if strings.HasPrefix(seg, "{") {
+			b.WriteByte('0')
+		} else {
+			b.WriteByte('1')
+		}
+	}
+	return b.String()
 }
 
 func sendJSON(w http.ResponseWriter, status int, body any) {
@@ -663,7 +711,7 @@ func (a *API) configuredPublicURL() string {
 }
 
 func (a *API) publicURL(ctx context.Context) string {
-	if saved := storedPublicURL(ctx, a.DB); saved != "" {
+	if saved, _ := storedPublicURL(ctx, a.DB); saved != "" {
 		return saved
 	}
 	if normalized, ok := normalizePublicURL(a.configuredPublicURL()); ok {

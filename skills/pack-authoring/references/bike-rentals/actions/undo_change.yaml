@@ -1,0 +1,20 @@
+key: action.undo_change
+targetRef: bike-rentals.undo_change
+kind: bike_rentals.undo_change
+description: >-
+  Undo an earlier change and restore the old values. Give the bike code in
+  entity_ref or the change in changeset_id. With neither, OpenNeko takes the latest change.
+domain: rates
+readiness:
+  capability: operator
+  domain: rates
+  unavailableReasons: [token_missing, token_invalid]
+inputSchema:
+  type: object
+  additionalProperties: false
+  properties:
+    entity_ref: { type: string, minLength: 1, maxLength: 255 }
+    changeset_id: { type: string, format: uuid }
+    idempotency_key: { type: string, minLength: 8, maxLength: 200 }
+adapter:
+  kind: changeset_undo

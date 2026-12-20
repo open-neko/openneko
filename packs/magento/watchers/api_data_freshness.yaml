@@ -4,7 +4,6 @@ name: Magento recent-order data freshness
 description: Fires when no order has appeared during the configured freshness window; quiet stores can legitimately meet this condition.
 workflow: workflow.cron_indexer_health
 enabled: false
-activation: analytics_ready_and_admin_confirms_threshold
 query: watch_api_data_freshness
 valuePath: sales_order.0.count
 operator: eq

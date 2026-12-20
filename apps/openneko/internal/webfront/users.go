@@ -73,7 +73,11 @@ func randomURL(n int) (string, error) {
 }
 
 func (a *API) currentUser(ctx context.Context, r *http.Request, orgID string) (*user, error) {
-	if !a.Gate.Status(ctx).Live() {
+	status := a.Gate.Status(ctx)
+	if status.Unknown {
+		return nil, errSettingsUnreadable
+	}
+	if !status.Live() {
 		return a.soloAdmin(ctx, orgID)
 	}
 	var userID string

@@ -140,6 +140,9 @@ jobs:
           UI_SYSTEM_BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: node scripts/check-web-design-system.mjs
 
+      - name: Keep product names out of core code
+        run: node scripts/check-core-product-words.mjs
+
       - uses: pnpm/action-setup@v6
         with:
           version: 9.14.1
@@ -165,14 +168,14 @@ jobs:
       - name: Install Chromium
         run: pnpm --filter @neko/web exec playwright install --with-deps chromium
 
-      - name: Verify shared UI layouts, overlays and Magento rendering
+      - name: Verify shared UI layouts, overlays and pack page rendering
         run: pnpm --filter @neko/web test:visual:design
 
       - name: Upload design-system browser results
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: magento-design-system-${{ github.run_attempt }}
+          name: pack-page-design-system-${{ github.run_attempt }}
           path: apps/web/test-results/
           if-no-files-found: error
 

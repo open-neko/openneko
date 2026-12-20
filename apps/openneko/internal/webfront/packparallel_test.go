@@ -50,11 +50,11 @@ func TestParallelSearchAsksUnlessTheAdminChoseAuto(t *testing.T) {
 	}
 
 	long, _ := jsParse([]byte(`{"objective":"` + strings.Repeat("a", 501) + `"}`))
-	if _, err := guardPackBody("parallel_search.web_search", long); err == nil || !strings.Contains(err.Error(), "at most 500") {
+	if _, err := guardPackBody("parallel_search.web_search", declaredBodyChecks(t, "parallel-search", "parallel_search.web_search"), long); err == nil || !strings.Contains(err.Error(), "at most 500") {
 		t.Fatalf("a long objective: %v", err)
 	}
 	short, _ := jsParse([]byte(`{"objective":"Competitor price changes in October 2026","search_queries":["competitor price change"]}`))
-	if _, err := guardPackBody("parallel_search.web_search", short); err != nil {
+	if _, err := guardPackBody("parallel_search.web_search", declaredBodyChecks(t, "parallel-search", "parallel_search.web_search"), short); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -134,7 +134,7 @@ func TestParallelSearchUpgradeAsksTheAdminOnce(t *testing.T) {
 		`{"objective":"x","search_queries":"customer list"}`:                      "must be a list",
 	} {
 		in, _ := jsParse([]byte(body))
-		if _, err := guardPackBody("parallel_search.web_search", in); err == nil || !strings.Contains(err.Error(), want) {
+		if _, err := guardPackBody("parallel_search.web_search", declaredBodyChecks(t, "parallel-search", "parallel_search.web_search"), in); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: %v", body, err)
 		}
 	}

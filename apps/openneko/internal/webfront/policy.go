@@ -27,7 +27,6 @@ var Policies = []Policy{
 	{"/api/v1/sso", Public},
 	{"/admin/settings/sso", Public},
 	{"/api/v1/version", Public},
-	{"/api/v1/health", Public},
 	{"/.well-known", Public},
 	{"/api/v1/workflows/*/runs", Token},
 	{"/api/v1/hooks", Token},

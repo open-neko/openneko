@@ -1,0 +1,50 @@
+domains:
+  - {domain: rates, riskClass: 2, enabled: true}
+
+completeIn: the booking system
+handoffOnly:
+  - '(?i)refund'
+
+classifications:
+  - {domain: rates, entityType: bike, attribute: day_rate, riskClass: 2, category: financial, rationale: A day rate changes often and the change can be undone}
+
+caps:
+  - {key: maxRowsPerChangeset, default: 20, input: rentals.max_bikes_per_change}
+  - {key: maxRateDeltaPercent, default: 15, input: rentals.max_rate_change_percent}
+  - {key: maxDailyAutoActions, default: 10}
+
+capRules:
+  - {kind: rows, cap: maxRowsPerChangeset}
+  - kind: delta
+    cap: maxRateDeltaPercent
+    fields: [day_rate]
+    message: The day rate moves {delta}%, more than the {cap}% limit, so a person must approve it.
+
+autoRules: {dailyCap: maxDailyAutoActions}
+
+readinessHints:
+  token_missing: add the booking system API token to turn on changes
+  token_invalid: the booking system API token needs attention
+
+activity:
+  app: Booking system
+  areas: {rates: Day rates, "*": Rentals}
+  changes:
+    - domains: [rates]
+      request: Day rate update
+      completed: Day rate updated
+      completedMany: Day rates updated
+      reverted: Day rate restored
+      revertedMany: Day rates restored
+      completedText: Updated the day rates of {items}.
+      revertedText: Restored the old day rates of {items}.
+      noun: bike
+      state: No current day rate change
+  handoffArea: Refunds
+  handoffs:
+    booking_refund: {title: Refund a booking, description: Finish this refund in the booking system.}
+  readiness:
+    ready: Ready
+    token_missing: The booking system API token is missing.
+    token_invalid: The booking system refused the API token.
+    unknown: OpenNeko could not check the booking system.

@@ -44,7 +44,7 @@ type ActionRow = {
   payload: unknown;
   riskLevel: string | null;
   summary: string | null;
-  facts?: { headline: string; lines: string[]; flags: string[] } | null;
+  facts?: { headline: string; lines: string[]; flags: string[]; plain?: boolean } | null;
   scope: string;
   status: string;
   minutesSaved: number | null;
@@ -56,6 +56,7 @@ type ActionRow = {
   failureReason: string | null;
   outcome: ActionOutcome;
   executionError: string | null;
+  system?: string | null;
   runAt: string;
   createdAt: string;
 };
@@ -325,12 +326,12 @@ function ActionsPageInner() {
                   headline: r.facts?.headline || r.kind,
                   detail: r.kind === API_ACTION_KIND && r.summary
                     ? r.summary
-                    : describeOutcome(outcomeOf(r), r.executionError ?? r.failureReason, systemForActionKind(r.kind)),
+                    : describeOutcome(outcomeOf(r), r.executionError ?? r.failureReason, systemForActionKind(r.kind, r.system)),
                   note: r.kind === API_ACTION_KIND && outcomeOf(r) === "failed"
-                    ? describeOutcome(outcomeOf(r), r.executionError ?? r.failureReason, systemForActionKind(r.kind))
+                    ? describeOutcome(outcomeOf(r), r.executionError ?? r.failureReason, systemForActionKind(r.kind, r.system))
                     : null,
                   approvedAt: r.approvedAt,
-                  target: r.kind === API_ACTION_KIND ? null : r.target,
+                  target: r.kind === API_ACTION_KIND || r.facts?.plain ? null : r.target,
                   kind: r.kind,
                   payload: r.payload,
                   rejectionReason:
@@ -421,6 +422,7 @@ function ActionReadingPane({
     );
   }
   const risk = action.riskLevel ?? "low";
+  const plain = action.kind === API_ACTION_KIND || action.facts?.plain === true;
   return (
     <aside className="triage-pane">
       <div className="bg-card border border-border rounded-2xl px-5 py-[18px] shadow-soft">
@@ -439,10 +441,10 @@ function ActionReadingPane({
         ) : null}
         {action.summary && action.kind === API_ACTION_KIND ? (
           <p className="m-0 mt-2 text-ui-body-sm text-text2 break-words">{action.summary}</p>
-        ) : action.summary ? (
+        ) : action.summary && !plain ? (
           <p className="m-0 mt-2 text-ui-caption text-text3 break-words">The agent&apos;s description: {action.summary}</p>
         ) : null}
-        {action.kind === API_ACTION_KIND && action.facts?.lines.length ? (
+        {plain && action.facts?.lines.length ? (
           <ul className="m-0 mt-3 grid list-none gap-0.5 p-0 text-ui-body-sm text-text2">
             {action.facts.lines.map((line, index) => <li key={index} className="break-words">{line}</li>)}
           </ul>
@@ -452,14 +454,14 @@ function ActionReadingPane({
           {action.triggeredByObservation ? <> · triggered by “{action.triggeredByObservation.title}”</> : null}
         </div>
 
-        {action.target && action.kind !== API_ACTION_KIND && (
+        {action.target && !plain && (
           <div className="mt-4">
             <div className="text-ui-caption font-semibold text-text3 mb-1.5">The agent&apos;s target</div>
             <code className="font-mono text-ui-caption text-text2 break-all">{action.target}</code>
           </div>
         )}
 
-        {action.kind === API_ACTION_KIND ? null : <ActionChanges payload={action.payload} className="mt-4" />}
+        {plain ? null : <ActionChanges payload={action.payload} className="mt-4" />}
 
         <Disclosure title="Technical details" className="mt-4">
           <div className="grid gap-2 text-ui-caption text-text2">

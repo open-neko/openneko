@@ -210,21 +210,14 @@ func (s *Supervisor) ProjectName(modeIfStarting Mode) (string, error) {
 // different working directories. Reinstalling in the same directory reuses
 // it; `openneko backup` keys and default backup directories are scoped by it.
 func (s *Supervisor) InstallationID() (string, error) {
+	if value, err := s.SavedInstallationID(); err != nil || value != "" {
+		return value, err
+	}
 	rt, err := s.runtimeDir()
 	if err != nil {
 		return "", err
 	}
 	marker := filepath.Join(rt, installationIDMarker)
-	if raw, err := os.ReadFile(marker); err == nil {
-		value := strings.TrimSpace(string(raw))
-		decoded, decodeErr := hex.DecodeString(value)
-		if decodeErr != nil || len(decoded) != 16 {
-			return "", fmt.Errorf("compose: invalid installation identity %s", marker)
-		}
-		return value, nil
-	} else if !errors.Is(err, fs.ErrNotExist) {
-		return "", err
-	}
 	if err := os.MkdirAll(rt, 0o755); err != nil {
 		return "", err
 	}
@@ -247,6 +240,28 @@ func (s *Supervisor) InstallationID() (string, error) {
 	if err := file.Close(); err != nil {
 		_ = os.Remove(marker)
 		return "", err
+	}
+	return value, nil
+}
+
+// SavedInstallationID returns the identity that InstallationID made, or ""
+// when it made none yet. It writes nothing.
+func (s *Supervisor) SavedInstallationID() (string, error) {
+	rt, err := s.runtimeDir()
+	if err != nil {
+		return "", err
+	}
+	marker := filepath.Join(rt, installationIDMarker)
+	raw, err := os.ReadFile(marker)
+	if errors.Is(err, fs.ErrNotExist) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	value := strings.TrimSpace(string(raw))
+	if decoded, err := hex.DecodeString(value); err != nil || len(decoded) != 16 {
+		return "", fmt.Errorf("compose: invalid installation identity %s", marker)
 	}
 	return value, nil
 }

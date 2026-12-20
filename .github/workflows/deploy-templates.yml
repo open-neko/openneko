@@ -1,0 +1,85 @@
+name: Deploy templates
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "deploy/**"
+      - "SERVERLESS.md"
+      - ".github/workflows/deploy-templates.yml"
+  push:
+    branches: [main]
+    paths:
+      - "deploy/**"
+      - "SERVERLESS.md"
+      - ".github/workflows/deploy-templates.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  TERRAFORM_VERSION: 1.16.4
+  CFN_LINT_VERSION: 1.64.0
+  BICEP_VERSION: 0.50.24
+
+jobs:
+  templates:
+    name: Check the deploy templates offline
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24.22.1
+
+      - name: Install Bicep
+        run: |
+          set -euo pipefail
+          curl -fsSL -o /tmp/bicep "https://github.com/Azure/bicep/releases/download/v${BICEP_VERSION}/bicep-linux-x64"
+          chmod +x /tmp/bicep
+          /tmp/bicep --version
+
+      - name: The templates match SERVERLESS.md
+        env:
+          BICEP: /tmp/bicep
+        run: node --test deploy/templates.test.mjs
+
+      - name: Install Terraform
+        run: |
+          set -euo pipefail
+          curl -fsSL -o /tmp/terraform.zip "https://releases.hashicorp.com/terraform/${TERRAFORM_VERSION}/terraform_${TERRAFORM_VERSION}_linux_amd64.zip"
+          unzip -q -o /tmp/terraform.zip -d /usr/local/bin terraform
+          terraform version
+
+      - name: Google Cloud (Terraform)
+        working-directory: deploy/gcp/cloud-run
+        run: |
+          set -euo pipefail
+          terraform fmt -check -recursive
+          terraform init -backend=false -input=false -lockfile=readonly
+          terraform validate
+
+      - name: AWS (CloudFormation)
+        run: |
+          set -euo pipefail
+          python3 -m venv /tmp/cfn
+          /tmp/cfn/bin/pip install --quiet "cfn-lint==${CFN_LINT_VERSION}"
+          /tmp/cfn/bin/cfn-lint deploy/aws/openneko.yaml
+
+      - name: Azure (Bicep)
+        working-directory: deploy/azure
+        run: |
+          set -euo pipefail
+          /tmp/bicep lint main.bicep
+          /tmp/bicep build main.bicep --outfile /tmp/mainTemplate.json
+          if ! diff -u mainTemplate.json /tmp/mainTemplate.json; then
+            echo "mainTemplate.json is not the build of main.bicep. Run: bicep build main.bicep --outfile mainTemplate.json" >&2
+            exit 1
+          fi
+          python3 -m json.tool createUiDefinition.json > /dev/null

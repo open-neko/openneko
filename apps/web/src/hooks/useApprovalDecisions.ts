@@ -17,7 +17,7 @@ const FOLLOW_LIMIT_MS = 120_000;
 const TERMINAL = new Set(["executed", "failed", "rejected"]);
 
 type ActionDetail = {
-  actionRequest: { status: string; kind: string };
+  actionRequest: { status: string; kind: string; system?: string | null };
   executions?: Array<{ status: string; result: unknown; error: string | null }>;
 };
 
@@ -44,11 +44,11 @@ async function followOutcome(id: string, label: string, open: (href: string) => 
     } catch {
       continue;
     }
-    const { status, kind } = detail.actionRequest;
+    const { status, kind, system } = detail.actionRequest;
     if (!TERMINAL.has(status)) continue;
     const execution = detail.executions?.[0];
     const outcome = actionOutcome(status, resultStatus(execution?.result) ?? execution?.status);
-    const sentence = describeOutcome(outcome, execution?.error, systemForActionKind(kind));
+    const sentence = describeOutcome(outcome, execution?.error, systemForActionKind(kind, system));
     if (outcome === "completed" || outcome === "approved") {
       toast.success("Change applied", { id: toastId, description: label, action: view, duration: 6000 });
     } else if (outcome === "failed") {

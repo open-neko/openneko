@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -33,6 +34,7 @@ type packGraphjinUpdate struct {
 	ownedSources      map[string]bool
 	ownedTables       map[string]bool
 	ownedSavedQueries map[string]bool
+	discovered        []any
 	replaceSections   bool
 	// actor and reason go in the history of the stored configuration.
 	actor, reason string
@@ -145,27 +147,169 @@ func objectNames(list []any) map[string]bool {
 	return names
 }
 
+func foldedHas(set map[string]bool, name string) bool {
+	for k, v := range set {
+		if v && strings.EqualFold(k, name) {
+			return true
+		}
+	}
+	return false
+}
+
 func assertPackOwnsSources(requested []any, current map[string]bool, owned map[string]bool) error {
 	for _, item := range requested {
 		name := jsStr(item.(*jsObj).vals["name"])
-		if name != "" && current[name] && !owned[name] {
+		if name != "" && foldedHas(current, name) && !foldedHas(owned, name) {
 			return fmt.Errorf("DeepORG source %s already exists and is not owned by this pack", name)
 		}
 	}
 	return nil
 }
 
-func assertPackOwnsTables(requested []any, existing map[string]bool, owned map[string]bool) error {
+// assertPackOwnsTables refuses a requested table name that an existing table
+// holds in any letter case, unless the pack's earlier install made that
+// table: its name is in owned, or it reads from a source the pack owns.
+func assertPackOwnsTables(requested, existing []any, owned, ownedSources map[string]bool) error {
 	if owned == nil {
 		return nil
 	}
 	for _, item := range requested {
 		name := jsStr(item.(*jsObj).vals["name"])
-		if existing[name] && !owned[name] {
-			return fmt.Errorf("DeepORG table %s already exists and is not owned by this pack", name)
+		for _, e := range existing {
+			table := e.(*jsObj)
+			if !strings.EqualFold(jsStr(table.vals["name"]), name) || foldedHas(owned, name) {
+				continue
+			}
+			if source := jsStr(table.vals["source"]); source == "" || !foldedHas(ownedSources, source) {
+				return fmt.Errorf("DeepORG table %s already exists and is not owned by this pack", name)
+			}
 		}
 	}
 	return nil
+}
+
+type tableConflictError struct {
+	source string
+	tables []string
+}
+
+func (c *tableConflictError) Error() string {
+	return fmt.Sprintf("The data source %[1]s already reads tables that this pack needs. Remove the data source %[1]s in Data settings if nothing else uses it, or ask the publisher of the pack for a version that uses it.", c.source)
+}
+
+func (c *tableConflictError) detail() string {
+	return fmt.Sprintf("The data source %s reads these tables of the pack: %s.", c.source, strings.Join(c.tables, ", "))
+}
+
+// assertPackShadowsNoTable refuses a requested table name that DeepORG
+// already found in another source, unless the pack's earlier install made it.
+func assertPackShadowsNoTable(requested, discovered []any, owned, ownedSources map[string]bool) error {
+	var conflict *tableConflictError
+	for _, item := range requested {
+		entry := item.(*jsObj)
+		name, own := jsStr(entry.vals["name"]), jsStr(entry.vals["source"])
+		if own == "" {
+			own = jsStr(entry.vals["database"])
+		}
+		if name == "" || foldedHas(owned, name) {
+			continue
+		}
+		for _, d := range discovered {
+			table := d.(*jsObj)
+			source := jsStr(table.vals["source"])
+			if !strings.EqualFold(jsStr(table.vals["name"]), name) || strings.EqualFold(source, own) || foldedHas(ownedSources, source) {
+				continue
+			}
+			if conflict == nil {
+				conflict = &tableConflictError{source: source}
+			}
+			if strings.EqualFold(source, conflict.source) && !slices.Contains(conflict.tables, name) {
+				conflict.tables = append(conflict.tables, name)
+			}
+		}
+	}
+	if conflict == nil {
+		return nil
+	}
+	return conflict
+}
+
+const packCatalogPage = 1000
+
+// packDiscoveredTables lists every table that DeepORG knows, also the
+// tables that it found in a database and that have no config entry.
+func (a *API) packDiscoveredTables(ctx context.Context, endpoint, orgID string) ([]any, error) {
+	token, err := a.graphjinAdminToken(orgID, 120*time.Second)
+	if err != nil {
+		return nil, err
+	}
+	var tables []any
+	for offset := 0; offset < 200_000; offset += packCatalogPage {
+		page, ok := catalogPage(ctx, endpoint, token, fmt.Sprintf(`query PackTables { gj_catalog(where: { kind: { eq: "table" } }, limit: %d, offset: %d, order_by: { id: asc }) { id database_name table_name } }`,
+			packCatalogPage, offset))
+		if !ok {
+			return nil, errors.New("DeepORG did not list its tables, so the pack cannot check its table names; try again")
+		}
+		for _, row := range page {
+			tables = append(tables, jsObjOf("name", deref(row.TableName), "source", deref(row.DatabaseName)))
+		}
+		if len(page) < packCatalogPage {
+			break
+		}
+	}
+	return tables, nil
+}
+
+// writePackGraphjin writes the DeepORG update of a pack with its table check.
+// When DeepORG cannot list its tables before the write, as with a stale
+// login, it writes first and checks the tables after the write. When DeepORG
+// still cannot list them, the write goes back, so the old settings stay, and
+// the error is refused.
+func (a *API) writePackGraphjin(ctx context.Context, endpoint, orgID string, in packGraphjinUpdate, check bool,
+	write func(packGraphjinUpdate) (*appliedPackGraphjin, error), refused string) (*appliedPackGraphjin, error) {
+	later := false
+	if check {
+		discovered, err := a.packDiscoveredTables(ctx, endpoint, orgID)
+		in.discovered, later = discovered, err != nil
+	}
+	applied, err := write(in)
+	if err != nil {
+		if later && errors.Is(err, gjstore.ErrReload) {
+			return nil, a.packReloadRefusal(ctx, endpoint, orgID, err, refused)
+		}
+		return nil, err
+	}
+	if !later {
+		return applied, nil
+	}
+	discovered, err := a.packDiscoveredTables(ctx, endpoint, orgID)
+	if err != nil {
+		err = errors.New(refused)
+	} else {
+		err = assertPackShadowsNoTable(configObjects(in.update.vals["tables"]), discovered, in.ownedTables, in.ownedSources)
+	}
+	if err == nil {
+		return applied, nil
+	}
+	if applied.restore(context.WithoutCancel(ctx)) != nil {
+		return applied, a.packReloadRefusal(ctx, endpoint, orgID, gjstore.ErrPutBack, refused)
+	}
+	return nil, err
+}
+
+const (
+	packGraphjinDown    = "OpenNeko cannot reach DeepORG, so it could not save the new login. Try again in a few minutes."
+	packLoginNotPutBack = "OpenNeko could not save the new login and could not put the old settings back. Open the pack settings and save the login again."
+)
+
+func (a *API) packReloadRefusal(ctx context.Context, endpoint, orgID string, err error, refused string) error {
+	switch {
+	case !a.graphjinAnswers(context.WithoutCancel(ctx), orgID, endpoint):
+		return errors.New(packGraphjinDown)
+	case errors.Is(err, gjstore.ErrPutBack):
+		return errors.New(packLoginNotPutBack)
+	}
+	return errors.New(refused)
 }
 
 func (a *API) packGraphjinMutation(ctx context.Context, endpoint, orgID, query string, variables *jsObj) (any, []string, error) {
@@ -298,7 +442,10 @@ func (a *API) applyPackGraphjinConfigLive(ctx context.Context, endpoint, orgID s
 		if err := assertPackOwnsSources(requestedSources, objectNames(live.sources), in.ownedSources); err != nil {
 			return nil, err
 		}
-		if err := assertPackOwnsTables(requestedTables, objectNames(live.tables), in.ownedTables); err != nil {
+		if err := assertPackOwnsTables(requestedTables, live.tables, in.ownedTables, in.ownedSources); err != nil {
+			return nil, err
+		}
+		if err := assertPackShadowsNoTable(requestedTables, in.discovered, in.ownedTables, in.ownedSources); err != nil {
 			return nil, err
 		}
 		out := &jsObj{}
@@ -417,7 +564,10 @@ func packDocument(doc []byte, in packGraphjinUpdate) ([]byte, error) {
 	if err := assertPackOwnsSources(configObjects(in.update.vals["update_sources"]), objectNames(configObjects(durable.vals["sources"])), in.ownedSources); err != nil {
 		return nil, err
 	}
-	if err := assertPackOwnsTables(requestedTables, objectNames(configObjects(durable.vals["tables"])), in.ownedTables); err != nil {
+	if err := assertPackOwnsTables(requestedTables, configObjects(durable.vals["tables"]), in.ownedTables, in.ownedSources); err != nil {
+		return nil, err
+	}
+	if err := assertPackShadowsNoTable(requestedTables, in.discovered, in.ownedTables, in.ownedSources); err != nil {
 		return nil, err
 	}
 	update := &jsObj{}

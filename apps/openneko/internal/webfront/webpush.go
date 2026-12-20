@@ -109,36 +109,32 @@ func (a *API) vapidKeyPair() (vapidKeys, error) {
 	a.settingsMu.Lock()
 	defer a.settingsMu.Unlock()
 
-	store, err := secrets.Read(a.SecretsDir)
-	if err != nil {
-		return vapidKeys{}, err
-	}
-	if sec := store[WebPushSecretsSection]; sec[vapidPrivateKeyName] != "" || sec[vapidPublicKeyName] != "" {
-		keys, err := parseVAPIDKeyPair(sec[vapidPrivateKeyName], sec[vapidPublicKeyName])
-		if err != nil {
-			return vapidKeys{}, fmt.Errorf("the stored Web Push key pair (secrets section %q) is not valid: %w; repair or remove it", WebPushSecretsSection, err)
+	var privB64, pubB64 string
+	err := secrets.Change(a.SecretsDir, func(store secrets.Store) (secrets.Store, error) {
+		if sec := store[WebPushSecretsSection]; sec[vapidPrivateKeyName] != "" || sec[vapidPublicKeyName] != "" {
+			privB64, pubB64 = sec[vapidPrivateKeyName], sec[vapidPublicKeyName]
+			return nil, nil
 		}
-		return keys, nil
-	}
-
-	ecdhKey, err := ecdh.P256().GenerateKey(rand.Reader)
+		ecdhKey, err := ecdh.P256().GenerateKey(rand.Reader)
+		if err != nil {
+			return nil, err
+		}
+		privB64 = base64.RawURLEncoding.EncodeToString(ecdhKey.Bytes())
+		pubB64 = base64.RawURLEncoding.EncodeToString(ecdhKey.PublicKey().Bytes())
+		store, err = secrets.Set(store, WebPushSecretsSection, vapidPrivateKeyName, privB64)
+		if err != nil {
+			return nil, err
+		}
+		return secrets.Set(store, WebPushSecretsSection, vapidPublicKeyName, pubB64)
+	})
 	if err != nil {
 		return vapidKeys{}, err
 	}
-	privB64 := base64.RawURLEncoding.EncodeToString(ecdhKey.Bytes())
-	pubB64 := base64.RawURLEncoding.EncodeToString(ecdhKey.PublicKey().Bytes())
-	store, err = secrets.Set(store, WebPushSecretsSection, vapidPrivateKeyName, privB64)
+	keys, err := parseVAPIDKeyPair(privB64, pubB64)
 	if err != nil {
-		return vapidKeys{}, err
+		return vapidKeys{}, fmt.Errorf("the stored Web Push key pair (secrets section %q) is not valid: %w; repair or remove it", WebPushSecretsSection, err)
 	}
-	store, err = secrets.Set(store, WebPushSecretsSection, vapidPublicKeyName, pubB64)
-	if err != nil {
-		return vapidKeys{}, err
-	}
-	if err := secrets.Write(store, a.SecretsDir); err != nil {
-		return vapidKeys{}, err
-	}
-	return parseVAPIDKeyPair(privB64, pubB64)
+	return keys, nil
 }
 
 func parseVAPIDKeyPair(privB64, pubB64 string) (vapidKeys, error) {

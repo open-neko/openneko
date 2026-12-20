@@ -1,0 +1,1150 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: OpenNeko on Amazon ECS on Fargate, with RDS for PostgreSQL, S3 and an Application Load Balancer.
+
+Metadata:
+  AWS::CloudFormation::Interface:
+    ParameterGroups:
+      - Label:
+          default: OpenNeko
+        Parameters:
+          - NamePrefix
+          - ImageTag
+      - Label:
+          default: Address
+        Parameters:
+          - DomainName
+          - HostedZoneId
+      - Label:
+          default: Advanced
+        Parameters:
+          - ImageRepository
+          - WebImageDigest
+          - ServeImageDigest
+          - CliImageDigest
+    ParameterLabels:
+      NamePrefix:
+        default: Name prefix
+      ImageTag:
+        default: OpenNeko version
+      DomainName:
+        default: Domain name
+      HostedZoneId:
+        default: Route 53 hosted zone (optional)
+      ImageRepository:
+        default: Image registry
+
+Parameters:
+  NamePrefix:
+    Type: String
+    Default: openneko
+    AllowedPattern: "^[a-z][a-z0-9-]{1,16}[a-z0-9]$"
+    Description: The prefix of each resource name. Use 3 to 18 lower-case letters, digits or hyphens.
+  ImageTag:
+    Type: String
+    Default: v7.3.2
+    AllowedPattern: "^v[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?$"
+    Description: The OpenNeko release to run.
+  DomainName:
+    Type: String
+    AllowedPattern: "^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,}$"
+    Description: The domain for OpenNeko, for example ai.example.com. The load balancer needs it for its TLS certificate.
+  HostedZoneId:
+    Type: String
+    Default: ""
+    Description: Optional. The Route 53 hosted zone of the domain. With it, the stack validates the certificate and adds the DNS record. Without it, add the records yourself.
+  ImageRepository:
+    Type: String
+    Default: ghcr.io/open-neko
+    Description: The registry folder that holds the OpenNeko images.
+  WebImageDigest:
+    Type: String
+    Default: ""
+    AllowedPattern: "^(sha256:[0-9a-f]{64})?$"
+    Description: Optional. The sha256 digest of the web image. A digest pins the image, so a moved tag does not change it.
+  ServeImageDigest:
+    Type: String
+    Default: ""
+    AllowedPattern: "^(sha256:[0-9a-f]{64})?$"
+    Description: Optional. The sha256 digest of the serve image.
+  CliImageDigest:
+    Type: String
+    Default: ""
+    AllowedPattern: "^(sha256:[0-9a-f]{64})?$"
+    Description: Optional. The sha256 digest of the cli image.
+
+Conditions:
+  HasZone: !Not [!Equals [!Ref HostedZoneId, ""]]
+  HasWebDigest: !Not [!Equals [!Ref WebImageDigest, ""]]
+  HasServeDigest: !Not [!Equals [!Ref ServeImageDigest, ""]]
+  HasCliDigest: !Not [!Equals [!Ref CliImageDigest, ""]]
+
+Resources:
+  Vpc:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.40.0.0/16
+      EnableDnsHostnames: true
+      EnableDnsSupport: true
+      Tags:
+        - Key: Name
+          Value: !Ref NamePrefix
+
+  InternetGateway:
+    Type: AWS::EC2::InternetGateway
+
+  GatewayAttachment:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties:
+      VpcId: !Ref Vpc
+      InternetGatewayId: !Ref InternetGateway
+
+  PublicSubnetA:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.40.0.0/24
+      AvailabilityZone: !Select [0, !GetAZs ""]
+      Tags:
+        - Key: Name
+          Value: !Sub "${NamePrefix}-public-a"
+
+  PublicSubnetB:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.40.1.0/24
+      AvailabilityZone: !Select [1, !GetAZs ""]
+      Tags:
+        - Key: Name
+          Value: !Sub "${NamePrefix}-public-b"
+
+  PrivateSubnetA:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.40.10.0/24
+      AvailabilityZone: !Select [0, !GetAZs ""]
+      Tags:
+        - Key: Name
+          Value: !Sub "${NamePrefix}-private-a"
+
+  PrivateSubnetB:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.40.11.0/24
+      AvailabilityZone: !Select [1, !GetAZs ""]
+      Tags:
+        - Key: Name
+          Value: !Sub "${NamePrefix}-private-b"
+
+  PublicRouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref Vpc
+
+  PublicRoute:
+    Type: AWS::EC2::Route
+    DependsOn: GatewayAttachment
+    Properties:
+      RouteTableId: !Ref PublicRouteTable
+      DestinationCidrBlock: 0.0.0.0/0
+      GatewayId: !Ref InternetGateway
+
+  PublicSubnetARoutes:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref PublicSubnetA
+      RouteTableId: !Ref PublicRouteTable
+
+  PublicSubnetBRoutes:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref PublicSubnetB
+      RouteTableId: !Ref PublicRouteTable
+
+  NatAddress:
+    Type: AWS::EC2::EIP
+    DependsOn: GatewayAttachment
+    Properties:
+      Domain: vpc
+
+  NatGateway:
+    Type: AWS::EC2::NatGateway
+    Properties:
+      AllocationId: !GetAtt NatAddress.AllocationId
+      SubnetId: !Ref PublicSubnetA
+
+  PrivateRouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref Vpc
+
+  PrivateRoute:
+    Type: AWS::EC2::Route
+    Properties:
+      RouteTableId: !Ref PrivateRouteTable
+      DestinationCidrBlock: 0.0.0.0/0
+      NatGatewayId: !Ref NatGateway
+
+  PrivateSubnetARoutes:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref PrivateSubnetA
+      RouteTableId: !Ref PrivateRouteTable
+
+  PrivateSubnetBRoutes:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref PrivateSubnetB
+      RouteTableId: !Ref PrivateRouteTable
+
+  S3Endpoint:
+    Type: AWS::EC2::VPCEndpoint
+    Properties:
+      VpcId: !Ref Vpc
+      ServiceName: !Sub "com.amazonaws.${AWS::Region}.s3"
+      VpcEndpointType: Gateway
+      RouteTableIds:
+        - !Ref PrivateRouteTable
+
+  AlbSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: OpenNeko load balancer
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIp: 0.0.0.0/0
+        - IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          CidrIp: 0.0.0.0/0
+
+  WebSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: OpenNeko web
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 8080
+          ToPort: 8080
+          SourceSecurityGroupId: !Ref AlbSecurityGroup
+
+  RunnerSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: OpenNeko agent runner
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 8095
+          ToPort: 8095
+          SourceSecurityGroupId: !Ref WebSecurityGroup
+
+  DataSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: OpenNeko data service
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 8090
+          ToPort: 8090
+          SourceSecurityGroupId: !Ref WebSecurityGroup
+        - IpProtocol: tcp
+          FromPort: 8081
+          ToPort: 8081
+          SourceSecurityGroupId: !Ref WebSecurityGroup
+
+  DatabaseSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: OpenNeko database
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 5432
+          ToPort: 5432
+          SourceSecurityGroupId: !Ref WebSecurityGroup
+        - IpProtocol: tcp
+          FromPort: 5432
+          ToPort: 5432
+          SourceSecurityGroupId: !Ref DataSecurityGroup
+
+  Certificate:
+    Type: AWS::CertificateManager::Certificate
+    Properties:
+      DomainName: !Ref DomainName
+      ValidationMethod: DNS
+      DomainValidationOptions: !If
+        - HasZone
+        - - DomainName: !Ref DomainName
+            HostedZoneId: !Ref HostedZoneId
+        - !Ref AWS::NoValue
+
+  LoadBalancer:
+    Type: AWS::ElasticLoadBalancingV2::LoadBalancer
+    Properties:
+      Name: !Sub "${NamePrefix}-alb"
+      Scheme: internet-facing
+      Type: application
+      Subnets:
+        - !Ref PublicSubnetA
+        - !Ref PublicSubnetB
+      SecurityGroups:
+        - !Ref AlbSecurityGroup
+      LoadBalancerAttributes:
+        - Key: idle_timeout.timeout_seconds
+          Value: "3600"
+        - Key: routing.http.drop_invalid_header_fields.enabled
+          Value: "true"
+
+  WebTargetGroup:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      Name: !Sub "${NamePrefix}-web"
+      VpcId: !Ref Vpc
+      Protocol: HTTP
+      Port: 8080
+      TargetType: ip
+      HealthCheckPath: /readyz
+      HealthCheckIntervalSeconds: 15
+      HealthCheckTimeoutSeconds: 5
+      HealthyThresholdCount: 2
+      UnhealthyThresholdCount: 3
+      Matcher:
+        HttpCode: "200"
+      TargetGroupAttributes:
+        - Key: deregistration_delay.timeout_seconds
+          Value: "30"
+
+  HttpsListener:
+    Type: AWS::ElasticLoadBalancingV2::Listener
+    Properties:
+      LoadBalancerArn: !Ref LoadBalancer
+      Port: 443
+      Protocol: HTTPS
+      SslPolicy: ELBSecurityPolicy-TLS13-1-2-2021-06
+      Certificates:
+        - CertificateArn: !Ref Certificate
+      DefaultActions:
+        - Type: forward
+          TargetGroupArn: !Ref WebTargetGroup
+
+  HttpListener:
+    Type: AWS::ElasticLoadBalancingV2::Listener
+    Properties:
+      LoadBalancerArn: !Ref LoadBalancer
+      Port: 80
+      Protocol: HTTP
+      DefaultActions:
+        - Type: redirect
+          RedirectConfig:
+            Protocol: HTTPS
+            Port: "443"
+            StatusCode: HTTP_301
+
+  DnsRecord:
+    Type: AWS::Route53::RecordSet
+    Condition: HasZone
+    Properties:
+      HostedZoneId: !Ref HostedZoneId
+      Name: !Ref DomainName
+      Type: A
+      AliasTarget:
+        DNSName: !GetAtt LoadBalancer.DNSName
+        HostedZoneId: !GetAtt LoadBalancer.CanonicalHostedZoneID
+
+  DatabaseSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: !Sub "${NamePrefix}/database"
+      Description: OpenNeko database login
+      GenerateSecretString:
+        SecretStringTemplate: '{"username":"neko"}'
+        GenerateStringKey: password
+        PasswordLength: 32
+        ExcludePunctuation: true
+
+  SecretKey:
+    Type: AWS::SecretsManager::Secret
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      Name: !Sub "${NamePrefix}/secret-key"
+      Description: OpenNeko install secret key. It seals the saved settings.
+      GenerateSecretString:
+        PasswordLength: 48
+        ExcludePunctuation: true
+
+  TickToken:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: !Sub "${NamePrefix}/tick-token"
+      Description: OpenNeko scheduler call key
+      GenerateSecretString:
+        PasswordLength: 48
+        ExcludePunctuation: true
+
+  RunnerSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: !Sub "${NamePrefix}/runner-secret"
+      Description: Secret that web and the agent runner share
+      GenerateSecretString:
+        PasswordLength: 48
+        ExcludePunctuation: true
+
+  DataSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: !Sub "${NamePrefix}/data-secret"
+      Description: Secret that web and the data service share
+      GenerateSecretString:
+        PasswordLength: 48
+        ExcludePunctuation: true
+
+  DatabaseSubnetGroup:
+    Type: AWS::RDS::DBSubnetGroup
+    Properties:
+      DBSubnetGroupDescription: OpenNeko database
+      SubnetIds:
+        - !Ref PrivateSubnetA
+        - !Ref PrivateSubnetB
+
+  Database:
+    Type: AWS::RDS::DBInstance
+    DeletionPolicy: Snapshot
+    UpdateReplacePolicy: Snapshot
+    Properties:
+      DBInstanceIdentifier: !Sub "${NamePrefix}-db"
+      Engine: postgres
+      EngineVersion: "16"
+      DBInstanceClass: db.t4g.medium
+      AllocatedStorage: "20"
+      MaxAllocatedStorage: 200
+      StorageType: gp3
+      StorageEncrypted: true
+      DBName: neko
+      MasterUsername: !Sub "{{resolve:secretsmanager:${DatabaseSecret}:SecretString:username}}"
+      MasterUserPassword: !Sub "{{resolve:secretsmanager:${DatabaseSecret}:SecretString:password}}"
+      DBSubnetGroupName: !Ref DatabaseSubnetGroup
+      VPCSecurityGroups:
+        - !Ref DatabaseSecurityGroup
+      PubliclyAccessible: false
+      MultiAZ: false
+      BackupRetentionPeriod: 7
+      DeletionProtection: true
+      CopyTagsToSnapshot: true
+      AutoMinorVersionUpgrade: true
+      EnableCloudwatchLogsExports:
+        - postgresql
+
+  Bucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      LifecycleConfiguration:
+        Rules:
+          - Id: abort-uploads
+            Status: Enabled
+            AbortIncompleteMultipartUpload:
+              DaysAfterInitiation: 1
+
+  BucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref Bucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: TlsOnly
+            Effect: Deny
+            Principal: "*"
+            Action: "s3:*"
+            Resource:
+              - !GetAtt Bucket.Arn
+              - !Sub "${Bucket.Arn}/*"
+            Condition:
+              Bool:
+                aws:SecureTransport: "false"
+
+  LogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/openneko/${NamePrefix}"
+      RetentionInDays: 30
+
+  Cluster:
+    Type: AWS::ECS::Cluster
+    Properties:
+      ClusterName: !Ref NamePrefix
+
+  Namespace:
+    Type: AWS::ServiceDiscovery::PrivateDnsNamespace
+    Properties:
+      Name: !Sub "${NamePrefix}.internal"
+      Vpc: !Ref Vpc
+
+  RunnerDiscovery:
+    Type: AWS::ServiceDiscovery::Service
+    Properties:
+      Name: runner
+      NamespaceId: !Ref Namespace
+      DnsConfig:
+        RoutingPolicy: MULTIVALUE
+        DnsRecords:
+          - Type: A
+            TTL: 10
+      HealthCheckCustomConfig:
+        FailureThreshold: 1
+
+  DataDiscovery:
+    Type: AWS::ServiceDiscovery::Service
+    Properties:
+      Name: data
+      NamespaceId: !Ref Namespace
+      DnsConfig:
+        RoutingPolicy: MULTIVALUE
+        DnsRecords:
+          - Type: A
+            TTL: 10
+      HealthCheckCustomConfig:
+        FailureThreshold: 1
+
+  WebExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ecs-tasks.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub "arn:${AWS::Partition}:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy"
+      Policies:
+        - PolicyName: secrets
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource:
+                  - !Ref DatabaseSecret
+                  - !Ref SecretKey
+                  - !Ref TickToken
+                  - !Ref RunnerSecret
+                  - !Ref DataSecret
+
+  RunnerExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ecs-tasks.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub "arn:${AWS::Partition}:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy"
+      Policies:
+        - PolicyName: secrets
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource:
+                  - !Ref RunnerSecret
+
+  DataExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ecs-tasks.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub "arn:${AWS::Partition}:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy"
+      Policies:
+        - PolicyName: secrets
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource:
+                  - !Ref DatabaseSecret
+                  - !Ref SecretKey
+                  - !Ref DataSecret
+
+  WebTaskRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ecs-tasks.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: state-bucket
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: s3:ListBucket
+                Resource: !GetAtt Bucket.Arn
+                Condition:
+                  StringLike:
+                    s3:prefix:
+                      - state
+                      - state/*
+              - Effect: Allow
+                Action:
+                  - s3:GetObject
+                  - s3:PutObject
+                  - s3:DeleteObject
+                  - s3:AbortMultipartUpload
+                Resource: !Sub "${Bucket.Arn}/state/*"
+
+  DataTaskRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ecs-tasks.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: buckets
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: s3:ListBucket
+                Resource: !GetAtt Bucket.Arn
+                Condition:
+                  StringLike:
+                    s3:prefix:
+                      - state
+                      - state/*
+                      - files
+                      - files/*
+              - Effect: Allow
+                Action:
+                  - s3:GetObject
+                  - s3:PutObject
+                  - s3:DeleteObject
+                  - s3:AbortMultipartUpload
+                Resource:
+                  - !Sub "${Bucket.Arn}/state/*"
+                  - !Sub "${Bucket.Arn}/files/*"
+
+  WebTask:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      Family: !Sub "${NamePrefix}-web"
+      RequiresCompatibilities:
+        - FARGATE
+      NetworkMode: awsvpc
+      Cpu: "1024"
+      Memory: "2048"
+      RuntimePlatform:
+        OperatingSystemFamily: LINUX
+        CpuArchitecture: ARM64
+      ExecutionRoleArn: !GetAtt WebExecutionRole.Arn
+      TaskRoleArn: !GetAtt WebTaskRole.Arn
+      ContainerDefinitions:
+        - Name: migrate
+          Image: !If [HasCliDigest, !Sub "${ImageRepository}/neko-cli@${CliImageDigest}", !Sub "${ImageRepository}/neko-cli:${ImageTag}"]
+          Essential: false
+          Command:
+            - migrate
+          Environment:
+            - Name: NEKO_PG_HOST
+              Value: !GetAtt Database.Endpoint.Address
+            - Name: NEKO_PG_PORT
+              Value: !GetAtt Database.Endpoint.Port
+            - Name: NEKO_PG_DATABASE
+              Value: neko
+            - Name: NEKO_PG_SSLMODE
+              Value: require
+          Secrets:
+            - Name: NEKO_PG_USER
+              ValueFrom: !Sub "${DatabaseSecret}:username::"
+            - Name: NEKO_PG_PASSWORD
+              ValueFrom: !Sub "${DatabaseSecret}:password::"
+            - Name: OPENNEKO_SECRET_KEY
+              ValueFrom: !Ref SecretKey
+          LogConfiguration:
+            LogDriver: awslogs
+            Options:
+              awslogs-group: !Ref LogGroup
+              awslogs-region: !Ref AWS::Region
+              awslogs-stream-prefix: web
+        - Name: web
+          Image: !If [HasWebDigest, !Sub "${ImageRepository}/neko-web@${WebImageDigest}", !Sub "${ImageRepository}/neko-web:${ImageTag}"]
+          Essential: true
+          StopTimeout: 30
+          DependsOn:
+            - ContainerName: migrate
+              Condition: SUCCESS
+          PortMappings:
+            - ContainerPort: 8080
+              Protocol: tcp
+          Environment:
+            - Name: OPENNEKO_INSTALL_KIND
+              Value: aws-marketplace
+            - Name: OPENNEKO_SCHEDULER
+              Value: external
+            - Name: OPENNEKO_WEB_JOBS
+              Value: "true"
+            - Name: OPENNEKO_PUBLIC_URL
+              Value: !Sub "https://${DomainName}"
+            - Name: NEKO_PG_HOST
+              Value: !GetAtt Database.Endpoint.Address
+            - Name: NEKO_PG_PORT
+              Value: !GetAtt Database.Endpoint.Port
+            - Name: NEKO_PG_DATABASE
+              Value: neko
+            - Name: NEKO_PG_SSLMODE
+              Value: require
+            - Name: OPENNEKO_STATE_STORE
+              Value: shared
+            - Name: OPENNEKO_STATE_BUCKET
+              Value: !Sub "s3://${Bucket}/state"
+            - Name: OPENNEKO_STATE_BUCKET_REGION
+              Value: !Ref AWS::Region
+            - Name: OPENNEKO_RUNNER_URL
+              Value: !Sub "http://runner.${NamePrefix}.internal:8095"
+            - Name: OPENNEKO_SERVE_URL
+              Value: !Sub "http://data.${NamePrefix}.internal:8090"
+            - Name: OPENNEKO_BUILTIN_GRAPHJIN_URL
+              Value: !Sub "http://data.${NamePrefix}.internal:8081"
+            - Name: OPENNEKO_GRAPHJIN_CONFIG
+              Value: /config/graphjin/agentic.yml
+          Secrets:
+            - Name: NEKO_PG_USER
+              ValueFrom: !Sub "${DatabaseSecret}:username::"
+            - Name: NEKO_PG_PASSWORD
+              ValueFrom: !Sub "${DatabaseSecret}:password::"
+            - Name: OPENNEKO_SECRET_KEY
+              ValueFrom: !Ref SecretKey
+            - Name: OPENNEKO_JOBS_WAKE_TOKEN
+              ValueFrom: !Ref TickToken
+            - Name: OPENNEKO_RUNNER_SECRET
+              ValueFrom: !Ref RunnerSecret
+            - Name: OPENNEKO_DATA_SECRET
+              ValueFrom: !Ref DataSecret
+          LogConfiguration:
+            LogDriver: awslogs
+            Options:
+              awslogs-group: !Ref LogGroup
+              awslogs-region: !Ref AWS::Region
+              awslogs-stream-prefix: web
+
+  RunnerTask:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      Family: !Sub "${NamePrefix}-runner"
+      RequiresCompatibilities:
+        - FARGATE
+      NetworkMode: awsvpc
+      Cpu: "1024"
+      Memory: "2048"
+      RuntimePlatform:
+        OperatingSystemFamily: LINUX
+        CpuArchitecture: ARM64
+      ExecutionRoleArn: !GetAtt RunnerExecutionRole.Arn
+      ContainerDefinitions:
+        - Name: runner
+          Image: !If [HasServeDigest, !Sub "${ImageRepository}/neko-serve@${ServeImageDigest}", !Sub "${ImageRepository}/neko-serve:${ImageTag}"]
+          Essential: true
+          StopTimeout: 30
+          Command:
+            - runner
+          PortMappings:
+            - ContainerPort: 8095
+              Protocol: tcp
+          Environment:
+            - Name: OPENNEKO_RUNNER_ADDR
+              Value: 0.0.0.0:8095
+            - Name: OPENNEKO_AGENT_RUNS_DIR
+              Value: /var/lib/openneko/agent-runs
+          Secrets:
+            - Name: OPENNEKO_RUNNER_SECRET
+              ValueFrom: !Ref RunnerSecret
+          LogConfiguration:
+            LogDriver: awslogs
+            Options:
+              awslogs-group: !Ref LogGroup
+              awslogs-region: !Ref AWS::Region
+              awslogs-stream-prefix: runner
+
+  DataTask:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      Family: !Sub "${NamePrefix}-data"
+      RequiresCompatibilities:
+        - FARGATE
+      NetworkMode: awsvpc
+      Cpu: "1024"
+      Memory: "2048"
+      RuntimePlatform:
+        OperatingSystemFamily: LINUX
+        CpuArchitecture: ARM64
+      ExecutionRoleArn: !GetAtt DataExecutionRole.Arn
+      TaskRoleArn: !GetAtt DataTaskRole.Arn
+      Volumes:
+        - Name: credentials
+      ContainerDefinitions:
+        - Name: migrate
+          Image: !If [HasCliDigest, !Sub "${ImageRepository}/neko-cli@${CliImageDigest}", !Sub "${ImageRepository}/neko-cli:${ImageTag}"]
+          Essential: false
+          Command:
+            - migrate
+          Environment:
+            - Name: NEKO_PG_HOST
+              Value: !GetAtt Database.Endpoint.Address
+            - Name: NEKO_PG_PORT
+              Value: !GetAtt Database.Endpoint.Port
+            - Name: NEKO_PG_DATABASE
+              Value: neko
+            - Name: NEKO_PG_SSLMODE
+              Value: require
+          Secrets:
+            - Name: NEKO_PG_USER
+              ValueFrom: !Sub "${DatabaseSecret}:username::"
+            - Name: NEKO_PG_PASSWORD
+              ValueFrom: !Sub "${DatabaseSecret}:password::"
+            - Name: OPENNEKO_SECRET_KEY
+              ValueFrom: !Ref SecretKey
+          LogConfiguration:
+            LogDriver: awslogs
+            Options:
+              awslogs-group: !Ref LogGroup
+              awslogs-region: !Ref AWS::Region
+              awslogs-stream-prefix: data
+        - Name: setup
+          Image: !If [HasServeDigest, !Sub "${ImageRepository}/neko-serve@${ServeImageDigest}", !Sub "${ImageRepository}/neko-serve:${ImageTag}"]
+          Essential: false
+          Command:
+            - serve-init
+          DependsOn:
+            - ContainerName: migrate
+              Condition: SUCCESS
+          Environment:
+            - Name: XDG_CONFIG_HOME
+              Value: /config
+            - Name: OPENNEKO_GRAPHJIN_CONFIG
+              Value: /config/graphjin/agentic.yml
+            - Name: NEKO_PG_HOST
+              Value: !GetAtt Database.Endpoint.Address
+            - Name: NEKO_PG_PORT
+              Value: !GetAtt Database.Endpoint.Port
+            - Name: NEKO_PG_DATABASE
+              Value: neko
+            - Name: NEKO_PG_SSLMODE
+              Value: require
+            - Name: OPENNEKO_STATE_STORE
+              Value: shared
+            - Name: OPENNEKO_STATE_BUCKET
+              Value: !Sub "s3://${Bucket}/state"
+            - Name: OPENNEKO_STATE_BUCKET_REGION
+              Value: !Ref AWS::Region
+          Secrets:
+            - Name: NEKO_PG_USER
+              ValueFrom: !Sub "${DatabaseSecret}:username::"
+            - Name: NEKO_PG_PASSWORD
+              ValueFrom: !Sub "${DatabaseSecret}:password::"
+            - Name: OPENNEKO_SECRET_KEY
+              ValueFrom: !Ref SecretKey
+          LogConfiguration:
+            LogDriver: awslogs
+            Options:
+              awslogs-group: !Ref LogGroup
+              awslogs-region: !Ref AWS::Region
+              awslogs-stream-prefix: data
+        - Name: serve-keys
+          Image: !If [HasServeDigest, !Sub "${ImageRepository}/neko-serve@${ServeImageDigest}", !Sub "${ImageRepository}/neko-serve:${ImageTag}"]
+          Essential: true
+          Command:
+            - serve-init
+            - --dir
+            - /credentials
+            - --hold
+          DependsOn:
+            - ContainerName: setup
+              Condition: SUCCESS
+          MountPoints:
+            - SourceVolume: credentials
+              ContainerPath: /credentials
+          HealthCheck:
+            Command:
+              - CMD
+              - /openneko
+              - serve-init
+              - --dir
+              - /credentials
+              - --check
+            Interval: 5
+            Timeout: 5
+            Retries: 3
+            StartPeriod: 10
+          Environment:
+            - Name: XDG_CONFIG_HOME
+              Value: /config
+            - Name: OPENNEKO_GRAPHJIN_CONFIG
+              Value: /config/graphjin/agentic.yml
+            - Name: NEKO_PG_HOST
+              Value: !GetAtt Database.Endpoint.Address
+            - Name: NEKO_PG_PORT
+              Value: !GetAtt Database.Endpoint.Port
+            - Name: NEKO_PG_DATABASE
+              Value: neko
+            - Name: NEKO_PG_SSLMODE
+              Value: require
+            - Name: OPENNEKO_STATE_STORE
+              Value: shared
+            - Name: OPENNEKO_STATE_BUCKET
+              Value: !Sub "s3://${Bucket}/state"
+            - Name: OPENNEKO_STATE_BUCKET_REGION
+              Value: !Ref AWS::Region
+          Secrets:
+            - Name: NEKO_PG_USER
+              ValueFrom: !Sub "${DatabaseSecret}:username::"
+            - Name: NEKO_PG_PASSWORD
+              ValueFrom: !Sub "${DatabaseSecret}:password::"
+            - Name: OPENNEKO_SECRET_KEY
+              ValueFrom: !Ref SecretKey
+          LogConfiguration:
+            LogDriver: awslogs
+            Options:
+              awslogs-group: !Ref LogGroup
+              awslogs-region: !Ref AWS::Region
+              awslogs-stream-prefix: data
+        - Name: serve
+          Image: !If [HasServeDigest, !Sub "${ImageRepository}/neko-serve@${ServeImageDigest}", !Sub "${ImageRepository}/neko-serve:${ImageTag}"]
+          Essential: true
+          StopTimeout: 30
+          Command:
+            - serve
+          DependsOn:
+            - ContainerName: serve-keys
+              Condition: HEALTHY
+          PortMappings:
+            - ContainerPort: 8090
+              Protocol: tcp
+            - ContainerPort: 8081
+              Protocol: tcp
+          MountPoints:
+            - SourceVolume: credentials
+              ContainerPath: /credentials
+              ReadOnly: true
+          Environment:
+            - Name: OPENNEKO_SERVE_CREDENTIALS
+              Value: /credentials
+            - Name: OPENNEKO_SERVE_ADDR
+              Value: 0.0.0.0:8090
+            - Name: OPENNEKO_GRAPHJIN_CONFIG
+              Value: /config/graphjin/agentic.yml
+            - Name: OPENNEKO_GRAPHJIN_ADDR
+              Value: 0.0.0.0:8081
+            - Name: OPENNEKO_FILES_BUCKET
+              Value: !Sub "s3://${Bucket}/files"
+            - Name: OPENNEKO_FILES_BUCKET_REGION
+              Value: !Ref AWS::Region
+            - Name: OPENNEKO_STATE_STORE
+              Value: shared
+            - Name: OPENNEKO_STATE_BUCKET
+              Value: !Sub "s3://${Bucket}/state"
+            - Name: OPENNEKO_STATE_BUCKET_REGION
+              Value: !Ref AWS::Region
+          Secrets:
+            - Name: OPENNEKO_DATA_SECRET
+              ValueFrom: !Ref DataSecret
+          LogConfiguration:
+            LogDriver: awslogs
+            Options:
+              awslogs-group: !Ref LogGroup
+              awslogs-region: !Ref AWS::Region
+              awslogs-stream-prefix: data
+
+  DataService:
+    Type: AWS::ECS::Service
+    Properties:
+      ServiceName: data
+      Cluster: !Ref Cluster
+      LaunchType: FARGATE
+      TaskDefinition: !Ref DataTask
+      DesiredCount: 1
+      DeploymentConfiguration:
+        MaximumPercent: 100
+        MinimumHealthyPercent: 0
+        DeploymentCircuitBreaker:
+          Enable: true
+          Rollback: true
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          AssignPublicIp: DISABLED
+          Subnets:
+            - !Ref PrivateSubnetA
+            - !Ref PrivateSubnetB
+          SecurityGroups:
+            - !Ref DataSecurityGroup
+      ServiceRegistries:
+        - RegistryArn: !GetAtt DataDiscovery.Arn
+
+  RunnerService:
+    Type: AWS::ECS::Service
+    Properties:
+      ServiceName: runner
+      Cluster: !Ref Cluster
+      LaunchType: FARGATE
+      TaskDefinition: !Ref RunnerTask
+      DesiredCount: 1
+      DeploymentConfiguration:
+        MaximumPercent: 200
+        MinimumHealthyPercent: 100
+        DeploymentCircuitBreaker:
+          Enable: true
+          Rollback: true
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          AssignPublicIp: DISABLED
+          Subnets:
+            - !Ref PrivateSubnetA
+            - !Ref PrivateSubnetB
+          SecurityGroups:
+            - !Ref RunnerSecurityGroup
+      ServiceRegistries:
+        - RegistryArn: !GetAtt RunnerDiscovery.Arn
+
+  WebService:
+    Type: AWS::ECS::Service
+    DependsOn:
+      - HttpsListener
+      - DataService
+    Properties:
+      ServiceName: web
+      Cluster: !Ref Cluster
+      LaunchType: FARGATE
+      TaskDefinition: !Ref WebTask
+      DesiredCount: 1
+      HealthCheckGracePeriodSeconds: 300
+      DeploymentConfiguration:
+        MaximumPercent: 200
+        MinimumHealthyPercent: 100
+        DeploymentCircuitBreaker:
+          Enable: true
+          Rollback: true
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          AssignPublicIp: DISABLED
+          Subnets:
+            - !Ref PrivateSubnetA
+            - !Ref PrivateSubnetB
+          SecurityGroups:
+            - !Ref WebSecurityGroup
+      LoadBalancers:
+        - ContainerName: web
+          ContainerPort: 8080
+          TargetGroupArn: !Ref WebTargetGroup
+
+  TickConnection:
+    Type: AWS::Events::Connection
+    Properties:
+      Name: !Sub "${NamePrefix}-tick"
+      Description: OpenNeko scheduler call key
+      AuthorizationType: API_KEY
+      AuthParameters:
+        ApiKeyAuthParameters:
+          ApiKeyName: Authorization
+          ApiKeyValue: !Sub "Bearer {{resolve:secretsmanager:${TickToken}}}"
+
+  TickDestination:
+    Type: AWS::Events::ApiDestination
+    Properties:
+      Name: !Sub "${NamePrefix}-tick"
+      ConnectionArn: !GetAtt TickConnection.Arn
+      InvocationEndpoint: !Sub "https://${DomainName}/internal/tick?wait=false"
+      HttpMethod: POST
+      InvocationRateLimitPerSecond: 1
+
+  TickRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: events.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: tick
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: events:InvokeApiDestination
+                Resource: !GetAtt TickDestination.Arn
+
+  TickRule:
+    Type: AWS::Events::Rule
+    DependsOn: WebService
+    Properties:
+      Name: !Sub "${NamePrefix}-tick"
+      Description: Calls the OpenNeko tick each minute.
+      ScheduleExpression: rate(1 minute)
+      State: ENABLED
+      Targets:
+        - Id: tick
+          Arn: !GetAtt TickDestination.Arn
+          RoleArn: !GetAtt TickRole.Arn
+          RetryPolicy:
+            MaximumRetryAttempts: 0
+
+Outputs:
+  Url:
+    Description: The address of OpenNeko. Open it to start the first setup.
+    Value: !Sub "https://${DomainName}"
+  LoadBalancerDnsName:
+    Description: Point the domain at this name (a CNAME or an alias record) when you gave no hosted zone.
+    Value: !GetAtt LoadBalancer.DNSName
+  SecretKeyArn:
+    Description: The Secrets Manager secret that holds the install's secret key. Keep a copy in a safe place.
+    Value: !Ref SecretKey
+  DatabaseInstance:
+    Description: The RDS instance.
+    Value: !Ref Database
+  BucketName:
+    Description: The S3 bucket for user files and shared folders.
+    Value: !Ref Bucket

@@ -3,10 +3,13 @@ package webfront
 import (
 	"encoding/json"
 	"errors"
+	"log"
 	"net/http"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/open-neko/neko/apps/openneko/internal/packs"
 	"github.com/open-neko/neko/apps/openneko/internal/secrets"
 )
 
@@ -139,9 +142,11 @@ func (a *API) personalPackAccounts(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	connections := []personalPackStatus{}
+	installed := map[string]bool{}
 	var packID string
 	var rawConfig json.RawMessage
 	if _, err := pgx.ForEachRow(iRows, []any{&installID, &packID, &rawConfig}, func() error {
+		installed[packID] = true
 		if !held.has(packID) {
 			return nil
 		}
@@ -175,7 +180,54 @@ func (a *API) personalPackAccounts(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, r, err)
 		return
 	}
-	sendJSON(w, http.StatusOK, map[string]any{"connections": connections})
+	available := []packConnector{}
+	if bundles, err := packCatalogBundles(act.OrgID); err != nil {
+		log.Printf("the pack catalog does not load for the account list: %v", err)
+	} else {
+		available = packConnectors(bundles, installed)
+	}
+	sendJSON(w, http.StatusOK, map[string]any{"connections": connections, "available": available})
+}
+
+type packConnector struct {
+	PackID      string `json:"packId"`
+	Key         string `json:"key"`
+	Label       string `json:"label"`
+	Description string `json:"description"`
+	Needs       string `json:"needs"`
+}
+
+// packConnectors lists the personal account connections that the built-in
+// packs declare, installed or not, and that the installed uploaded packs
+// declare. It leaves out an uploaded pack's connection that has the label of
+// a built-in connection.
+func packConnectors(bundles []*packs.Bundle, installed map[string]bool) []packConnector {
+	builtin := map[string]bool{}
+	for _, b := range bundles {
+		for _, c := range b.Manifest.OAuth {
+			if b.Upload == nil && c.Scope == "user" {
+				builtin[strings.ToLower(strings.TrimSpace(c.ProviderLabel))] = true
+			}
+		}
+	}
+	out := []packConnector{}
+	for _, b := range bundles {
+		if b.Upload != nil && !installed[b.Manifest.Metadata.ID] {
+			continue
+		}
+		for _, c := range b.Manifest.OAuth {
+			if c.Scope != "user" || b.Upload != nil && builtin[strings.ToLower(strings.TrimSpace(c.ProviderLabel))] {
+				continue
+			}
+			description := ""
+			if c.Experience != nil {
+				description = c.Experience.Description
+			}
+			out = append(out, packConnector{PackID: b.Manifest.Metadata.ID, Key: c.Key, Label: c.ProviderLabel, Description: description,
+				Needs: "An admin installs the " + b.Manifest.Metadata.Name + " pack and enters the sign-in details of its " + c.ProviderLabel + " app."})
+		}
+	}
+	return out
 }
 
 type wizardInitial struct {

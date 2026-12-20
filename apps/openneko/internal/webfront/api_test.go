@@ -400,3 +400,13 @@ func TestDeviceRequestLimit(t *testing.T) {
 		t.Errorf("after expiry: %d", w.Code)
 	}
 }
+
+func TestTemplateMatchBreaksTiesTheSameWay(t *testing.T) {
+	a := &API{}
+	for range 50 {
+		r := httptest.NewRequest("GET", "/api/v1/bots/thread/files", nil)
+		if a.templateMatch(r) == nil || r.PathValue("threadId") != "files" || r.PathValue("botId") != "" {
+			t.Fatalf("matched threadId=%q botId=%q", r.PathValue("threadId"), r.PathValue("botId"))
+		}
+	}
+}

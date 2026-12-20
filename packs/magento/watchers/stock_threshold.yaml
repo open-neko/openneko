@@ -4,7 +4,6 @@ name: Magento low-stock threshold
 description: Fires when the count of source-level low/out-of-stock SKUs crosses a threshold.
 workflow: workflow.low_stock_investigation
 enabled: false
-activation: admin_confirms_threshold
 query: watch_stock_threshold
 valuePath: inventory_source_item.0.count
 operator: gt

@@ -221,6 +221,9 @@ services:
       # The address people open the app at, when it differs from the public URL.
       OPENNEKO_APP_URL: ${OPENNEKO_APP_URL:-}
       OPENNEKO_MAP_STYLE: ${OPENNEKO_MAP_STYLE:-}
+      OPENNEKO_UPDATE_CHECK: ${OPENNEKO_UPDATE_CHECK:-}
+      OPENNEKO_UPDATE_FEED: ${OPENNEKO_UPDATE_FEED:-}
+      OPENNEKO_PACK_KEY_RATE_PER_MINUTE: ${OPENNEKO_PACK_KEY_RATE_PER_MINUTE:-}
       OPENNEKO_GRAPHJIN_CONFIG: /config/graphjin/agentic.yml
       OPENNEKO_BUILTIN_GRAPHJIN_URL: http://graphjin:8080
       OPENNEKO_SERVE_SOCKET: /run/openneko/serve.sock

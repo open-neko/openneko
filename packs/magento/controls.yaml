@@ -1,0 +1,297 @@
+domains:
+  - {domain: catalog, riskClass: 2, enabled: true}
+  - {domain: inventory, riskClass: 2, enabled: true}
+  - {domain: orders, riskClass: 2, enabled: true}
+  - {domain: promotions, riskClass: 1, enabled: true}
+  - {domain: content, riskClass: 2, enabled: true}
+  - {domain: customers, riskClass: 1, enabled: false, enabledInput: magento.customers_enabled}
+
+completeIn: Magento Admin
+
+handoffOnly:
+  - '(?i)refund'
+  - '(?i)return.*approve|approve.*return|rma.*approve'
+  - '(?i)payment.*config|tax.*config|currency.*rate'
+  - '(?i)integration|admin.*user|authorization.*role'
+
+classifications:
+  - {domain: catalog, entityType: product, attribute: name, riskClass: 2, category: operational, rationale: 'Reversible catalog metadata'}
+  - {domain: catalog, entityType: product, attribute: sku, riskClass: 2, category: operational, rationale: 'Reversible catalog metadata'}
+  - {domain: catalog, entityType: product, attribute: attribute_set_id, riskClass: 2, category: operational, rationale: 'Reversible catalog metadata'}
+  - {domain: catalog, entityType: product, attribute: type_id, riskClass: 2, category: operational, rationale: 'Reversible catalog metadata'}
+  - {domain: catalog, entityType: product, attribute: status, riskClass: 2, category: operational, rationale: 'Reversible catalog metadata'}
+  - {domain: catalog, entityType: product, attribute: visibility, riskClass: 2, category: operational, rationale: 'Reversible catalog metadata'}
+  - {domain: catalog, entityType: product, attribute: weight, riskClass: 2, category: operational, rationale: 'Reversible catalog metadata'}
+  - {domain: catalog, entityType: product, attribute: description, riskClass: 2, category: content, rationale: 'Reversible catalog metadata'}
+  - {domain: catalog, entityType: product, attribute: short_description, riskClass: 2, category: content, rationale: 'Reversible catalog metadata'}
+  - {domain: catalog, entityType: product, attribute: meta_title, riskClass: 2, category: content, rationale: 'Reversible catalog metadata'}
+  - {domain: catalog, entityType: product, attribute: meta_keyword, riskClass: 2, category: content, rationale: 'Reversible catalog metadata'}
+  - {domain: catalog, entityType: product, attribute: meta_description, riskClass: 2, category: content, rationale: 'Reversible catalog metadata'}
+  - {domain: catalog, entityType: product, attribute: url_key, riskClass: 2, category: operational, rationale: 'Reversible catalog metadata'}
+  - {domain: catalog, entityType: product, attribute: website_ids, riskClass: 2, category: operational, rationale: 'Reversible catalog metadata'}
+  - {domain: catalog, entityType: product, attribute: category_links, riskClass: 2, category: operational, rationale: 'Reversible catalog metadata'}
+  - {domain: catalog, entityType: product, attribute: product_links, riskClass: 2, category: operational, rationale: 'Reversible catalog metadata'}
+  - {domain: catalog, entityType: product, attribute: media_gallery_entries, riskClass: 2, category: operational, rationale: 'Reversible catalog metadata'}
+  - {domain: catalog, entityType: product, attribute: price, riskClass: 2, category: financial, rationale: 'Price changes can run automatically only within the configured delta limit'}
+  - {domain: catalog, entityType: product, attribute: special_price, riskClass: 2, category: financial, rationale: 'Price changes can run automatically only within the configured delta limit'}
+  - {domain: catalog, entityType: product, attribute: tier_price, riskClass: 2, category: financial, rationale: 'Price changes can run automatically only within the configured delta limit'}
+  - {domain: catalog, entityType: product, attribute: value, riskClass: 2, category: financial, rationale: 'Price changes can run automatically only within the configured delta limit'}
+  - {domain: catalog, entityType: product, attribute: cost, riskClass: 1, category: financial, rationale: 'Changes margin-sensitive cost data'}
+  - {domain: catalog, entityType: category, attribute: name, riskClass: 2, category: operational, rationale: 'Reversible category configuration'}
+  - {domain: catalog, entityType: category, attribute: is_active, riskClass: 2, category: operational, rationale: 'Reversible category configuration'}
+  - {domain: catalog, entityType: category, attribute: include_in_menu, riskClass: 2, category: operational, rationale: 'Reversible category configuration'}
+  - {domain: catalog, entityType: category, attribute: parent_id, riskClass: 2, category: operational, rationale: 'Reversible category configuration'}
+  - {domain: catalog, entityType: category, attribute: position, riskClass: 2, category: operational, rationale: 'Reversible category configuration'}
+  - {domain: catalog, entityType: category, attribute: available_sort_by, riskClass: 2, category: operational, rationale: 'Reversible category configuration'}
+  - {domain: catalog, entityType: category, attribute: default_sort_by, riskClass: 2, category: operational, rationale: 'Reversible category configuration'}
+  - {domain: catalog, entityType: category, attribute: description, riskClass: 2, category: content, rationale: 'Reversible category configuration'}
+  - {domain: catalog, entityType: category, attribute: meta_title, riskClass: 2, category: content, rationale: 'Reversible category configuration'}
+  - {domain: catalog, entityType: category, attribute: meta_keywords, riskClass: 2, category: content, rationale: 'Reversible category configuration'}
+  - {domain: catalog, entityType: category, attribute: meta_description, riskClass: 2, category: content, rationale: 'Reversible category configuration'}
+  - {domain: inventory, entityType: source_item, attribute: source_code, riskClass: 2, category: operational, rationale: 'Reversible inventory operation with reservation-aware preview'}
+  - {domain: inventory, entityType: source_item, attribute: sku, riskClass: 2, category: operational, rationale: 'Reversible inventory operation with reservation-aware preview'}
+  - {domain: inventory, entityType: source_item, attribute: quantity, riskClass: 2, category: operational, rationale: 'Reversible inventory operation with reservation-aware preview'}
+  - {domain: inventory, entityType: source_item, attribute: status, riskClass: 2, category: operational, rationale: 'Reversible inventory operation with reservation-aware preview'}
+  - {domain: inventory, entityType: source_item, attribute: notify_stock_qty, riskClass: 2, category: operational, rationale: 'Reversible inventory operation with reservation-aware preview'}
+  - {domain: inventory, entityType: source_item, attribute: use_config_notify_stock_qty, riskClass: 2, category: operational, rationale: 'Reversible inventory operation with reservation-aware preview'}
+  - {domain: orders, entityType: order, attribute: comment, riskClass: 2, category: operational, rationale: 'Routine order operations'}
+  - {domain: orders, entityType: order, attribute: is_customer_notified, riskClass: 2, category: operational, rationale: 'Routine order operations'}
+  - {domain: orders, entityType: order, attribute: is_visible_on_front, riskClass: 2, category: operational, rationale: 'Routine order operations'}
+  - {domain: orders, entityType: order, attribute: hold_before_state, riskClass: 2, category: operational, rationale: 'Routine order operations'}
+  - {domain: orders, entityType: order, attribute: hold_before_status, riskClass: 2, category: operational, rationale: 'Routine order operations'}
+  - {domain: orders, entityType: order, attribute: firstname, riskClass: 1, category: pii, rationale: 'Customer address or identity data'}
+  - {domain: orders, entityType: order, attribute: lastname, riskClass: 1, category: pii, rationale: 'Customer address or identity data'}
+  - {domain: orders, entityType: order, attribute: street, riskClass: 1, category: pii, rationale: 'Customer address or identity data'}
+  - {domain: orders, entityType: order, attribute: city, riskClass: 1, category: pii, rationale: 'Customer address or identity data'}
+  - {domain: orders, entityType: order, attribute: region, riskClass: 1, category: pii, rationale: 'Customer address or identity data'}
+  - {domain: orders, entityType: order, attribute: postcode, riskClass: 1, category: pii, rationale: 'Customer address or identity data'}
+  - {domain: orders, entityType: order, attribute: country_id, riskClass: 1, category: pii, rationale: 'Customer address or identity data'}
+  - {domain: orders, entityType: order, attribute: telephone, riskClass: 1, category: pii, rationale: 'Customer address or identity data'}
+  - {domain: orders, entityType: order, attribute: email, riskClass: 1, category: pii, rationale: 'Customer address or identity data'}
+  - {domain: orders, entityType: fulfillment, attribute: carrier_code, riskClass: 1, category: operational, rationale: 'Customer-visible fulfillment state'}
+  - {domain: orders, entityType: fulfillment, attribute: title, riskClass: 1, category: operational, rationale: 'Customer-visible fulfillment state'}
+  - {domain: orders, entityType: fulfillment, attribute: track_number, riskClass: 1, category: operational, rationale: 'Customer-visible fulfillment state'}
+  - {domain: orders, entityType: fulfillment, attribute: items, riskClass: 1, category: operational, rationale: 'Customer-visible fulfillment state'}
+  - {domain: orders, entityType: fulfillment, attribute: capture, riskClass: 1, category: operational, rationale: 'Customer-visible fulfillment state'}
+  - {domain: orders, entityType: fulfillment, attribute: notify, riskClass: 1, category: operational, rationale: 'Customer-visible fulfillment state'}
+  - {domain: orders, entityType: fulfillment, attribute: append_comment, riskClass: 1, category: operational, rationale: 'Customer-visible fulfillment state'}
+  - {domain: promotions, entityType: sales_rule, attribute: name, riskClass: 1, category: financial, rationale: 'Promotion configuration changes financial exposure'}
+  - {domain: promotions, entityType: sales_rule, attribute: description, riskClass: 1, category: content, rationale: 'Promotion configuration changes financial exposure'}
+  - {domain: promotions, entityType: sales_rule, attribute: from_date, riskClass: 1, category: financial, rationale: 'Promotion configuration changes financial exposure'}
+  - {domain: promotions, entityType: sales_rule, attribute: to_date, riskClass: 1, category: financial, rationale: 'Promotion configuration changes financial exposure'}
+  - {domain: promotions, entityType: sales_rule, attribute: is_active, riskClass: 1, category: financial, rationale: 'Promotion configuration changes financial exposure'}
+  - {domain: promotions, entityType: sales_rule, attribute: uses_per_customer, riskClass: 1, category: financial, rationale: 'Promotion configuration changes financial exposure'}
+  - {domain: promotions, entityType: sales_rule, attribute: stop_rules_processing, riskClass: 1, category: financial, rationale: 'Promotion configuration changes financial exposure'}
+  - {domain: promotions, entityType: sales_rule, attribute: sort_order, riskClass: 1, category: financial, rationale: 'Promotion configuration changes financial exposure'}
+  - {domain: promotions, entityType: sales_rule, attribute: discount_amount, riskClass: 1, category: financial, rationale: 'Promotion or coupon exposure'}
+  - {domain: promotions, entityType: sales_rule, attribute: discount_qty, riskClass: 1, category: financial, rationale: 'Promotion or coupon exposure'}
+  - {domain: promotions, entityType: sales_rule, attribute: discount_step, riskClass: 1, category: financial, rationale: 'Promotion or coupon exposure'}
+  - {domain: promotions, entityType: sales_rule, attribute: times_used, riskClass: 1, category: financial, rationale: 'Promotion or coupon exposure'}
+  - {domain: promotions, entityType: sales_rule, attribute: uses_per_coupon, riskClass: 1, category: financial, rationale: 'Promotion or coupon exposure'}
+  - {domain: promotions, entityType: sales_rule, attribute: usage_limit, riskClass: 1, category: financial, rationale: 'Promotion or coupon exposure'}
+  - {domain: promotions, entityType: sales_rule, attribute: qty, riskClass: 1, category: financial, rationale: 'Promotion or coupon exposure'}
+  - {domain: content, entityType: cms, attribute: identifier, riskClass: 2, category: content, rationale: 'Versioned CMS content'}
+  - {domain: content, entityType: cms, attribute: title, riskClass: 2, category: content, rationale: 'Versioned CMS content'}
+  - {domain: content, entityType: cms, attribute: content, riskClass: 2, category: content, rationale: 'Versioned CMS content'}
+  - {domain: content, entityType: cms, attribute: page_layout, riskClass: 2, category: content, rationale: 'Versioned CMS content'}
+  - {domain: content, entityType: cms, attribute: meta_title, riskClass: 2, category: content, rationale: 'Versioned CMS content'}
+  - {domain: content, entityType: cms, attribute: meta_keywords, riskClass: 2, category: content, rationale: 'Versioned CMS content'}
+  - {domain: content, entityType: cms, attribute: meta_description, riskClass: 2, category: content, rationale: 'Versioned CMS content'}
+  - {domain: content, entityType: cms, attribute: is_active, riskClass: 2, category: content, rationale: 'Versioned CMS content'}
+  - {domain: content, entityType: cms, attribute: store_id, riskClass: 2, category: content, rationale: 'Versioned CMS content'}
+  - {domain: content, entityType: cms, attribute: stores, riskClass: 2, category: content, rationale: 'Versioned CMS content'}
+  - {domain: customers, entityType: customer, attribute: firstname, riskClass: 1, category: pii, rationale: 'Customer personal data; domain is off by default'}
+  - {domain: customers, entityType: customer, attribute: lastname, riskClass: 1, category: pii, rationale: 'Customer personal data; domain is off by default'}
+  - {domain: customers, entityType: customer, attribute: email, riskClass: 1, category: pii, rationale: 'Customer personal data; domain is off by default'}
+  - {domain: customers, entityType: customer, attribute: group_id, riskClass: 1, category: pii, rationale: 'Customer personal data; domain is off by default'}
+  - {domain: customers, entityType: customer, attribute: dob, riskClass: 1, category: pii, rationale: 'Customer personal data; domain is off by default'}
+  - {domain: customers, entityType: customer, attribute: taxvat, riskClass: 1, category: pii, rationale: 'Customer personal data; domain is off by default'}
+  - {domain: customers, entityType: customer, attribute: gender, riskClass: 1, category: pii, rationale: 'Customer personal data; domain is off by default'}
+  - {domain: customers, entityType: customer, attribute: addresses, riskClass: 1, category: pii, rationale: 'Customer personal data; domain is off by default'}
+  - {domain: customers, entityType: customer, attribute: default_billing, riskClass: 1, category: pii, rationale: 'Customer personal data; domain is off by default'}
+  - {domain: customers, entityType: customer, attribute: default_shipping, riskClass: 1, category: pii, rationale: 'Customer personal data; domain is off by default'}
+
+structuralKeys: [product, category, sourceitems, source_items, statushistory, salesrule, rule, coupon, page, block, customer, entity, extension_attributes, custom_attributes, items]
+attributePairs: {name: attribute_code, value: value}
+
+caps:
+  - {key: maxRowsPerChangeset, default: 500, input: magento.max_rows_per_changeset}
+  - {key: maxPriceDeltaPercent, default: 10, input: magento.max_price_delta_percent}
+  - {key: maxDiscountPercent, default: 30, input: magento.max_discount_percent}
+  - {key: maxCouponCount, default: 500, input: magento.max_coupon_count}
+  - {key: maxProjectedExposure, default: 5000, input: magento.max_projected_exposure}
+  - {key: maxDailyExposure, default: 15000, input: magento.max_daily_exposure}
+  - {key: maxDailyAutoActions, default: 25, input: magento.max_daily_auto_actions}
+  - {key: maxStoreCredit, default: 50}
+  - {key: minPromotionDays, default: 1}
+  - {key: skuCooldownSeconds, default: 3600, input: magento.sku_cooldown_seconds}
+
+capRules:
+  - {kind: rows, cap: maxRowsPerChangeset}
+  - kind: delta
+    cap: maxPriceDeltaPercent
+    fields: [price, special_price, value]
+    message: 'This change moves a price by {delta}%. A change that runs by itself may move a price by {cap}% at most, so an administrator must approve it.'
+  - kind: ceiling
+    domains: [promotions]
+    cap: maxDiscountPercent
+    fields: [discount_amount]
+    message: 'Promotion discount exceeds the {cap}% ceiling'
+    block: {atLeast: 90, message: 'A promotion that can create a free or near-free cart is not executable'}
+  - kind: ceiling
+    domains: [promotions]
+    cap: maxCouponCount
+    fields: [quantity, qty, coupon_count]
+    message: 'Coupon count exceeds the {cap} ceiling'
+  - kind: date_span
+    domains: [promotions]
+    skipOperations: [magentoDeleteSalesRule, magentoGenerateCoupons]
+    cap: minPromotionDays
+    merge: rule
+    from: from_date
+    to: to_date
+    required: 'Promotion expiry is required'
+    message: 'Promotion duration must be at least {cap} day(s)'
+  - {kind: exposure, cap: maxProjectedExposure}
+  - {kind: daily_exposure, cap: maxDailyExposure}
+
+autoRules: {dailyCap: maxDailyAutoActions}
+
+metricRuntime:
+  storeIds: {$probe: storeIds, default: []}
+  windowDays: 30
+  staleAfterSeconds: 7200
+  agedAfterSeconds: 172800
+  stockThreshold: 5
+  currency: {$input: magento.base_currency, default: USD}
+  timezone: {$input: magento.timezone, default: UTC}
+
+watcherVariables:
+  from: {kind: seconds_ago, seconds: 2592000}
+  to: {kind: now}
+  staleBefore: {kind: seconds_ago, seconds: 7200}
+  olderThan: {kind: seconds_ago, seconds: 172800}
+  storeIds: {kind: literal, value: {$probe: storeIds, default: []}}
+  threshold: {kind: literal, value: 5}
+
+readinessHints:
+  integration_token_missing: add a Magento API token to enable them
+  integration_token_invalid: the Magento API token needs attention
+  acl_missing: the Magento API token needs more permissions
+
+activity:
+  app: Magento
+  areas: {catalog: Catalog, content: Content, customers: Customers, inventory: Inventory, orders: Orders, promotions: Promotions, "*": Store}
+  changes:
+    - domains: [catalog]
+      anyOf: [{operationContains: price}, {rowField: price}]
+      request: Price update
+      completed: Price updated
+      completedMany: Prices updated
+      reverted: Price restored
+      revertedMany: Prices restored
+      completedText: Updated prices for {items}.
+      revertedText: Restored the original prices for {items}.
+      noun: product
+      state: No current price change
+    - operationPrefix: product_
+      request: Product update
+      completed: Product updated
+      completedMany: Products updated
+      reverted: Product restored
+      revertedMany: Products restored
+      completedText: Updated {items}.
+      revertedText: Restored the original details for {items}.
+      noun: product
+      state: No current product change
+    - operationContains: category
+      request: Category update
+      completed: Category updated
+      completedMany: Categories updated
+      reverted: Category restored
+      revertedMany: Categories restored
+      completedText: Updated {items}.
+      revertedText: Restored the original category details for {items}.
+      noun: category
+      nouns: categories
+      state: No current category change
+    - domains: [inventory]
+      request: Inventory update
+      completed: Inventory updated
+      reverted: Inventory restored
+      completedText: Updated {items}.
+      revertedText: Restored the original values for {items}.
+      noun: inventory item
+      state: No current inventory change
+    - domains: [orders]
+      request: Order update
+      completed: Order updated
+      completedMany: Orders updated
+      reverted: Order restored
+      revertedMany: Orders restored
+      completedText: Updated {items}.
+      revertedText: Restored the original state for {items}.
+      noun: order
+      state: No current order change
+    - domains: [promotions]
+      operationContains: coupon
+      request: Coupon update
+      completed: Coupons updated
+      reverted: Coupons restored
+      completedText: Updated {items}.
+      revertedText: Restored the original details for {items}.
+      noun: coupon
+      state: No current coupon change
+    - domains: [promotions]
+      request: Promotion update
+      completed: Promotion updated
+      reverted: Promotion restored
+      completedText: Updated {items}.
+      revertedText: Restored the original details for {items}.
+      noun: promotion
+      state: No current promotion change
+    - domains: [content]
+      operationContains: page
+      request: Content update
+      completed: Content updated
+      reverted: Content restored
+      completedText: Updated {items}.
+      revertedText: Restored the original content for {items}.
+      noun: content page
+      state: No current content change
+    - domains: [content]
+      request: Content update
+      completed: Content updated
+      reverted: Content restored
+      completedText: Updated {items}.
+      revertedText: Restored the original content for {items}.
+      noun: content block
+      state: No current content change
+    - domains: [customers]
+      request: Customer update
+      completed: Customer updated
+      completedMany: Customers updated
+      reverted: Customer restored
+      revertedMany: Customers restored
+      completedText: Updated {items}.
+      revertedText: Restored the original details for {items}.
+      noun: customer
+      state: No current customer change
+  fallback: {noun: store change}
+  handoffArea: Financial handoff
+  handoffs:
+    online_refund: {title: Refund ready in Magento Admin, description: Review the evidence and complete the refund in Magento Admin.}
+    return_approval: {title: Return ready for review, description: Review and approve the return in Magento Admin.}
+    financial_configuration: {title: Financial setting ready for review, description: Review and make this sensitive configuration change in Magento Admin.}
+    store_credit_over_cap: {title: Store credit needs administrator review, description: Review the evidence and complete the store credit change in Magento Admin.}
+  readiness:
+    ready: Changes can run under the configured store limits.
+    read_only_role: View-only access is active; the Magento login does not have permission to make changes in this area.
+    integration_token_invalid: View-only access is active because Magento rejected the integration token.
+    integration_token_missing: View-only access is active because no Magento integration token is configured.
+    magento_unreachable: View-only access is active because Magento could not be reached.
+    magento_version_unsupported: View-only access is active because the Magento version could not be verified for safe changes.
+    graphjin_source_unavailable: View-only access is active because the Magento change connection is unavailable.
+    async_bulk_consumer_stalled: Bulk updates are paused because Magento has unfinished background work.
+    domain_disabled: An administrator turned this area off.
+    unknown: View-only access could not be checked because the reporting connection is unavailable.

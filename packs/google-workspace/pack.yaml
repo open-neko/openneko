@@ -3,19 +3,9 @@ kind: SolutionPack
 metadata:
   id: google-workspace
   name: Google Workspace
-  version: 0.2.0
+  version: 0.2.2
   publisher: openneko
   category: productivity
-
-compatibility:
-  graphjin:
-    analytics: ">=3.20.77 <4.0.0"
-    operator: ">=3.20.77 <4.0.0"
-  applications:
-    - id: google-workspace
-      editions: [workspace]
-      versions: ">=1.0.0"
-  databases: []
 
 inputs:
   - key: google-workspace.oauth_client_id
@@ -99,8 +89,5 @@ artifacts:
   policies: policies
 
 health:
-  requiredPreflight: []
   readiness:
     workspace: []
-  postInstall: []
-  postWriteCanary: []

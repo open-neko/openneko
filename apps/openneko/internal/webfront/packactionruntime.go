@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -283,12 +284,6 @@ func (a *API) updateActionRequestPayload(ctx context.Context, orgID, id, kind st
 	return nil
 }
 
-func isMagentoV2ActionKind(kind string) bool {
-	return kind == "magento.undo_changeset" ||
-		kind == "magento.financial_handoff" ||
-		strings.HasPrefix(kind, "magento.manage_")
-}
-
 // createActionRequestInGo matches createActionRequest() in
 // packages/llm/src/workflows/action-store.ts.
 func (a *API) createActionRequestInGo(ctx context.Context, in *jsObj) (*jsObj, error) {
@@ -299,7 +294,7 @@ func (a *API) createActionRequestInGo(ctx context.Context, in *jsObj) (*jsObj, e
 	target := optString(in.vals["target"])
 	riskLevel := optString(in.vals["riskLevel"])
 	policyID := optString(in.vals["policyId"])
-	payloadVal := in.vals["payload"]
+	payloadVal := withoutServerKeys(in.vals["payload"])
 
 	spec, err := a.actionTargetSpec(ctx, orgID, kind)
 	if err != nil {
@@ -376,20 +371,33 @@ func (a *API) createActionRequestInGo(ctx context.Context, in *jsObj) (*jsObj, e
 		}
 	}
 
-	var packAction bool
-	if err := a.DB.QueryRow(ctx, `select exists (select 1 from pack_action_definition where org_id = $1 and kind = $2)`, orgID, kind).
-		Scan(&packAction); err != nil {
-		return nil, err
+	var rawDefinition []byte
+	defErr := a.DB.QueryRow(ctx, `select definition from pack_action_definition where org_id = $1 and kind = $2`, orgID, kind).Scan(&rawDefinition)
+	if defErr != nil && !errors.Is(defErr, pgx.ErrNoRows) {
+		return nil, defErr
 	}
-	if body, has := payloadObj.vals["body"]; packAction && has {
-		guarded, err := guardPackBody(kind, body)
+	if body, has := payloadObj.vals["body"]; defErr == nil && has {
+		definition, _ := jsParse(rawDefinition)
+		guarded, err := a.checkPackBody(ctx, orgID, kind, definition, body)
 		if err != nil {
 			return nil, err
 		}
-		if err := a.slackPlaceProblem(ctx, orgID, kind, guarded); err != nil {
+		payloadObj.set("body", guarded)
+	}
+	if defErr == nil {
+		if err := guardPackParams(kind, payloadObj.vals["query"], payloadObj.vals["path"]); err != nil {
 			return nil, err
 		}
-		payloadObj.set("body", guarded)
+	}
+
+	if status == "pending_approval" && workRunID != nil && *workRunID != "" {
+		waiting, err := a.proposalWaitsInThread(ctx, orgID, kind, *workRunID, payloadObj)
+		if err != nil {
+			return nil, err
+		}
+		if waiting {
+			return nil, errors.New("The same change already waits for the user's decision on the card. Say that it waits for their decision on the card, and end your turn.")
+		}
 	}
 
 	var minutesSaved *int
@@ -473,10 +481,19 @@ func (a *API) createActionRequestInGo(ctx context.Context, in *jsObj) (*jsObj, e
 
 	if err := a.runActionRequestCreatedHooks(ctx, record); err != nil {
 		msg := err.Error()
-		_, _ = a.DB.Exec(ctx, `
-			update action_request
-			   set status = 'failed', failure_reason = $2, rejection_reason = null, updated_at = now()
-			 where id::text = $1`, id, "action preflight failed: "+msg)
+		reason := "action preflight failed: " + msg
+		if errors.As(err, new(limitRefusal)) {
+			reason = msg
+		}
+		_ = pgx.BeginFunc(ctx, a.DB, func(tx pgx.Tx) error {
+			if _, err := tx.Exec(ctx, `
+				update action_request
+				   set status = 'failed', failure_reason = $2, rejection_reason = null, updated_at = now()
+				 where id::text = $1`, id, reason); err != nil {
+				return err
+			}
+			return cancelWaitingChangeset(ctx, tx, orgID, id)
+		})
 		a.recordAudit(ctx, auditEvent{
 			OrgID:      orgID,
 			EntityKind: "action_request",
@@ -487,11 +504,23 @@ func (a *API) createActionRequestInGo(ctx context.Context, in *jsObj) (*jsObj, e
 				"error": msg,
 			},
 		})
+		if errors.As(err, new(limitRefusal)) {
+			return nil, limitRefusal(refusalWithChange(msg, a.approvalFactsFor(ctx, orgID, kind, record.Payload)))
+		}
 		return nil, err
 	}
 
-	facts := a.approvalFactsFor(ctx, orgID, kind, payloadObj)
+	facts := a.approvalFactsFor(ctx, orgID, kind, record.Payload)
 	return jsObjOf("id", record.ID, "status", record.Status, "facts", jsFromGo(facts)), nil
+}
+
+// refusalWithChange is the refusal sentence and the refused change in the
+// business words of the approval card.
+func refusalWithChange(reason string, facts approvalFacts) string {
+	if !facts.Plain || len(facts.Lines) == 0 {
+		return reason
+	}
+	return reason + " Refused change: " + strings.Join(facts.Lines, " ")
 }
 
 func (a *API) listEnabledPolicies(ctx context.Context, orgID string) ([]*jsObj, error) {
@@ -517,7 +546,7 @@ func (a *API) runActionRequestCreatedHooks(ctx context.Context, req *actionReque
 	if _, err := a.packConnectionPreflight(ctx, req); err != nil {
 		return err
 	}
-	return a.magentoActionCreated(ctx, req)
+	return a.changesetActionCreated(ctx, req)
 }
 
 func optString(v any) *string {
@@ -624,10 +653,10 @@ func (a *API) executeDeclarativePackAction(ctx context.Context, req *actionReque
 	if err != nil {
 		return nil, err
 	}
-	if bodyVal, err = guardPackBody(req.Kind, bodyVal); err != nil {
+	if bodyVal, err = a.checkPackBody(ctx, req.OrgID, req.Kind, action.Definition, bodyVal); err != nil {
 		return nil, err
 	}
-	if err := a.slackPlaceProblem(ctx, req.OrgID, req.Kind, bodyVal); err != nil {
+	if err := guardPackParams(req.Kind, queryObj, pathObj); err != nil {
 		return nil, err
 	}
 
@@ -876,10 +905,6 @@ func (a *API) goActionAdapter(ctx context.Context, orgID, actionRequestID string
 		return nil, err
 	}
 	switch {
-	case kind == "magento.financial_handoff":
-		return a.executeMagentoFinancialHandoff, nil
-	case isMagentoV2ActionKind(kind):
-		return a.executeMagentoChangeset, nil
 	case kind == "send_webhook":
 		return a.executeSendWebhook, nil
 	case kind == graphjinAPIMutationKind:
@@ -907,7 +932,19 @@ func (a *API) goActionAdapter(ctx context.Context, orgID, actionRequestID string
 				Result:             jsObjOf("mocked", true),
 			}, nil
 		}, nil
-	case owned:
+	case owned && !packs.IsCoreActionKind(kind):
+		def, err := a.changesetDefinitionFor(ctx, orgID, kind)
+		if err != nil {
+			return nil, err
+		}
+		if def != nil {
+			switch def.role() {
+			case adapterHandoff:
+				return a.executePackHandoff, nil
+			case adapterChangeset, adapterChangesetUndo:
+				return a.executeChangeset, nil
+			}
+		}
 		return a.executeDeclarativePackAction, nil
 	}
 	return func(context.Context, *actionRequestRecord) (*actionExecutionOutcome, error) {
@@ -1012,10 +1049,15 @@ func (a *API) executeActionRequest(ctx context.Context, orgID, actionRequestID s
 				"error":           eventErr,
 			},
 		})
-		if _, err := a.DB.Exec(ctx, `
-			update action_request
-			   set status = 'failed', failure_reason = $2, rejection_reason = null, updated_at = now()
-			 where id::text = $1`, req.ID, eventErr); err != nil {
+		if err := pgx.BeginFunc(ctx, a.DB, func(tx pgx.Tx) error {
+			if _, err := tx.Exec(ctx, `
+				update action_request
+				   set status = 'failed', failure_reason = $2, rejection_reason = null, updated_at = now()
+				 where id::text = $1`, req.ID, eventErr); err != nil {
+				return err
+			}
+			return cancelWaitingChangeset(ctx, tx, orgID, req.ID)
+		}); err != nil {
 			return err
 		}
 	}
@@ -1076,4 +1118,100 @@ func (a *API) loadActionRequestRecord(ctx context.Context, orgID, id string) (*a
 		rec.Payload = &jsObj{vals: map[string]any{}}
 	}
 	return &rec, nil
+}
+
+func (a *API) hasHumanActionApproval(ctx context.Context, req *actionRequestRecord) (bool, error) {
+	if req.ApprovedBy != nil {
+		return true, nil
+	}
+	if req.ApprovedAt == nil {
+		return false, nil
+	}
+	var solo bool
+	err := a.DB.QueryRow(ctx, `
+		select exists (
+		  select 1 from audit_chain
+		   where org_id = $1 and entity_kind = 'action_request' and entity_id = $2
+		     and event = 'approved' and payload->'soloOperator' = 'true'::jsonb)`,
+		req.OrgID, req.ID).Scan(&solo)
+	return solo, err
+}
+
+func (a *API) autoApprovePreparedActionRequest(ctx context.Context, req *actionRequestRecord, reason string) error {
+	if req.Status != "draft" && req.Status != "pending_approval" {
+		return fmt.Errorf("invalid action_request transition: %s → approved", req.Status)
+	}
+	var approvedAt time.Time
+	if err := a.DB.QueryRow(ctx, `
+		update action_request
+		   set status = 'approved', approved_by_user_id = null, approved_at = now(), updated_at = now()
+		 where org_id = $1 and id::text = $2 and status in ('draft', 'pending_approval')
+		 returning approved_at`, req.OrgID, req.ID).Scan(&approvedAt); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return errors.New("invalid action_request transition: request is no longer draft or pending approval")
+		}
+		return err
+	}
+	req.Status, req.ApprovedBy, req.ApprovedAt = "approved", nil, &approvedAt
+	a.recordAudit(ctx, auditEvent{
+		OrgID:      req.OrgID,
+		EntityKind: "action_request",
+		EntityID:   req.ID,
+		Event:      "auto_approved:prepared",
+		Payload:    map[string]any{"kind": req.Kind, "reason": reason},
+	})
+	return nil
+}
+
+func (a *API) setActionRequestPayload(ctx context.Context, req *actionRequestRecord, payload *jsObj) error {
+	if err := a.updateActionRequestPayload(ctx, req.OrgID, req.ID, req.Kind, payload); err != nil {
+		return err
+	}
+	req.Payload = payload
+	return nil
+}
+
+var proposalServerKeys = []string{"idempotency_key", "changeset_id", "preview", "inverse_of", "operation"}
+
+// proposalWaitsInThread reports whether a proposal of the same kind with the
+// same content already waits for approval in the thread of the run.
+func (a *API) proposalWaitsInThread(ctx context.Context, orgID, kind, runID string, payload *jsObj) (bool, error) {
+	rows, err := a.DB.Query(ctx, `
+		select r.payload::text from action_request r join work_run w on w.id = r.work_run_id
+		 where r.org_id = $1 and r.kind = $2 and r.status = 'pending_approval'
+		   and w.thread_id = (select thread_id from work_run where id::text = $3)`, orgID, kind, runID)
+	if err != nil {
+		return false, err
+	}
+	stored, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return false, err
+	}
+	for _, raw := range stored {
+		parsed, err := jsParse([]byte(raw))
+		if err != nil {
+			continue
+		}
+		if sameProposal(asJSObj(parsed), payload) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func sameProposal(stored, given *jsObj) bool {
+	if stored == nil || given == nil {
+		return false
+	}
+	for _, k := range given.ordered() {
+		if k != "idempotency_key" && !jsCanonicalEqual(stored.vals[k], given.vals[k]) {
+			return false
+		}
+	}
+	for _, k := range stored.ordered() {
+		if _, ok := given.vals[k]; !ok && !slices.Contains(proposalServerKeys, k) {
+			return false
+		}
+	}
+	return true
 }

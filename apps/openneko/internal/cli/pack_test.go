@@ -159,9 +159,17 @@ func TestPackListText(t *testing.T) {
 	}
 }
 
+const magentoInspectBody = `{"manifest":{"metadata":{"version":"0.1.0"},"inputs":[{"key":"magento.base_url","type":"url"},{"key":"database.host","type":"string"},{"key":"database.name","type":"string"}]}}`
+
 func TestPackInstallUsesSecretRefsAndConciseOutput(t *testing.T) {
+	applies := 0
 	output, err := runPackCommand(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost || r.URL.Path != "/admin/packs/magento/install" {
+		w.Header().Set("Content-Type", "application/json")
+		if r.Method == http.MethodGet && r.URL.Path == "/admin/packs/magento/inspect" {
+			_, _ = io.WriteString(w, magentoInspectBody)
+			return
+		}
+		if r.Method != http.MethodPost || (r.URL.Path != "/admin/packs/magento/review" && r.URL.Path != "/admin/packs/magento/install") {
 			t.Fatalf("unexpected request %s %s", r.Method, r.URL.Path)
 		}
 		var body struct {
@@ -181,20 +189,24 @@ func TestPackInstallUsesSecretRefsAndConciseOutput(t *testing.T) {
 		if body.Inputs["database.host"] != "mariadb" {
 			t.Fatalf("database host not submitted: %#v", body.Inputs)
 		}
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = io.WriteString(w, `{"packId":"magento","version":"0.1.0","status":"installed","readiness":{"analytics":{"status":"ready","reason":null},"operator":{"status":"blocked","reason":"graphjin_version_unsupported"}},"installedAt":"2026-08-20T00:00:00Z","lastError":null}`)
+		if r.URL.Path == "/admin/packs/magento/review" {
+			_, _ = io.WriteString(w, `{"reviewHash":"exact-approval","plan":{"entries":[]}}`)
+			return
+		}
+		applies++
+		_, _ = io.WriteString(w, `{"packId":"magento","version":"0.1.0","status":"installed","readiness":{"analytics":{"status":"ready","reason":null},"operator":{"status":"blocked","reason":"graphjin_version_unsupported","optional":true}},"installedAt":"2026-08-20T00:00:00Z","lastError":null}`)
 	}), "install", "magento",
-		"--non-interactive",
-		"--base-url", "https://store.example.com",
-		"--database-host", "mariadb",
-		"--database-name", "magento",
-		"--analytics-username-ref", "ANALYTICS_USER",
-		"--analytics-password-ref", "ANALYTICS_PASSWORD",
+		"--yes",
+		"--input", "magento.base_url=https://store.example.com",
+		"--input", "database.host=mariadb",
+		"--input", "database.name=magento",
+		"--secret-ref", "database.analytics_username=ANALYTICS_USER",
+		"--secret-ref", "database.analytics_password=ANALYTICS_PASSWORD",
 	)
-	if err != nil {
-		t.Fatal(err)
+	if err != nil || applies != 1 {
+		t.Fatalf("install failed after %d applies: %v", applies, err)
 	}
-	for _, want := range []string{"installed magento@0.1.0", "analytics: ready", "write actions: optional — available after the required DeepORG update"} {
+	for _, want := range []string{"magento@0.1.0: installed", "analytics: ready", "write actions: optional — available after the required DeepORG update"} {
 		if !strings.Contains(output, want) {
 			t.Fatalf("missing %q in %q", want, output)
 		}
@@ -206,17 +218,23 @@ func TestPackInstallUsesSecretRefsAndConciseOutput(t *testing.T) {
 	}
 }
 
-func TestPackInstallNonInteractiveRequiresReferences(t *testing.T) {
-	output, err := runPackCommand(t, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
-		t.Fatal("request should not be sent")
+func TestPackInstallNonInteractiveRequiresApproval(t *testing.T) {
+	output, err := runPackCommand(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/admin/packs/magento/inspect":
+			_, _ = io.WriteString(w, magentoInspectBody)
+		case r.Method == http.MethodPost && r.URL.Path == "/admin/packs/magento/review":
+			_, _ = io.WriteString(w, `{"reviewHash":"exact-approval","plan":{"entries":[]}}`)
+		default:
+			t.Fatalf("request should not be sent: %s %s", r.Method, r.URL.Path)
+		}
 	}), "install", "magento",
-		"--non-interactive",
-		"--base-url", "https://store.example.com",
-		"--database-host", "mariadb",
-		"--database-name", "magento",
+		"--input", "magento.base_url=https://store.example.com",
+		"--input", "database.host=mariadb",
+		"--input", "database.name=magento",
 	)
-	if err == nil || !strings.Contains(err.Error(), "analytics credentials are required") {
-		t.Fatalf("expected credential-reference error, output=%q err=%v", output, err)
+	if err == nil || !strings.Contains(err.Error(), "pack was not applied") {
+		t.Fatalf("expected an unapplied review, output=%q err=%v", output, err)
 	}
 }
 
@@ -277,8 +295,17 @@ func TestPackManageShowsOnePageOverviewAndCommonTasks(t *testing.T) {
 }
 
 func TestPackConfigureUsesStoredReferences(t *testing.T) {
+	applies := 0
 	_, err := runPackCommand(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost || r.URL.Path != "/admin/packs/magento/configure" {
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/admin/packs/magento/status":
+			_, _ = io.WriteString(w, `{"packId":"magento","version":"0.1.0","status":"installed","readiness":{}}`)
+			return
+		case r.Method == http.MethodGet && r.URL.Path == "/admin/packs/magento/inspect":
+			_, _ = io.WriteString(w, magentoInspectBody)
+			return
+		case r.Method != http.MethodPost || (r.URL.Path != "/admin/packs/magento/review" && r.URL.Path != "/admin/packs/magento/configure"):
 			t.Fatalf("unexpected request %s %s", r.Method, r.URL.Path)
 		}
 		var body struct {
@@ -290,11 +317,15 @@ func TestPackConfigureUsesStoredReferences(t *testing.T) {
 		if body.SecretRefs["magento.integration_token"] != "MAGENTO_TOKEN" {
 			t.Fatalf("integration token reference missing: %#v", body.SecretRefs)
 		}
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = io.WriteString(w, `{"packId":"magento","version":"0.1.0","status":"installed","readiness":{"analytics":{"status":"ready","reason":null},"operator":{"status":"blocked","reason":"graphjin_version_unsupported"}}}`)
-	}), "configure", "magento", "--integration-token-ref", "MAGENTO_TOKEN")
-	if err != nil {
-		t.Fatal(err)
+		if r.URL.Path == "/admin/packs/magento/review" {
+			_, _ = io.WriteString(w, `{"reviewHash":"exact-approval","plan":{"entries":[]}}`)
+			return
+		}
+		applies++
+		_, _ = io.WriteString(w, `{"packId":"magento","version":"0.1.0","status":"installed","readiness":{"analytics":{"status":"ready","reason":null},"operator":{"status":"blocked","reason":"graphjin_version_unsupported","optional":true}}}`)
+	}), "configure", "magento", "--yes", "--secret-ref", "magento.integration_token=MAGENTO_TOKEN")
+	if err != nil || applies != 1 {
+		t.Fatalf("configure failed after %d applies: %v", applies, err)
 	}
 }
 
@@ -379,5 +410,50 @@ func TestPackCommandsNeedNoWorker(t *testing.T) {
 	}), "inspect", "magento")
 	if err != nil || !strings.Contains(output, "Magento (magento)") {
 		t.Fatalf("%s: %v", output, err)
+	}
+}
+
+func TestPackStatusUsesDeclaredReadinessHints(t *testing.T) {
+	var response packStatusResponse
+	if err := json.Unmarshal([]byte(`{"packId":"shop","version":"1.0.0","status":"installed",
+		"readiness":{"operator":{"status":"blocked","reason":"token_missing","optional":true},"catalog":{"status":"blocked","reason":"graphjin_version_unsupported"}},
+		"readinessHints":{"token_missing":"add a store token to enable them"}}`), &response); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	writePackStatus(&out, response)
+	for _, want := range []string{
+		"write actions: optional — add a store token to enable them",
+		"catalog: blocked — available after the required DeepORG update",
+	} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("missing %q in %s", want, out.String())
+		}
+	}
+}
+
+func TestPackDoctorNamesTheAreaOfAnOptionalCheck(t *testing.T) {
+	output, err := runPackCommand(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"packId":"magento","status":"ready","checks":[{"id":"changes-catalog","status":"ready","detail":"ok"},{"id":"changes-customers","status":"optional","detail":"An administrator turned this area off."}]}`)
+	}), "doctor", "magento")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(output, "write actions for customers: optional") || !strings.Contains(output, "changes-catalog: ready") {
+		t.Fatalf("output %q", output)
+	}
+}
+
+func TestPackStatusSaysReadyOnce(t *testing.T) {
+	output, err := runPackCommand(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"packId":"magento","version":"0.4.0","status":"installed","readiness":{"orders":{"status":"ready","reason":"ready"},"customers":{"status":"blocked","reason":"domain_disabled"}},"lastError":null}`)
+	}), "status", "magento")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(output, "  orders: ready\n") || !strings.Contains(output, "customers: blocked — domain disabled") {
+		t.Fatalf("output %q", output)
 	}
 }

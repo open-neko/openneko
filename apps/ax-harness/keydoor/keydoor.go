@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 )
 
 const (
@@ -62,10 +63,7 @@ func SetSocket(path string) {
 		setDialer(nil, false)
 		return
 	}
-	setDialer(func(ctx context.Context) (net.Conn, error) {
-		var d net.Dialer
-		return d.DialContext(ctx, "unix", path)
-	}, false)
+	setDialer(func(ctx context.Context) (net.Conn, error) { return dialSocket(ctx, path) }, false)
 	mu.Lock()
 	if !doorOnly {
 		socket = path
@@ -118,8 +116,28 @@ func Dial(ctx context.Context) (net.Conn, error) {
 	if path == "" {
 		return nil, ErrNoDoor
 	}
+	return dialSocket(ctx, path)
+}
+
+// dialSocket dials the door's socket again after a short wait while the
+// socket's queue is full, with waits from 5 ms that double up to 320 ms.
+func dialSocket(ctx context.Context, path string) (net.Conn, error) {
 	var d net.Dialer
-	return d.DialContext(ctx, "unix", path)
+	wait := 5 * time.Millisecond
+	for {
+		conn, err := d.DialContext(ctx, "unix", path)
+		if err == nil || !busySocket(err) || wait > 320*time.Millisecond {
+			return conn, err
+		}
+		timer := time.NewTimer(wait)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return nil, err
+		case <-timer.C:
+		}
+		wait *= 2
+	}
 }
 
 var ErrNoDoor = errors.New("the key door is not set up: OPENNEKO_KEY_DOOR_SOCKET or the serve socket is missing")

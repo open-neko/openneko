@@ -7,9 +7,54 @@ describe("Work failure presentation", () => {
       'HTTP 400: [{ "error": { "message": "Please pass a valid API key" } }]',
     );
 
-    expect(failure.summary).toContain("provider rejected its credentials");
+    expect(failure.summary).toBe(
+      "The AI model refused its key. Ask an administrator to check the model key in Settings.",
+    );
     expect(failure.technical).toBe(true);
     expect(failure.detail).toContain("HTTP 400");
+  });
+
+  it("names a reached spending limit and keeps the provider error in the details", () => {
+    const message =
+      "ax run failed: model_http_403: model error: status 403, type AxAIServiceStatusError, reason spending_limit";
+    const failure = presentWorkFailure(message);
+
+    expect(failure.summary).toBe(
+      "The AI model account has reached its spending limit. Ask an administrator to raise the limit with the model provider, then try again.",
+    );
+    expect(failure.detail).toBe(message);
+    expect(failure.technical).toBe(true);
+    expect(
+      presentWorkFailure(
+        "ax run failed: model_http_429: model error: status 429, code insufficient_quota, reason spending_limit",
+      ).summary,
+    ).toContain("spending limit");
+    expect(presentWorkFailure("ax run failed: model_http_402").summary).toContain(
+      "spending limit",
+    );
+  });
+
+  it("names a refused model key", () => {
+    for (const message of [
+      "ax run failed: model_http_401: model error: status 401, reason key_refused",
+      "ax run failed: model_http_403: model error: status 403, code permission_denied, reason key_refused",
+    ]) {
+      expect(presentWorkFailure(message).summary).toBe(
+        "The AI model refused its key. Ask an administrator to check the model key in Settings.",
+      );
+    }
+  });
+
+  it("names a busy or unavailable model", () => {
+    for (const message of [
+      "ax run failed: model_http_429: model error: status 429, reason busy",
+      "ax run failed: model_http_529: model error: status 529, type overloaded_error, reason busy",
+      "ax run failed: model_http_503: model error: status 503, reason busy",
+    ]) {
+      const failure = presentWorkFailure(message);
+      expect(failure.summary).toBe("The AI model is busy. Try again in a few minutes.");
+      expect(failure.detail).toBe(message);
+    }
   });
 
   it("explains a missing managed provider dependency without asking the operator to pip install", () => {

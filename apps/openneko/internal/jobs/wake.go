@@ -87,6 +87,18 @@ func (q *Queue) Wake(ctx context.Context, limit time.Duration, work bool) (WakeR
 	if !work {
 		return res, nil
 	}
+	return q.runQueues(ctx, nil, limit, res, false)
+}
+
+// Drain runs the queues on a client of its own until no job is ready or
+// limit passes. When ctx ends first, the client takes no new job and the
+// running jobs go on until they end or limit passes. When stop ends, the
+// running jobs are cancelled and go back to the queue.
+func (q *Queue) Drain(ctx, stop context.Context, limit time.Duration) (WakeResult, error) {
+	return q.runQueues(ctx, stop, limit, WakeResult{}, true)
+}
+
+func (q *Queue) runQueues(ctx, stop context.Context, limit time.Duration, res WakeResult, finish bool) (WakeResult, error) {
 	id := make([]byte, 6)
 	_, _ = rand.Read(id)
 	config := q.config()
@@ -100,17 +112,29 @@ func (q *Queue) Wake(ctx context.Context, limit time.Duration, work bool) (WakeR
 	if err := client.Start(context.WithoutCancel(ctx)); err != nil {
 		return res, err
 	}
+	var stopped <-chan struct{}
+	if stop != nil {
+		stopped = stop.Done()
+	}
 	tick := time.NewTicker(wakePoll)
 	defer tick.Stop()
 	var waitErr error
+	stopping, callerGone := false, false
 wait:
 	for {
 		select {
 		case <-runCtx.Done():
 			res.TimedOut = true
 			break wait
+		case <-stopped:
+			stopping = true
+			break wait
 		case <-ctx.Done():
-			waitErr = ctx.Err()
+			if finish {
+				callerGone = true
+			} else {
+				waitErr = ctx.Err()
+			}
 			break wait
 		case <-tick.C:
 		}
@@ -126,14 +150,31 @@ wait:
 			break wait
 		}
 	}
-	stop, cancelStop := context.WithTimeout(context.WithoutCancel(ctx), wakeStopGrace)
-	defer cancelStop()
-	if res.TimedOut {
-		_ = client.StopAndCancel(stop)
-	} else if err := client.Stop(stop); err != nil {
-		_ = client.StopAndCancel(stop)
+	grace, cancelGrace := context.WithTimeout(context.WithoutCancel(ctx), wakeStopGrace)
+	defer cancelGrace()
+	switch {
+	case res.TimedOut || stopping:
+		_ = client.StopAndCancel(grace)
+	case callerGone:
+		finishCtx, cancelFinish := context.WithCancel(runCtx)
+		defer cancelFinish()
+		if stop != nil {
+			defer context.AfterFunc(stop, cancelFinish)()
+		}
+		if err := client.Stop(finishCtx); err != nil {
+			res.TimedOut = runCtx.Err() != nil
+			cancelAll, done := context.WithTimeout(context.WithoutCancel(ctx), wakeStopGrace)
+			_ = client.StopAndCancel(cancelAll)
+			done()
+		}
+	default:
+		if err := client.Stop(grace); err != nil {
+			_ = client.StopAndCancel(grace)
+		}
 	}
-	if err := q.Pool.QueryRow(stop, `select count(*) from `+pgx.Identifier{q.schema()}.Sanitize()+`.river_job where $1 = any(attempted_by)`,
+	count, done := context.WithTimeout(context.WithoutCancel(ctx), wakeStopGrace)
+	defer done()
+	if err := q.Pool.QueryRow(count, `select count(*) from `+pgx.Identifier{q.schema()}.Sanitize()+`.river_job where $1 = any(attempted_by)`,
 		config.ID).Scan(&res.Ran); err != nil && waitErr == nil {
 		waitErr = err
 	}

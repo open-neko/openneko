@@ -16,7 +16,7 @@ Chat has no tool that reads or changes it. Tell the person where to go:
 - **History**: see who changed the config, when and why, and restore an
   earlier version.
 - **Packs** (Admin settings, Packs): connect a system that has a pack, such
-  as Magento or Shopify.
+  as an online store or a CRM.
 
 For any other change, an operator on the server runs
 `openneko graphjin get --out file`, edits the file, and runs

@@ -26,6 +26,7 @@
     "lint": "pnpm -r lint",
     "test": "pnpm -r test",
     "ui:check": "node scripts/check-web-design-system.mjs",
+    "core:check": "node scripts/check-core-product-words.mjs",
     "skills:check": "node --experimental-strip-types scripts/skill-doctor.ts",
     "eval:backend": "sh scripts/eval-openneko-backend.sh",
     "skills:install": "node --experimental-strip-types scripts/skill-doctor.ts --install",

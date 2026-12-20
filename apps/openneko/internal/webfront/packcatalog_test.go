@@ -3,6 +3,7 @@ package webfront
 import (
 	"archive/zip"
 	"bytes"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -10,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/open-neko/neko/apps/openneko/internal/packs"
+	"github.com/open-neko/neko/apps/openneko/internal/releasefeed"
 )
 
 func servicePackZip(t *testing.T, mutate func(name string, data []byte) []byte) string {
@@ -192,14 +194,17 @@ func TestPackInspect(t *testing.T) {
 	}
 	perms := got["permissions"].(map[string]any)
 	if got["source"] != "embedded" || got["manifestHash"] != b.ManifestHash || got["bundleHash"] != b.BundleHash || got["upload"] != nil ||
-		perms["network"] != "slack.com" || perms["database"] != "none" || got["manifest"].(map[string]any)["metadata"].(map[string]any)["id"] != "slack" {
+		perms["network"] != "slack.com" || perms["database"] != "No database" || got["manifest"].(map[string]any)["metadata"].(map[string]any)["id"] != "slack" {
 		t.Errorf("slack inspect %v", got)
 	}
 	if reqs := got["bindingRequirements"].([]any); len(reqs) != 0 {
 		t.Errorf("slack bindings %v", reqs)
 	}
 	w = call(f, "GET", "/api/v1/admin/packs/magento/inspect", "", admin)
-	if w.Code != 200 || decode(t, w)["permissions"].(map[string]any)["customerPii"] != "available to authenticated read-only queries" {
+	magento := decode(t, w)
+	fields, _ := magento["permissionFields"].(map[string]any)
+	if w.Code != 200 || magento["permissions"].(map[string]any)["customerPii"] != "Only in reports, for people who sign in." ||
+		!slices.Contains(fields["noMoney"].([]any), any("extension_attributes.stock_item")) {
 		t.Errorf("magento: %d %s", w.Code, w.Body.String())
 	}
 	w = call(f, "GET", "/api/v1/admin/packs/no-such-pack/inspect", "", admin)
@@ -246,16 +251,21 @@ func TestPackStatus(t *testing.T) {
 		('00000000-0000-0000-0000-000000000002', 'org', 'action', 'action.d', 'd', 'h', 'h', 'ready', 'not an operator reason')`)
 	w := call(f, "GET", "/api/v1/admin/packs/slack/status", "", admin)
 	want := `{"packId":"slack","version":"0.2.0","status":"installed","readiness":{"orders":{"status":"blocked","reason":"oauth_not_connected"},` +
-		`"operator":{"status":"blocked","reason":"plain"},"messaging":{"status":"ready","reason":null}},"installedAt":"2026-11-14T10:00:00.500Z",` +
-		`"lastError":null,"configuration":{"required":false,"inputs":{"a":1,"slack.channel":"#ops"},"dataSourceId":"ds-1","sourceBindings":{"db":"warehouse"}}}`
+		`"operator":{"status":"blocked","reason":"plain","optional":true},"messaging":{"status":"ready","reason":null}},"installedAt":"2026-11-14T10:00:00.500Z",` +
+		`"lastError":null,"configuration":{"required":false,"inputs":{"a":1,"slack.channel":"#ops"},"dataSourceId":"ds-1","sourceBindings":{"db":"warehouse"}},` +
+		`"sourceUnreachable":"OpenNeko cannot connect to the Slack data connection. Check the login in the pack settings."}`
 	if w.Code != 200 || w.Body.String() != want {
 		t.Errorf("status:\n got %d %s\nwant %s", w.Code, w.Body.String(), want)
 	}
 	seed(t, f.API.DB, `insert into pack_install (org_id, pack_id, version, status, manifest_hash, config)
 		values ('org', 'resend', '0.1.0', 'planning', 'h', '{"_definitionOnly":true,"_runtime":{"readiness":["email"]}}')`)
+	bundled, err := packBundle("org", "resend", "")
+	if err != nil || !releasefeed.NewerThan(bundled.Manifest.Metadata.Version, "0.1.0") {
+		t.Fatalf("the bundled resend pack must be newer than 0.1.0: %v", err)
+	}
 	w = call(f, "GET", "/api/v1/admin/packs/resend/status", "", admin)
 	want = `{"packId":"resend","version":"0.1.0","status":"planning","readiness":{"setup":{"status":"blocked","reason":"configuration_required"},` +
-		`"email":{"status":"blocked","reason":"pack_not_active"}},"installedAt":null,"lastError":null,"configuration":{"required":true,"inputs":{},"sourceBindings":{}}}`
+		`"email":{"status":"blocked","reason":"pack_not_active"}},"availableVersion":"` + bundled.Manifest.Metadata.Version + `","installedAt":null,"lastError":null,"configuration":{"required":true,"inputs":{},"sourceBindings":{}}}`
 	if w.Code != 200 || w.Body.String() != want {
 		t.Errorf("definition only:\n got %d %s\nwant %s", w.Code, w.Body.String(), want)
 	}
@@ -277,5 +287,40 @@ func TestBuiltinPacksRootFindsTheReleasePacks(t *testing.T) {
 	}
 	if got := builtinPacksRoot(exe, wd, false); got != packsDir {
 		t.Fatalf("release packs: got %s, want %s", got, packsDir)
+	}
+}
+
+func TestPackStatusReadsAnyDeclaredGate(t *testing.T) {
+	f, _, admin := packCatalogFront(t)
+	packsDir := t.TempDir()
+	root := filepath.Join(packsDir, "magento")
+	if err := os.CopyFS(root, os.DirFS(filepath.Join("..", "..", "..", "..", "packs", "magento"))); err != nil {
+		t.Fatal(err)
+	}
+	err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".yaml") {
+			return err
+		}
+		raw, _ := os.ReadFile(path)
+		text := strings.ReplaceAll(strings.ReplaceAll(string(raw), "capability: operator", "capability: writer"), "  - name: operator\n", "  - name: writer\n")
+		return os.WriteFile(path, []byte(text), 0o644)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := packs.LoadBundle(root); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("OPENNEKO_PACKS_DIR", packsDir)
+	seed(t, f.API.DB, `insert into pack_install (id, org_id, pack_id, version, status, manifest_hash, installed_at, config)
+		values ('00000000-0000-0000-0000-000000000003', 'org', 'magento', '0.4.0', 'installed', 'h', now(), '{}')`)
+	seed(t, f.API.DB, `insert into pack_artifact (pack_install_id, org_id, artifact_kind, artifact_key, target_ref, desired_hash, last_applied_hash, readiness, readiness_reason)
+		values ('00000000-0000-0000-0000-000000000003', 'org', 'action', 'action.a', 'a', 'h', 'h', 'blocked', 'writer:catalog:acl_missing'),
+		('00000000-0000-0000-0000-000000000003', 'org', 'source', 'source.b', 'b', 'h', 'h', 'blocked', 'writer:writer:acl_missing')`)
+	w := call(f, "GET", "/api/v1/admin/packs/magento/status", "", admin)
+	readiness, _ := decode(t, w)["readiness"].(map[string]any)
+	if fmt.Sprint(readiness["catalog"]) != "map[reason:acl_missing status:blocked]" ||
+		fmt.Sprint(readiness["writer"]) != "map[optional:true reason:acl_missing status:blocked]" {
+		t.Errorf("readiness: %v", readiness)
 	}
 }

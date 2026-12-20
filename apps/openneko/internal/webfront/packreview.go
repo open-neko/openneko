@@ -15,6 +15,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -575,9 +576,6 @@ func (a *API) packReview(ctx context.Context, orgID, packID string, actorUserID 
 	if packTruthy(request.vals["version"]) {
 		version = packString(request.vals["version"])
 	}
-	if operation == "configure" && version != "" && version != existing.Version {
-		return nil, errors.New("configure cannot change the installed pack version")
-	}
 	var bundle *packs.Bundle
 	if operation == "configure" {
 		bundle, err = installedPackBundle(orgID, packID, existing)
@@ -586,6 +584,9 @@ func (a *API) packReview(ctx context.Context, orgID, packID string, actorUserID 
 	}
 	if err != nil {
 		return nil, err
+	}
+	if operation == "configure" && !configureVersion(version, existing.Version, bundle) {
+		return nil, errors.New("configure cannot change the installed pack version")
 	}
 	supplied := &jsObj{vals: map[string]any{}}
 	var prior *jsObj
@@ -615,20 +616,23 @@ func (a *API) packReview(ctx context.Context, orgID, packID string, actorUserID 
 	if err != nil {
 		return nil, err
 	}
-	if packID != "magento" {
-		bindings := map[string]string{}
-		for k, v := range runtime.vals["bindings"].(*jsObj).vals {
-			bindings[k], _ = v.(string)
-		}
-		bound, err := packQueryTables(bundle, bindings)
-		if err != nil {
+	tableLimits := packHasTableLimits(bundle)
+	bindings := map[string]string{}
+	for k, v := range runtime.vals["bindings"].(*jsObj).vals {
+		bindings[k], _ = v.(string)
+	}
+	var bound []map[string]string
+	if !tableLimits {
+		if bound, err = packQueryTables(bundle, bindings); err != nil {
 			return nil, err
 		}
-		var prior *jsObj
-		if existing != nil {
-			prior, _ = existing.Config.vals["_runtime"].(*jsObj)
-		}
-		runtime.set("tables", mergePackTables(prior, bound))
+	}
+	var priorRuntime *jsObj
+	if existing != nil {
+		priorRuntime, _ = existing.Config.vals["_runtime"].(*jsObj)
+	}
+	runtime.set("tables", mergePackTables(priorRuntime, bound))
+	if !tableLimits {
 		plainInputs, _ := plainJSON(inputs).(map[string]any)
 		if err := declarativePackChecks(bundle, plainInputs, secretValues, bindings); err != nil {
 			return nil, err
@@ -642,7 +646,7 @@ func (a *API) packReview(ctx context.Context, orgID, packID string, actorUserID 
 			}
 		}
 	}
-	plan, err := a.packPlan(ctx, orgID, bundle)
+	plan, reached, err := a.packPlanReach(ctx, orgID, bundle)
 	if err != nil {
 		return nil, err
 	}
@@ -658,6 +662,16 @@ func (a *API) packReview(ctx context.Context, orgID, packID string, actorUserID 
 		return nil, err
 	}
 	out := jsObjOrEmpty(jsValueOf(inspection))
+	if conflict := a.packTableConflict(ctx, orgID, packID, bundle, runtime, priorRuntime); conflict != nil {
+		out.set("tableConflict", conflict.Error())
+		out.set("tableConflictDetail", conflict.detail())
+	}
+	if existing != nil && bundle.Manifest.Artifacts.GraphJin != nil && (!reached || !a.packSourceAnswers(ctx, orgID, runtime)) {
+		out.set("sourceUnreachable", packUnreachableText(bundle))
+	}
+	if drift := driftWords(plan.Entries); len(drift) > 0 {
+		out.set("drift", jsValueOf(drift))
+	}
 	keys := make([]any, 0, len(secretValues))
 	for _, s := range bundle.Manifest.Secrets {
 		if _, ok := secretValues[s.Key]; ok {
@@ -668,6 +682,57 @@ func (a *API) packReview(ctx context.Context, orgID, packID string, actorUserID 
 		out.set(kv[0].(string), kv[1])
 	}
 	return out, nil
+}
+
+// packTableConflict is the refusal that the apply gives when another data
+// source already reads a table of the pack, or nil. It is nil when DeepORG
+// cannot list its tables; the apply checks again.
+func (a *API) packTableConflict(ctx context.Context, orgID, packID string, bundle *packs.Bundle, runtime, priorRuntime *jsObj) *tableConflictError {
+	selection, _ := runtime.vals["source"].(*jsObj)
+	if bundle.Manifest.Artifacts.GraphJin == nil || selection == nil || jsStr(selection.vals["graphqlUrl"]) == "" {
+		return nil
+	}
+	var requested []any
+	if limits, err := packDatabaseSourceLimits(bundle); err == nil {
+		for _, name := range limits.tables {
+			requested = append(requested, jsObjOf("name", name, "source", limits.source))
+		}
+	}
+	tables, _ := runtime.vals["tables"].([]any)
+	for _, t := range tables {
+		table := jsObjOrEmpty(t)
+		requested = append(requested, jsObjOf("name", table.vals["name"], "source", table.vals["source"]))
+	}
+	if len(requested) == 0 {
+		return nil
+	}
+	owned := map[string]bool{}
+	if priorRuntime != nil {
+		old, _ := priorRuntime.vals["tables"].([]any)
+		for _, t := range old {
+			owned[jsValueString(jsObjOrEmpty(t).vals["name"])] = true
+		}
+	}
+	ownedSources := map[string]bool{}
+	rows, err := a.DB.Query(ctx, `select a.target_ref from pack_artifact a join pack_install i on i.id = a.pack_install_id
+		where i.org_id = $1 and i.pack_id = $2 and a.artifact_kind = 'source'`, orgID, packID)
+	if err != nil {
+		return nil
+	}
+	refs, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil
+	}
+	for _, ref := range refs {
+		ownedSources[ref] = true
+	}
+	discovered, err := a.packDiscoveredTables(ctx, graphjinGraphQLEndpoint(jsStr(selection.vals["graphqlUrl"])), orgID)
+	if err != nil {
+		return nil
+	}
+	var conflict *tableConflictError
+	errors.As(assertPackShadowsNoTable(requested, discovered, owned, ownedSources), &conflict)
+	return conflict
 }
 
 func (a *API) servePackReview(w http.ResponseWriter, r *http.Request, act actor, packID string, body *jsObj) {
@@ -685,4 +750,133 @@ func (a *API) servePackReview(w http.ResponseWriter, r *http.Request, act actor,
 		return
 	}
 	sendJSON(w, http.StatusOK, out)
+}
+
+// configureVersion reports whether a configure keeps the installed version.
+// A built-in pack ships one bundle, so the version of that bundle also keeps
+// it: the page reads the version from the bundle that configure applies.
+func configureVersion(requested, installed string, bundle *packs.Bundle) bool {
+	return requested == "" || requested == installed || bundle.Upload == nil && requested == bundle.Manifest.Metadata.Version
+}
+
+// packSourceAnswers reports whether the DeepORG of the pack's data connection
+// answers.
+func (a *API) packSourceAnswers(ctx context.Context, orgID string, runtime *jsObj) bool {
+	selection, _ := runtime.vals["source"].(*jsObj)
+	url := jsStr(jsGet(selection, "graphqlUrl"))
+	return url == "" || a.graphjinAnswers(ctx, orgID, url) && a.graphjinListsTables(ctx, orgID, url)
+}
+
+func packUnreachableText(bundle *packs.Bundle) string {
+	return "OpenNeko cannot connect to the " + packSourceLabel(bundle) + ". Check the login in the pack settings."
+}
+
+// graphjinListsTables reports whether DeepORG lists its tables. When the
+// login of a database source fails, DeepORG still answers with its
+// configuration but lists no tables.
+func (a *API) graphjinListsTables(ctx context.Context, orgID, url string) bool {
+	token, err := a.graphjinAdminToken(orgID, 60*time.Second)
+	if err != nil {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	_, ok := catalogPage(ctx, graphjinGraphQLEndpoint(url), token, `query PackSourceTables { gj_catalog(where: { kind: { eq: "table" } }, limit: 1) { id database_name table_name } }`)
+	return ok
+}
+
+// packUnreachable is the plain reason when the data connection of an
+// installed pack does not answer, or "".
+func (a *API) packUnreachable(ctx context.Context, orgID, packID string) string {
+	bundle, err := packBundle(orgID, packID, "")
+	if err != nil || bundle.Manifest.Artifacts.GraphJin == nil {
+		return ""
+	}
+	var raw []byte
+	err = a.DB.QueryRow(ctx, `select coalesce(config->'_runtime', '{}'::jsonb)::text from pack_install
+		where org_id = $1 and pack_id = $2 and status = 'installed' order by created_at desc limit 1`, orgID, packID).Scan(&raw)
+	if err != nil {
+		return ""
+	}
+	runtime, _ := jsParse(raw)
+	o, ok := runtime.(*jsObj)
+	if !ok {
+		return ""
+	}
+	key := orgID + "\x00" + packID
+	if text, ok := a.packChecks.get(key); ok {
+		return text
+	}
+	checkCtx, cancel := context.WithTimeout(ctx, packCheckLimit)
+	defer cancel()
+	text := packUnreachableText(bundle)
+	if a.packSourceAnswers(checkCtx, orgID, o) {
+		text = ""
+	}
+	a.packChecks.put(key, text)
+	return text
+}
+
+const (
+	packCheckLimit = 3 * time.Second
+	packCheckKeep  = 5 * time.Second
+)
+
+type packReach struct {
+	text string
+	at   time.Time
+}
+
+type packCheckCache struct {
+	mu     sync.Mutex
+	checks map[string]packReach
+}
+
+func (c *packCheckCache) get(key string) (string, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	check, ok := c.checks[key]
+	if !ok || time.Since(check.at) > packCheckKeep {
+		return "", false
+	}
+	return check.text, true
+}
+
+func (c *packCheckCache) put(key, text string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.checks == nil {
+		c.checks = map[string]packReach{}
+	}
+	for k, check := range c.checks {
+		if time.Since(check.at) > packCheckKeep {
+			delete(c.checks, k)
+		}
+	}
+	c.checks[key] = packReach{text: text, at: time.Now()}
+}
+
+func (a *API) graphjinAnswers(ctx context.Context, orgID, url string) bool {
+	_, messages, err := a.packGraphjinQuery(ctx, graphjinGraphQLEndpoint(url), orgID, `query PackSourceAnswers { gj_config(id: "current") { serv } }`, nil, 10*time.Second)
+	return err == nil && len(messages) == 0
+}
+
+// packSourceLabel names the database of a pack in its own words: the label of
+// the input that gives the engine of its database source, such as "store
+// database".
+func packSourceLabel(bundle *packs.Bundle) string {
+	for _, art := range bundle.Artifacts {
+		v := art.Record()
+		if art.Kind != packs.KindSource || v["kind"] != "database" {
+			continue
+		}
+		key := strings.TrimSpace(strings.TrimSuffix(strings.TrimPrefix(packString(v["type"]), "{{"), "}}"))
+		for _, in := range bundle.Manifest.Inputs {
+			if in.Key == key && in.Label != nil && strings.TrimSpace(*in.Label) != "" {
+				label := strings.TrimSpace(*in.Label)
+				return strings.ToLower(label[:1]) + label[1:]
+			}
+		}
+	}
+	return bundle.Manifest.Metadata.Name + " data connection"
 }

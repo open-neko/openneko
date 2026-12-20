@@ -2,6 +2,7 @@ package webfront
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -97,8 +98,10 @@ func TestPackDoctorNodeFixture(t *testing.T) {
 		}
 	}
 
+	magento := magentoTestBundle(t)
+	gate := magento.Probes.GateFor("magento_operator")
 	for _, c := range fx.Databases {
-		typ, err := supportedMagentoDatabase(c.Version)
+		typ, err := supportedDatabase(c.Version, magento.Manifest.Compatibility.Databases)
 		if c.Error != nil {
 			if err == nil || err.Error() != *c.Error {
 				t.Errorf("database %q: got %q %v, want %s", c.Version, typ, err, *c.Error)
@@ -126,11 +129,13 @@ func TestPackDoctorNodeFixture(t *testing.T) {
 			}
 			return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader("")), Header: http.Header{}, Request: r}, nil
 		}), CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-		in := magentoPreflightInput{baseURL: "https://shop.test/", storeCode: "de store", customersEnabled: c.CustomersEnabled}
-		if c.Token != nil {
-			in.integrationToken = *c.Token
+		run := magentoProbeRun(t, magento, map[string]any{"magento.base_url": "https://shop.test/", "magento.store_code": "de store",
+			"magento.customers_enabled": c.CustomersEnabled}, c.Token, client)
+		result, err := run.gate(context.Background(), *gate)
+		if err != nil {
+			t.Fatal(err)
 		}
-		overall, domains := magentoOperatorReadiness(context.Background(), in, client)
+		overall, domains := result.overall, result.parts
 		if overall != c.Result.Overall || !reflect.DeepEqual(domains, c.Result.Domains) {
 			t.Errorf("readiness %d: got %s %v, want %s %v", i, overall, domains, c.Result.Overall, c.Result.Domains)
 		}
@@ -144,7 +149,7 @@ func TestPackDoctorNodeFixture(t *testing.T) {
 		if c.Reason != nil {
 			reason = *c.Reason
 		}
-		if got := operatorReadinessDetail(reason); got != c.Detail {
+		if got := gate.Detail(reason); got != c.Detail {
 			t.Errorf("detail %q: got %q", reason, got)
 		}
 	}
@@ -160,14 +165,15 @@ func TestMagentoGrantsAndPrefix(t *testing.T) {
 		"GRANT `role_a`@`%` TO `ro`@`%`":                                "",
 		"GRANT SELECT, LOCK TABLES, PROCESS ON *.* TO `ro`@`localhost`": "analytics account is not read-only (unexpected grants: LOCK TABLES, PROCESS)",
 	} {
-		err := checkMagentoGrants([]string{grant})
+		err := checkReadOnlyGrants([]string{grant})
 		if got := fmt.Sprint(err); want == "" && err != nil || want != "" && got != want {
 			t.Errorf("%s: got %v, want %q", grant, err, want)
 		}
 	}
+	prefixProbe := magentoProbe(t, magentoTestBundle(t), "magento-table-prefix")
 	full := func(prefix string) []string {
 		var out []string
-		for _, table := range magentoRequiredTables {
+		for _, table := range prefixProbe.Tables {
 			out = append(out, prefix+table)
 		}
 		return out
@@ -186,7 +192,7 @@ func TestMagentoGrantsAndPrefix(t *testing.T) {
 		{full("m2_")[1:], "", "", "Magento analytics tables are missing or the table prefix is incorrect"},
 		{full("m2_"), "m2-", "", "magento.table_prefix may contain letters, numbers, and underscores only"},
 	} {
-		got, err := detectMagentoTablePrefix(c.tables, c.configured)
+		got, err := detectTablePrefix(c.tables, c.configured, prefixProbe)
 		if got != c.want || fmt.Sprint(err) != cmpOr(c.err, "<nil>") {
 			t.Errorf("prefix %q of %d tables: got %q %v, want %q %s", c.configured, len(c.tables), got, err, c.want, c.err)
 		}
@@ -207,6 +213,15 @@ func TestReadMagentoVersion(t *testing.T) {
 	}}}
 	_, port, _ := net.SplitHostPort(srv.Listener.Addr().String())
 	base := "http://shop.test:" + port + "/"
+	bundle := magentoTestBundle(t)
+	versionProbe := magentoProbe(t, bundle, "magento-version")
+	readMagentoVersion := func(ctx context.Context, base string, client *http.Client) (string, error) {
+		run := magentoProbeRun(t, bundle, map[string]any{"magento.base_url": base}, nil, client)
+		if err := run.probe(ctx, versionProbe); err != nil {
+			return "", err
+		}
+		return run.result.outputs["magentoVersion"].(string), nil
+	}
 
 	for body, want := range map[string]string{"Magento/2.4 (Community)": "2.4.x", "Magento/2.4.7-p3 (Community)": "2.4.7-p3", "Magento/2.3 (Community)": ""} {
 		reply["shop.test"] = func(w http.ResponseWriter, r *http.Request) { _, _ = io.WriteString(w, body) }
@@ -329,7 +344,7 @@ func TestPackDoctorRoute(t *testing.T) {
 	if code != 200 || got.Status != "blocked" || len(got.Checks) != 3 ||
 		got.Checks[0].ID != "analytics" || got.Checks[0].Status != "blocked" || !strings.Contains(got.Checks[0].Detail, "connection refused") ||
 		got.Checks[1] != struct{ ID, Status, Detail string }{"graphjin", "blocked", "customer DeepORG endpoint or stored configuration is unavailable"} ||
-		got.Checks[2] != struct{ ID, Status, Detail string }{"changes", "optional", operatorReadinessDetail("")} {
+		got.Checks[2] != struct{ ID, Status, Detail string }{"changes", "optional", magentoTestBundle(t).Probes.GateFor("magento_operator").Detail("")} {
 		t.Errorf("magento without a database: %d %s", code, body)
 	}
 	if calls := wk.take(); len(calls) != 0 {
@@ -340,33 +355,77 @@ func TestPackDoctorRoute(t *testing.T) {
 	}
 }
 
-func TestMagentoPreflightDatabase(t *testing.T) {
-	in, exec := magentoTestStore(t)
-	name := in.database
-	shop := magentoTestShop(nil)
+func magentoProbeRun(t *testing.T, bundle *packs.Bundle, inputs map[string]any, token *string, client *http.Client) *packProbeRun {
+	t.Helper()
+	secretValues := map[string]string{}
+	if token != nil {
+		secretValues["magento.integration_token"] = *token
+	}
+	return &packProbeRun{bundle: bundle, inputs: jsValueOf(inputs).(*jsObj), secrets: packTemplateSecrets(bundle, secretValues), client: client,
+		conns: map[string]*sql.Conn{}, result: &packProbeResult{outputs: map[string]any{}, tables: map[string][]string{},
+			gates: map[string]*packGateResult{}, soft: map[string]string{}}}
+}
 
-	got, err := runMagentoPreflight(context.Background(), in, shop)
+func TestMagentoPreflightDatabase(t *testing.T) {
+	db, exec := magentoTestStore(t)
+	name := db.database
+	shop := magentoTestShop(nil)
+	bundle := magentoTestBundle(t)
+	preflight := func(storeCode, token string) (*packProbeResult, *jsObj, error) {
+		supplied := jsValueOf(map[string]any{"database.host": db.host, "database.port": db.port, "database.name": db.database,
+			"magento.base_url": db.baseURL, "magento.store_code": storeCode}).(*jsObj)
+		inputs, err := resolvePackInputs(bundle, supplied)
+		if err != nil {
+			t.Fatal(err)
+		}
+		secretValues := map[string]string{"database.analytics_username": db.username, "database.analytics_password": db.password}
+		if token != "" {
+			secretValues["magento.integration_token"] = token
+		}
+		got, err := runPackProbes(context.Background(), bundle, inputs, secretValues, shop)
+		return got, inputs, err
+	}
+	storeIDs := func(got *packProbeResult) string { return fmt.Sprint(got.outputs["storeIds"]) }
+
+	got, inputs, err := preflight("all", "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.tablePrefix != "m2_" || !slices.Equal(got.storeIDs, []int64{1, 2}) || got.magentoVersion != "2.4.7" ||
-		got.operatorReadiness != "integration_token_missing" || got.bulkConsumerReadiness != "bulk_consumers_not_running" ||
-		got.databaseType != "mysql" && got.databaseType != "mariadb" {
-		t.Errorf("preflight: %+v", got)
+	if inputs.vals["magento.table_prefix"] != "m2_" || storeIDs(got) != "[1 2]" || got.outputs["magentoVersion"] != "2.4.7" ||
+		got.gates["operator"].overall != "integration_token_missing" || got.soft["magento-bulk-consumers"] != "bulk_consumers_not_running" ||
+		inputs.vals["database.type"] != "mysql" && inputs.vals["database.type"] != "mariadb" {
+		t.Errorf("preflight: %+v %v", got, inputs.vals)
 	}
 	exec(fmt.Sprintf("INSERT INTO %s.m2_cron_schedule VALUES ('consumers_runner', 'success', UTC_TIMESTAMP() - INTERVAL 5 MINUTE)", name))
-	in.storeCode, in.integrationToken = "de", "t"
-	if got, err = runMagentoPreflight(context.Background(), in, shop); err != nil || !slices.Equal(got.storeIDs, []int64{2}) ||
-		got.bulkConsumerReadiness != "ready" || got.operatorReadiness != "ready" {
+	if got, _, err = preflight("de", "t"); err != nil || storeIDs(got) != "[2]" ||
+		got.soft["magento-bulk-consumers"] != "ready" || got.gates["operator"].overall != "ready" {
 		t.Errorf("store de: %+v %v", got, err)
 	}
-	in.storeCode = "old"
-	if _, err := runMagentoPreflight(context.Background(), in, shop); err == nil || err.Error() != `Magento store code "old" is missing or inactive` {
+	if _, _, err := preflight("old", ""); err == nil || err.Error() != `Magento store code "old" is missing or inactive` {
 		t.Errorf("inactive store: %v", err)
 	}
+	exec(fmt.Sprintf("INSERT INTO %[1]s.m2_core_config_data SELECT 'default', 0, 'general/locale/timezone', 'UTC' FROM %[1]s.m2_store a, %[1]s.m2_store b, %[1]s.m2_store c, %[1]s.m2_store d, %[1]s.m2_store e", name))
+	if _, _, err := preflight("all", ""); err == nil || err.Error() != "the check returned more than 1000 rows" {
+		t.Errorf("too many rows: %v", err)
+	}
+	exec(fmt.Sprintf("DELETE FROM %s.m2_core_config_data", name))
 	exec(fmt.Sprintf("GRANT INSERT ON %[1]s.* TO '%[1]s'@'%%'", name))
-	in.storeCode = "all"
-	if _, err := runMagentoPreflight(context.Background(), in, shop); err == nil || err.Error() != "analytics account is not read-only (unexpected grants: INSERT)" {
+	if _, _, err := preflight("all", ""); err == nil || err.Error() != "analytics account is not read-only (unexpected grants: INSERT)" {
 		t.Errorf("write grant: %v", err)
+	}
+}
+
+func TestPackGraphjinCheckReadsTheConfigList(t *testing.T) {
+	f, _, _ := packCatalogFront(t)
+	if err := os.WriteFile(filepath.Join(f.API.SecretsDir, "secret-key"), []byte("doctor-test-key\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	gj := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, `{"data":{"gj_config":[{"catalog_revision":"rev-1"}]}}`)
+	}))
+	t.Cleanup(gj.Close)
+	revision, err := f.API.packGraphjinCheck(context.Background(), gj.URL+"/api/v1/graphql", "org", nil)
+	if err != nil || revision != "rev-1" {
+		t.Fatalf("revision %q, %v", revision, err)
 	}
 }

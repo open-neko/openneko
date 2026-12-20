@@ -4,6 +4,7 @@ import (
 	"crypto/subtle"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"log"
 	"net/http"
 	"strings"
@@ -143,7 +144,11 @@ func (a *API) integrationDisconnect(w http.ResponseWriter, r *http.Request) {
 	if _, ok := a.connectOperator(w, r, a.connectProvider(name), name, false); !ok {
 		return
 	}
-	removed, err := a.disconnectConnector(name)
+	removed, err := a.disconnectConnector(r.Context(), name)
+	if errors.Is(err, errLockBusy) {
+		sendError(w, http.StatusConflict, err.Error())
+		return
+	}
 	if err != nil {
 		log.Printf("connect disconnect: %v", err)
 	}

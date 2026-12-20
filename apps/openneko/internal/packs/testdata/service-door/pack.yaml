@@ -1,0 +1,27 @@
+apiVersion: openneko.app/v1
+kind: SolutionPack
+metadata:
+  id: service-door
+  name: Call desk
+  version: 0.1.0
+  publisher: fixture
+  category: operations
+inputs:
+  - key: calls.timezone
+    type: timezone
+    default: UTC
+secrets: []
+service:
+  label: Call desk
+  access:
+    - runWorkflows
+    - postMessages
+    - actForPeople
+    - sendEvents
+  events:
+    - call.ended
+artifacts:
+  workflows: workflows
+  skills: []
+health:
+  readiness: {}

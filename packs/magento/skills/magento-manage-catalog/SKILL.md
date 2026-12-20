@@ -21,9 +21,22 @@ attribute code. A complete single-product payload looks like:
 `{"operation":"product_update","scope":{"store":"default"},"rows":[{"entity_ref":"24-MB01","path":{"sku":"24-MB01"},"body":{"product":{"sku":"24-MB01","custom_attributes":[{"attribute_code":"care_instructions","value":"Updated care text"}]}}}],"idempotency_key":"update-24-MB01-care-20260924"}`.
 Read the current text first and preserve every part the operator did not ask
 to change. Once the store code, SKU, and before value are known, call
-`magento.manage_catalog` to create the governed request; the approval card is
-where the operator reviews it. Do not inspect OpenNeko program files to infer
-the payload shape.
+`magento.manage_catalog` to create the governed request. After a proposal,
+name the change in business words, say that it waits for the person's
+decision on the card, and end the turn. Do not inspect OpenNeko program files
+to infer the payload shape.
+
+To set or remove a special price, use `product_update` with the
+`special_price` entry in `custom_attributes`. To remove it, send the entry
+with an empty value; the store then sells at the price again.
+
+Send each proposal once. When a call answers with an error, read the error,
+correct the payload it names, and send that one proposal again.
+
+Talk to the person in business words. Name a product by its SKU and name, and
+each item by its label, such as special price or special price start date.
+When a limit refuses a change, give the refusal sentence and the refused change
+as the answer writes them, then offer the next step that the sentence names.
 
 Show the before image, requested diff, approval requirement, limits, row count,
 and whether the operation is reversible. Unknown attributes and price, tax,
@@ -37,8 +50,8 @@ statuses and then read every product back. If any row drifts after preview,
 submit nothing. If reconciliation is ambiguous, report `reconcile_required`
 and never retry automatically.
 
-Undo is a new `magento.undo_changeset` request. Generate it only for an applied,
-reversible change-set and only after the current value still matches the
-recorded reconciled image.
+To undo an earlier change, call `magento.undo_changeset` with the product SKU
+in `entity_ref`. OpenNeko finds the latest applied change of that product,
+checks that its value did not change since, and prepares the undo for approval.
 
 Boundary: Never bypass `magento.manage_catalog` or `magento.undo_changeset` with SQL, raw GraphQL, raw REST, `curl`, or a terminal, and never describe a preview or bulk submission as an applied change.

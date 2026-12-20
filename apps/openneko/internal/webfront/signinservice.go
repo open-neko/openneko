@@ -9,13 +9,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"log"
 	"math"
 	"net/http"
 	"net/url"
 	"os"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -150,48 +150,75 @@ func (a *API) now() time.Time {
 	return time.Now()
 }
 
-func storedPublicURL(ctx context.Context, db *pgxpool.Pool) string {
+// storedPublicURL returns the public URL that an admin saved, or "" when
+// none is saved.
+func storedPublicURL(ctx context.Context, db *pgxpool.Pool) (string, error) {
+	saved, err := savedPublicURL(ctx, db)
+	if err != nil || saved == "" {
+		return "", err
+	}
+	if normalized, ok := normalizePublicURL(saved); ok {
+		return normalized, nil
+	}
+	return "", nil
+}
+
+func savedPublicURL(ctx context.Context, db *pgxpool.Pool) (string, error) {
 	if db == nil {
-		return ""
+		return "", nil
 	}
 	var saved *string
 	err := db.QueryRow(ctx, `
 		select config->>'url' from llm_provider_config
 		where org_id = (select id from organization order by created_at, id limit 1)
 		  and scope = $1`, publicURLScope).Scan(&saved)
-	if err != nil || saved == nil {
-		return ""
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && saved == nil) {
+		return "", nil
 	}
-	if normalized, ok := normalizePublicURL(*saved); ok {
-		return normalized
+	if err != nil {
+		return "", err
 	}
-	return ""
+	return *saved, nil
 }
 
-func (g *Gate) publicURL(ctx context.Context) string {
+func (g *Gate) publicURL(ctx context.Context) (string, error) {
 	if g == nil {
-		return ""
+		return "", nil
 	}
-	if saved := storedPublicURL(ctx, g.DB); saved != "" {
-		return saved
+	saved, err := storedPublicURL(ctx, g.DB)
+	if err != nil || saved != "" {
+		return saved, err
 	}
 	configured := g.PublicURL
 	if configured == "" {
 		configured = os.Getenv("OPENNEKO_PUBLIC_URL")
 	}
 	if normalized, ok := normalizePublicURL(configured); ok {
-		return normalized
+		return normalized, nil
 	}
-	return ""
+	return "", nil
 }
 
-func (g *Gate) fetchStatus(ctx context.Context) (AuthStatus, error) {
+func (g *Gate) fetchProvider(ctx context.Context) (AuthStatus, error) {
 	store, err := secrets.Read(g.SecretsDir)
 	if err != nil {
 		return AuthStatus{}, err
 	}
+	return g.providerStatus(ctx, store)
+}
+
+func (g *Gate) providerStatus(ctx context.Context, store secrets.Store) (AuthStatus, error) {
 	id := store[signInSectionName]["PROVIDER"]
 	spec, ok := signInProviders[id]
+	if !ok && len(store) == 0 {
+		saved, err := g.settingsWereSaved(ctx)
+		if err != nil {
+			return AuthStatus{}, err
+		}
+		if saved {
+			return AuthStatus{}, errSettingsLost
+		}
+	}
 	if !ok {
 		return AuthStatus{}, nil
 	}
@@ -206,7 +233,11 @@ func (g *Gate) fetchStatus(ctx context.Context) (AuthStatus, error) {
 		}
 	}
 	if id == magicLinkPlugin {
-		if g.publicURL(ctx) != "" {
+		public, err := g.publicURL(ctx)
+		if err != nil {
+			return AuthStatus{}, err
+		}
+		if public != "" {
 			configuredEnv = append(configuredEnv, "OPENNEKO_PUBLIC_URL")
 		} else {
 			missingEnv = append(missingEnv, "OPENNEKO_PUBLIC_URL")
@@ -253,6 +284,49 @@ func (g *Gate) fetchStatus(ctx context.Context) (AuthStatus, error) {
 	return AuthStatus{Pending: raw}, nil
 }
 
+// SignInWorks returns the check that the gate uses for filled sign-in
+// settings: a known provider, its required settings and, for email-link
+// sign-in, a public URL.
+func SignInWorks(ctx context.Context, db *pgxpool.Pool) (func(secrets.Store) bool, error) {
+	public, err := (&Gate{DB: db}).publicURL(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return func(store secrets.Store) bool { return signInSettingsReady(store, public) }, nil
+}
+
+func signInSettingsReady(store secrets.Store, public string) bool {
+	id := store[signInSectionName]["PROVIDER"]
+	spec, ok := signInProviders[id]
+	if !ok {
+		return false
+	}
+	values := store[signInProviderSection(id)]
+	for _, s := range spec.Settings {
+		if s.Required && values[s.Key] == "" {
+			return false
+		}
+	}
+	return id != magicLinkPlugin || public != ""
+}
+
+var errSettingsLost = errors.New("the saved settings are empty, but this install had sign-in settings before")
+
+func (g *Gate) settingsWereSaved(ctx context.Context) (bool, error) {
+	if g.readMarker().provider != nil {
+		return true, nil
+	}
+	if g.DB == nil {
+		return false, nil
+	}
+	var saved bool
+	err := g.DB.QueryRow(ctx, `
+		select exists (select 1 from app_user where last_login_at is not null)
+		    or exists (select 1 from sso_group)
+		    or ($1 and exists (select 1 from state_secret where name = 'secrets' and version > 0))`, g.Shared).Scan(&saved)
+	return saved, err
+}
+
 func (g *Gate) soloAdminNeedsEmail(ctx context.Context) (bool, error) {
 	if g.DB == nil {
 		return false, nil
@@ -291,40 +365,35 @@ func (a *API) selectSignInProvider(id string) error {
 	if id != "" && !isSignInProviderID(id) {
 		return fmt.Errorf("unknown sign-in provider %s", id)
 	}
-	dir := a.secretsDir()
-	store, err := secrets.Read(dir)
-	if err != nil {
-		return err
-	}
-	changed := false
-	if id != "" {
-		backfilled, err := backfillSignInGenerated(store, id)
-		if err != nil {
-			return err
+	err := secrets.Change(a.secretsDir(), func(store secrets.Store) (secrets.Store, error) {
+		changed := false
+		if id != "" {
+			backfilled, err := backfillSignInGenerated(store, id)
+			if err != nil {
+				return nil, err
+			}
+			changed = backfilled
 		}
-		if backfilled {
+		current := store[signInSectionName]["PROVIDER"]
+		if !isSignInProviderID(current) {
+			current = ""
+		}
+		if current != id {
+			var err error
+			if id == "" {
+				store, _ = secrets.Unset(store, signInSectionName, "PROVIDER")
+			} else if store, err = secrets.Set(store, signInSectionName, "PROVIDER", id); err != nil {
+				return nil, err
+			}
 			changed = true
 		}
-	}
-	current := store[signInSectionName]["PROVIDER"]
-	if !isSignInProviderID(current) {
-		current = ""
-	}
-	if current != id {
-		if id == "" {
-			store, _ = secrets.Unset(store, signInSectionName, "PROVIDER")
-		} else {
-			store, err = secrets.Set(store, signInSectionName, "PROVIDER", id)
-			if err != nil {
-				return err
-			}
+		if !changed {
+			return nil, nil
 		}
-		changed = true
-	}
-	if changed {
-		if err := secrets.Write(store, dir); err != nil {
-			return err
-		}
+		return store, nil
+	})
+	if err != nil {
+		return err
 	}
 	if a.Gate != nil {
 		a.Gate.Reset()
@@ -374,23 +443,19 @@ func (a *API) setSignInProviderValues(id string, values map[string]*string) erro
 			return fmt.Errorf("%q is not a %s setting", k, spec.Label)
 		}
 	}
-	dir := a.secretsDir()
-	store, err := secrets.Read(dir)
-	if err != nil {
-		return err
-	}
 	sec := signInProviderSection(id)
-	for k, v := range values {
-		if v == nil {
-			store, _ = secrets.Unset(store, sec, k)
-		} else {
-			store, err = secrets.Set(store, sec, k, *v)
-			if err != nil {
-				return err
+	err := secrets.Change(a.secretsDir(), func(store secrets.Store) (secrets.Store, error) {
+		var err error
+		for k, v := range values {
+			if v == nil {
+				store, _ = secrets.Unset(store, sec, k)
+			} else if store, err = secrets.Set(store, sec, k, *v); err != nil {
+				return nil, err
 			}
 		}
-	}
-	if err := secrets.Write(store, dir); err != nil {
+		return store, nil
+	})
+	if err != nil {
 		return err
 	}
 	if a.Gate != nil {
@@ -403,107 +468,91 @@ func (a *API) setSignInProviderValues(id string, values map[string]*string) erro
 // credential once from the plugin package sections to signin.<id> and signin.
 func (a *API) MigrateLegacySignInSecrets() ([]string, error) {
 	dir := a.secretsDir()
-	store, err := secrets.Read(dir)
-	if err != nil {
-		return nil, err
-	}
-	var moved []string
-	type foundEntry struct {
-		id    string
-		ready bool
-	}
-	var found []foundEntry
-	changed := false
-
-	for _, item := range legacySignInOrdered {
-		old := store[item.legacy]
-		if len(old) == 0 {
-			continue
-		}
-		spec := signInProviders[item.id]
-		declared := make(map[string]bool, len(spec.Settings))
-		for _, s := range spec.Settings {
-			declared[s.Key] = true
-		}
-		sec := signInProviderSection(item.id)
-		current := store[sec]
-		for k, v := range old {
-			if declared[k] && current[k] == "" {
-				store, err = secrets.Set(store, sec, k, v)
-				if err != nil {
-					return nil, err
-				}
-				current = store[sec]
-			}
-		}
-		delete(store, item.legacy)
-		moved = append(moved, item.legacy)
-		ready := true
-		for _, s := range spec.Settings {
-			if s.Required && !s.Autogenerate && old[s.Key] == "" {
-				ready = false
-				break
-			}
-		}
-		found = append(found, foundEntry{id: item.id, ready: ready})
-		changed = true
-	}
-
-	implied := ""
-	for _, f := range found {
-		if f.ready {
-			implied = f.id
-			break
-		}
-	}
-	if implied == "" && len(found) > 0 {
-		implied = found[0].id
-	}
-
 	credMoved, err := migrateLegacyScalekitOperatorCredential(dir)
 	if err != nil {
 		return nil, err
 	}
-	if credMoved {
-		hasScalekit := false
-		for _, m := range moved {
-			if m == "@open-neko/plugin-scalekit" {
-				hasScalekit = true
+	var moved []string
+	err = secrets.Change(dir, func(store secrets.Store) (secrets.Store, error) {
+		moved = nil
+		type foundEntry struct {
+			id    string
+			ready bool
+		}
+		var found []foundEntry
+		changed := false
+		var err error
+		for _, item := range legacySignInOrdered {
+			old := store[item.legacy]
+			if len(old) == 0 {
+				continue
+			}
+			spec := signInProviders[item.id]
+			declared := make(map[string]bool, len(spec.Settings))
+			for _, s := range spec.Settings {
+				declared[s.Key] = true
+			}
+			sec := signInProviderSection(item.id)
+			current := store[sec]
+			for k, v := range old {
+				if declared[k] && current[k] == "" {
+					if store, err = secrets.Set(store, sec, k, v); err != nil {
+						return nil, err
+					}
+					current = store[sec]
+				}
+			}
+			delete(store, item.legacy)
+			moved = append(moved, item.legacy)
+			ready := true
+			for _, s := range spec.Settings {
+				if s.Required && !s.Autogenerate && old[s.Key] == "" {
+					ready = false
+					break
+				}
+			}
+			found = append(found, foundEntry{id: item.id, ready: ready})
+			changed = true
+		}
+		implied := ""
+		for _, f := range found {
+			if f.ready {
+				implied = f.id
 				break
 			}
 		}
-		if !hasScalekit {
-			moved = append(moved, "@open-neko/plugin-scalekit")
+		if implied == "" && len(found) > 0 {
+			implied = found[0].id
 		}
-	}
-
-	selected := store[signInSectionName]["PROVIDER"]
-	if !isSignInProviderID(selected) {
-		selected = ""
-	}
-	if implied != "" && selected == "" {
-		if _, err := backfillSignInGenerated(store, implied); err != nil {
-			return nil, err
+		selected := store[signInSectionName]["PROVIDER"]
+		if !isSignInProviderID(selected) {
+			selected = ""
 		}
-		store, err = secrets.Set(store, signInSectionName, "PROVIDER", implied)
-		if err != nil {
-			return nil, err
-		}
-		changed = true
-	} else if selected != "" {
-		backfilled, err := backfillSignInGenerated(store, selected)
-		if err != nil {
-			return nil, err
-		}
-		if backfilled {
+		if implied != "" && selected == "" {
+			if _, err := backfillSignInGenerated(store, implied); err != nil {
+				return nil, err
+			}
+			if store, err = secrets.Set(store, signInSectionName, "PROVIDER", implied); err != nil {
+				return nil, err
+			}
 			changed = true
+		} else if selected != "" {
+			backfilled, err := backfillSignInGenerated(store, selected)
+			if err != nil {
+				return nil, err
+			}
+			changed = changed || backfilled
 		}
+		if !changed {
+			return nil, nil
+		}
+		return store, nil
+	})
+	if err != nil {
+		return nil, err
 	}
-
-	if changed {
-		if err := secrets.Write(store, dir); err != nil {
-			return nil, err
-		}
+	if credMoved && !slices.Contains(moved, "@open-neko/plugin-scalekit") {
+		moved = append(moved, "@open-neko/plugin-scalekit")
 	}
 	if len(moved) > 0 {
 		log.Printf("[signin] moved legacy sign-in settings from %s", strings.Join(moved, ", "))
@@ -515,58 +564,46 @@ func (a *API) MigrateLegacySignInSecrets() ([]string, error) {
 }
 
 func migrateLegacyScalekitOperatorCredential(overrideDir string) (bool, error) {
-	file := secrets.Path(overrideDir)
-	raw, err := os.ReadFile(file)
-	if err != nil {
-		if errors.Is(err, fs.ErrNotExist) {
+	moved := false
+	err := secrets.ChangeRaw(overrideDir, func(full map[string]json.RawMessage) (bool, error) {
+		opsRaw, ok := full[secrets.OperatorsKey]
+		if !ok {
 			return false, nil
 		}
-		return false, err
-	}
-	var full map[string]json.RawMessage
-	if err := json.Unmarshal(raw, &full); err != nil {
-		return false, nil
-	}
-	opsRaw, ok := full[secrets.OperatorsKey]
-	if !ok {
-		return false, nil
-	}
-	var ops map[string]map[string]json.RawMessage
-	if err := json.Unmarshal(opsRaw, &ops); err != nil {
-		return false, nil
-	}
-	dep := ops[deploymentConnectSlot]
-	legacyCred, hasLegacy := dep["@open-neko/plugin-scalekit"]
-	if !hasLegacy {
-		return false, nil
-	}
-	if _, hasScalekit := dep[scalekitPlugin]; !hasScalekit {
-		dep[scalekitPlugin] = legacyCred
-	}
-	delete(dep, "@open-neko/plugin-scalekit")
-	if len(dep) == 0 {
-		delete(ops, deploymentConnectSlot)
-	} else {
-		ops[deploymentConnectSlot] = dep
-	}
-	if len(ops) == 0 {
-		delete(full, secrets.OperatorsKey)
-	} else {
-		encodedOps, err := json.Marshal(ops)
-		if err != nil {
-			return false, err
+		var ops map[string]map[string]json.RawMessage
+		if err := json.Unmarshal(opsRaw, &ops); err != nil {
+			return false, nil
 		}
-		full[secrets.OperatorsKey] = encodedOps
+		dep := ops[deploymentConnectSlot]
+		legacyCred, hasLegacy := dep["@open-neko/plugin-scalekit"]
+		if !hasLegacy {
+			return false, nil
+		}
+		if _, hasScalekit := dep[scalekitPlugin]; !hasScalekit {
+			dep[scalekitPlugin] = legacyCred
+		}
+		delete(dep, "@open-neko/plugin-scalekit")
+		if len(dep) == 0 {
+			delete(ops, deploymentConnectSlot)
+		} else {
+			ops[deploymentConnectSlot] = dep
+		}
+		if len(ops) == 0 {
+			delete(full, secrets.OperatorsKey)
+		} else {
+			encodedOps, err := json.Marshal(ops)
+			if err != nil {
+				return false, err
+			}
+			full[secrets.OperatorsKey] = encodedOps
+		}
+		moved = true
+		return true, nil
+	})
+	if errors.Is(err, secrets.ErrInvalidDocument) {
+		return false, nil
 	}
-	out, err := json.MarshalIndent(full, "", "  ")
-	if err != nil {
-		return false, err
-	}
-	out = append(out, byte(10))
-	if err := os.WriteFile(file, out, 0o600); err != nil {
-		return false, err
-	}
-	return true, nil
+	return moved && err == nil, err
 }
 
 func (a *API) beginSignIn(ctx context.Context, redirectURI, state, loginHint string) (string, error) {

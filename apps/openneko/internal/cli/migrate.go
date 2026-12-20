@@ -62,7 +62,7 @@ func newMigrateCmd() *cobra.Command {
 		},
 	}
 	cmd.Flags().BoolVar(&skipSchema, "skip-schema", false, "Skip schema migrations")
-	cmd.AddCommand(newMigrateConfigRepoCmd(), newMigrateLibraryCmd())
+	cmd.AddCommand(newMigrateConfigRepoCmd(), newMigrateLibraryCmd(), newMigrateStateCmd())
 	return cmd
 }
 

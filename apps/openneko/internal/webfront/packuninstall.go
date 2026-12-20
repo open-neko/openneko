@@ -234,6 +234,7 @@ type packUninstallRun struct {
 	graphjin      func(context.Context) error
 	secrets       func() error
 	removals      []stagedRemoval
+	pendingURL    string
 }
 
 func (u *packUninstallRun) run(ctx context.Context, bundle *packs.Bundle, usesGraphjin bool, actorUserID any, key string) (*jsObj, error) {
@@ -268,7 +269,8 @@ func (u *packUninstallRun) run(ctx context.Context, bundle *packs.Bundle, usesGr
 			where pack_install_id = $1 and artifact_kind || ':' || artifact_key = any($2)`, installation.ID, slices.Collect(maps.Keys(conflicts))); err != nil {
 			return nil, err
 		}
-		return nil, fmt.Errorf("pack uninstall has %d drift conflict(s); modified artifacts were preserved", len(conflicts))
+		drift := driftWords(plan.Entries)
+		return nil, fmt.Errorf("OpenNeko did not remove the pack, because %d of its parts differ from what it installed: %s. These parts stay as they are.", len(drift), strings.Join(drift, "; "))
 	}
 	if _, err := a.DB.Exec(ctx, `update pack_install set status = 'removing', last_error = null, updated_at = now() where id = $1`, installation.ID); err != nil {
 		return nil, err
@@ -313,9 +315,14 @@ func (u *packUninstallRun) run(ctx context.Context, bundle *packs.Bundle, usesGr
 		return nil, errors.New("The DeepORG data connection for this pack is unavailable")
 	}
 	var graphjin *packGraphjinTarget
+	unreachable := false
 	if usesGraphjin {
 		if graphjin, err = a.resolvePackGraphjinTarget(ctx, orgID, graphqlURL); err != nil {
-			return nil, err
+			if a.graphjinAnswers(ctx, orgID, graphqlURL) {
+				return nil, err
+			}
+			graphjin, unreachable = nil, true
+			u.pendingURL = graphqlURL
 		}
 	}
 	configFile := ""
@@ -355,7 +362,7 @@ func (u *packUninstallRun) run(ctx context.Context, bundle *packs.Bundle, usesGr
 			return nil, err
 		}
 		u.graphjin = applied.restore
-	case usesGraphjin:
+	case usesGraphjin && !unreachable:
 		applied, err := a.applyPackGraphjinConfig(ctx,
 			packGraphjinUpdate{update: jsObjOf("source_patches", revoked), ownedSources: sourceNames, reason: "pack removed"})
 		if err != nil {
@@ -398,12 +405,11 @@ func (u *packUninstallRun) run(ctx context.Context, bundle *packs.Bundle, usesGr
 	if err != nil {
 		return nil, err
 	}
-	next := maps.Clone(store)
-	delete(next, "pack."+packID)
-	if err := secrets.Write(next, a.SecretsDir); err != nil {
+	if err := putSecretsSection(a.SecretsDir, "pack."+packID, nil); err != nil {
 		return nil, err
 	}
-	u.secrets = func() error { return secrets.Write(store, a.SecretsDir) }
+	previous := store["pack."+packID]
+	u.secrets = func() error { return putSecretsSection(a.SecretsDir, "pack."+packID, previous) }
 
 	retired := map[string]string{}
 	var target *packs.GraphjinTarget
@@ -412,7 +418,7 @@ func (u *packUninstallRun) run(ctx context.Context, bundle *packs.Bundle, usesGr
 	}
 	for _, artifact := range provenance {
 		materialized, _ := artifact.materializedTarget()
-		if artifact.Kind != "source" && artifact.Kind != "relationships" && (artifact.Kind != "spec" || !strings.HasPrefix(materialized, "graphjin:spec:")) {
+		if unreachable || artifact.Kind != "source" && artifact.Kind != "relationships" && (artifact.Kind != "spec" || !strings.HasPrefix(materialized, "graphjin:spec:")) {
 			continue
 		}
 		metadata, _ := plainJSON(artifact.Metadata).(map[string]any)
@@ -440,7 +446,24 @@ func (u *packUninstallRun) run(ctx context.Context, bundle *packs.Bundle, usesGr
 	if err == nil && out == nil {
 		err = errors.New("pack status missing after uninstall")
 	}
+	if err == nil && unreachable {
+		out.set("warning", pendingRemovalWarning(provenance, desired))
+	}
 	return out, err
+}
+
+func pendingRemovalWarning(provenance []packArtifactRow, desired map[string]*packs.Artifact) string {
+	for _, artifact := range provenance {
+		if artifact.Kind != "source" || jsTruthy(artifact.Metadata.vals["borrowedSource"]) || desired[artifact.identity()] == nil {
+			continue
+		}
+		record := desired[artifact.identity()].Record()
+		capabilities, _ := record["capabilities"].(map[string]any)
+		if record["read_only"] == false || capabilities["api.write"] == true || capabilities["api.delete"] == true {
+			return "OpenNeko could not reach DeepORG. The connection that this pack used to make changes stays in DeepORG until OpenNeko can reach it again. OpenNeko then blocks it. OpenNeko deleted its own copy of the access key now. To stop all changes at once, cancel that key in the system that issued it."
+		}
+	}
+	return "OpenNeko could not reach DeepORG. The read-only data connection and saved queries of this pack stay in DeepORG until OpenNeko can reach it again. OpenNeko then removes them."
 }
 
 var retireNative = map[packs.ArtifactKind]string{
@@ -507,12 +530,19 @@ func (u *packUninstallRun) retire(ctx context.Context, tx pgx.Tx, provenance []p
 		if kind == packs.KindSource || kind == packs.KindRelationships {
 			metadata.set("retainedForGraphjinCompatibility", true)
 		}
+		if target, _ := artifact.materializedTarget(); u.pendingURL != "" && (kind == packs.KindSource && !jsTruthy(artifact.Metadata.vals["borrowedSource"]) || strings.HasPrefix(target, "graphjin:saved_query:")) {
+			metadata.set("graphjinRemovalPending", u.pendingURL)
+		}
 		if _, err := tx.Exec(ctx, `update pack_artifact set last_applied_hash = $1, ownership = 'retired', readiness = 'not_applicable',
 			readiness_reason = null, metadata = $2::jsonb, updated_at = now() where id = $3`, hash, jsStringify(metadata, false), artifact.ID); err != nil {
 			return err
 		}
 	}
 	if _, err := tx.Exec(ctx, `delete from pack_user_connection where org_id = $1 and pack_install_id = $2`, u.orgID, u.installation.ID); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `update pack_service_key set revoked_at = now() where org_id = $1 and pack_id = $2 and revoked_at is null`,
+		u.orgID, u.packID); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(ctx, `update pack_install set status = 'removed', removed_at = now(), updated_at = now() where id = $1`, u.installation.ID); err != nil {
@@ -556,4 +586,71 @@ func (u *packUninstallRun) fail(ctx context.Context, cause error) {
 	}
 	_, _ = u.api.DB.Exec(ctx, `update pack_install set status = $1, operation_id = $2::uuid, last_error = $3, updated_at = now() where id = $4`,
 		status, u.installation.OperationID, message, u.installation.ID)
+}
+
+// FinishPackSourceRemovals blocks the DeepORG sources and removes the saved
+// queries that a pack removal left while DeepORG did not answer.
+func (a *API) FinishPackSourceRemovals(ctx context.Context) error {
+	orgID, err := a.existingOrgID(ctx)
+	if err != nil || orgID == "" {
+		return err
+	}
+	if _, err := a.DB.Exec(ctx, `update pack_artifact a set metadata = a.metadata - 'graphjinRemovalPending', updated_at = now()
+		from pack_install i where i.id = a.pack_install_id and a.org_id = $1 and a.metadata ? 'graphjinRemovalPending'
+		and (i.status <> 'removed' or exists (select 1 from pack_install n where n.org_id = i.org_id and n.pack_id = i.pack_id and n.created_at > i.created_at))`, orgID); err != nil {
+		return err
+	}
+	rows, err := a.DB.Query(ctx, `select a.id::text, a.artifact_kind, a.target_ref, a.metadata->>'graphjinRemovalPending', coalesce(a.metadata->>'materializedTarget', '')
+		from pack_artifact a where a.org_id = $1 and a.metadata ? 'graphjinRemovalPending' order by a.id`, orgID)
+	if err != nil {
+		return err
+	}
+	type pending struct{ id, kind, ref, url, target string }
+	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (pending, error) {
+		var p pending
+		return p, row.Scan(&p.id, &p.kind, &p.ref, &p.url, &p.target)
+	})
+	if err != nil {
+		return err
+	}
+	byURL := map[string][]pending{}
+	for _, p := range list {
+		byURL[p.url] = append(byURL[p.url], p)
+	}
+	var failures []error
+	for _, url := range slices.Sorted(maps.Keys(byURL)) {
+		if !a.graphjinAnswers(ctx, orgID, url) {
+			continue
+		}
+		ids, sourceNames, revoked, removedQueries := []string{}, map[string]bool{}, []any{}, []any{}
+		for _, p := range byURL[url] {
+			ids = append(ids, p.id)
+			if p.kind == string(packs.KindSource) {
+				sourceNames[p.ref] = true
+				revoked = append(revoked, jsObjOf("name", p.ref, "read_only", true,
+					"access", jsObjOf("read", "blocked", "write", "blocked", "delete", "blocked")))
+			} else if name, ok := strings.CutPrefix(p.target, "graphjin:saved_query:"); ok {
+				removedQueries = append(removedQueries, name)
+			}
+		}
+		target, err := a.resolvePackGraphjinTarget(ctx, orgID, url)
+		if err == nil {
+			update := jsObjOf("source_patches", revoked)
+			if target.Mode == "api" {
+				if len(removedQueries) > 0 {
+					update.set("remove_saved_queries", removedQueries)
+				}
+				_, err = a.applyPackGraphjinConfigLive(ctx, target.Endpoint, orgID, packGraphjinUpdate{update: update, ownedSources: sourceNames})
+			} else {
+				_, err = a.applyPackGraphjinConfig(ctx, packGraphjinUpdate{update: update, ownedSources: sourceNames, reason: "pack removed"})
+			}
+		}
+		if err == nil {
+			_, err = a.DB.Exec(ctx, `update pack_artifact set metadata = metadata - 'graphjinRemovalPending', updated_at = now() where id::text = any($1)`, ids)
+		}
+		if err != nil {
+			failures = append(failures, err)
+		}
+	}
+	return errors.Join(failures...)
 }

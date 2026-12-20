@@ -1,9 +1,10 @@
 "use client";
 
-import { Reply, SmilePlus, X } from "lucide-react";
+import { Check, Copy, Reply, SmilePlus, X } from "lucide-react";
 import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button, IconButton } from "@/components/ui/button";
+import { LocalDateTime } from "@/components/ui/local-date-time";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tooltip } from "@/components/ui/tooltip";
 import { REACTIONS, nextReaction } from "./work-reply";
@@ -11,6 +12,9 @@ import type { BotReaction, MessageQuote } from "./work-types";
 
 export type BotMessageActions = {
   reaction: string | null;
+  completedAt?: string | null;
+  latest?: boolean;
+  onCopy?: () => void;
   onReply: () => void;
   onReact: (reaction: string | null) => void;
 };
@@ -65,6 +69,24 @@ export function ComposerQuote({
   );
 }
 
+export function CopyButton({ onCopy }: { onCopy: () => void }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <IconButton
+      label={copied ? "Copied" : "Copy"}
+      size="icon-sm"
+      variant="ghost"
+      onClick={() => {
+        onCopy();
+        setCopied(true);
+        window.setTimeout(() => setCopied(false), 1200);
+      }}
+    >
+      {copied ? <Check size={12} /> : <Copy size={12} />}
+    </IconButton>
+  );
+}
+
 export function ReplyButton({ onReply }: { onReply: () => void }) {
   return (
     <IconButton label="Reply" size="icon-sm" variant="ghost" onClick={onReply}>
@@ -107,12 +129,14 @@ function ReactButton({ reaction, onReact }: { reaction: string | null; onReact: 
 /** The reaction chip, then Reply and React, below a bot message. */
 export function BotMessageFoot({ actions }: { actions: BotMessageActions }) {
   return (
-    <div className="chat-message-foot">
-      {actions.reaction ? <ReactionChip emoji={actions.reaction} onRemove={() => actions.onReact(null)} /> : null}
+    <div className={actions.latest ? "chat-message-foot is-latest" : "chat-message-foot"}>
+      {actions.completedAt ? <LocalDateTime value={actions.completedAt} className="work-bubble-time" timeOnly fallback="" /> : null}
       <div className="work-bubble-actions chat-message-bar">
+        {actions.onCopy ? <CopyButton onCopy={actions.onCopy} /> : null}
         <ReplyButton onReply={actions.onReply} />
         <ReactButton reaction={actions.reaction} onReact={actions.onReact} />
       </div>
+      {actions.reaction ? <ReactionChip emoji={actions.reaction} onRemove={() => actions.onReact(null)} /> : null}
     </div>
   );
 }

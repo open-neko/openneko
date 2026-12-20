@@ -6,6 +6,7 @@
 //	migrations/*.sql
 //	env/.env.example
 //	graphjin/customer.sources.yml, a copy of db/graphjin/customer.sources.example.yml
+//	packs/builtin.json, the ids, old adapter names, action labels and body checks of the built-in packs
 package assets
 
 import "embed"
@@ -24,3 +25,6 @@ var GraphJinSeed []byte
 
 //go:embed adventureworks/install.sql
 var AdventureWorksInstallSQL []byte
+
+//go:embed packs/builtin.json
+var BuiltinPacks []byte

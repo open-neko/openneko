@@ -72,7 +72,7 @@ html body[data-scroll-locked] { overflow: visible !important; }
   }
 
   /* Hover-reveal actions are always visible — there is no hover. */
-  .iactions, .work-bubble-actions { opacity: 1; }
+  .iactions { opacity: 1; }
   .workflows-row-delete { display: inline-flex; }
   .library-row-action { opacity: 1; pointer-events: auto; }
 
@@ -157,7 +157,7 @@ html body[data-scroll-locked] { overflow: visible !important; }
 
 /* ── TOUCH-ONLY: always reveal hover-only chrome ── */
 @media (hover: none) {
-  .iactions, .work-bubble-actions { opacity: 1; }
+  .iactions { opacity: 1; }
   .library-row-action { opacity: 1; pointer-events: auto; }
   .workflows-row-delete { opacity: 1; pointer-events: auto; }
   .workflows-row-arrow { opacity: 0; }

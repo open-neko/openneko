@@ -31,7 +31,14 @@ export function isSavedMessage(message: MessageRecord): boolean {
 }
 
 export function quoteOf(message: MessageRecord, author: string): MessageQuote {
-  return { id: message.id, role: message.role, author, excerpt: messageExcerpt(message.content) };
+  return { id: message.id, role: message.role === "assistant" ? "assistant" : "user", author, excerpt: messageExcerpt(message.content) };
+}
+
+/** The sender line of a message that a pack's outside service posted. */
+export function serviceAuthor(message: Pick<MessageRecord, "authorPackLabel">): string {
+  const label = message.authorPackLabel?.trim();
+  if (!label) return "From a connected service";
+  return /\bservice$/i.test(label) ? `From the ${label}` : `From the ${label} service`;
 }
 
 /** The reaction after a pick: the same emoji again removes it. */

@@ -424,7 +424,7 @@
     },
     {
       "reason": "domain_disabled",
-      "detail": "This change domain is disabled by the administrator."
+      "detail": "An administrator turned this area off."
     },
     {
       "reason": null,

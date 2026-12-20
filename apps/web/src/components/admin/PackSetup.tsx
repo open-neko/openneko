@@ -12,45 +12,44 @@ import { Field, Input, NativeSelect } from "@/components/ui/field";
 import { LocalDateTime } from "@/components/ui/local-date-time";
 import { Badge } from "@/components/ui/badge";
 import { newRequestId } from "@/lib/request-id";
+import PackServiceAccess from "@/components/admin/PackServiceAccess";
+import { choiceLabel, fieldLabel, permissionLines, readableWords } from "@/lib/pack-permissions";
+import { PackFailure, failureSentence } from "@/lib/pack-failure";
+import { packHeader, packUpdateLabel, packVersion } from "@/lib/pack-status";
 
 type Value = string | number | boolean;
 export type PackOperation = "install" | "configure" | "upgrade";
 type Source = { id: string; name: string; label: string | null; enabled: boolean; graphqlUrl: string };
 type Configuration = { required?: boolean; inputs: Record<string, Value>; dataSourceId?: string; sourceBindings: Record<string, string> };
-type Status = { version: string; status: string; lastError: string | null; installedAt: string | null; configuration?: Configuration };
+type Status = { version: string; status: string; lastError: string | null; installedAt: string | null; configuration?: Configuration; sourceUnreachable?: string; availableVersion?: string };
 type OAuthStatus = { configured?: boolean; scope?: "user" | "deployment"; key: string; providerLabel: string; clientId: string | null; connected: boolean; account: { id: string; label: string } | null; scopes: string[]; expiresAt: string | null; callbackUrl: string };
 type Inspection = {
   source: string; bundleHash: string;
   manifest: {
-    management?: { label: string; path: string };
+    management?: { label: string; page: string };
     metadata: { id: string; name: string; version: string; publisher: string };
-    inputs: Array<{ key: string; type: string; required?: boolean; default?: Value; description?: string; values?: Value[] }>;
-    secrets: Array<{ key: string; purpose: string; required?: boolean }>;
+    inputs: Array<{ key: string; type: string; label?: string; required?: boolean; default?: Value; description?: string; values?: Value[]; valueLabels?: Record<string, string> }>;
+    secrets: Array<{ key: string; purpose: string; label?: string; required?: boolean }>;
     oauth: Array<{ experience?: { description: string; setupInstructions?: string; helpUrl?: string }; scope?: "user" | "deployment"; key: string; providerLabel: string; clientIdInput: string; clientSecret: string; scopes: string[] }>;
     artifacts: { graphjin?: unknown };
+    service?: { label?: string; access: string[]; events?: string[] };
   };
   bindingRequirements: Array<{ key: string; name: string }>;
   permissions: Record<string, string>;
+  permissionFields?: Record<string, string[]>;
 };
-type Review = Inspection & { reviewHash: string; inputs: Record<string, Value>; runtime: { source?: { id: string }; bindings: Record<string, string> }; plan: { entries: Array<{ action: string; kind: string; key: string; targetRef: string; reason?: string }> } };
+type Review = Inspection & { tableConflict?: string; tableConflictDetail?: string; sourceUnreachable?: string; drift?: string[]; reviewHash: string; inputs: Record<string, Value>; runtime: { source?: { id: string }; bindings: Record<string, string> }; plan: { entries: Array<{ action: string; kind: string; key: string; targetRef: string; reason?: string }> } };
 export type PackApplied = { packId: string; name: string; operation: PackOperation; status: string };
 
 export async function packApi<T>(path: string, body?: unknown): Promise<T> {
   const response = await fetch(path, body === undefined ? { cache: "no-store" } : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   const result = await response.json();
-  if (!response.ok) throw new Error(result.error ?? `Request failed (${response.status})`);
+  if (!response.ok) throw new PackFailure(result.error ?? `Request failed (${response.status})`, result.diagnostic);
   return result as T;
 }
 
 export function installBuiltinPack(packId: string, version?: string): Promise<Status> {
   return packApi<Status>(`/api/v1/admin/packs/${encodeURIComponent(packId)}/install`, { ...(version ? { version } : {}), deferConfiguration: true, idempotencyKey: newRequestId() });
-}
-
-function label(key: string): string {
-  if (key === "apiWrite") return "API changes";
-  if (key === "database") return "Database access";
-  const words = key.replaceAll(/[._-]/g, " ");
-  return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
 export default function PackSetup({ packId, variant = "settings", onChanged, onDirtyChange, onApplied }: {
@@ -213,7 +212,9 @@ export default function PackSetup({ packId, variant = "settings", onChanged, onD
       setOperation("configure");
     } catch (error) {
       setReview(null);
-      fail(error, "The pack could not be applied. Share the error details with the pack author, then review the corrected pack again.");
+      setError(`The pack could not be applied. ${failureSentence(error)} Correct it, then review the pack again.`);
+      setErrorDetail(error instanceof PackFailure && error.diagnostic ? JSON.stringify(error.diagnostic, null, 2) : "");
+      requestAnimationFrame(() => errorText.current?.focus());
       const response = await fetch(`/api/v1/admin/packs/${encodeURIComponent(packId)}/status`, { cache: "no-store" }).catch(() => null);
       if (response?.ok) setStatus(await response.json() as Status);
       await onChanged?.();
@@ -225,13 +226,18 @@ export default function PackSetup({ packId, variant = "settings", onChanged, onD
     if (!await confirmDialog({ title: "Remove this pack?", description: "Its automations and connector access will stop. History and business data are retained.", confirmLabel: "Remove pack", destructive: true })) { removeButton.current?.focus(); return; }
     setBusy("uninstall"); setError("");
     try {
-      setStatus(await packApi<Status>(`/api/v1/admin/packs/${encodeURIComponent(packId)}/uninstall`, { idempotencyKey: newRequestId() }));
+      const removed = await packApi<Status & { warning?: string }>(`/api/v1/admin/packs/${encodeURIComponent(packId)}/uninstall`, { idempotencyKey: newRequestId() });
+      setStatus(removed);
       setReview(null); setSecrets({}); setDirty(false); setOperation("install");
-      toast.success("Pack removed. History and data retained."); await onChanged?.();
+      if (removed.warning) toast.warning(`Pack removed. ${removed.warning}`); else toast.success("Pack removed. History and data retained.");
+      await onChanged?.();
     } catch (error) { fail(error, "The pack could not be removed. Check its status and try again."); }
     finally { setBusy(null); }
   }
 
+  const header = packHeader(status, review?.result.sourceUnreachable);
+  const shown = packVersion(status, detail?.manifest.metadata.version ?? "");
+  const updateLabel = packUpdateLabel(status, operation);
   const errorBlock = <>
     {error ? <p ref={errorText} tabIndex={-1} role="alert" className="break-words text-ui-body-sm text-danger">{error}</p> : null}
     {error && errorDetail ? <Disclosure title="Error details"><p className="break-words text-ui-body-sm">{errorDetail}</p></Disclosure> : null}
@@ -248,16 +254,18 @@ export default function PackSetup({ packId, variant = "settings", onChanged, onD
 
   return <Card as="section" className="grid gap-4" aria-label={chat ? `${detail.manifest.metadata.name} setup` : undefined} aria-busy={busy !== null}>
     <div className="flex flex-wrap items-start justify-between gap-3">
-      <div><h2>{detail.manifest.metadata.name}</h2><p className="text-ui-body-sm text-text2">Version {detail.manifest.metadata.version} · Published by {detail.manifest.metadata.publisher}</p>
+      <div><h2>{detail.manifest.metadata.name}</h2><p className="text-ui-body-sm text-text2">Version {shown.version} · Published by {detail.manifest.metadata.publisher}</p>
+        {shown.update ? <p className="text-ui-caption text-text2">{shown.update}</p> : null}
         {status?.status === "installed" && status.installedAt ? <p className="text-ui-caption text-text2">Installed <LocalDateTime value={status.installedAt} /></p> : null}</div>
-      <Badge variant={status?.status === "installed" ? "success" : status?.status === "failed" ? "danger" : "muted"}>{status?.status === "installed" ? "Installed" : status?.status === "failed" ? "Install failed" : "Not installed"}</Badge>
+      <Badge variant={header.tone}>{header.badge}</Badge>
     </div>
     {chat ? errorBlock : null}
-    {status?.lastError ? <div className="grid gap-2"><p role="alert" className="text-ui-body-sm text-danger">The last installation attempt failed. The error details say whether to change the pack, its settings or this OpenNeko install. Then review it again.</p><Disclosure title="Error details"><p className="break-words text-ui-body-sm">{status.lastError}</p></Disclosure></div> : null}
+    {header.unreachable ? <p role="alert" className="break-words text-ui-body-sm text-danger">{header.unreachable}</p> : null}
+    {header.lastError ? <p role="alert" className="break-words text-ui-body-sm text-danger">The last installation attempt failed. {failureSentence(header.lastError)} Correct it, then review the pack again.</p> : null}
     {status?.status === "installed" ? <ActionGroup align="start">
-      {!status.configuration?.required && detail.manifest.management && <ButtonLink href={detail.manifest.management.path}>{detail.manifest.management.label}</ButtonLink>}
+      {!status.configuration?.required && detail.manifest.management && <ButtonLink href={`/admin/settings/packs/${encodeURIComponent(packId)}/manage`}>{detail.manifest.management.label}</ButtonLink>}
       <ButtonLink href={`/admin/access?type=pack&id=${encodeURIComponent(packId)}`}>Access</ButtonLink>
-      <Button variant="secondary" disabled={busy !== null} onClick={() => void load(operation === "upgrade" ? "configure" : "upgrade")}>{operation === "upgrade" ? "Edit installed version" : "Review available update"}</Button>
+      {updateLabel ? <Button variant="secondary" disabled={busy !== null} onClick={() => void load(operation === "upgrade" ? "configure" : "upgrade")}>{updateLabel}</Button> : null}
       {chat ? null : <Button ref={removeButton} variant="danger" disabled={busy !== null} onClick={() => void remove()}>{busy === "uninstall" ? "Removing…" : "Remove pack"}</Button>}
     </ActionGroup> : null}
     {detail.source !== "embedded" || status?.status === "installed" ? <form onSubmit={prepare} className="grid gap-4">
@@ -270,14 +278,14 @@ export default function PackSetup({ packId, variant = "settings", onChanged, onD
             {sources.map(source => <option key={source.id} value={source.id}>{source.label || source.name || source.id}</option>)}
           </NativeSelect>
         </Field> : null}
-        {detail.manifest.inputs.filter(input => status?.status === "installed" || !detail.manifest.oauth.some(connection => connection.scope === "user" && connection.clientIdInput === input.key)).map(input => input.type === "boolean" ? <Checkbox key={input.key} label={label(input.key)} checked={Boolean(inputs[input.key])} onCheckedChange={checked => { changed(); setInputs({ ...inputs, [input.key]: checked === true }); }} /> :
-          <Field key={input.key} label={label(input.key)} hint={input.description} htmlFor={`pack-${packId}-${input.key}`}>
+        {detail.manifest.inputs.filter(input => status?.status === "installed" || !detail.manifest.oauth.some(connection => connection.scope === "user" && connection.clientIdInput === input.key)).map(input => input.type === "boolean" ? <Checkbox key={input.key} label={fieldLabel(input)} checked={Boolean(inputs[input.key])} onCheckedChange={checked => { changed(); setInputs({ ...inputs, [input.key]: checked === true }); }} /> :
+          <Field key={input.key} label={fieldLabel(input)} hint={input.description} htmlFor={`pack-${packId}-${input.key}`}>
             {input.type === "enum" ? <NativeSelect id={`pack-${packId}-${input.key}`} name={input.key} value={String(inputs[input.key] ?? "")} required={input.required} onChange={event => { changed(); setInputs({ ...inputs, [input.key]: input.values?.find(value => String(value) === event.target.value) ?? "" }); }}>
-              <option value="">Choose a value</option>{input.values?.map(value => <option key={String(value)} value={String(value)}>{String(value)}</option>)}
+              <option value="">Choose a value</option>{input.values?.map(value => <option key={String(value)} value={String(value)}>{choiceLabel(input, value)}</option>)}
             </NativeSelect> : <Input id={`pack-${packId}-${input.key}`} name={input.key} type={input.type === "url" ? "url" : input.type === "integer" ? "number" : "text"} step={input.type === "integer" ? 1 : undefined} required={input.required} value={String(inputs[input.key] ?? "")} onChange={event => { changed(); setInputs({ ...inputs, [input.key]: input.type === "integer" && event.target.value !== "" ? Number(event.target.value) : event.target.value }); }} />}
           </Field>)}
-        {(detail.bindingRequirements ?? []).map(binding => <Field key={binding.key} label={`${label(binding.name)} source`} htmlFor={`binding-${packId}-${binding.key}`} hint="Existing read-only source name in this connection."><Input id={`binding-${packId}-${binding.key}`} required value={bindings[binding.key] ?? ""} onChange={event => { changed(); setBindings({ ...bindings, [binding.key]: event.target.value }); }} /></Field>)}
-        {detail.manifest.secrets.filter(secret => secret.purpose !== "pack_oauth_token" && (status?.status === "installed" || !detail.manifest.oauth.some(connection => connection.scope === "user" && connection.clientSecret === secret.key))).map(secret => <Field key={secret.key} label={label(secret.key)} htmlFor={`secret-${packId}-${secret.key}`} hint={status?.status === "installed" ? "Leave blank to keep the saved credential." : "Stored securely after installation."}>
+        {(detail.bindingRequirements ?? []).map(binding => <Field key={binding.key} label={`${readableWords(binding.name)} source`} htmlFor={`binding-${packId}-${binding.key}`} hint="Existing read-only source name in this connection."><Input id={`binding-${packId}-${binding.key}`} required value={bindings[binding.key] ?? ""} onChange={event => { changed(); setBindings({ ...bindings, [binding.key]: event.target.value }); }} /></Field>)}
+        {detail.manifest.secrets.filter(secret => secret.purpose !== "pack_oauth_token" && (status?.status === "installed" || !detail.manifest.oauth.some(connection => connection.scope === "user" && connection.clientSecret === secret.key))).map(secret => <Field key={secret.key} label={fieldLabel(secret)} htmlFor={`secret-${packId}-${secret.key}`} hint={status?.status === "installed" ? "Leave blank to keep the saved credential." : "Stored securely after installation."}>
           <Input id={`secret-${packId}-${secret.key}`} name={secret.key} type="password" autoComplete="new-password" spellCheck={false} disabled={clearedSecrets.includes(secret.key)} required={secret.required !== false && status?.status !== "installed" && !detail.manifest.oauth.some(connection => connection.clientSecret === secret.key && oauth[connection.key]?.configured)} value={secrets[secret.key] ?? ""} onChange={event => { changed(); setSecrets({ ...secrets, [secret.key]: event.target.value }); }} />
           {status?.status === "installed" && secret.required === false && !detail.manifest.oauth.some(connection => connection.clientSecret === secret.key) ? <Checkbox label="Remove saved credential" checked={clearedSecrets.includes(secret.key)} onCheckedChange={checked => { changed(); setClearedSecrets(current => checked ? [...current, secret.key] : current.filter(key => key !== secret.key)); }} /> : null}
         </Field>)}
@@ -301,13 +309,19 @@ export default function PackSetup({ packId, variant = "settings", onChanged, onD
     </div> : <p className="text-ui-body-sm text-text2">Install this built-in pack above to enable its configuration.</p>}
     {review ? <section className="grid gap-3" aria-label="Reviewed changes" aria-live="polite">
       <h3>Review before applying</h3>
+      {review.result.tableConflict ? <p role="alert" className="break-words text-ui-body-sm text-danger">{review.result.tableConflict}</p> : null}
+      {review.result.tableConflict && review.result.tableConflictDetail ? <Disclosure title="Error details"><p className="break-words text-ui-body-sm">{review.result.tableConflictDetail}</p></Disclosure> : null}
       <p className="text-ui-body-sm">{review.result.manifest.metadata.name} · Version {review.result.manifest.metadata.version}. Applying these changes enables the pack&apos;s configured automations and reads.</p>
       <p className="text-ui-body-sm">{review.result.runtime.source ? `Connection: ${sources.find(source => source.id === review.result.runtime.source?.id)?.label || sources.find(source => source.id === review.result.runtime.source?.id)?.name || "Selected data connection"}.` : "No data connection is required."} {review.result.plan.entries.filter(entry => entry.action === "create").length} additions, {review.result.plan.entries.filter(entry => entry.action === "update").length} updates, {review.result.plan.entries.filter(entry => entry.action === "retire").length} removals.</p>
-      <ul className="grid gap-1 text-ui-body-sm">{Object.entries(review.result.permissions).map(([key, value]) => <li key={key}>{label(key)}: {value}</li>)}</ul>
-      <Disclosure title="Configuration and change details"><pre className="overflow-x-auto whitespace-pre-wrap break-all text-ui-caption">{JSON.stringify({ inputs: review.result.inputs, sources: review.result.runtime.bindings, changes: review.result.plan.entries.map(({ action, kind, targetRef, reason }) => ({ action, kind, target: targetRef, reason })), content: review.result.bundleHash }, null, 2)}</pre></Disclosure>
-      <Button variant="primary" disabled={busy !== null || review.result.plan.entries.some(entry => entry.action === "conflict")} onClick={() => void apply()}>{busy === operation ? "Applying…" : operation === "install" ? "Approve and install" : "Approve and apply changes"}</Button>
-      {review.result.plan.entries.some(entry => entry.action === "conflict") ? <p role="alert">Resolve the conflicting changes, then review again.</p> : null}
+      <ul className="grid gap-1 text-ui-body-sm">{permissionLines(review.result.permissions).map(line => <li key={line.key}><span className="font-bold">{line.title}:</span> {line.text}</li>)}</ul>
+      <Disclosure title="Configuration and change details"><pre className="overflow-x-auto whitespace-pre-wrap break-all text-ui-caption">{JSON.stringify({ inputs: review.result.inputs, sources: review.result.runtime.bindings, permissions: review.result.permissions, fields: review.result.permissionFields ?? {}, changes: review.result.plan.entries.map(({ action, kind, targetRef, reason }) => ({ action, kind, target: targetRef, reason })), content: review.result.bundleHash }, null, 2)}</pre></Disclosure>
+      <Button variant="primary" disabled={busy !== null || Boolean(review.result.tableConflict) || review.result.plan.entries.some(entry => entry.action === "conflict")} onClick={() => void apply()}>{busy === operation ? "Applying…" : operation === "install" ? "Approve and install" : "Approve and apply changes"}</Button>
+      {review.result.plan.entries.some(entry => entry.action === "conflict") ? <div role="alert" className="grid gap-1 text-ui-body-sm">
+        <p>These parts of the pack differ from what it installed. Restore them, then review again.</p>
+        {review.result.drift?.length ? <ul className="list-disc pl-5">{review.result.drift.map(line => <li key={line}>{line.charAt(0).toUpperCase() + line.slice(1)}.</li>)}</ul> : null}
+      </div> : null}
     </section> : null}
+    {!chat && status?.status === "installed" && detail.manifest.service ? <PackServiceAccess packId={packId} /> : null}
     {chat ? null : errorBlock}
   </Card>;
 }

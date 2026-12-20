@@ -137,23 +137,21 @@ func (a *API) setChannelSettings(id string, values map[string]any) error {
 	}
 	a.settingsMu.Lock()
 	defer a.settingsMu.Unlock()
-	store, err := secrets.Read(a.SecretsDir)
-	if err != nil {
-		return err
-	}
-	section := maps.Clone(store["channel."+ch.ID])
-	if section == nil {
-		section = map[string]string{}
-	}
-	for _, k := range keys {
-		if s, ok := values[k].(string); ok {
-			section[k] = s
-		} else {
-			delete(section, k)
+	return secrets.Change(a.SecretsDir, func(store secrets.Store) (secrets.Store, error) {
+		section := maps.Clone(store["channel."+ch.ID])
+		if section == nil {
+			section = map[string]string{}
 		}
-	}
-	store["channel."+ch.ID] = section
-	return secrets.Write(store, a.SecretsDir)
+		for _, k := range keys {
+			if s, ok := values[k].(string); ok {
+				section[k] = s
+			} else {
+				delete(section, k)
+			}
+		}
+		store["channel."+ch.ID] = section
+		return store, nil
+	})
 }
 
 // setChannelState turns a channel on by minting the settings OpenNeko
@@ -165,47 +163,45 @@ func (a *API) setChannelState(id, state string) error {
 	}
 	a.settingsMu.Lock()
 	defer a.settingsMu.Unlock()
-	store, err := secrets.Read(a.SecretsDir)
-	if err != nil {
-		return err
-	}
-	section := "channel." + ch.ID
-	if state == "off" {
-		if _, ok := store[section]; !ok {
-			return nil
-		}
-		delete(store, section)
-		return secrets.Write(store, a.SecretsDir)
-	}
-	env := maps.Clone(store[section])
-	if env == nil {
-		env = map[string]string{}
-	}
-	var missing []string
-	for _, s := range ch.Settings {
-		if s.Required && !s.Autogenerate && jsTrim(env[s.Key]) == "" {
-			missing = append(missing, s.Key)
-		}
-	}
-	if len(missing) > 0 {
-		return channelSettingsError(fmt.Sprintf("%s needs %s before it can turn on", ch.ID, strings.Join(missing, ", ")))
-	}
-	changed := false
-	for _, s := range ch.Settings {
-		if s.Autogenerate && env[s.Key] == "" {
-			b := make([]byte, 48)
-			if _, err := io.ReadFull(rand.Reader, b); err != nil {
-				return err
+	return secrets.Change(a.SecretsDir, func(store secrets.Store) (secrets.Store, error) {
+		section := "channel." + ch.ID
+		if state == "off" {
+			if _, ok := store[section]; !ok {
+				return nil, nil
 			}
-			env[s.Key] = base64.RawURLEncoding.EncodeToString(b)
-			changed = true
+			delete(store, section)
+			return store, nil
 		}
-	}
-	if !changed {
-		return nil
-	}
-	store[section] = env
-	return secrets.Write(store, a.SecretsDir)
+		env := maps.Clone(store[section])
+		if env == nil {
+			env = map[string]string{}
+		}
+		var missing []string
+		for _, s := range ch.Settings {
+			if s.Required && !s.Autogenerate && jsTrim(env[s.Key]) == "" {
+				missing = append(missing, s.Key)
+			}
+		}
+		if len(missing) > 0 {
+			return nil, channelSettingsError(fmt.Sprintf("%s needs %s before it can turn on", ch.ID, strings.Join(missing, ", ")))
+		}
+		changed := false
+		for _, s := range ch.Settings {
+			if s.Autogenerate && env[s.Key] == "" {
+				b := make([]byte, 48)
+				if _, err := io.ReadFull(rand.Reader, b); err != nil {
+					return nil, err
+				}
+				env[s.Key] = base64.RawURLEncoding.EncodeToString(b)
+				changed = true
+			}
+		}
+		if !changed {
+			return nil, nil
+		}
+		store[section] = env
+		return store, nil
+	})
 }
 
 // MigrateLegacyChannelSecrets moves channel settings once from the sections
@@ -214,35 +210,35 @@ func (a *API) setChannelState(id, state string) error {
 func (a *API) MigrateLegacyChannelSecrets() ([]string, error) {
 	a.settingsMu.Lock()
 	defer a.settingsMu.Unlock()
-	store, err := secrets.Read(a.SecretsDir)
-	if err != nil {
-		return nil, err
-	}
 	var moved []string
-	for legacy, id := range legacyChannelNames {
-		old, ok := store[legacy]
-		if !ok {
-			continue
-		}
-		ch := findBuiltInChannel(id)
-		next := map[string]string{}
-		for _, s := range ch.Settings {
-			if v, ok := old[s.Key]; ok {
-				next[s.Key] = v
+	err := secrets.Change(a.SecretsDir, func(store secrets.Store) (secrets.Store, error) {
+		moved = nil
+		for legacy, id := range legacyChannelNames {
+			old, ok := store[legacy]
+			if !ok {
+				continue
 			}
+			ch := findBuiltInChannel(id)
+			next := map[string]string{}
+			for _, s := range ch.Settings {
+				if v, ok := old[s.Key]; ok {
+					next[s.Key] = v
+				}
+			}
+			maps.Copy(next, store["channel."+id])
+			store["channel."+id] = next
+			delete(store, legacy)
+			moved = append(moved, legacy)
 		}
-		maps.Copy(next, store["channel."+id])
-		store["channel."+id] = next
-		delete(store, legacy)
-		moved = append(moved, legacy)
-	}
-	if len(moved) == 0 {
-		return nil, nil
+		if len(moved) == 0 {
+			return nil, nil
+		}
+		return store, nil
+	})
+	if err != nil || len(moved) == 0 {
+		return nil, err
 	}
 	sort.Strings(moved)
-	if err := secrets.Write(store, a.SecretsDir); err != nil {
-		return nil, err
-	}
 	log.Printf("[channels] moved channel settings from %s", strings.Join(moved, ", "))
 	return moved, nil
 }

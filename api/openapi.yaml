@@ -51,6 +51,11 @@ components:
       type: http
       scheme: bearer
       description: A workflow API key
+    packKey:
+      type: http
+      scheme: bearer
+      description: An access key (onk_pak_...) of a pack's outside service. It works only on the door and on
+        the pack's event route, with the rights that an administrator gave it.
     webhookToken:
       type: apiKey
       in: header
@@ -209,10 +214,13 @@ components:
           - 'null'
         callbackUrl:
           type: string
-    MagentoStoreManagement:
+    PackControls:
       type: object
       additionalProperties: false
       required:
+      - pack
+      - page
+      - areas
       - controls
       - rules
       - changesets
@@ -221,6 +229,26 @@ components:
       - operations
       - handoffOnly
       properties:
+        pack:
+          type: object
+          additionalProperties: false
+          required:
+          - id
+          - name
+          properties:
+            id:
+              type: string
+            name:
+              type: string
+        page:
+          type:
+          - object
+          - 'null'
+          description: The management page that the pack declares, or null
+        areas:
+          type: object
+          additionalProperties:
+            type: string
         controls:
           type: array
           items:
@@ -712,6 +740,73 @@ paths:
                 $ref: '#/components/schemas/Error'
         '409':
           description: The status change is not allowed or the retry is not safe
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /action-requests/{actionRequestId}/recheck:
+    post:
+      operationId: postActionRequestsByActionRequestIdRecheck
+      tags:
+      - action-requests
+      summary: Read the records of a change that needs checking again
+      description: An applied result when every record now shows the change. Otherwise the reason in plain words. Only an administrator can check a change again.
+      x-access: signed-in
+      security:
+      - session: []
+      - deviceToken: []
+      parameters:
+      - name: actionRequestId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The status of the change after the check, with a plain message
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - status
+                - message
+                additionalProperties: false
+                properties:
+                  status:
+                    type: string
+                    enum:
+                    - applied
+                    - partially_applied
+                    - reconcile_required
+                  message:
+                    type: string
+        '400':
+          description: OpenNeko could not read the records again
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: The session or device token is not valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The person is not an administrator
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: The action request is not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: The change does not need a check
           content:
             application/json:
               schema:
@@ -3212,96 +3307,6 @@ paths:
                 properties:
                   error:
                     type: string
-  /admin/packs/magento/store-management:
-    get:
-      operationId: getAdminPacksMagentoStoreManagement
-      tags:
-      - admin
-      summary: Get the Magento store management settings
-      x-access: admin
-      security:
-      - session: []
-      - deviceToken: []
-      responses:
-        '200':
-          description: The Magento store management settings, rules and activity
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/MagentoStoreManagement'
-        '400':
-          description: The store management settings could not be read
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/PackOAuthFailure'
-        '401':
-          description: The session or device token is not valid
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '403':
-          description: The caller is not an administrator
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  error:
-                    type: string
-    post:
-      operationId: postAdminPacksMagentoStoreManagement
-      tags:
-      - admin
-      summary: Save the Magento store management settings
-      x-access: admin
-      security:
-      - session: []
-      - deviceToken: []
-      requestBody:
-        required: false
-        content:
-          application/json:
-            schema:
-              type: object
-      responses:
-        '200':
-          description: The updated Magento store management settings, rules and activity
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/MagentoStoreManagement'
-        '400':
-          description: The body is not a valid JSON object, or the store management action is invalid
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/PackOAuthFailure'
-        '401':
-          description: The session or device token is not valid
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '403':
-          description: The caller is not an administrator
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  error:
-                    type: string
-        '413':
-          description: The body is larger than 64 KB
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  error:
-                    type: string
   /admin/packs/upload:
     post:
       operationId: postAdminPacksUpload
@@ -3387,6 +3392,108 @@ paths:
                 properties:
                   error:
                     type: string
+  /admin/packs/{packId}/controls:
+    get:
+      operationId: getAdminPacksByPackIdControls
+      tags:
+      - admin
+      summary: Get the controls of a pack
+      x-access: admin
+      security:
+      - session: []
+      - deviceToken: []
+      parameters:
+      - name: packId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The domain controls, automatic rules and activity of the pack
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PackControls'
+        '400':
+          description: The pack controls could not be read
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PackOAuthFailure'
+        '401':
+          description: The session or device token is not valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The caller is not an administrator
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+    post:
+      operationId: postAdminPacksByPackIdControls
+      tags:
+      - admin
+      summary: Change one control of a pack
+      x-access: admin
+      security:
+      - session: []
+      - deviceToken: []
+      parameters:
+      - name: packId
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: The domain controls, automatic rules and activity after the change
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PackControls'
+        '400':
+          description: The body is not a valid JSON object, or the action, domain or cap is not one that the pack declares
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PackOAuthFailure'
+        '401':
+          description: The session or device token is not valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The caller is not an administrator
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+        '413':
+          description: The body is larger than 64 KB
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
   /admin/packs/{packId}/{action}:
     get:
       operationId: getAdminPacksByPackIdByAction
@@ -3434,12 +3541,19 @@ paths:
                   version: {}
                   status: {}
                   readiness: {}
+                  availableVersion: {}
+                  sourceUnreachable: {}
                   installedAt: {}
                   lastError: {}
                   configuration: {}
                   entries: {}
                   hash: {}
                   checks: {}
+                  service: {}
+                  keys: {}
+                  people: {}
+                  endpoint: {}
+                  eventsEndpoint: {}
         '400':
           description: The pack cannot be read
           content:
@@ -3529,6 +3643,23 @@ paths:
                   type: object
                 reviewHash:
                   type: string
+                op:
+                  type: string
+                  description: For access; create, rotate, revoke or people
+                keyId:
+                  type: string
+                name:
+                  type: string
+                rights:
+                  type: array
+                  items:
+                    type: string
+                people:
+                  type: array
+                  items:
+                    type: string
+                expiresAt:
+                  type: string
       responses:
         '200':
           description: The review, or the pack status after install, configure, upgrade or uninstall, from the Go server
@@ -3558,6 +3689,12 @@ paths:
                   installedAt: {}
                   lastError: {}
                   configuration: {}
+                  ok: {}
+                  key: {}
+                  token: {}
+                  signingSecret: {}
+                  endpoint: {}
+                  eventsEndpoint: {}
         '400':
           description: The body is not a valid JSON object, or the pack review, install, configure, upgrade or uninstall failed
           content:
@@ -4855,6 +4992,140 @@ paths:
                 properties:
                   error:
                     type: string
+  /admin/release-notice:
+    get:
+      operationId: getAdminReleaseNotice
+      tags:
+      - admin
+      summary: Get the notice of a newer OpenNeko release
+      x-access: admin
+      security:
+      - session: []
+      - deviceToken: []
+      responses:
+        '200':
+          description: The running version, the newer release when one exists, and the update steps for this install kind
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - checkOn
+                - current
+                - update
+                - install
+                additionalProperties: false
+                properties:
+                  checkOn:
+                    type: boolean
+                  current:
+                    type: string
+                  update:
+                    type:
+                    - object
+                    - 'null'
+                  install:
+                    type: object
+        '401':
+          description: The session or device token is not valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The caller is not an administrator
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /admin/release-notice/dismiss:
+    post:
+      operationId: postAdminReleaseNoticeDismiss
+      tags:
+      - admin
+      summary: Hide the notice until the next release
+      x-access: admin
+      security:
+      - session: []
+      - deviceToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - version
+              properties:
+                version:
+                  type: string
+      responses:
+        '200':
+          description: The notice is hidden
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  ok:
+                    type: boolean
+        '400':
+          description: The body names no version
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: The session or device token is not valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The caller is not an administrator
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /admin/diagnosis:
+    post:
+      operationId: postAdminDiagnosis
+      tags:
+      - admin
+      summary: Create a diagnosis report with no secrets
+      x-access: admin
+      security:
+      - session: []
+      - deviceToken: []
+      responses:
+        '200':
+          description: The report as plain text and a file name
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - report
+                - fileName
+                additionalProperties: false
+                properties:
+                  report:
+                    type: string
+                  fileName:
+                    type: string
+        '401':
+          description: The session or device token is not valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The caller is not an administrator
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /admin/spend:
     get:
       operationId: getAdminSpend
@@ -7669,6 +7940,94 @@ paths:
                 properties:
                   error:
                     type: string
+  /hooks/packs/{packId}:
+    post:
+      operationId: postHooksPacksByPackId
+      tags:
+      - hooks
+      summary: Receive a signed event from the outside service of a pack
+      x-access: token
+      security:
+      - packKey: []
+      parameters:
+      - name: packId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: X-OpenNeko-Event-Id
+        in: header
+        required: true
+        schema:
+          type: string
+        description: The id of the event; a second copy of an id starts no run
+      - name: X-OpenNeko-Timestamp
+        in: header
+        required: true
+        schema:
+          type: string
+        description: Seconds since 1970; at most five minutes from the server time
+      - name: X-OpenNeko-Signature
+        in: header
+        required: true
+        schema:
+          type: string
+        description: sha256= and the hex HMAC-SHA256 of timestamp.eventId.body with the key's signing secret
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                event:
+                  type: string
+                data: {}
+      responses:
+        '200':
+          description: The event reached the subscriptions of the pack's workflows, or it is a second copy
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  duplicate:
+                    type: boolean
+                  matched:
+                    type: integer
+                  enqueued:
+                    type: integer
+        '400':
+          description: The event id, time or body is not valid, or the pack does not declare the event
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: The key, the time or the signature is not valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The key cannot send events
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '413':
+          description: The event is larger than 64 KB
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: The key sent too many requests in this minute
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /hooks/{workflowId}/result/{runId}:
     get:
       operationId: getHooksByWorkflowIdResultByRunId
@@ -8254,7 +8613,8 @@ paths:
       security:
       - session: []
       - deviceToken: []
-      description: The MCP endpoint of the server (streamable HTTP, stateless). Each tool call acts with the rights of the signed-in person. A tool call that starts a run answers with an event stream and sends each step and each part of the answer as an MCP progress message.
+      - packKey: []
+      description: The MCP endpoint of the server (streamable HTTP, stateless). Each tool call acts with the rights of the signed-in person. A pack access key gets only the tools of its rights; it acts as the pack, or for one listed person who is not an administrator. A tool call that starts a run answers with an event stream and sends each step and each part of the answer as an MCP progress message.
       requestBody:
         required: true
         content:
@@ -9241,6 +9601,24 @@ paths:
                     type: array
                     items:
                       type: object
+                  available:
+                    type: array
+                    description: The personal account connections that the packs of the catalog declare.
+                    items:
+                      type: object
+                      required: [packId, key, label, description, needs]
+                      additionalProperties: false
+                      properties:
+                        packId:
+                          type: string
+                        key:
+                          type: string
+                        label:
+                          type: string
+                        description:
+                          type: string
+                        needs:
+                          type: string
         '401':
           description: The session or device token is not valid
           content:

@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/open-neko/neko/apps/openneko/internal/config"
 	"github.com/open-neko/neko/apps/openneko/internal/secrets"
+	"github.com/open-neko/neko/apps/openneko/internal/statestore"
 	"github.com/open-neko/neko/apps/openneko/internal/testpg"
 )
 
@@ -242,11 +244,33 @@ func TestGateMarker(t *testing.T) {
 
 	fresh := newGate(t)
 	corruptSignInSecrets(t, fresh.SecretsDir)
-	if _, ok := run(fresh, "GET", "/chat", nil); !ok {
-		t.Error("secrets unreadable on an install that never had sign-in: the gate must stay open")
+	if w, ok := run(fresh, "GET", "/chat", nil); ok || w.Code != 503 {
+		t.Errorf("secrets unreadable and no marker: the gate must refuse, got %d", w.Code)
+	}
+	if w, ok := run(fresh, "GET", "/api/v1/work", nil); ok || w.Code != 503 || !strings.Contains(w.Body.String(), "cannot read its saved settings") {
+		t.Errorf("secrets unreadable, API: %d %q", w.Code, w.Body.String())
+	}
+	if !fresh.Status(context.Background()).Unknown {
+		t.Error("secrets unreadable: the status must be unknown")
 	}
 
-	seedSignInSecrets(t, g.SecretsDir, `{"provider":null}`)
+	off := newGate(t)
+	corruptSignInSecrets(t, off.SecretsDir)
+	if err := os.WriteFile(off.MarkerPath, []byte(`{"provider":null}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := run(off, "GET", "/admin/settings", nil); ok {
+		t.Error("secrets unreadable after sign-in was off: the gate must refuse")
+	}
+
+	newInstall := newGate(t)
+	if _, ok := run(newInstall, "GET", "/admin/settings", nil); !ok {
+		t.Error("a new install with no saved settings must reach the setup pages")
+	}
+
+	if err := secrets.Write(secrets.Store{signInProviderSection(scalekitPlugin): {"SCALEKIT_CLIENT_ID": "cid"}}, g.SecretsDir); err != nil {
+		t.Fatal(err)
+	}
 	g.provider = nil
 	if _, ok := run(g, "GET", "/chat", nil); !ok {
 		t.Error("sign-in turned off: the gate must open")
@@ -308,7 +332,7 @@ func TestGateDatabase(t *testing.T) {
 	g := newGate(t)
 	seedSignInSecrets(t, g.SecretsDir, liveScalekit)
 	g.DB = pool
-	if got := g.deviceUserID(ctx, "Bearer "+token("aaaaaaaaaaaa")); got != "member" {
+	if _, got, _ := g.Device(ctx, "Bearer "+token("aaaaaaaaaaaa")); got != "member" {
 		t.Errorf("valid device: %q", got)
 	}
 	var fresh bool
@@ -323,7 +347,7 @@ func TestGateDatabase(t *testing.T) {
 		"Bearer onk_dev_aaaaaaaaaaaa_" + strings.Repeat("B", 43),
 		"Basic " + token("aaaaaaaaaaaa"),
 	} {
-		if got := g.deviceUserID(ctx, auth); got != "" {
+		if _, got, _ := g.Device(ctx, auth); got != "" {
 			t.Errorf("%s: got %q", auth, got)
 		}
 	}
@@ -335,8 +359,40 @@ func TestGateDatabase(t *testing.T) {
 	if ok || w.Code != 403 {
 		t.Errorf("member device on an admin route: %d", w.Code)
 	}
-	if !g.isAdministrator(ctx, "admin") || g.isAdministrator(ctx, "member") || g.isAdministrator(ctx, "gone") {
+	isAdmin := func(id string) bool {
+		ok, err := g.isAdministrator(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ok
+	}
+	if !isAdmin("admin") || isAdmin("member") || isAdmin("gone") {
 		t.Error("administrator check")
+	}
+}
+
+func TestGateRefusesWhenTheDatabaseFails(t *testing.T) {
+	broken := testpg.Pool(t)
+	broken.Close()
+	g := newGate(t)
+	seedSignInSecrets(t, g.SecretsDir, liveScalekit)
+	g.DB = broken
+	if err := os.WriteFile(g.MarkerPath, []byte(`{"provider":{"pluginName":"scalekit"}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if !g.Status(context.Background()).Live() {
+		t.Fatal("the marker must keep sign-in on")
+	}
+	cookie := map[string]string{"Cookie": SessionCookie + "=" + nodeCookie}
+	if w, ok := run(g, "GET", "/api/v1/settings/models", cookie); ok || w.Code != 503 {
+		t.Errorf("administrator check failed: the gate must refuse with 503, got %d", w.Code)
+	}
+	if w, ok := run(g, "GET", "/admin/settings", cookie); ok || w.Code != 503 {
+		t.Errorf("administrator check failed on a page: got %d", w.Code)
+	}
+	bearer := map[string]string{"Authorization": "Bearer onk_dev_aaaaaaaaaaaa_" + strings.Repeat("A", 43)}
+	if w, ok := run(g, "GET", "/api/v1/work", bearer); ok || w.Code != 503 {
+		t.Errorf("device check failed: the gate must refuse with 503, got %d", w.Code)
 	}
 }
 
@@ -396,4 +452,63 @@ func TestGateKeepsMembersOutOnARealInstall(t *testing.T) {
 		t.Fatalf("admin channel save: %d %s", w.Code, w.Body.String())
 	}
 	check("after a channel save")
+}
+
+func TestGateWaitsForTheStateStoreModeCheck(t *testing.T) {
+	g := newGate(t)
+	answer := errors.New("the database does not answer")
+	g.ModeCheck = func(context.Context) error { return answer }
+	if _, ok := run(g, "GET", "/chat", nil); !ok {
+		t.Error("database down on a laptop: the gate must use the local settings as before")
+	}
+	answer = statestore.ErrMarkedShared
+	if w, ok := run(g, "GET", "/chat", nil); ok || w.Code != 503 {
+		t.Errorf("the database marks the install as shared: the gate must refuse at once, got %d", w.Code)
+	}
+}
+
+func TestGateRefusesEmptySettingsOfAConfiguredInstall(t *testing.T) {
+	marked := newGate(t)
+	if err := os.WriteFile(marked.MarkerPath, []byte(`{"provider":{"pluginName":"scalekit"}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if w, ok := run(marked, "GET", "/chat", nil); ok || w.Code != 503 {
+		t.Errorf("empty settings and a marker that names a provider: %d", w.Code)
+	}
+	if raw, _ := os.ReadFile(marked.MarkerPath); string(raw) != `{"provider":{"pluginName":"scalekit"}}` {
+		t.Errorf("the marker changed: %s", raw)
+	}
+
+	db := testpg.Migrated(t)
+	seedOrg(t, db)
+	laptop := newGate(t)
+	laptop.DB = db
+	if _, ok := run(laptop, "GET", "/admin/settings", nil); !ok {
+		t.Fatal("a new laptop install must reach the setup pages")
+	}
+	shared := newGate(t)
+	shared.DB, shared.Shared = db, true
+	if _, ok := run(shared, "GET", "/admin/settings", nil); !ok {
+		t.Fatal("a new shared install must reach the setup pages")
+	}
+
+	seed(t, db, `insert into state_secret (name, body, version) values ('secrets', '', 2)`)
+	shared.Reset()
+	if w, ok := run(shared, "GET", "/admin/settings", nil); ok || w.Code != 503 {
+		t.Errorf("shared settings written and then emptied: %d", w.Code)
+	}
+	laptop.Reset()
+	if _, ok := run(laptop, "GET", "/admin/settings", nil); !ok {
+		t.Error("the shared store row must not close a laptop install")
+	}
+
+	seed(t, db, `update app_user set last_login_at = now() where id = 'member'`)
+	signedIn := newGate(t)
+	signedIn.DB = db
+	if w, ok := run(signedIn, "GET", "/admin/settings", nil); ok || w.Code != 503 {
+		t.Errorf("empty settings on a database with signed-in people: %d", w.Code)
+	}
+	if _, err := os.Stat(signedIn.MarkerPath); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("a marker was written for an unknown state: %v", err)
+	}
 }

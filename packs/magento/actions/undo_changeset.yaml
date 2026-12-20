@@ -1,7 +1,10 @@
 key: action.undo_changeset
 targetRef: magento.undo_changeset
 kind: magento.undo_changeset
-description: Generate and execute a new inverse draft for an applied Magento change-set after checking for drift.
+description: >-
+  Undo an earlier Magento change and restore the values from before it.
+  Give the record of the change in entity_ref, such as the product SKU, or give changeset_id.
+  With neither, OpenNeko takes the latest change.
 domain: catalog
 readiness:
   capability: operator
@@ -10,14 +13,10 @@ readiness:
 inputSchema:
   type: object
   additionalProperties: false
-  required: [changeset_id, idempotency_key]
   properties:
+    entity_ref: { type: string, minLength: 1, maxLength: 255 }
     changeset_id: { type: string, format: uuid }
     idempotency_key: { type: string, minLength: 8, maxLength: 200 }
 adapter:
-  kind: magento_changeset
-  source: magento_operator
-  spec: magento-operator-v2
-  ambiguousOutcome: reconcile_required
-  retry: never
-  operations: {}
+  kind: changeset_undo
+  legacyKinds: [magento_changeset]

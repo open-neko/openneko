@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Copy, Pencil, RefreshCw, X } from "lucide-react";
+import { Check, Pencil, RefreshCw, X } from "lucide-react";
 import ReactMarkdown from "@/lib/safe-markdown";
 import { useEffect, useState } from "react";
 import {
@@ -15,7 +15,7 @@ import { LocalDateTime } from "@/components/ui/local-date-time";
 import { REMARK_PLUGINS } from "./work-markdown";
 import { isPicture } from "./work-attachments";
 import type { MessageRecord, PendingMemory } from "./work-types";
-import { BotReactionChips, MessageQuoteBlock, ReplyButton } from "./work-message-actions";
+import { BotReactionChips, CopyButton, MessageQuoteBlock, ReplyButton } from "./work-message-actions";
 import { Tooltip } from "@/components/ui/tooltip";
 
 const WATCH_PROMPT = { label: "Watch for a change", text: "Set up a workflow that " };
@@ -173,9 +173,11 @@ export function MessageBubble({
   onEdit,
   onReply,
   onOpenQuote,
+  latest = false,
   assistantName = "OpenNeko",
 }: {
   message: MessageRecord;
+  latest?: boolean;
   onCopy?: () => void;
   onRetry?: () => void;
   onEdit?: (text: string) => void;
@@ -189,7 +191,6 @@ export function MessageBubble({
   const clarificationReply = parseClarificationReply(message.content);
   const [editing, setEditing] = useState(false);
   const [editText, setEditText] = useState(display);
-  const [copied, setCopied] = useState(false);
 
   if (message.role !== "user") {
     return (
@@ -264,9 +265,9 @@ export function MessageBubble({
     );
   }
 
-  const showActions = onCopy || onRetry || onEdit || onReply || message.createdAt;
+  const showActions = onCopy || onRetry || onEdit || onReply;
   return (
-    <div className="work-bubble-row is-user has-actions">
+    <div className={latest ? "work-bubble-row is-user has-actions is-latest" : "work-bubble-row is-user has-actions"}>
       <div className="work-bubble is-user">
         {message.replyTo ? (
           <MessageQuoteBlock quote={message.replyTo} assistantName={assistantName} onOpen={onOpenQuote} />
@@ -286,36 +287,13 @@ export function MessageBubble({
         ) : (
           <UserCopy content={display} />
         )}
+        {message.createdAt ? <LocalDateTime value={message.createdAt} className="work-bubble-time is-inside" timeOnly fallback="" /> : null}
       </div>
       {message.botReactions?.length ? <BotReactionChips reactions={message.botReactions} /> : null}
       {showActions ? (
         <div className="work-bubble-actions">
-          {message.createdAt ? <LocalDateTime value={message.createdAt} className="work-bubble-time" /> : null}
           {onReply ? <ReplyButton onReply={onReply} /> : null}
-          {onCopy ? (
-            <IconButton
-              label={copied ? "Copied" : "Copy"}
-              size="icon-sm"
-              variant="ghost"
-              onClick={() => {
-                onCopy();
-                setCopied(true);
-                window.setTimeout(() => setCopied(false), 1200);
-              }}
-            >
-              {copied ? <Check size={12} /> : <Copy size={12} />}
-            </IconButton>
-          ) : null}
-          {onRetry ? (
-            <IconButton
-              label="Retry"
-              size="icon-sm"
-              variant="ghost"
-              onClick={onRetry}
-            >
-              <RefreshCw size={12} />
-            </IconButton>
-          ) : null}
+          {onCopy ? <CopyButton onCopy={onCopy} /> : null}
           {onEdit ? (
             <IconButton
               label="Edit"
@@ -327,6 +305,17 @@ export function MessageBubble({
               }}
             >
               <Pencil size={12} />
+            </IconButton>
+          ) : null}
+          {onRetry ? (
+            <IconButton
+              label="Retry"
+              className="work-bubble-retry"
+              size="icon-sm"
+              variant="ghost"
+              onClick={onRetry}
+            >
+              <RefreshCw size={12} />
             </IconButton>
           ) : null}
         </div>

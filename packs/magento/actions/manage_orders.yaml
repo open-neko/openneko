@@ -17,69 +17,116 @@ inputSchema:
     rows: { type: array, minItems: 1, maxItems: 500 }
     idempotency_key: { type: string, minLength: 8, maxLength: 200 }
 adapter:
-  kind: magento_changeset
+  kind: changeset
+  legacyKinds: [magento_changeset]
   source: magento_operator
   spec: magento-operator-v2
   ambiguousOutcome: reconcile_required
   retry: never
+  readPrefix: "/rest/{{magento.store_code}}"
+  pathDefaults:
+    storeCode: "{{magento.store_code}}"
+  roles:
+    "1": magento_sensitive_executor
+    "2": magento_ops_executor
+  receipt:
+    name: indexers
+    query: "query MagentoIndexerReceipt { indexer_state { indexer_id status updated } }"
+    field: indexer_state
   operations:
     add_internal_comment:
       operationId: magentoAddOrderComment
+      confirm:
+        rules:
+          - anyItem: {read: status_histories, field: comment}
       mutationRoot: magento_operator_v2_magento_add_order_comment
       readPath: /V1/orders/{id}
       defaultClass: 2
       entityType: order
+      recordLabel: order
       reversible: false
       numericPathParams: [id]
     hold:
       operationId: magentoHoldOrder
+      confirm:
+        rules:
+          - equals: {read: state, value: holded}
       mutationRoot: magento_operator_v2_magento_hold_order
       readPath: /V1/orders/{id}
       defaultClass: 2
       entityType: order
+      recordLabel: order
       reversible: true
       inverseOperation: unhold
       numericPathParams: [id]
     unhold:
       operationId: magentoUnholdOrder
+      confirm:
+        rules:
+          - notEquals: {read: state, value: holded}
       mutationRoot: magento_operator_v2_magento_unhold_order
       readPath: /V1/orders/{id}
       defaultClass: 2
       entityType: order
+      recordLabel: order
       reversible: true
       inverseOperation: hold
       numericPathParams: [id]
     cancel:
       operationId: magentoCancelOrder
+      confirm:
+        rules:
+          - anyOf:
+              - equals: {read: state, value: canceled}
+              - equals: {read: status, value: canceled}
       mutationRoot: magento_operator_v2_magento_cancel_order
       readPath: /V1/orders/{id}
       defaultClass: 1
       entityType: order
+      recordLabel: order
       reversible: false
       numericPathParams: [id]
     update_order:
       operationId: magentoUpdateOrder
+      identity: {pathParam: id, bodyField: entity.entity_id, label: order}
+      omitPath: true
       mutationRoot: magento_operator_v2_magento_update_order
       readPath: /V1/orders/{id}
       defaultClass: 1
       entityType: order
+      recordLabel: order
       reversible: true
       bodyKey: entity
       inverseOperation: update_order
       numericPathParams: [id]
     create_shipment:
       operationId: magentoCreateShipment
+      effect: create
+      reread: "/V1/shipment/{result}"
+      expect:
+        - {set: order_id, fromPath: orderId}
+      confirm: &fulfillmentConfirm
+        rules:
+          - equals: {read: order_id, expected: order_id}
+          - eachItem: {read: items, expected: items, keys: [order_item_id, qty]}
       mutationRoot: magento_operator_v2_magento_create_shipment
       readPath: /V1/orders/{orderId}
       defaultClass: 1
       entityType: fulfillment
+      recordLabel: shipment
       reversible: false
       numericPathParams: [orderId]
     create_invoice:
       operationId: magentoCreateInvoice
+      effect: create
+      reread: "/V1/invoices/{result}"
+      expect:
+        - {set: order_id, fromPath: orderId}
+      confirm: *fulfillmentConfirm
       mutationRoot: magento_operator_v2_magento_create_invoice
       readPath: /V1/orders/{orderId}
       defaultClass: 1
       entityType: fulfillment
+      recordLabel: invoice
       reversible: false
       numericPathParams: [orderId]

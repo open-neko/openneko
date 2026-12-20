@@ -4,7 +4,7 @@
   "title": "OpenNeko solution pack",
   "type": "object",
   "additionalProperties": false,
-  "required": ["apiVersion", "kind", "metadata", "compatibility", "inputs", "secrets", "artifacts", "health"],
+  "required": ["apiVersion", "kind", "metadata", "inputs", "secrets", "artifacts", "health"],
   "properties": {
     "apiVersion": { "const": "openneko.app/v1" },
     "kind": { "const": "SolutionPack" },
@@ -30,25 +30,54 @@
             "type": "string",
             "pattern": "^(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?\\.)*[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?$"
           }
+        },
+        "review": {
+          "type": "object",
+          "propertyNames": { "pattern": "^[a-z][A-Za-z0-9]*$" },
+          "additionalProperties": { "type": "string", "minLength": 1 }
         }
       }
     },
+    "service": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["access"],
+      "properties": {
+        "label": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "access": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "enum": ["runWorkflows", "postMessages", "actForPeople", "sendEvents"] }
+        },
+        "events": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^[a-z][a-z0-9_.-]+$" }
+        }
+      }
+    },
+    "channels": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "enum": ["slack", "telegram", "hud"] }
+    },
+    "controls": { "$ref": "#/$defs/path" },
+    "probes": { "$ref": "#/$defs/path" },
     "management": {
       "type": "object",
       "additionalProperties": false,
       "required": [
         "label",
-        "path"
+        "page"
       ],
       "properties": {
         "label": {
           "type": "string",
           "minLength": 1
         },
-        "path": {
-          "type": "string",
-          "pattern": "^/(?!/)[a-zA-Z0-9/_-]*$"
-        }
+        "page": { "$ref": "#/$defs/path" }
       }
     },
     "oauth": {
@@ -165,32 +194,7 @@
     "compatibility": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["openneko", "graphjin", "applications", "databases"],
       "properties": {
-        "openneko": { "type": "string", "minLength": 1 },
-        "graphjin": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": ["analytics", "operator"],
-          "properties": {
-            "analytics": { "type": "string", "minLength": 1 },
-            "operator": { "type": "string", "minLength": 1 }
-          }
-        },
-        "applications": {
-          "type": "array",
-          "minItems": 1,
-          "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": ["id", "editions", "versions"],
-            "properties": {
-              "id": { "$ref": "#/$defs/slug" },
-              "editions": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/slug" } },
-              "versions": { "type": "string", "minLength": 1 }
-            }
-          }
-        },
         "databases": {
           "type": "array",
           "items": {
@@ -218,7 +222,18 @@
           "default": { "type": ["string", "number", "boolean"] },
           "discover": { "type": "boolean" },
           "values": { "type": "array", "items": { "type": ["string", "number", "boolean"] } },
-          "description": { "type": "string" }
+          "label": { "type": "string", "minLength": 1, "maxLength": 80 },
+          "description": { "type": "string" },
+          "valueLabels": { "type": "object", "additionalProperties": { "type": "string", "minLength": 1, "maxLength": 80 } },
+          "upgradeChoice": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["question", "line"],
+            "properties": {
+              "question": { "type": "string", "minLength": 1, "maxLength": 200 },
+              "line": { "type": "string", "minLength": 1, "maxLength": 500 }
+            }
+          }
         }
       }
     },
@@ -231,14 +246,15 @@
         "properties": {
           "key": { "$ref": "#/$defs/dottedKey" },
           "purpose": { "enum": ["graphjin_source", "graphjin_api_auth", "pack_runtime", "pack_oauth_client", "pack_oauth_token"] },
-          "required": { "type": "boolean", "default": true }
+          "required": { "type": "boolean", "default": true },
+          "label": { "type": "string", "minLength": 1, "maxLength": 80 }
         }
       }
     },
     "artifacts": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["graphjin", "metrics", "workflows", "watchers", "actions", "policies", "skills"],
+      "required": ["skills"],
       "properties": {
         "graphjin": {
           "type": "object",
@@ -262,12 +278,9 @@
     "health": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["requiredPreflight", "readiness", "postInstall", "postWriteCanary"],
+      "required": ["readiness"],
       "properties": {
-        "requiredPreflight": { "$ref": "#/$defs/checks" },
-        "readiness": { "type": "object", "additionalProperties": { "$ref": "#/$defs/checks" } },
-        "postInstall": { "$ref": "#/$defs/checks" },
-        "postWriteCanary": { "$ref": "#/$defs/checks" }
+        "readiness": { "type": "object", "additionalProperties": { "$ref": "#/$defs/checks" } }
       }
     }
   },

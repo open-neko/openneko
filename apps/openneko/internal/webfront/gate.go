@@ -26,6 +26,7 @@ import (
 	"github.com/open-neko/neko/apps/openneko/internal/appdir"
 	"github.com/open-neko/neko/apps/openneko/internal/config"
 	"github.com/open-neko/neko/apps/openneko/internal/secretenv"
+	"github.com/open-neko/neko/apps/openneko/internal/statestore"
 )
 
 const (
@@ -53,6 +54,12 @@ type Gate struct {
 	SessionSecret func() (string, error)
 	MarkerPath    string
 	Now           func() time.Time
+	// ModeCheck, when set, runs before the gate reads the local sign-in
+	// settings. Its refusal closes the gate; until it passes, the gate keeps
+	// no answer.
+	ModeCheck func(context.Context) error
+	// Shared is true when the saved settings live in the shared stores.
+	Shared bool
 
 	mu       sync.Mutex
 	provider *providerProbe
@@ -64,14 +71,21 @@ type Gate struct {
 type providerProbe struct {
 	status AuthStatus
 	at     time.Time
+	failed bool
 }
 
 // AuthStatus is the sign-in answer. Provider holds the provider object, or
-// nil when sign-in is off.
+// nil when sign-in is off. Unknown is true when OpenNeko cannot read the
+// saved settings; the gate then refuses every request that needs sign-in.
 type AuthStatus struct {
 	Provider json.RawMessage
 	Pending  json.RawMessage
+	Unknown  bool
 }
+
+const settingsUnreadable = "OpenNeko cannot read its saved settings. Ask the person who runs OpenNeko to check the install."
+
+var errSettingsUnreadable = errors.New(settingsUnreadable)
 
 func (s AuthStatus) Live() bool { return s.Provider != nil }
 
@@ -109,7 +123,12 @@ func (g *Gate) Allow(w http.ResponseWriter, r *http.Request) bool {
 	if policy.Rule == Public || policy.Rule == Token {
 		return true
 	}
-	if !g.signInLive(r.Context()) {
+	status := g.Status(r.Context())
+	if status.Unknown {
+		refuseUnavailable(w, isAPI, settingsUnreadable)
+		return false
+	}
+	if !status.Live() {
 		return true
 	}
 	authorization := r.Header.Get("Authorization")
@@ -118,7 +137,16 @@ func (g *Gate) Allow(w http.ResponseWriter, r *http.Request) bool {
 		userID = g.SessionUserID(c.Value)
 	}
 	if userID == "" {
-		userID = g.deviceUserID(r.Context(), authorization)
+		_, id, err := g.Device(r.Context(), authorization)
+		if err != nil {
+			log.Printf("sign-in check: %v", err)
+			refuseUnavailable(w, isAPI, signInUnavailable)
+			return false
+		}
+		userID = id
+	}
+	if userID == "" && pathname == doorPath && packKeyBearer.MatchString(authorization) {
+		return true
 	}
 	if userID == "" && pathname == doorPath {
 		w.Header().Set("WWW-Authenticate", doorChallenge(requestBaseURL(r.Context(), g.DB, g.PublicURL, r), authorization != ""))
@@ -137,7 +165,16 @@ func (g *Gate) Allow(w http.ResponseWriter, r *http.Request) bool {
 		http.Redirect(w, r, "/signin?returnTo="+encodeURIComponent(returnTo), http.StatusFound)
 		return false
 	}
-	if policy.Rule == Admin && !g.isAdministrator(r.Context(), userID) {
+	if policy.Rule != Admin {
+		return true
+	}
+	admin, err := g.isAdministrator(r.Context(), userID)
+	if err != nil {
+		log.Printf("administrator check: %v", err)
+		refuseUnavailable(w, isAPI, signInUnavailable)
+		return false
+	}
+	if !admin {
 		if isAPI {
 			writeJSON(w, http.StatusForbidden, "admin only")
 		} else {
@@ -146,6 +183,19 @@ func (g *Gate) Allow(w http.ResponseWriter, r *http.Request) bool {
 		return false
 	}
 	return true
+}
+
+const signInUnavailable = "OpenNeko cannot check your sign-in now. Try again in a minute."
+
+func refuseUnavailable(w http.ResponseWriter, isAPI bool, message string) {
+	w.Header().Set("Retry-After", "30")
+	if isAPI {
+		writeJSON(w, http.StatusServiceUnavailable, message)
+		return
+	}
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.WriteHeader(http.StatusServiceUnavailable)
+	_, _ = w.Write([]byte(message + "\n"))
 }
 
 func writeJSON(w http.ResponseWriter, status int, message string) {
@@ -213,11 +263,6 @@ func (g *Gate) SessionUserID(value string) string {
 	return parts[0]
 }
 
-func (g *Gate) deviceUserID(ctx context.Context, authorization string) string {
-	_, userID, _ := g.Device(ctx, authorization)
-	return userID
-}
-
 // Device returns the installed app's device and user behind a bearer device
 // token, or "" for both when the header holds no valid token.
 func (g *Gate) Device(ctx context.Context, authorization string) (deviceID, userID string, err error) {
@@ -261,16 +306,16 @@ func (g *Gate) Device(ctx context.Context, authorization string) (deviceID, user
 	return id, userID, nil
 }
 
-func (g *Gate) isAdministrator(ctx context.Context, userID string) bool {
+func (g *Gate) isAdministrator(ctx context.Context, userID string) (bool, error) {
 	now := g.now()
 	g.mu.Lock()
 	if p, ok := g.admins[userID]; ok && now.Sub(p.at) < adminCacheTTL {
 		g.mu.Unlock()
-		return p.admin
+		return p.admin, nil
 	}
 	g.mu.Unlock()
 	if g.DB == nil {
-		return true
+		return true, nil
 	}
 	var admin bool
 	err := g.DB.QueryRow(ctx, `
@@ -281,9 +326,7 @@ func (g *Gate) isAdministrator(ctx context.Context, userID string) bool {
 		  where g.org_id = (select id from organization order by created_at, id limit 1)
 		    and g.slug = 'administrators')`, userID).Scan(&admin)
 	if err != nil {
-		// The route handler checks again, so a database blip must not lock
-		// an administrator out of the pages that report it.
-		return true
+		return false, err
 	}
 	g.mu.Lock()
 	if g.admins == nil {
@@ -291,7 +334,7 @@ func (g *Gate) isAdministrator(ctx context.Context, userID string) bool {
 	}
 	g.admins[userID] = adminProbe{admin: admin, at: now}
 	g.mu.Unlock()
-	return admin
+	return admin, nil
 }
 
 // Reset drops the cached sign-in answer and marker, as resetAuthGateCaches()
@@ -303,13 +346,9 @@ func (g *Gate) Reset() {
 	g.mu.Unlock()
 }
 
-func (g *Gate) signInLive(ctx context.Context) bool {
-	return g.Status(ctx).Live()
-}
-
 // Status reads which sign-in provider is live, at most once a second. When
-// the secrets file cannot be read, the last answer in the marker file
-// decides.
+// the saved settings cannot be read, a marker file that names a live
+// provider keeps sign-in on; else the answer is Unknown.
 func (g *Gate) Status(ctx context.Context) AuthStatus {
 	now := g.now()
 	g.mu.Lock()
@@ -318,15 +357,39 @@ func (g *Gate) Status(ctx context.Context) AuthStatus {
 		g.mu.Unlock()
 		return status
 	}
+	failedBefore := g.provider != nil && g.provider.failed
 	g.mu.Unlock()
-	status, err := g.fetchStatus(ctx)
-	if err != nil {
-		status = AuthStatus{Provider: g.readMarker().provider}
+	modeErr := g.checkMode(ctx)
+	if errors.Is(modeErr, statestore.ErrMarkedShared) {
+		status := AuthStatus{Unknown: true}
+		g.mu.Lock()
+		g.provider = &providerProbe{status: status, at: now, failed: true}
+		g.mu.Unlock()
+		return status
+	}
+	status, err := g.fetchProvider(ctx)
+	if errors.Is(err, errSettingsLost) {
+		status = AuthStatus{Unknown: true}
+		if !failedBefore {
+			log.Printf("sign-in settings cannot be read: %v", err)
+		}
+	} else if err != nil {
+		if provider := g.readMarker().provider; provider != nil {
+			status = AuthStatus{Provider: provider}
+		} else {
+			status = AuthStatus{Unknown: true}
+		}
+		if !failedBefore {
+			log.Printf("sign-in settings cannot be read: %v", err)
+		}
 	} else {
 		g.writeMarker(status.Provider)
 	}
+	if modeErr != nil {
+		now = time.Time{}
+	}
 	g.mu.Lock()
-	g.provider = &providerProbe{status: status, at: now}
+	g.provider = &providerProbe{status: status, at: now, failed: err != nil}
 	g.mu.Unlock()
 	return status
 }
@@ -352,6 +415,13 @@ func pluginName(provider json.RawMessage) string {
 
 func DefaultMarkerPath() string {
 	return filepath.Join(appdir.Config(), "auth-gate.json")
+}
+
+func (g *Gate) checkMode(ctx context.Context) error {
+	if g.ModeCheck == nil {
+		return nil
+	}
+	return g.ModeCheck(ctx)
 }
 
 func (g *Gate) markerPath() string {

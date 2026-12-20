@@ -18,7 +18,6 @@ import (
 
 	"github.com/open-neko/neko/apps/openneko/internal/jobs"
 	"github.com/open-neko/neko/apps/openneko/internal/packs"
-	"github.com/open-neko/neko/apps/openneko/internal/secrets"
 )
 
 type priorPackInstall struct {
@@ -139,7 +138,7 @@ type packApplyRun struct {
 	skills, files, retirement *packMaterialized
 	graphjin                  func(context.Context) error
 	secrets                   func() error
-	magento                   *magentoPreflightResult
+	probes                    *packProbeResult
 }
 
 func (p *packApplyRun) actor() any { return p.request.vals["actorUserId"] }
@@ -156,13 +155,13 @@ func (p *packApplyRun) loadBundle() (*packs.Bundle, error) {
 	if packTruthy(p.request.vals["version"]) {
 		version = packString(p.request.vals["version"])
 	}
-	if p.operation == "configure" && version != "" && version != p.prior.Version {
-		return nil, errors.New("configure cannot change the installed pack version; review an upgrade instead")
-	}
 	var bundle *packs.Bundle
 	var err error
 	if p.operation == "configure" && p.prior != nil {
 		bundle, err = installedPackBundle(p.orgID, p.packID, &packInstallRow{Version: p.prior.Version, Status: p.prior.Status, Source: p.prior.Source, Config: p.prior.Config})
+		if err == nil && !configureVersion(version, p.prior.Version, bundle) {
+			return nil, errors.New("configure cannot change the installed pack version; review an upgrade instead")
+		}
 	} else {
 		bundle, err = packBundle(p.orgID, p.packID, version)
 	}
@@ -242,7 +241,7 @@ func (p *packApplyRun) run(ctx context.Context) (*jsObj, error) {
 	if packTruthy(p.request.vals["deferConfiguration"]) {
 		return p.installDefinition(ctx, authored)
 	}
-	magento := packID == "magento"
+	tableLimits := packHasTableLimits(authored)
 
 	var priorRuntime *jsObj
 	priorConfig := &jsObj{vals: map[string]any{}}
@@ -259,14 +258,14 @@ func (p *packApplyRun) run(ctx context.Context) (*jsObj, error) {
 		bindings[k], _ = v.(string)
 	}
 	bundle, boundQueries := authored, map[string]string{}
-	if !magento {
-		var boundTables []map[string]string
+	var boundTables []map[string]string
+	if !tableLimits {
 		if boundTables, boundQueries, err = bindPackQueries(authored, bindings); err != nil {
 			return nil, err
 		}
 		bundle = boundPackBundle(authored, boundQueries)
-		runtime.set("tables", mergePackTables(priorRuntime, boundTables))
 	}
+	runtime.set("tables", mergePackTables(priorRuntime, boundTables))
 
 	priorInputs := &jsObj{vals: map[string]any{}}
 	for _, k := range priorConfig.ordered() {
@@ -299,30 +298,24 @@ func (p *packApplyRun) run(ctx context.Context) (*jsObj, error) {
 	if given := p.request.vals["reviewHash"]; (authored.Upload != nil || packTruthy(given)) && given != reviewHash {
 		return nil, errors.New("pack review is missing or stale; review the exact bundle, configuration, and plan before installing")
 	}
-	if magento {
-		preflight, err := runMagentoPreflight(ctx, magentoInputFrom(inputs, secretValues), magentoHTTPClient)
-		if err != nil {
+	if bundle.Probes != nil || tableLimits {
+		if p.probes, err = runPackProbes(ctx, bundle, inputs, secretValues, packProbeClient); err != nil {
 			return nil, err
 		}
-		p.magento = preflight
-		inputs.set("database.type", preflight.databaseType)
-		inputs.set("magento.table_prefix", preflight.tablePrefix)
-		inputs.set("magento.base_currency", nullishOr(inputs.vals["magento.base_currency"], preflight.baseCurrency))
-		inputs.set("magento.timezone", nullishOr(inputs.vals["magento.timezone"], preflight.timezone))
 		plainInputs, _ = plainJSON(inputs).(map[string]any)
-	} else if err := declarativePackChecks(bundle, plainInputs, secretValues, bindings); err != nil {
+	}
+	if err := declarativePackChecks(bundle, plainInputs, secretValues, bindings); err != nil {
 		return nil, err
 	}
-	conflicts := 0
+	if err := packSourceHostsResolved(ctx, a.lookupHost(), bundle, plainInputs, secretValues, bindings); err != nil {
+		return nil, err
+	}
 	allNoop := true
 	for _, e := range plan.Entries {
-		if e.Action == "conflict" {
-			conflicts++
-		}
 		allNoop = allNoop && e.Action == "noop"
 	}
-	if conflicts > 0 {
-		return nil, fmt.Errorf("pack install has %d drift conflict(s); run pack plan for details", conflicts)
+	if drift := driftWords(plan.Entries); len(drift) > 0 {
+		return nil, fmt.Errorf("OpenNeko did not apply the pack, because %d of its parts differ from what it installed: %s. Restore these parts, then review the pack again.", len(drift), strings.Join(drift, "; "))
 	}
 	section := "pack." + packID
 	stored := store[section]
@@ -339,18 +332,9 @@ func (p *packApplyRun) run(ctx context.Context) (*jsObj, error) {
 	}
 	configChanged := true
 	if prior != nil {
-		normalized, err := resolvePackInputs(bundle, priorInputs)
-		if err != nil {
+		if configChanged, err = packConfigChanged(bundle, priorInputs, inputs, priorRuntime, runtime); err != nil {
 			return nil, err
 		}
-		h1, err1 := packs.CanonicalHash(plainJSON(normalized))
-		h2, err2 := packs.CanonicalHash(plainJSON(inputs))
-		h3, err3 := packs.CanonicalHash(plainJSON(priorRuntime))
-		h4, err4 := packs.CanonicalHash(plainJSON(runtime))
-		if err := errors.Join(err1, err2, err3, err4); err != nil {
-			return nil, err
-		}
-		configChanged = h1 != h2 || h3 != h4
 	}
 	if prior != nil && prior.Status == "installed" && prior.Version == bundle.Manifest.Metadata.Version &&
 		prior.ManifestHash == bundle.ManifestHash && allNoop && !configChanged && !secretsChanged {
@@ -406,7 +390,7 @@ func (p *packApplyRun) run(ctx context.Context) (*jsObj, error) {
 		sourceName = "uploaded"
 		config["_bundle"] = plainJSON(jsValueOf(authored.Upload))
 	}
-	if prior != nil {
+	if prior != nil && prior.Status != "removed" {
 		p.installID = prior.ID
 		status := "installing"
 		if p.operation == "upgrade" {
@@ -449,15 +433,11 @@ func (p *packApplyRun) run(ctx context.Context) (*jsObj, error) {
 	for k, v := range secretValues {
 		nextSection[secretEnvKey(k)] = v
 	}
-	nextStore := maps.Clone(store)
-	if nextStore == nil {
-		nextStore = secrets.Store{}
-	}
-	nextStore[section] = nextSection
-	if err := secrets.Write(nextStore, a.SecretsDir); err != nil {
+	if err := putSecretsSection(a.SecretsDir, section, nextSection); err != nil {
 		return nil, err
 	}
-	p.secrets = func() error { return secrets.Write(store, a.SecretsDir) }
+	previous := store[section]
+	p.secrets = func() error { return putSecretsSection(a.SecretsDir, section, previous) }
 
 	usesGraphjin := bundle.Manifest.Artifacts.GraphJin != nil
 	selection, _ := runtime.vals["source"].(*jsObj)
@@ -474,8 +454,8 @@ func (p *packApplyRun) run(ctx context.Context) (*jsObj, error) {
 			return nil, err
 		}
 	}
-	if graphjin != nil && graphjin.Mode == "api" && magento {
-		return nil, errors.New("The Magento pack needs the DeepORG whose config folder OpenNeko manages. Connect OpenNeko to that DeepORG, then install the pack again.")
+	if graphjin != nil && graphjin.Mode == "api" && tableLimits {
+		return nil, errors.New("This pack needs the DeepORG whose config folder OpenNeko manages. Connect OpenNeko to that DeepORG, then install the pack again.")
 	}
 	configFile := ""
 	if graphjin != nil && graphjin.Mode == "files" {
@@ -582,38 +562,37 @@ func (p *packApplyRun) run(ctx context.Context) (*jsObj, error) {
 			ownedTables[jsValueString(jsObjOrEmpty(t).vals["name"])] = true
 		}
 	}
-	if usesGraphjin && magento {
-		update, err := magentoGraphjinUpdate(plainInputs, secretValues, p.magento, bundle, retiredSources)
-		if err != nil {
-			return nil, err
-		}
-		applied, err := a.applyPackGraphjinConfig(ctx,
-			packGraphjinUpdate{update: jsObjOrEmpty(jsValueOf(update)), ownedSources: ownedSources, reason: "pack " + bundle.Manifest.Metadata.ID + " applied"})
-		if err != nil {
-			return nil, err
-		}
-		p.graphjin = applied.restore
-		if err := a.magentoAnalyticsSmoke(ctx, graphjinGraphQLEndpoint(graphqlURL), orgID); err != nil {
-			return nil, err
-		}
-	} else if usesGraphjin {
+	if usesGraphjin {
 		access := "authenticated"
 		if graphjin.Mode == "api" && graphjin.Anonymous {
 			access = "public"
 		}
-		update, err := declarativeGraphjinUpdate(bundle, plainInputs, secretValues, retiredSources, bindings, apiArtifacts, access)
+		var databaseTables map[string][]string
+		if p.probes != nil {
+			databaseTables = p.probes.tables
+		}
+		update, err := declarativeGraphjinUpdate(bundle, plainInputs, secretValues, retiredSources, bindings, apiArtifacts, access, databaseTables)
 		if err != nil {
 			return nil, err
 		}
-		tables := []any{}
+		tables, _ := update["tables"].([]any)
 		for _, t := range runtime.vals["tables"].([]any) {
 			table, _ := plainJSON(t).(map[string]any)
 			table["database"] = table["source"]
 			tables = append(tables, table)
 		}
-		update["tables"] = tables
+		update["tables"] = append([]any{}, tables...)
 		in := packGraphjinUpdate{ownedSources: ownedSources, ownedTables: ownedTables}
-		var applied *appliedPackGraphjin
+		refused := "OpenNeko cannot connect to the " + packSourceLabel(bundle) + ". Check the login in the pack settings."
+		if secretsChanged {
+			refused = "OpenNeko cannot connect to the " + packSourceLabel(bundle) + " with the new login. The old settings stay. Check the user name and password, then try again."
+		}
+		write := func(in packGraphjinUpdate) (*appliedPackGraphjin, error) {
+			if graphjin.Mode == "api" {
+				return a.applyPackGraphjinConfigLive(ctx, graphjin.Endpoint, orgID, in)
+			}
+			return a.applyPackGraphjinConfig(ctx, in)
+		}
 		if graphjin.Mode == "api" {
 			if len(retiredQueries) > 0 {
 				update["remove_saved_queries"] = retiredQueries
@@ -624,18 +603,23 @@ func (p *packApplyRun) run(ctx context.Context) (*jsObj, error) {
 					in.ownedSavedQueries[name] = true
 				}
 			}
-			in.update = jsObjOrEmpty(jsValueOf(update))
-			applied, err = a.applyPackGraphjinConfigLive(ctx, graphjin.Endpoint, orgID, in)
 		} else {
-			in.update = jsObjOrEmpty(jsValueOf(update))
 			in.reason = "pack " + bundle.Manifest.Metadata.ID + " applied"
-			applied, err = a.applyPackGraphjinConfig(ctx, in)
+		}
+		in.update = jsObjOrEmpty(jsValueOf(update))
+		applied, err := a.writePackGraphjin(ctx, graphjinGraphQLEndpoint(graphqlURL), orgID, in, len(tables) > 0, write, refused)
+		if applied != nil {
+			p.graphjin = applied.restore
 		}
 		if err != nil {
 			return nil, err
 		}
-		p.graphjin = applied.restore
-		if err := a.packReadPreflight(ctx, bundle, boundQueries, graphqlURL, orgID, plainInputs); err != nil {
+		if bundle.Probes != nil && len(bundle.Probes.Canaries) > 0 {
+			err = a.runPackCanaries(ctx, bundle.Probes, graphjinGraphQLEndpoint(graphqlURL), orgID)
+		} else {
+			err = a.packReadPreflight(ctx, bundle, boundQueries, graphqlURL, orgID, plainInputs)
+		}
+		if err != nil {
 			return nil, err
 		}
 	}
@@ -698,8 +682,8 @@ func (p *packApplyRun) run(ctx context.Context) (*jsObj, error) {
 		if err := p.retireOnUpgrade(ctx, tx, retired, bundle, retiredHashes); err != nil {
 			return err
 		}
-		if p.magento != nil {
-			if err := p.writeMagentoControls(ctx, tx, plainInputs, p.magento); err != nil {
+		if bundle.Controls != nil {
+			if err := p.writePackControls(ctx, tx, bundle.Controls, plainInputs); err != nil {
 				return err
 			}
 		}
@@ -711,10 +695,7 @@ func (p *packApplyRun) run(ctx context.Context) (*jsObj, error) {
 			if !ok {
 				return fmt.Errorf("pack artifact %s has no materialized state hash", art.Key)
 			}
-			readiness, reason := "ready", any(nil)
-			if magento {
-				readiness, reason = magentoArtifactReadiness(art, p.magento)
-			}
+			readiness, reason := packArtifactReadiness(bundle, art, p.probes)
 			metadata := packArtifactMetadata(bundle, art, bindings, materializedTarget(art))
 			if _, err := tx.Exec(ctx, `insert into pack_artifact (pack_install_id, org_id, artifact_kind, artifact_key, target_ref, desired_hash,
 				last_applied_hash, ownership, readiness, readiness_reason, metadata)
@@ -744,8 +725,10 @@ func (p *packApplyRun) run(ctx context.Context) (*jsObj, error) {
 			}
 			final["_oauth"] = bound
 		}
-		if p.magento != nil {
-			final["magentoVersion"] = p.magento.magentoVersion
+		if p.probes != nil {
+			for _, k := range p.probes.remember {
+				final[k] = p.probes.outputs[k]
+			}
 		}
 		if _, err := tx.Exec(ctx, `update pack_install set status = 'installed', config = $1::jsonb, installed_at = now(), updated_at = now() where id = $2`,
 			packJSON(final), p.installID); err != nil {
@@ -887,7 +870,7 @@ func packPolicyControlsWrite(bundle *packs.Bundle, policy map[string]any) bool {
 		action := art.Record()
 		adapter, _ := action["adapter"].(map[string]any)
 		if art.Kind == packs.KindAction && slices.Contains(kinds, packString(action["kind"])) &&
-			slices.Contains([]string{"graphjin_api_operation", "magento_governed_operation", "magento_changeset"}, packString(adapter["kind"])) {
+			slices.Contains([]string{"graphjin_api_operation", adapterChangeset, adapterChangesetUndo}, packString(adapter["kind"])) {
 			return true
 		}
 	}
@@ -919,6 +902,8 @@ func (p *packApplyRun) writeNative(ctx context.Context, tx pgx.Tx, bundle *packs
 			timezone = schedule["timezoneInput"]
 			if v, ok := inputs[packString(schedule["timezoneInput"])]; ok && v != nil {
 				timezone = v
+			} else if bundle.Manifest.InputDeclared(packString(schedule["timezoneInput"])) {
+				timezone = "UTC"
 			}
 			if timezone == nil {
 				timezone = "UTC"
@@ -962,8 +947,8 @@ func (p *packApplyRun) writeNative(ctx context.Context, tx pgx.Tx, bundle *packs
 			return err
 		}
 		execution["document"], execution["runtime"] = document, map[string]any{}
-		if p.magento != nil {
-			execution["runtime"] = magentoMetricRuntime(inputs, p.magento)
+		if bundle.Controls != nil && bundle.Controls.MetricRuntime != nil {
+			execution["runtime"] = packRuntimeValue(bundle.Controls.MetricRuntime, inputs, p.probes)
 		} else if execution["variables"], err = packVariables(execution["variables"], inputs); err != nil {
 			return err
 		}
@@ -1003,8 +988,8 @@ func (p *packApplyRun) writeNative(ctx context.Context, tx pgx.Tx, bundle *packs
 			return err
 		}
 		var variables any
-		if p.magento != nil {
-			variables = magentoWatcherVariables(p.magento)
+		if bundle.Controls != nil && bundle.Controls.WatcherVariables != nil {
+			variables = packRuntimeValue(bundle.Controls.WatcherVariables, inputs, p.probes)
 		} else if variables, err = packVariables(value["variables"], inputs); err != nil {
 			return err
 		}
@@ -1072,7 +1057,7 @@ func (p *packApplyRun) writeNative(ctx context.Context, tx pgx.Tx, bundle *packs
 		}
 		value := art.Record()
 		readiness, reason := "ready", any(nil)
-		if text := magentoActionReason(value, p.magento); text != "ready" {
+		if text := packActionReason(bundle, art, p.probes); text != "ready" {
 			readiness, reason = "blocked", text
 		}
 		var raw string
@@ -1232,6 +1217,11 @@ func (p *packApplyRun) fail(ctx context.Context, cause error) {
 		return
 	}
 	prior := p.prior
+	if prior != nil && prior.Status == "removed" && p.installID != prior.ID && !compensationFailed {
+		_, _ = a.DB.Exec(ctx, `update pack_install set status = 'removed', removed_at = now(), last_error = $1, updated_at = now() where id = $2`,
+			message, p.installID)
+		return
+	}
 	if prior != nil && (prior.Status == "installed" || prior.Status == "removed") && !compensationFailed {
 		_, _ = a.DB.Exec(ctx, `update pack_install set status = $1, version = $2, source = $3, manifest_hash = $4, config = $5::jsonb,
 			operation_id = $6::uuid, installed_at = $7, removed_at = $8, last_error = $9, updated_at = now() where id = $10`,
@@ -1245,4 +1235,22 @@ func (p *packApplyRun) fail(ctx context.Context, cause error) {
 func packArtifactMetadata(bundle *packs.Bundle, art packs.Artifact, bindings map[string]string, target string) string {
 	return packJSON(map[string]any{"path": art.Path, "materializedTarget": target,
 		"locator": boundPackLocator(bundle, art, bindings), "borrowedSource": bindings[art.Key] != "", "stateHashVersion": 1})
+}
+
+// packConfigChanged tells whether a configure changes the inputs or the
+// runtime state. A prior configuration that does not resolve, such as the
+// empty one of a definition install, counts as a change.
+func packConfigChanged(bundle *packs.Bundle, priorInputs, inputs, priorRuntime, runtime *jsObj) (bool, error) {
+	normalized, err := resolvePackInputs(bundle, priorInputs)
+	if err != nil {
+		return true, nil
+	}
+	h1, err1 := packs.CanonicalHash(plainJSON(normalized))
+	h2, err2 := packs.CanonicalHash(plainJSON(inputs))
+	h3, err3 := packs.CanonicalHash(plainJSON(priorRuntime))
+	h4, err4 := packs.CanonicalHash(plainJSON(runtime))
+	if err := errors.Join(err1, err2, err3, err4); err != nil {
+		return false, err
+	}
+	return h1 != h2 || h3 != h4, nil
 }

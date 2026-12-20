@@ -1,0 +1,79 @@
+title: Store operations
+description: Manage the installed pack’s operational controls.
+
+shortcuts:
+  title: Use your Magento pack
+  description: Everything is installed already. These are the everyday places your team will use.
+  items:
+    - {place: chat, title: Ask about the store, text: Open a chat and ask how the store is doing.}
+    - {place: workflows, title: Run automations, text: Start or review Magento workflows.}
+    - {place: actions, title: Review proposed changes, text: Approve or reject a specific Magento change prepared by OpenNeko.}
+    - {place: skills, title: Magento skills, text: 'Choose a focused skill for orders, fulfillment, refunds, inventory, performance, or platform health.'}
+
+cards:
+  - title: Store change access
+    description: Choose which areas can prepare changes. Sensitive changes always require administrator approval, and OpenNeko checks each change against Magento after it runs.
+    sections:
+      - kind: domainControls
+        eligible: Routine changes in this area can be automated. Higher-risk changes still wait for administrator approval.
+        approvalOnly: OpenNeko can prepare changes in this area, but an administrator must approve every one.
+        automatic: Routine changes can run automatically
+        approval: Every change waits for approval
+        autoLabel: Allow routine changes to run automatically
+        summary: Up to {maxRowsPerChangeset} items per change; {maxDailyAutoActions} automatic actions per day.
+        caps:
+          - {key: maxRowsPerChangeset, label: Items per change}
+          - {key: maxDailyAutoActions, label: Automatic actions/day}
+          - {key: skuCooldownSeconds, label: Time between changes (seconds)}
+          - {key: maxPriceDeltaPercent, label: Largest price change without approval (%), domains: [catalog]}
+          - {key: maxDiscountPercent, label: Discount (%), domains: [promotions]}
+          - {key: maxCouponCount, label: Coupons, domains: [promotions]}
+          - {key: maxProjectedExposure, label: Most money one change may move}
+      - kind: notice
+        title: Actions OpenNeko will not perform
+        text: OpenNeko cannot issue online refunds, approve returns, change financial configuration, or perform money-out operations. It prepares evidence and a Magento Admin handoff only.
+      - kind: autoRules
+        title: Automatic rules
+        description: Each rule stops at its daily limit and waits the configured time before changing the same item again.
+        areaLabel: Store area
+        unavailable: Turn on “Allow routine changes to run automatically” for an eligible area before creating a rule.
+        noArea: Allow routine changes to run automatically in at least one store area first.
+        defaults: {dailyCap: 5, cooldownSeconds: 3600}
+      - kind: activity
+        title: Recent activity
+        description: What changed in Magento and whether anything still needs attention.
+        empty: No store changes yet.
+        limit: 8
+        execution:
+          approval_required: Administrator approval required
+          controlled_automation_eligible: Automatic under the configured store limits
+          handoff_only: Complete in Magento Admin
+        jobReference: Magento job reference
+
+  - title: Health
+    description: Plain-language checks for Magento, the reporting connection, and OpenNeko.
+    sections:
+      - kind: checks
+        items:
+          changes: {label: Magento changes, readyStatus: Changes available, notReadyStatus: View only}
+          analytics:
+            label: Reporting access
+            ready: OpenNeko can read Magento reporting data without permission to change it.
+            notReady: OpenNeko cannot use the read-only Magento reporting login. Check the database connection and permissions.
+          magento:
+            label: Magento connection
+            ready: OpenNeko can reach the Magento store and identify its store configuration.
+            notReady: OpenNeko cannot reach the Magento store. Check the store address and integration token.
+          graphjin:
+            label: Reporting service
+            ready: The Magento reporting service is ready.
+            notReady: The Magento reporting service is unavailable. Check the reporting connection and try again.
+          analytics-query:
+            label: Live reporting check
+            ready: A live Magento order query completed successfully.
+            notReady: OpenNeko could not run a live Magento reporting query. Check the reporting login and database.
+          bulk-consumers:
+            label: Bulk updates
+            ready: Magento finished its recent bulk updates.
+            notReady: Magento has not completed its recent bulk updates. Check the Magento queue before trying another bulk change.
+        areaChecks: {prefix: changes-, label: '{area} changes', readyStatus: Changes available, notReadyStatus: View only}

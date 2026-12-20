@@ -23,6 +23,8 @@ type fakePackGraphjin struct {
 	failApply bool
 	dropLater bool
 	dropped   bool
+	noQuery   bool
+	loginDown bool
 	onApply   func(mutation string)
 }
 
@@ -44,6 +46,17 @@ func (g *fakePackGraphjin) server(t *testing.T, liveSource map[string]any, query
 		_ = json.Unmarshal(raw, &body)
 		reply := func(v any) { _ = json.NewEncoder(w).Encode(map[string]any{"data": map[string]any{"gj_config": v}}) }
 		switch {
+		case strings.Contains(body.Query, "PackSourceAnswers"):
+			reply(map[string]any{"serv": map[string]any{"production": false}})
+		case strings.Contains(body.Query, "PackSourceTables"):
+			g.mu.Lock()
+			down := g.loginDown
+			g.mu.Unlock()
+			if down {
+				_, _ = io.WriteString(w, `{"errors":[{"message":"Access denied for user 'shop'"}]}`)
+				return
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"data": map[string]any{"gj_catalog": []any{}}})
 		case strings.Contains(body.Query, "PackGraphjinTarget"):
 			reply(map[string]any{"serv": map[string]any{"production": false, "auth": map[string]any{"type": "jwt"}}})
 		case strings.Contains(body.Query, "PackLiveConfig_"):
@@ -55,7 +68,13 @@ func (g *fakePackGraphjin) server(t *testing.T, liveSource map[string]any, query
 			g.mu.Unlock()
 			reply(map[string]any{"catalog_revision": "r1", "sources": sources, "tables": []any{}, "relationships": []any{}})
 		case strings.Contains(body.Query, "PackSavedQuery_"):
-			_ = json.NewEncoder(w).Encode(map[string]any{"data": map[string]any{"gj_catalog": map[string]any{"graphql_query": query}}})
+			g.mu.Lock()
+			catalog := any(map[string]any{"graphql_query": query})
+			if g.noQuery {
+				catalog = nil
+			}
+			g.mu.Unlock()
+			_ = json.NewEncoder(w).Encode(map[string]any{"data": map[string]any{"gj_catalog": catalog}})
 		case strings.HasPrefix(body.Query, "mutation"):
 			g.mu.Lock()
 			g.mutations = append(g.mutations, string(raw))
@@ -175,9 +194,14 @@ func (x *uninstallFixture) scalar(t *testing.T, query string, args ...any) strin
 
 func TestPackUninstallRoute(t *testing.T) {
 	x := newUninstallFixture(t)
+	seed(t, x.f.API.DB, `insert into pack_service_key (org_id, pack_id, pack_install_id, name, token_prefix, token_verifier)
+		values ('org', 'slack', $1, 'Bridge', 'onk_pak_000000000001', 'v')`, x.install)
 	w := call(x.f, "POST", "/api/v1/admin/packs/slack/uninstall", `{"idempotencyKey":"k1"}`, x.admin)
 	if w.Code != 200 {
 		t.Fatalf("uninstall: %d %s", w.Code, w.Body.String())
+	}
+	if got := x.scalar(t, `select count(*)::text from pack_service_key where pack_id = 'slack' and revoked_at is null`); got != "0" {
+		t.Errorf("live keys after uninstall: %s", got)
 	}
 	if got := decode(t, w); got["status"] != "removed" || got["packId"] != "slack" {
 		t.Errorf("status %v", got)
@@ -259,13 +283,13 @@ func TestPackUninstallRefusesDrift(t *testing.T) {
 	x := newUninstallFixture(t)
 	seed(t, x.f.API.DB, `update pack_action_definition set description = 'Edited' where kind = 'slack.message'`)
 	w := call(x.f, "POST", "/api/v1/admin/packs/slack/uninstall", `{}`, x.admin)
-	if w.Code != 400 || !strings.Contains(w.Body.String(), "pack uninstall has 1 drift conflict(s); modified artifacts were preserved") {
+	if w.Code != 400 || !strings.Contains(w.Body.String(), "OpenNeko did not remove the pack, because 1 of its parts differ from what it installed: the action slack.message was changed outside the pack. These parts stay as they are.") {
 		t.Fatalf("drift: %d %s", w.Code, w.Body.String())
 	}
 	if got := x.scalar(t, `select string_agg(artifact_key || '=' || ownership, ',' order by artifact_key) from pack_artifact where ownership <> 'managed'`); got != "action.slack_message=modified" {
 		t.Errorf("ownership %s", got)
 	}
-	if got := x.scalar(t, `select status || '/' || coalesce(last_error, '') from pack_install where id = $1`, x.install); !strings.HasPrefix(got, "installed/pack uninstall has 1 drift") {
+	if got := x.scalar(t, `select status || '/' || coalesce(last_error, '') from pack_install where id = $1`, x.install); !strings.HasPrefix(got, "installed/OpenNeko did not remove the pack, because 1 of its parts") {
 		t.Errorf("install %s", got)
 	}
 	if got := x.scalar(t, `select count(*)::text from pack_operation`); got != "0" || len(x.gj.take()) != 0 {

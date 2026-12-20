@@ -1,0 +1,16 @@
+key: workflow.morning_check
+targetRef: bike-rentals.workflow.morning_check
+name: Morning rental check
+description: List the open bookings and the bikes that are due back today.
+enabled: true
+status: active
+goal: >-
+  Use the bike-rentals-desk skill. List today's open bookings and the bikes
+  that are due back. Name each late return and suggest one next step.
+schedule:
+  cron: "0 8 * * *"
+  timezoneInput: rentals.timezone
+  enabled: false
+outputContract:
+  kind: finding
+  required: [title, body]

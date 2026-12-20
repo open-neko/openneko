@@ -29,8 +29,8 @@
   ],
   "mutationField": [
     {"root": "magento_operator_v2_magento_update_product", "field": "magento_update_product"},
-    {"root": "magento_update_product", "error": "invalid Magento V2 mutation root"},
-    {"root": "magento_operator_v2_bad-name", "error": "invalid Magento V2 mutation root"}
+    {"root": "magento_update_product", "error": "invalid mutation root"},
+    {"root": "magento_operator_v2_bad-name", "error": "invalid mutation root"}
   ],
   "terminalBulk": [
     {"status": 1, "terminal": true},

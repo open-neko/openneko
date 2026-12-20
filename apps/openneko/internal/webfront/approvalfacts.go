@@ -2,6 +2,7 @@ package webfront
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"mime"
 	"net/mail"
@@ -10,6 +11,8 @@ import (
 	"slices"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/open-neko/neko/apps/openneko/internal/packs"
 )
 
 // approvalFacts is what an approval card shows first. OpenNeko takes it
@@ -18,6 +21,8 @@ type approvalFacts struct {
 	Headline string   `json:"headline"`
 	Lines    []string `json:"lines"`
 	Flags    []string `json:"flags"`
+	Plain    bool     `json:"plain,omitempty"`
+	Handoff  bool     `json:"handoff,omitempty"`
 }
 
 const (
@@ -28,18 +33,38 @@ const (
 )
 
 var actionLabels = map[string]string{
-	"send_webhook":           "Send a webhook",
-	"resend.email":           "Send an email",
-	"google_workspace.gmail": "Send or draft an email",
-	"slack.message":          "Post a Slack message",
-	"user_admin":             "Change a user",
-	"group_admin":            "Change a group",
-	"channel_admin":          "Change a channel setting",
-	"data_source_admin":      "Change a data source",
-	"source_config_admin":    "Change the DeepORG config",
-	"code_create_issue":      "File an issue",
-	"code_draft_patch":       "Draft a code patch",
-	graphjinAPIMutationKind:  "Act in a company system",
+	"send_webhook":          "Send a webhook",
+	"user_admin":            "Change a user",
+	"group_admin":           "Change a group",
+	"channel_admin":         "Change a channel setting",
+	"data_source_admin":     "Change a data source",
+	"source_config_admin":   "Change the DeepORG config",
+	"code_create_issue":     "File an issue",
+	"code_draft_patch":      "Draft a code patch",
+	graphjinAPIMutationKind: "Act in a company system",
+}
+
+// approvalEnv is what an approval card needs from the org: its own email
+// domains, the hosts that executed actions reached before, and the labels
+// that installed pack actions declare.
+type approvalEnv struct {
+	domains []string
+	known   func(string) bool
+	labels  map[string]string
+	// handoffs holds, for each installed handoff action, the handoff kinds
+	// that its pack declares, and records the record label of each kind.
+	handoffs map[string][]string
+	records  map[string]map[string]string
+}
+
+func (e approvalEnv) label(kind string) string {
+	if label := e.labels[kind]; label != "" {
+		return label
+	}
+	if label := builtinActionWords()[kind].Label; label != "" {
+		return label
+	}
+	return actionLabel(kind)
 }
 
 func actionLabel(kind string) string {
@@ -166,7 +191,8 @@ func urlHost(s string) string {
 type factRecipient struct{ field, address string }
 
 // rawRecipients reads the recipients and the subject from the message
-// itself, as Gmail sends to the headers of raw and not to any other field.
+// itself, as the mail service sends to the headers of raw and not to any
+// other field.
 func rawRecipients(raw string) ([]factRecipient, string, bool) {
 	msg, err := decodeRawMessage(raw)
 	if err != nil {
@@ -193,10 +219,19 @@ func rawRecipients(raw string) ([]factRecipient, string, bool) {
 	return out, subject, true
 }
 
-// buildApprovalFacts needs the org's own email domains and the hosts that
-// executed actions reached before, to name what is unusual.
-func buildApprovalFacts(kind string, payload any, orgDomains []string, knownHost func(string) bool) approvalFacts {
-	f := approvalFacts{Headline: actionLabel(kind), Lines: []string{}, Flags: []string{}}
+// buildApprovalFacts names what is unusual from the org's approval env.
+func buildApprovalFacts(kind string, payload any, env approvalEnv) approvalFacts {
+	orgDomains, knownHost := env.domains, env.known
+	if !packs.IsCoreActionKind(kind) {
+		if f, ok := changesetFacts(payload); ok {
+			return f
+		}
+		handoff := jsStringOrEmpty(jsGet(payload, "handoff_kind"))
+		if f, ok := handoffFacts(payload, env.records[kind][handoff]); ok && slices.Contains(env.handoffs[kind], handoff) {
+			return f
+		}
+	}
+	f := approvalFacts{Headline: env.label(kind), Lines: []string{}, Flags: []string{}}
 	facts := payload
 	var labels map[string]any
 	var display []any
@@ -338,15 +373,56 @@ func (a *API) knownActionHost(ctx context.Context, orgID string) func(string) bo
 	}
 }
 
+func (a *API) approvalEnv(ctx context.Context, orgID string) approvalEnv {
+	env := approvalEnv{domains: a.orgEmailDomains(ctx, orgID), known: a.knownActionHost(ctx, orgID), labels: a.packActionLabels(ctx, orgID)}
+	env.handoffs, env.records = a.packHandoffKinds(ctx, orgID)
+	return env
+}
+
+func (a *API) packHandoffKinds(ctx context.Context, orgID string) (map[string][]string, map[string]map[string]string) {
+	out, records := map[string][]string{}, map[string]map[string]string{}
+	rows, err := a.DB.Query(ctx, `select kind, definition from pack_action_definition where org_id = $1 and enabled`, orgID)
+	if err != nil {
+		return out, records
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var kind string
+		var raw []byte
+		var def changesetDefinition
+		if rows.Scan(&kind, &raw) == nil && json.Unmarshal(raw, &def) == nil && def.role() == adapterHandoff {
+			out[kind] = def.Adapter.HandoffKinds
+			records[kind] = def.Adapter.RecordLabels
+		}
+	}
+	return out, records
+}
+
+func (a *API) packActionLabels(ctx context.Context, orgID string) map[string]string {
+	labels := map[string]string{}
+	rows, err := a.DB.Query(ctx, `select kind, definition->>'label' from pack_action_definition where org_id = $1 and definition ? 'label'`, orgID)
+	if err != nil {
+		return labels
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var kind, label string
+		if rows.Scan(&kind, &label) == nil {
+			labels[kind] = label
+		}
+	}
+	return labels
+}
+
 func (a *API) approvalFactsFor(ctx context.Context, orgID, kind string, payload any) approvalFacts {
-	return buildApprovalFacts(kind, payload, a.orgEmailDomains(ctx, orgID), a.knownActionHost(ctx, orgID))
+	return buildApprovalFacts(kind, payload, a.approvalEnv(ctx, orgID))
 }
 
 func (a *API) withApprovalFacts(ctx context.Context, orgID string, list []actionRequestOut) {
-	domains, known := a.orgEmailDomains(ctx, orgID), a.knownActionHost(ctx, orgID)
+	env := a.approvalEnv(ctx, orgID)
 	for i := range list {
 		payload, _ := jsParse(list[i].Payload)
-		facts := buildApprovalFacts(list[i].Kind, payload, domains, known)
+		facts := buildApprovalFacts(list[i].Kind, payload, env)
 		list[i].Facts = &facts
 	}
 }

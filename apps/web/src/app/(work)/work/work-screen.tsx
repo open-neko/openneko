@@ -20,6 +20,7 @@ import {
   useSearchParams,
 } from "next/navigation";
 import BriefingCard from "@/components/BriefingCard";
+import { Card } from "@/components/ui/card";
 import WorkHistoryDrawer from "@/components/WorkHistoryDrawer";
 import BotGreeting from "@/components/chat/BotGreeting";
 import { useThreadBot } from "@/components/chat/useThreadBot";
@@ -53,6 +54,7 @@ import {
 import { useWorkShell } from "../work-shell-context";
 import { joinMessageWithAttachments, uploadFiles } from "./work-attachments";
 import { WorkComposer, useWorkMentions } from "./work-composer";
+import { DayChip, sameLocalDay } from "./work-day-chip";
 import { EmptyAsk, MessageBubble, PendingMemoryPanel } from "./work-messages";
 import { OfflineFailedElsewhere, OfflineLossNotice, WorkFailureNotice } from "./work-notices";
 import {
@@ -90,7 +92,7 @@ import {
   runWasCancelled,
   withAssistantTimelinePlaceholders,
 } from "./work-thread";
-import { isSavedMessage, quoteOf, withReaction, withReactionsOf } from "./work-reply";
+import { isSavedMessage, quoteOf, serviceAuthor, withReaction, withReactionsOf } from "./work-reply";
 import { seenMessageId } from "./work-seen";
 import type {
   ActiveRunStream,
@@ -1692,6 +1694,7 @@ export default function WorkScreen() {
         ) : null}
         {bundle?.messages.length ? (
           bundle.messages.flatMap((message, index, arr) => {
+            const rows = (() => {
             if (message.role === "assistant" && message.runId) {
               // Assistant turns are reconstructed chronologically from the
               // run event stream (text segments interleaved with tool calls
@@ -1736,6 +1739,9 @@ export default function WorkScreen() {
                       canAct
                         ? {
                             reaction: message.reaction ?? null,
+                            completedAt: isPending ? null : run?.finishedAt ?? message.createdAt ?? null,
+                            latest: index === arr.length - 1,
+                            onCopy: message.content.trim() ? () => void copyUserMessage(message.content) : undefined,
                             onReply: () => startReply(message, author?.name ?? threadBot?.name ?? assistantName),
                             onReact: (reaction) => void react(activeThreadId!, message.id, message.reaction ?? null, reaction),
                           }
@@ -1755,6 +1761,16 @@ export default function WorkScreen() {
                       ) : undefined
                     }
                   />
+                </div>
+              );
+            }
+            if (message.role === "service") {
+              return (
+                <div key={`${message.id}-${index}`} data-message-id={message.id} className="flex flex-col gap-2.5">
+                  <p className="chat-author-label">{serviceAuthor(message)}</p>
+                  <Card variant="inset" padding="compact">
+                    <p className="whitespace-pre-wrap break-words text-ui-body-sm">{message.content}</p>
+                  </Card>
                 </div>
               );
             }
@@ -1808,6 +1824,7 @@ export default function WorkScreen() {
                 ) : (
                   <MessageBubble
                     message={message}
+                    latest={index === arr.length - 1}
                     assistantName={threadBot?.name ?? assistantName}
                     onOpenQuote={(id) => void openQuote(id)}
                     onReply={
@@ -1862,6 +1879,10 @@ export default function WorkScreen() {
                   ]
                 : []),
             ];
+          })();
+            const previous = index > 0 ? arr[index - 1] : null;
+            if (!message.createdAt || (previous?.createdAt && sameLocalDay(previous.createdAt, message.createdAt))) return rows;
+            return [<DayChip key={`day-${message.id}`} value={message.createdAt} />, ...(Array.isArray(rows) ? rows : [rows])];
           })
         ) : null}
 

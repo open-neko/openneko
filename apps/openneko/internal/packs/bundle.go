@@ -3,6 +3,7 @@ package packs
 import (
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -52,6 +53,9 @@ type Bundle struct {
 	ManifestHash string
 	BundleHash   string
 	Artifacts    []Artifact
+	Controls     *Controls
+	Probes       *Probes
+	Page         *Page
 	Upload       *Upload
 }
 
@@ -329,12 +333,102 @@ func hashTree(root, path string) (string, error) {
 	return CanonicalHash(values)
 }
 
+// validateUnitInputs checks that each money field of a change takes its
+// currency from a declared input.
+func validateUnitInputs(artifacts []Artifact, m *Manifest) error {
+	for _, a := range artifacts {
+		if a.Kind != KindAction {
+			continue
+		}
+		record, _ := a.Content.(map[string]any)
+		adapter, _ := record["adapter"].(map[string]any)
+		operations, _ := adapter["operations"].(map[string]any)
+		for _, name := range slices.Sorted(maps.Keys(operations)) {
+			op, _ := operations[name].(map[string]any)
+			units, _ := op["units"].(map[string]any)
+			money := false
+			for _, field := range slices.Sorted(maps.Keys(units)) {
+				unit, _ := units[field].(map[string]any)
+				if key, ok := unit["currencyInput"].(string); ok && !m.InputDeclared(key) {
+					return fmt.Errorf("action artifact %s: operations.%s.units.%s.currencyInput must name a declared input", a.Path, name, field)
+				}
+				if unit["unit"] == "date" && len(unit) > 1 {
+					return fmt.Errorf("action artifact %s: operations.%s.units.%s: a date unit takes no other setting", a.Path, name, field)
+				}
+				by, _ := unit["unitBy"].(map[string]any)
+				values, _ := by["values"].(map[string]any)
+				money = money || unit["unit"] == "money" || slices.Contains(slices.Collect(maps.Values(values)), any("money"))
+				lists, _ := unit["in"].([]any)
+				for _, l := range lists {
+					entry, _ := l.(map[string]any)
+					if _, hasKey := entry["key"]; hasKey != (entry["codes"] != nil) {
+						return fmt.Errorf("action artifact %s: operations.%s.units.%s.in: give key and codes together", a.Path, name, field)
+					}
+					labels, _ := entry["labels"].(map[string]any)
+					baselines, _ := entry["baselines"].(map[string]any)
+					none, _ := entry["none"].(map[string]any)
+					if (len(labels) > 0 || len(none) > 0 || entry["clear"] != nil || len(baselines) > 0) && entry["key"] == nil {
+						return fmt.Errorf("action artifact %s: operations.%s.units.%s.in: labels, none, clear and baselines need a key", a.Path, name, field)
+					}
+					codes, _ := entry["codes"].([]any)
+					with, _ := entry["with"].(map[string]any)
+					for _, code := range slices.Sorted(maps.Keys(with)) {
+						if entry["key"] == nil || entry["clear"] == nil || !slices.Contains(codes, any(code)) {
+							return fmt.Errorf("action artifact %s: operations.%s.units.%s.in: with.%s needs key, clear and a listed code", a.Path, name, field, code)
+						}
+					}
+					for _, code := range slices.Sorted(maps.Keys(baselines)) {
+						from, _ := baselines[code].(string)
+						target, _ := units[from].(map[string]any)
+						if !slices.Contains(codes, any(code)) || from == code || (target["unit"] != "money" && !slices.Contains(codes, any(from))) {
+							return fmt.Errorf("action artifact %s: operations.%s.units.%s.in: baselines.%s must pair a listed code with another money field or code", a.Path, name, field, code)
+						}
+					}
+				}
+			}
+			noMoney, _ := op["noMoney"].([]any)
+			fieldLabels, _ := op["fieldLabels"].(map[string]any)
+			for _, f := range slices.Sorted(maps.Keys(fieldLabels)) {
+				if !slices.Contains(noMoney, any(f)) {
+					return fmt.Errorf("action artifact %s: operations.%s.fieldLabels.%s must name a field in noMoney", a.Path, name, f)
+				}
+			}
+			for _, f := range noMoney {
+				field, _ := f.(string)
+				leaf := field[strings.LastIndex(field, ".")+1:]
+				_, whole := units[field]
+				_, inner := units[leaf]
+				if whole || inner {
+					return fmt.Errorf("action artifact %s: operations.%s: the field %s is in units and in noMoney; a field cannot carry money and no money", a.Path, name, field)
+				}
+			}
+			if _, strict := op["bodyFields"]; money && !strict {
+				return fmt.Errorf("action artifact %s: operations.%s moves money, so it must list its bodyFields; core refuses any other body field", a.Path, name)
+			}
+		}
+	}
+	return nil
+}
+
 func validateReferences(artifacts []Artifact) error {
 	sources, queries, workflows := map[string]bool{}, map[string]bool{}, map[string]bool{}
+	apiSources := map[string]map[string]any{}
+	tables := map[string]bool{}
 	for _, a := range artifacts {
 		switch a.Kind {
 		case KindSource:
 			sources[a.TargetRef] = true
+			record, _ := a.Content.(map[string]any)
+			if record["kind"] == "api" {
+				apiSources[a.TargetRef] = record
+			}
+			allow, _ := record["allowlist"].(map[string]any)
+			list, _ := allow["tables"].([]any)
+			for _, t := range list {
+				if name, ok := t.(string); ok {
+					tables[name] = true
+				}
+			}
 		case KindSavedQuery:
 			base := filepath.Base(a.Path)
 			queries[strings.TrimSuffix(base, filepath.Ext(base))] = true
@@ -377,9 +471,31 @@ func validateReferences(artifacts []Artifact) error {
 			}
 			err = requireQuery(a, record["query"])
 		case KindAction:
+			if IsCoreActionKind(jsString(record["kind"])) {
+				return fmt.Errorf("action artifact %s uses the kind %s, which OpenNeko keeps for its own actions", a.Path, jsString(record["kind"]))
+			}
 			adapter, _ := record["adapter"].(map[string]any)
 			if src, has := adapter["source"]; has {
 				err = requireSource(a, src)
+			}
+			if adapter["kind"] == "changeset" && err == nil {
+				source, api := apiSources[jsString(adapter["source"])]
+				auth, _ := source["auth"].(map[string]any)
+				in, _ := auth["key_in"].(string)
+				keyName, _ := auth["key_name"].(string)
+				switch {
+				case !api:
+					err = fmt.Errorf("action artifact %s writes to %s, which is not an API source; a pack writes only to API sources", a.Path, jsString(adapter["source"]))
+				case auth["type"] != "bearer" && (auth["type"] != "api_key" || (in != "" && in != "header")):
+					err = fmt.Errorf("action artifact %s writes to %s, which does not sign in with a bearer token or an API key in a header; a change needs one of them to read the record", a.Path, jsString(adapter["source"]))
+				case auth["type"] == "api_key" && strings.TrimSpace(keyName) == "":
+					err = fmt.Errorf("action artifact %s writes to %s, whose API key has no key_name; name the header that carries the key", a.Path, jsString(adapter["source"]))
+				}
+			}
+			if receipt, ok := adapter["receipt"].(map[string]any); ok && err == nil {
+				if rerr := CheckReceiptQuery(jsString(receipt["query"]), tables); rerr != nil {
+					err = fmt.Errorf("action artifact %s receipt: %w", a.Path, rerr)
+				}
 			}
 			for _, f := range []string{"preconditionQuery", "mutationQuery", "reconciliationQuery"} {
 				if q, has := adapter[f]; has && err == nil {
@@ -417,6 +533,21 @@ func jsString(v any) string {
 		return strings.Join(parts, ",")
 	}
 	return "[object Object]"
+}
+
+// RetiredFields names the fields of the pack that core no longer reads. An
+// installed pack keeps loading with them; a new pack must leave them out.
+func (b *Bundle) RetiredFields() []string {
+	var out []string
+	for _, f := range b.Manifest.Retired {
+		out = append(out, "pack.yaml "+f)
+	}
+	for _, a := range b.Artifacts {
+		if _, has := a.Record()["activation"]; has && (a.Kind == KindWorkflow || a.Kind == KindWatcher) {
+			out = append(out, a.Path+" activation")
+		}
+	}
+	return out
 }
 
 // LoadBundle is loadSolutionPack().
@@ -523,6 +654,9 @@ func LoadBundle(rootInput string) (*Bundle, error) {
 	if err := validateReferences(artifacts); err != nil {
 		return nil, err
 	}
+	if err := validateUnitInputs(artifacts, manifest); err != nil {
+		return nil, err
+	}
 	slices.SortStableFunc(artifacts, func(a, b Artifact) int {
 		return localeCompare(string(a.Kind)+":"+a.Key, string(b.Kind)+":"+b.Key)
 	})
@@ -534,9 +668,31 @@ func LoadBundle(rootInput string) (*Bundle, error) {
 	for i, a := range artifacts {
 		summary[i] = map[string]any{"kind": string(a.Kind), "key": a.Key, "targetRef": a.TargetRef, "hash": a.Hash}
 	}
-	bundleHash, err := CanonicalHash(map[string]any{"manifest": manifestHash, "artifacts": summary})
+	hashed := map[string]any{"manifest": manifestHash, "artifacts": summary}
+	var controls *Controls
+	if manifest.Controls != nil {
+		if controls, err = loadControls(root, *manifest.Controls, manifest, artifacts); err != nil {
+			return nil, err
+		}
+		hashed["controls"] = controls.hash
+	}
+	var probes *Probes
+	if manifest.Probes != nil {
+		if probes, err = loadProbes(root, *manifest.Probes, manifest, artifacts); err != nil {
+			return nil, err
+		}
+		hashed["probes"] = probes.hash
+	}
+	var page *Page
+	if manifest.Management != nil {
+		if page, err = loadPage(root, manifest.Management.Page, controls); err != nil {
+			return nil, err
+		}
+		hashed["page"] = page.hash
+	}
+	bundleHash, err := CanonicalHash(hashed)
 	if err != nil {
 		return nil, err
 	}
-	return &Bundle{Root: root, Manifest: manifest, ManifestHash: manifestHash, BundleHash: bundleHash, Artifacts: artifacts}, nil
+	return &Bundle{Root: root, Manifest: manifest, ManifestHash: manifestHash, BundleHash: bundleHash, Artifacts: artifacts, Controls: controls, Probes: probes, Page: page}, nil
 }

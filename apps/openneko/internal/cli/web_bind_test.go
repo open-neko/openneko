@@ -171,3 +171,83 @@ func TestWebWithoutSignInListensOnLoopbackOnly(t *testing.T) {
 		t.Fatalf("web --addr 0.0.0.0 with no sign-in: %v", err)
 	}
 }
+
+func TestWebWithoutSignInLetsEveryVisitorInAsTheAdministrator(t *testing.T) {
+	for name, c := range map[string]struct {
+		listen, container string
+	}{
+		"loopback":                     {listen: "127.0.0.1", container: "false"},
+		"all addresses in a container": {listen: "0.0.0.0", container: "true"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, port, _ := net.SplitHostPort(freeAddr(t))
+			app := t.TempDir()
+			if err := os.WriteFile(filepath.Join(app, "index.html"), []byte("<html>app</html>"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+			t.Setenv("OPENNEKO_DATABASE_URL_FILE", "")
+			t.Setenv("OPENNEKO_IN_CONTAINER", c.container)
+			checkoutAssets(t)
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			cmd := newWebCmd()
+			cmd.SetOut(io.Discard)
+			cmd.SetErr(io.Discard)
+			cmd.SetArgs([]string{"--addr", net.JoinHostPort(c.listen, port), "--dir", app, "--jobs=false"})
+			done := make(chan error, 1)
+			go func() { done <- cmd.ExecuteContext(ctx) }()
+			base := "http://" + net.JoinHostPort("127.0.0.1", port)
+			deadline := time.Now().Add(10 * time.Second)
+			for {
+				res, err := http.Get(base + "/api/v1/version")
+				if err == nil {
+					_ = res.Body.Close()
+					break
+				}
+				select {
+				case err := <-done:
+					t.Fatalf("web stopped: %v", err)
+				default:
+				}
+				if time.Now().After(deadline) {
+					t.Fatalf("web did not answer: %v", err)
+				}
+				time.Sleep(50 * time.Millisecond)
+			}
+			for visitor, header := range map[string][2]string{
+				"another host":      {"Host", "example.com"},
+				"a proxy":           {"X-Forwarded-For", "203.0.113.9"},
+				"another site page": {"Origin", "https://other.example"},
+			} {
+				req, err := http.NewRequest("GET", base+"/admin/settings", nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if header[0] == "Host" {
+					req.Host = header[1]
+				} else {
+					req.Header.Set(header[0], header[1])
+				}
+				res, err := http.DefaultClient.Do(req)
+				if err != nil {
+					t.Fatal(err)
+				}
+				page, _ := io.ReadAll(res.Body)
+				_ = res.Body.Close()
+				if res.StatusCode != http.StatusOK || string(page) != "<html>app</html>" {
+					t.Errorf("%s: %d %q", visitor, res.StatusCode, page)
+				}
+			}
+			cancel()
+			select {
+			case err := <-done:
+				if err != nil {
+					t.Fatalf("web stopped with %v", err)
+				}
+			case <-time.After(15 * time.Second):
+				t.Fatal("web did not stop")
+			}
+		})
+	}
+}

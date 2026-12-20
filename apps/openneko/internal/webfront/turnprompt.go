@@ -205,7 +205,7 @@ func formatTranscript(messages []promptMessage) string {
 	}
 	lines := make([]string, len(messages))
 	for i, m := range messages {
-		lines[i] = strconv.Itoa(i+1) + ". " + orDefault(m.Name, pick(m.Role == "user", "User", "Assistant")) + ": " + m.Content
+		lines[i] = strconv.Itoa(i+1) + ". " + orDefault(m.Name, pick(m.Role == "user", "User", pick(m.Role == "service", "Service", "Assistant"))) + ": " + m.Content
 	}
 	return strings.Join(lines, "\n\n")
 }

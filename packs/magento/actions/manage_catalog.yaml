@@ -17,52 +17,145 @@ inputSchema:
     operation: { type: string }
     scope: { type: object }
     rows: { type: array, minItems: 1, maxItems: 500 }
-    projected_exposure: { type: number, minimum: 0 }
     idempotency_key: { type: string, minLength: 8, maxLength: 200 }
 adapter:
-  kind: magento_changeset
+  kind: changeset
+  legacyKinds: [magento_changeset]
   source: magento_operator
   spec: magento-operator-v2
   ambiguousOutcome: reconcile_required
   retry: never
+  systemLabel: the store
+  readPrefix: "/rest/{{magento.store_code}}"
+  pathDefaults:
+    storeCode: "{{magento.store_code}}"
+  roles:
+    "1": magento_sensitive_executor
+    "2": magento_ops_executor
+  receipt:
+    name: indexers
+    query: "query MagentoIndexerReceipt { indexer_state { indexer_id status updated } }"
+    field: indexer_state
   operations:
     product_create:
       operationId: magentoCreateProduct
+      effect: create
       mutationRoot: magento_operator_v2_magento_create_product
       readPath: /V1/products/{sku}
       defaultClass: 2
       entityType: product
+      recordLabel: product
       reversible: true
       bodyKey: product
       inverseOperation: product_delete
       entityIdField: sku
+      units: &productMoney
+        price: { unit: money, currencyInput: magento.base_currency }
+        value:
+          unit: money
+          currencyInput: magento.base_currency
+          in:
+            - list: custom_attributes
+              key: attribute_code
+              codes: [price, special_price, cost, msrp]
+              labels: { price: price, special_price: special price, cost: cost, msrp: list price, special_from_date: special price start date, special_to_date: special price end date }
+              none: { special_from_date: no start date, special_to_date: no end date }
+              clear: "null"
+              baselines: { special_price: price }
+              with: { special_price: [special_from_date, special_to_date] }
+            - { list: tier_prices }
+        special_from_date: { unit: date }
+        special_to_date: { unit: date }
+      bodyFields: &productFields
+        - id
+        - sku
+        - name
+        - attribute_set_id
+        - price
+        - status
+        - visibility
+        - type_id
+        - created_at
+        - updated_at
+        - weight
+        - extension_attributes.website_ids
+        - extension_attributes.category_links.position
+        - extension_attributes.category_links.category_id
+        - options.product_sku
+        - options.option_id
+        - options.title
+        - options.type
+        - options.sort_order
+        - options.is_require
+        - options.price
+        - options.price_type
+        - options.sku
+        - options.max_characters
+        - options.file_extension
+        - options.image_size_x
+        - options.image_size_y
+        - options.values.title
+        - options.values.sort_order
+        - options.values.price
+        - options.values.price_type
+        - options.values.sku
+        - options.values.option_type_id
+        - tier_prices.customer_group_id
+        - tier_prices.qty
+        - tier_prices.value
+        - tier_prices.extension_attributes.percentage_value
+        - tier_prices.extension_attributes.website_id
+        - custom_attributes.attribute_code
+        - custom_attributes.value
+      noMoney: &productNoMoney [extension_attributes.stock_item, product_links, media_gallery_entries]
+      fieldLabels: &productFieldLabels {extension_attributes.stock_item: stock details, product_links: related products, media_gallery_entries: product images}
     product_update:
       operationId: magentoUpdateProduct
       mutationRoot: magento_operator_v2_magento_update_product
       readPath: /V1/products/{sku}
       defaultClass: 2
       entityType: product
+      recordLabel: product
       reversible: true
       bodyKey: product
       inverseOperation: product_update
       entityIdField: sku
+      units: *productMoney
+      bodyFields: *productFields
+      noMoney: *productNoMoney
+      fieldLabels: *productFieldLabels
     product_bulk_update:
       operationId: magentoBulkUpdateProducts
+      async:
+        idFields: [bulk_uuid, bulkUuid, uuid]
+        statusPath: "/V1/bulk/{id}/status"
+        listFields: [operations_list, operations]
+        statusFields: [status, operation_status]
+        terminal: [1, 2, 3, 5]
+        success: [1]
+        timeoutSeconds: 90
       mutationRoot: magento_operator_v2_magento_bulk_update_products
       readPath: /V1/products/{sku}
       defaultClass: 2
       entityType: product
+      recordLabel: product
       reversible: true
       bodyKey: product
       inverseOperation: product_bulk_update
       entityIdField: sku
       resultMode: async_bulk
+      units: *productMoney
+      bodyFields: *productFields
+      noMoney: *productNoMoney
+      fieldLabels: *productFieldLabels
     product_delete:
       operationId: magentoDeleteProduct
+      effect: delete
       mutationRoot: magento_operator_v2_magento_delete_product
       readPath: /V1/products/{sku}
       defaultClass: 1
       entityType: product
+      recordLabel: product
       reversible: true
       bodyKey: product
       inverseOperation: product_create
@@ -72,37 +165,71 @@ adapter:
       mutationRoot: magento_operator_v2_magento_set_base_prices
       defaultClass: 1
       entityType: product
+      recordLabel: base price
       reversible: false
+      entityIdField: sku
+      units: &price
+        price: { unit: money, currencyInput: magento.base_currency }
+        price_from: &date { unit: date }
+        price_to: *date
+      bodyFields: &prices [prices.sku, prices.price, prices.store_id, prices.price_from, prices.price_to, prices.price_type, prices.website_id, prices.customer_group, prices.quantity]
     special_prices_set:
       operationId: magentoSetSpecialPrices
       mutationRoot: magento_operator_v2_magento_set_special_prices
       defaultClass: 1
       entityType: product
+      recordLabel: special price
       reversible: false
+      entityIdField: sku
+      units: *price
+      bodyFields: *prices
     special_prices_delete:
       operationId: magentoDeleteSpecialPrices
+      effect: delete
       mutationRoot: magento_operator_v2_magento_delete_special_prices
       defaultClass: 1
       entityType: product
+      recordLabel: special price
       reversible: false
+      entityIdField: sku
+      units: *price
+      bodyFields: *prices
     tier_prices_set:
       operationId: magentoSetTierPrices
       mutationRoot: magento_operator_v2_magento_set_tier_prices
       defaultClass: 1
       entityType: product
+      recordLabel: tier price
       reversible: false
+      entityIdField: sku
+      units: &tierPrice
+        price:
+          unit: money
+          currencyInput: magento.base_currency
+          unitBy: { field: price_type, values: { discount: percent } }
+        quantity: { unit: count }
+        price_from: *date
+        price_to: *date
+      bodyFields: *prices
     tier_prices_delete:
       operationId: magentoDeleteTierPrices
+      effect: delete
       mutationRoot: magento_operator_v2_magento_delete_tier_prices
       defaultClass: 1
       entityType: product
+      recordLabel: tier price
       reversible: false
+      entityIdField: sku
+      units: *tierPrice
+      bodyFields: *prices
     category_create:
       operationId: magentoCreateCategory
+      effect: create
       mutationRoot: magento_operator_v2_magento_create_category
       readPath: /V1/categories/{id}
       defaultClass: 2
       entityType: category
+      recordLabel: category
       reversible: true
       bodyKey: category
       inverseOperation: category_delete
@@ -113,6 +240,7 @@ adapter:
       readPath: /V1/categories/{id}
       defaultClass: 2
       entityType: category
+      recordLabel: category
       reversible: true
       bodyKey: category
       inverseOperation: category_update
@@ -120,10 +248,12 @@ adapter:
       numericPathParams: [id]
     category_delete:
       operationId: magentoDeleteCategory
+      effect: delete
       mutationRoot: magento_operator_v2_magento_delete_category
       readPath: /V1/categories/{id}
       defaultClass: 1
       entityType: category
+      recordLabel: category
       reversible: true
       bodyKey: category
       inverseOperation: category_create
@@ -131,10 +261,19 @@ adapter:
       numericPathParams: [id]
     category_move:
       operationId: magentoMoveCategory
+      confirm:
+        rules:
+          - equals: {read: parent_id, expected: parentId}
+          - equals: {read: position, expected: position}
+      expect:
+        - set: position
+          read: {path: "/V1/categories/{categoryId}", param: categoryId, from: afterId, field: position, add: 1}
+          otherwise: 1
       mutationRoot: magento_operator_v2_magento_move_category
       readPath: /V1/categories/{categoryId}
       defaultClass: 2
       entityType: category
+      recordLabel: category
       reversible: true
       inverseOperation: category_move
       entityIdField: categoryId
@@ -144,6 +283,7 @@ adapter:
       mutationRoot: magento_operator_v2_magento_assign_category_product
       defaultClass: 2
       entityType: category
+      recordLabel: product in a category
       reversible: false
       numericPathParams: [categoryId]
     category_products_replace:
@@ -151,5 +291,6 @@ adapter:
       mutationRoot: magento_operator_v2_magento_replace_category_products
       defaultClass: 2
       entityType: category
+      recordLabel: product list of a category
       reversible: false
       numericPathParams: [categoryId]

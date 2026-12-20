@@ -2,6 +2,7 @@ package packs
 
 import (
 	"fmt"
+	"maps"
 	"math"
 	"regexp"
 	"slices"
@@ -19,11 +20,36 @@ type field struct {
 func req(name string, check rule) field { return field{name: name, check: check} }
 func opt(name string, check rule) field { return field{name: name, check: check, optional: true} }
 
+type checkError struct {
+	path, message string
+	plain         bool
+}
+
+func (e *checkError) Error() string {
+	if e.plain {
+		return e.message
+	}
+	return e.path + ": " + e.message
+}
+
+func (e *checkError) depth() int {
+	if e.path == "(root)" {
+		return 0
+	}
+	return 1 + strings.Count(e.path, ".") + strings.Count(e.path, "[")
+}
+
 func issue(path, format string, args ...any) error {
 	if path == "" {
 		path = "(root)"
 	}
-	return fmt.Errorf("%s: %s", path, fmt.Sprintf(format, args...))
+	return &checkError{path: path, message: fmt.Sprintf(format, args...)}
+}
+
+func plainIssue(path, format string, args ...any) error {
+	err := issue(path, format, args...).(*checkError)
+	err.plain = true
+	return err
 }
 
 func join(path, key string) string {
@@ -214,19 +240,58 @@ func record(key, value rule) rule {
 	}
 }
 
+// union passes when one member passes. Otherwise it reports the error of the
+// member that got deepest into the value, the most likely intended form.
 func union(rules ...rule) rule {
 	return func(v any, path string) error {
-		var first error
+		var best error
+		bestDepth := -1
 		for _, r := range rules {
 			err := r(v, path)
 			if err == nil {
 				return nil
 			}
-			if first == nil {
-				first = err
+			depth := 0
+			if c, ok := err.(*checkError); ok {
+				depth = c.depth()
+			}
+			if depth > bestDepth {
+				best, bestDepth = err, depth
 			}
 		}
-		return issue(path, "no union member matched (%v)", first)
+		return best
+	}
+}
+
+// tagged checks an object with the member that its tag field names.
+func tagged(tag string, members map[string]rule) rule {
+	return func(v any, path string) error {
+		m, ok := v.(map[string]any)
+		if !ok {
+			return issue(path, "expected object")
+		}
+		value, _ := m[tag].(string)
+		if r, ok := members[value]; ok {
+			return r(v, path)
+		}
+		return issue(join(path, tag), "expected one of %s", strings.Join(slices.Sorted(maps.Keys(members)), ", "))
+	}
+}
+
+// keyed checks an object with the member whose key it holds.
+func keyed(members map[string]rule) rule {
+	return func(v any, path string) error {
+		m, ok := v.(map[string]any)
+		if !ok {
+			return issue(path, "expected object")
+		}
+		keys := slices.Sorted(maps.Keys(members))
+		for _, k := range keys {
+			if _, has := m[k]; has {
+				return members[k](v, path)
+			}
+		}
+		return issue(path, "needs one of %s", strings.Join(keys, ", "))
 	}
 }
 

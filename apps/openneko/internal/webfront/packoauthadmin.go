@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -68,7 +69,20 @@ func (p *packOAuth) section(store secrets.Store) map[string]string {
 
 func (p *packOAuth) writeSection(store secrets.Store, section map[string]string) error {
 	store["pack."+p.packID] = section
-	return secrets.Write(store, p.a.SecretsDir)
+	return putSecretsSection(p.a.SecretsDir, "pack."+p.packID, section)
+}
+
+// putSecretsSection replaces one section and keeps the others as the store
+// holds them now; a nil section removes it.
+func putSecretsSection(dir, name string, section map[string]string) error {
+	return secrets.Change(dir, func(store secrets.Store) (secrets.Store, error) {
+		if section == nil {
+			delete(store, name)
+		} else {
+			store[name] = section
+		}
+		return store, nil
+	})
 }
 
 func (p *packOAuth) clientIDKey() string     { return oauthStateKey(p.conn.Key, "CLIENT_ID") }
@@ -344,29 +358,42 @@ func (p *packOAuth) disconnect(ctx context.Context) (bool, error) {
 	return removed, p.bindInstallation(ctx, next)
 }
 
-// lockPackOAuth keeps connect, refresh and disconnect of one connection apart,
-// also across processes.
 func (a *API) lockPackOAuth(ctx context.Context, orgID, packID, key string) (func(), error) {
-	conn, err := a.DB.Acquire(ctx)
+	return a.holdLock(ctx, "pack-oauth:"+orgID+":"+packID+":"+key)
+}
+
+// holdLock holds a database lock on lockKey until the returned function
+// runs. It waits at most lockWaitLimit.
+func (a *API) holdLock(ctx context.Context, lockKey string) (func(), error) {
+	wait, cancel := context.WithTimeout(ctx, lockWaitLimit)
+	defer cancel()
+	tx, err := a.DB.Begin(wait)
 	if err != nil {
-		return nil, err
+		return nil, lockWaitError(wait, err)
 	}
-	lockKey := "pack-oauth:" + orgID + ":" + packID + ":" + key
-	if _, err := conn.Exec(ctx, `select pg_advisory_lock(hashtextextended($1, 0))`, lockKey); err != nil {
-		conn.Release()
-		return nil, err
+	if _, err := tx.Exec(wait, `select pg_advisory_xact_lock(hashtextextended($1, 0))`, lockKey); err != nil {
+		end, done := context.WithTimeout(context.WithoutCancel(ctx), lockWaitLimit)
+		_ = tx.Rollback(end)
+		done()
+		return nil, lockWaitError(wait, err)
 	}
 	return func() {
-		ctx := context.WithoutCancel(ctx)
-		var unlocked bool
-		if err := conn.QueryRow(ctx, packOAuthUnlockSQL, lockKey).Scan(&unlocked); err != nil || !unlocked {
-			_ = conn.Conn().Close(ctx)
-		}
-		conn.Release()
+		end, done := context.WithTimeout(context.WithoutCancel(ctx), lockWaitLimit)
+		defer done()
+		_ = tx.Rollback(end)
 	}, nil
 }
 
-var packOAuthUnlockSQL = `select pg_advisory_unlock(hashtextextended($1, 0))`
+const lockWaitLimit = 15 * time.Second
+
+var errLockBusy = errors.New("another change of this connection is still running; try again in a minute")
+
+func lockWaitError(wait context.Context, err error) error {
+	if wait.Err() != nil {
+		return errLockBusy
+	}
+	return err
+}
 
 func (p *packOAuth) sync(ctx context.Context, enabled bool) error {
 	if !p.graphjin {

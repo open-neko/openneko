@@ -2,6 +2,10 @@ key: action.google_workspace_gmail
 targetRef: google_workspace.gmail
 kind: google_workspace.gmail
 description: Create Gmail drafts, send messages, and manage labels through Google REST APIs.
+label: Send or draft an email
+bodyChecks:
+  - check: mimeMessage
+    fields: [raw]
 readiness:
   capability: operator
   unavailableReasons: [oauth_not_connected, graphjin_restart_required]

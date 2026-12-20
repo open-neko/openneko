@@ -4,7 +4,6 @@ name: Magento aged fulfillment backlog
 description: Fires when paid, unshipped orders exceed the configured SLA.
 workflow: workflow.fulfillment_exceptions
 enabled: false
-activation: admin_confirms_threshold
 query: watch_aged_fulfillment
 valuePath: sales_order.0.count
 operator: gt

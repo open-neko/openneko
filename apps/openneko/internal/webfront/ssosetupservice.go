@@ -7,17 +7,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"log"
 	"maps"
 	"net/http"
 	"net/url"
-	"os"
-	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -516,12 +512,8 @@ func (a *API) SSOSetupPoll(ctx context.Context) error {
 }
 
 func readScalekitOperatorCredential(overrideDir string) (*scalekitOperatorCredential, error) {
-	file := secrets.Path(overrideDir)
-	raw, err := os.ReadFile(file)
-	if err != nil {
-		if errors.Is(err, fs.ErrNotExist) {
-			return nil, nil
-		}
+	raw, err := secrets.LoadRaw(overrideDir)
+	if err != nil || raw == nil {
 		return nil, err
 	}
 	var parsed struct {
@@ -550,23 +542,6 @@ func readScalekitOperatorCredential(overrideDir string) (*scalekitOperatorCreden
 }
 
 func writeScalekitOperatorCredential(overrideDir string, cred *scalekitOperatorCredential) error {
-	file := secrets.Path(overrideDir)
-	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
-		return err
-	}
-	full := map[string]json.RawMessage{}
-	if raw, err := os.ReadFile(file); err == nil && len(raw) > 0 {
-		_ = json.Unmarshal(raw, &full)
-	} else if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return err
-	}
-	operators := map[string]map[string]json.RawMessage{}
-	if opRaw, ok := full[secrets.OperatorsKey]; ok && len(opRaw) > 0 {
-		_ = json.Unmarshal(opRaw, &operators)
-	}
-	if operators[scalekitDeploymentOperatorID] == nil {
-		operators[scalekitDeploymentOperatorID] = map[string]json.RawMessage{}
-	}
 	credBytes, err := json.Marshal(cred)
 	if err != nil {
 		return err
@@ -579,21 +554,22 @@ func writeScalekitOperatorCredential(overrideDir string, cred *scalekitOperatorC
 	if err != nil {
 		return err
 	}
-	operators[scalekitDeploymentOperatorID][scalekitPlugin] = encJSON
-	opBytes, err := json.Marshal(operators)
-	if err != nil {
-		return err
-	}
-	full[secrets.OperatorsKey] = opBytes
-	tmpRaw, err := json.MarshalIndent(full, "", "  ")
-	if err != nil {
-		return err
-	}
-	tmp := fmt.Sprintf("%s.tmp.%d", file, os.Getpid())
-	if err := os.WriteFile(tmp, append(tmpRaw, byte(10)), 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, file)
+	return secrets.ChangeRaw(overrideDir, func(full map[string]json.RawMessage) (bool, error) {
+		operators := map[string]map[string]json.RawMessage{}
+		if opRaw, ok := full[secrets.OperatorsKey]; ok && len(opRaw) > 0 {
+			_ = json.Unmarshal(opRaw, &operators)
+		}
+		if operators[scalekitDeploymentOperatorID] == nil {
+			operators[scalekitDeploymentOperatorID] = map[string]json.RawMessage{}
+		}
+		operators[scalekitDeploymentOperatorID][scalekitPlugin] = encJSON
+		opBytes, err := json.Marshal(operators)
+		if err != nil {
+			return false, err
+		}
+		full[secrets.OperatorsKey] = opBytes
+		return true, nil
+	})
 }
 
 func scalekitCredentialNearExpiry(cred *scalekitOperatorCredential, now time.Time) bool {
@@ -631,7 +607,7 @@ func (a *API) refreshScalekitCredential(ctx context.Context, current *scalekitOp
 	if clientSecret != "" {
 		form.Set("client_secret", clientSecret)
 	}
-	reqCtx, cancel := context.WithTimeout(ctx, scalekitHTTPTimeout)
+	reqCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), scalekitHTTPTimeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(reqCtx, http.MethodPost, tokenEndpoint, strings.NewReader(form.Encode()))
 	if err != nil {
@@ -681,13 +657,39 @@ func resolveScalekitMCPURL(values map[string]string) string {
 	return strings.TrimRight(raw, "/")
 }
 
-// scalekitCredentialMu covers each read-change-write of the deployment
-// credential: a refresh token that the server rotates works only once.
-var scalekitCredentialMu sync.Mutex
+var scalekitCredentialSlot = make(chan struct{}, 1)
+
+// lockScalekitCredential holds the process slot and a database lock. It
+// waits at most lockWaitLimit.
+func (a *API) lockScalekitCredential(ctx context.Context) (func(), error) {
+	wait, cancel := context.WithTimeout(ctx, lockWaitLimit)
+	defer cancel()
+	select {
+	case scalekitCredentialSlot <- struct{}{}:
+	case <-wait.Done():
+		return nil, errLockBusy
+	}
+	release := func() { <-scalekitCredentialSlot }
+	if a.DB == nil {
+		return release, nil
+	}
+	unlock, err := a.holdLock(ctx, "scalekit-credential")
+	if err != nil {
+		release()
+		return nil, err
+	}
+	return func() {
+		unlock()
+		release()
+	}, nil
+}
 
 func (a *API) scalekitAccessToken(ctx context.Context) (string, error) {
-	scalekitCredentialMu.Lock()
-	defer scalekitCredentialMu.Unlock()
+	unlock, err := a.lockScalekitCredential(ctx)
+	if err != nil {
+		return "", err
+	}
+	defer unlock()
 	dir := a.secretsDir()
 	cred, err := readScalekitOperatorCredential(dir)
 	if err != nil {

@@ -1,0 +1,33 @@
+apiVersion: openneko.app/v1
+kind: SolutionPack
+metadata:
+  id: my-pack
+  name: My system
+  version: 0.1.0
+  publisher: example
+  category: operations
+
+inputs:
+  - key: mysystem.base_url
+    label: System address
+    type: url
+    required: true
+    description: The address of the system's API, such as https://api.system.example.
+
+secrets:
+  - key: mysystem.api_token
+    label: System access key
+    purpose: graphjin_api_auth
+    required: true
+
+artifacts:
+  graphjin:
+    sources: graphjin/sources.yaml
+    relationships: graphjin/relationships.yaml
+    specs:
+      - graphjin/specs/mysystem.yaml
+  skills:
+    - skills/my-pack-guide
+
+health:
+  readiness: {}

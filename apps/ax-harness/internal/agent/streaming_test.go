@@ -266,3 +266,43 @@ func TestStructuredStreamIsSampledAgainAfterPartialContent(t *testing.T) {
 		t.Fatalf("err = %v, opens = %d, chunks = %d; want the second sample's 2 chunks only", stream.Err(), inner.opens, count)
 	}
 }
+
+type refusedClient struct{ ax.AIClient }
+
+func (refusedClient) Chat(context.Context, map[string]ax.Value, map[string]ax.Value) (ax.Value, error) {
+	return nil, ax.AxError{Category: "ai", Type: "AxAIServiceStatusError", Code: "forbidden", Message: "Spend cap breached", Status: 403}
+}
+
+func TestAFailedModelCallKeepsTheProviderErrorFields(t *testing.T) {
+	client := &streamingModeClient{AIClient: refusedClient{}}
+	if _, err := client.Chat(context.Background(), ax.Object(), ax.Object()); err == nil {
+		t.Fatal("Chat() error = nil")
+	}
+	dropped := fmt.Errorf("generate failed")
+	if got := failureCode(dropped, &recorder{}, client); got != "model_http_403" {
+		t.Fatalf("failureCode() = %q", got)
+	}
+	want := "model error: status 403, code forbidden, type AxAIServiceStatusError, reason spending_limit"
+	if got := providerFailure(dropped, client); got != want {
+		t.Fatalf("providerFailure() = %q", got)
+	}
+	for _, c := range []struct {
+		err  ax.AxError
+		want string
+	}{
+		{ax.AxError{Status: 402}, "spending_limit"},
+		{ax.AxError{Status: 429, Code: "insufficient_quota"}, "spending_limit"},
+		{ax.AxError{Status: 401, Message: "invalid x-api-key"}, "key_refused"},
+		{ax.AxError{Status: 403, Message: "Permission denied"}, "key_refused"},
+		{ax.AxError{Status: 429, Message: "Too many requests"}, "busy"},
+		{ax.AxError{Status: 529, Type: "overloaded_error"}, "busy"},
+		{ax.AxError{Status: 400, Message: "bad request"}, ""},
+	} {
+		if got := failureReason(c.err); got != c.want {
+			t.Fatalf("failureReason(%+v) = %q, want %q", c.err, got, c.want)
+		}
+	}
+	if got := providerFailure(dropped, &streamingModeClient{}); got != "" {
+		t.Fatalf("providerFailure() without a provider error = %q", got)
+	}
+}
