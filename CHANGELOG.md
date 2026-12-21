@@ -1,5 +1,13 @@
 # Changelog
 
+## [7.4.1](https://github.com/open-neko/openneko/compare/v7.4.0...v7.4.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* **demo:** keep the simulator writing orders after order 43658 ([f53716c](https://github.com/open-neko/openneko/commit/f53716cfb91b9f3d26719c237606b16fc9544fad))
+* **demo:** keep the simulator writing orders after order 43658 ([ddbe714](https://github.com/open-neko/openneko/commit/ddbe714585b3b035227f318f74a49ea026e31211))
+
 ## [7.4.0](https://github.com/open-neko/openneko/compare/v7.3.2...v7.4.0) (2026-12-20)
 
 
