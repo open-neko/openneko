@@ -67,6 +67,12 @@ DECLARE
   ];
   pop_max int := 88661;
 BEGIN
+  -- The shipped orders hold explicit ids, so the counters start below them.
+  PERFORM setval(pg_get_serial_sequence('sales.salesorderheader', 'salesorderid'),
+                 GREATEST(MAX(salesorderid), 1)) FROM sales.salesorderheader;
+  PERFORM setval(pg_get_serial_sequence('sales.salesorderdetail', 'salesorderdetailid'),
+                 GREATEST(MAX(salesorderdetailid), 1)) FROM sales.salesorderdetail;
+
   -- Apply trial_sim.active_filter (L3) if the schema is present. Excludes
   -- zero out a territory's weight; boosts multiply. The schema may be
   -- absent when L1 runs without the L3 injector — fall back to the

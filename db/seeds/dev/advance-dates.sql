@@ -8,9 +8,8 @@
 -- purchasing tables stay frozen and metric agents end up computing TTMs
 -- against year-old data.
 --
--- Sales is shifted in two pieces: the historical block gets pulled forward
--- so its max lands flush against where the sim begins producing, and the
--- sim-written rows are left untouched.
+-- Sales is shifted in two steps: the shipped block lands flush against the
+-- sim's first order, then all orders move together after sim downtime.
 --
 -- HR, product lifecycle, BOM, cost/listprice history, currency rate, and
 -- product reviews are intentionally left alone — they are real historical
@@ -23,8 +22,6 @@ DECLARE
   last_at      timestamptz;
   shift_d      int;
   today        date := CURRENT_DATE;
-  -- Orders whose modifieddate falls inside this window are sim-written.
-  sim_cutoff   date := CURRENT_DATE - 30;
 BEGIN
   SELECT advance_dates_at INTO last_at FROM trial_sim.state;
   IF last_at IS NOT NULL AND now() - last_at < interval '12 hours' THEN
@@ -57,22 +54,34 @@ BEGIN
        SET transactiondate = transactiondate + (shift_d || ' days')::interval;
   END IF;
 
-  -- Group 3: sales historical block. The sim stamps modifieddate with the
-  -- order time; historical rows keep their original modifieddate. The most
-  -- recent historical order lands the day before the sim's first order, or
-  -- yesterday when the sim has written nothing yet, so live data follows the
-  -- history without a gap.
+  -- Group 3: sales, in two steps. Orders 43659 to 75123 are the shipped
+  -- block; every other order came from the sim. First the shipped block
+  -- lands on the day before the sim's first order, or on yesterday when the
+  -- sim wrote nothing yet.
   SELECT GREATEST(0, (COALESCE(
-           (SELECT MIN(orderdate)::date FROM sales.salesorderheader WHERE modifieddate >= sim_cutoff),
+           (SELECT MIN(orderdate)::date FROM sales.salesorderheader
+             WHERE salesorderid NOT BETWEEN 43659 AND 75123),
            today) - 1) - MAX(orderdate)::date) INTO shift_d
-  FROM sales.salesorderheader WHERE modifieddate < sim_cutoff;
+  FROM sales.salesorderheader WHERE salesorderid BETWEEN 43659 AND 75123;
   IF shift_d > 0 THEN
-    RAISE NOTICE '[advance-dates] sales.salesorderheader (historical) +% days', shift_d;
+    RAISE NOTICE '[advance-dates] sales.salesorderheader (shipped) +% days', shift_d;
     UPDATE sales.salesorderheader
        SET orderdate = orderdate + (shift_d || ' days')::interval,
            shipdate  = shipdate  + (shift_d || ' days')::interval,
            duedate   = duedate   + (shift_d || ' days')::interval
-     WHERE modifieddate < sim_cutoff;
+     WHERE salesorderid BETWEEN 43659 AND 75123;
+  END IF;
+
+  -- Then all orders move together when the sim was down, so the newest
+  -- order lands on yesterday.
+  SELECT GREATEST(0, (today - 1) - MAX(orderdate)::date) INTO shift_d
+  FROM sales.salesorderheader;
+  IF shift_d > 0 THEN
+    RAISE NOTICE '[advance-dates] sales.salesorderheader (all) +% days', shift_d;
+    UPDATE sales.salesorderheader
+       SET orderdate = orderdate + (shift_d || ' days')::interval,
+           shipdate  = shipdate  + (shift_d || ' days')::interval,
+           duedate   = duedate   + (shift_d || ' days')::interval;
   END IF;
 
   -- Group 4: purchasing (header + detail + productvendor.lastreceiptdate, one shift).
