@@ -41,7 +41,7 @@ export const ACCESS_POLICIES: AccessPolicy[] = [
   { prefix: "/api/v1/version", rule: "public" },
   { prefix: "/.well-known", rule: "public", why: "the OAuth data of the MCP endpoint" },
   { prefix: "/api/v1/workflows/*/runs", rule: "token", why: "workflow API bearer tokens" },
-  { prefix: "/api/v1/hooks", rule: "token", why: "Reckon-compatible webhooks carry X-Webhook-Token" },
+  { prefix: "/api/v1/hooks", rule: "token", why: "pack events carry an access key and a signature" },
   { prefix: "/api/v1/channels", rule: "token", why: "channel webhooks carry a provider signature" },
   { prefix: "/api/v1/integrations/connect", rule: "token", why: "OAuth callbacks carry the state cookie" },
   { prefix: "/api/v1/pack-accounts", rule: "token", why: "pack OAuth callbacks carry the state cookie" },

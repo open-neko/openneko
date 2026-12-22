@@ -7,10 +7,10 @@ import { Field } from "@/components/ui/field";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Card } from "@/components/ui/card";
 
-type Workflow = { id: string; name: string; apiAccess?: boolean; webhook?: boolean };
+type Workflow = { id: string; name: string; apiAccess?: boolean };
 type User = { id: string; email: string; name: string | null };
 
-const called = (workflow: Workflow) => Boolean(workflow.apiAccess || workflow.webhook);
+const called = (workflow: Workflow) => Boolean(workflow.apiAccess);
 
 export default function OwnerlessWorkflows({ workflows, users }: { workflows: Workflow[]; users: User[] }) {
   const [waiting, setWaiting] = useState(() => [...workflows].sort((a, b) => Number(called(b)) - Number(called(a))));
@@ -24,7 +24,7 @@ export default function OwnerlessWorkflows({ workflows, users }: { workflows: Wo
         </p>
         {waiting.some(called) ? (
           <p className="settings-card-copy">
-            Before 6.0.0, a workflow with API access or a webhook ran as the service account. Its callers now get a 409 answer. Assign an owner and the API key and the webhook keep working.
+            Before 6.0.0, a workflow with API access ran as the service account. Its callers now get a 409 answer. Assign an owner and the API key keeps working.
           </p>
         ) : null}
       </div>
@@ -73,7 +73,7 @@ function OwnerRow({ workflow, users, onAssigned }: { workflow: Workflow; users: 
     <li>
       <form onSubmit={assign} className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
         <Field label={workflow.name} htmlFor={selectId} error={error ?? undefined}
-          hint={called(workflow) ? [workflow.apiAccess ? "API access" : null, workflow.webhook ? "webhook" : null].filter(Boolean).join(" · ") + ": callers wait for an owner" : undefined}>
+          hint={called(workflow) ? "API access: callers wait for an owner" : undefined}>
           <NativeSelect id={selectId} value={owner} onChange={(event) => setOwner(event.target.value)}>
             <option value="">Choose an owner</option>
             {users.map((user) => (

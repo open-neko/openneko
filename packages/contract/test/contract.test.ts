@@ -11,7 +11,7 @@ const byKey = new Map(operations(contract).map((op) => [op.key, op]));
 const target = targetFromEnv();
 const run = target ? describe : describe.skip;
 const context = newContext(target?.baseUrl ?? "http://127.0.0.1");
-const sampleParams = { path: "contract/none", packId: "contract", action: "status", connectionKey: "contract", plugin: "contract", name: "contract", reckonWorkflowId: "contract" };
+const sampleParams = { path: "contract/none", packId: "contract", action: "status", connectionKey: "contract", plugin: "contract", name: "contract" };
 
 function params(path: string): Record<string, string> {
   return Object.fromEntries([...path.matchAll(/\{(\w+)\}/g)].map(([, name]) => [

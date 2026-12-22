@@ -24,6 +24,16 @@ type jsObj struct {
 	vals map[string]any
 }
 
+const maxSafeInt = 1<<53 - 1
+
+func obj(kv ...any) *jsObj {
+	o := &jsObj{}
+	for i := 0; i+1 < len(kv); i += 2 {
+		o.set(kv[i].(string), kv[i+1])
+	}
+	return o
+}
+
 func (o *jsObj) set(k string, v any) {
 	if o.vals == nil {
 		o.vals = map[string]any{}
@@ -186,23 +196,6 @@ func jsNumberText(f float64) string {
 	}
 	out, _ := json.Marshal(f)
 	return string(out)
-}
-
-// largestArray is largestArrayLength(): the longest array at any depth.
-func largestArray(v any) int {
-	largest := 0
-	switch t := v.(type) {
-	case []any:
-		largest = len(t)
-		for _, item := range t {
-			largest = max(largest, largestArray(item))
-		}
-	case *jsObj:
-		for _, item := range t.vals {
-			largest = max(largest, largestArray(item))
-		}
-	}
-	return largest
 }
 
 // jsSpread is {...v} for a value read from a jsonb column.

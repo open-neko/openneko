@@ -14,7 +14,6 @@ import (
 	"sort"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -102,12 +101,11 @@ type API struct {
 	packDoorHandler http.Handler
 	packChecks      packCheckCache
 
-	hookWaiters atomic.Int64
-	runs        runRegistry
-	slots       agentSlots
-	hostProv    hostProvision
-	runStarts   keyedMutex
-	eventScrub  eventScrubber
+	runs       runRegistry
+	slots      agentSlots
+	hostProv   hostProvision
+	runStarts  keyedMutex
+	eventScrub eventScrubber
 
 	turnResolve func(ctx context.Context, orgID string) (*llm.AxBackendConfig, map[string]string, error)
 	turnCore    func(ctx context.Context, in agentCoreInput) (axRunResult, error)
@@ -229,8 +227,6 @@ var GoRoutes = map[string][]string{
 	"/api/v1/workflows/{workflowId}/subscriptions/dry-run":        {"POST"},
 	"/api/v1/subscriptions/{subscriptionId}":                      {"PATCH", "DELETE"},
 	"/api/v1/workflow-runs":                                       {"GET"},
-	"/api/v1/hooks/{workflowId}":                                  {"POST"},
-	"/api/v1/hooks/{workflowId}/result/{runId}":                   {"GET"},
 	"/api/v1/hooks/packs/{packId}":                                {"POST"},
 	"/api/v1/channels/{channelId}/inbound":                        {"POST"},
 	"/api/v1/workflow-runs/{workflowRunId}":                       {"GET"},
@@ -314,8 +310,6 @@ var GoRoutes = map[string][]string{
 	"/api/v1/admin/packs/upload":                                  {"POST"},
 	"/api/v1/admin/packs/{packId}/{action}":                       {"GET", "POST"},
 	"/api/v1/admin/packs/{packId}/controls":                       {"GET", "POST"},
-	"/api/v1/admin/reckon-webhooks":                               {"GET", "POST"},
-	"/api/v1/admin/reckon-webhooks/{reckonWorkflowId}":            {"DELETE"},
 	"/api/v1/bots":                                                {"GET", "POST"},
 	"/api/v1/bots/{botId}":                                        {"GET", "PATCH", "DELETE"},
 	"/api/v1/bots/{botId}/routines/{workflowId}":                  {"GET", "PATCH"},
@@ -439,8 +433,6 @@ func (a *API) table() map[string]map[string]http.HandlerFunc {
 			"/api/v1/workflow-runs":                                {"GET": a.workflowRuns},
 			"/api/v1/workflow-runs/{workflowRunId}":                {"GET": a.workflowRunDetail},
 			"/api/v1/workflow-runs/{workflowRunId}/artifact":       {"GET": a.workflowRunArtifact},
-			"/api/v1/hooks/{workflowId}":                           {"POST": a.hookStart},
-			"/api/v1/hooks/{workflowId}/result/{runId}":            {"GET": a.hookResult},
 			"/api/v1/hooks/packs/{packId}":                         {"POST": a.packEvent},
 			"/api/v1/channels/{channelId}/inbound":                 {"POST": a.channelWebhook},
 			"/api/v1/workflows/{workflowId}/runs":                  {"POST": a.workflowAPIStart},
@@ -522,8 +514,6 @@ func (a *API) table() map[string]map[string]http.HandlerFunc {
 			"/api/v1/admin/packs/upload":                           {"POST": a.adminPackUpload},
 			"/api/v1/admin/packs/{packId}/{action}":                {"GET": a.adminPackRead, "POST": a.adminPackWrite},
 			"/api/v1/admin/packs/{packId}/controls":                {"GET": a.adminPackControls, "POST": a.adminPackControls},
-			"/api/v1/admin/reckon-webhooks":                        {"GET": a.adminCompatWebhooks, "POST": a.adminCompatWebhookImport},
-			"/api/v1/admin/reckon-webhooks/{reckonWorkflowId}":     {"DELETE": a.adminCompatWebhookRemove},
 			"/api/v1/bots":                                         {"GET": a.bots, "POST": a.botCreate},
 			"/api/v1/bots/{botId}":                                 {"GET": a.botDetail, "PATCH": a.botPatch, "DELETE": a.botDelete},
 			"/api/v1/bots/{botId}/routines/{workflowId}":           {"GET": a.botRoutineRunsPage, "PATCH": a.botRoutineEnable},
