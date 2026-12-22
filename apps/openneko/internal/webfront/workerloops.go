@@ -4,6 +4,7 @@ import (
 	"context"
 	"log"
 	"path/filepath"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -15,7 +16,52 @@ const (
 	staleQueuedMinAge     = 120 * time.Second
 	reconcileEvery        = 60 * time.Second
 	knowledgeRefreshEvery = 60 * time.Second
+	knowledgeRetryMax     = 30 * time.Minute
 )
+
+type knowledgeRetryState struct {
+	fails int
+	next  time.Time
+}
+
+var (
+	knowledgeRetryMu sync.Mutex
+	knowledgeRetry   = map[string]knowledgeRetryState{}
+)
+
+// knowledgeRetryDelay doubles the wait after each failed refresh in a row.
+func knowledgeRetryDelay(fails int) time.Duration {
+	if fails < 1 {
+		return 0
+	}
+	if fails > 6 {
+		return knowledgeRetryMax
+	}
+	return min(knowledgeRefreshEvery<<(fails-1), knowledgeRetryMax)
+}
+
+// knowledgeRefreshDue reports whether org may refresh at now.
+func knowledgeRefreshDue(org string, now time.Time) bool {
+	knowledgeRetryMu.Lock()
+	defer knowledgeRetryMu.Unlock()
+	return !now.Before(knowledgeRetry[org].next)
+}
+
+// knowledgeRefreshDone records the result and returns the wait after a failure.
+func knowledgeRefreshDone(org string, ok bool, now time.Time) time.Duration {
+	knowledgeRetryMu.Lock()
+	defer knowledgeRetryMu.Unlock()
+	if ok {
+		delete(knowledgeRetry, org)
+		return 0
+	}
+	state := knowledgeRetry[org]
+	state.fails++
+	wait := knowledgeRetryDelay(state.fails)
+	state.next = now.Add(wait)
+	knowledgeRetry[org] = state
+	return wait
+}
 
 // staleRunMinAge must exceed the chat turn budget: a streaming turn does not
 // touch its run row, so a shorter age cancels live runs.
@@ -91,8 +137,12 @@ func (a *API) RefreshKnowledgeCaches(ctx context.Context) {
 		return
 	}
 	for _, org := range orgs {
-		if r := a.prefetchKnowledge(ctx, org, filepath.Join(orgAgentRoot(org), "knowledge"), true); !r.OK {
-			log.Printf("[knowledge] refresh failed for %s: %s", org, r.Error)
+		if !knowledgeRefreshDue(org, time.Now()) {
+			continue
+		}
+		r := a.prefetchKnowledge(ctx, org, filepath.Join(orgAgentRoot(org), "knowledge"), true)
+		if wait := knowledgeRefreshDone(org, r.OK, time.Now()); !r.OK {
+			log.Printf("[knowledge] refresh failed for %s: %s; next try in %s", org, r.Error, wait)
 		}
 	}
 }

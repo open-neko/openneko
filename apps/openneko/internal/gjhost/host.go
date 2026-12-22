@@ -28,6 +28,8 @@ const (
 	staleAgentKey  = ".openneko-graphjin-agent-key"
 )
 
+const engineWriteTimeout = 10 * time.Minute
+
 type instance struct {
 	gj   *serv.HttpService
 	srv  *http.Server
@@ -132,12 +134,12 @@ func start(configFile, addr string, store Store, log io.Writer) (*instance, erro
 		_ = gj.Close()
 		return nil, err
 	}
-	// The write timeout matches upstream's server; config mutations extend
-	// their own deadline per request.
+	// A data request can take minutes on a warehouse source, so the write
+	// timeout is longer than upstream's 10 seconds.
 	srv := &http.Server{
 		Handler:           withTraceContext(withoutAccountRoutes(mux)),
 		ReadTimeout:       10 * time.Second,
-		WriteTimeout:      10 * time.Second,
+		WriteTimeout:      engineWriteTimeout,
 		ReadHeaderTimeout: 10 * time.Second,
 		MaxHeaderBytes:    1 << 20,
 	}

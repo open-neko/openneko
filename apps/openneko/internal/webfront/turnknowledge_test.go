@@ -424,3 +424,36 @@ func TestKnowledgeFetchTimeoutFromEnv(t *testing.T) {
 		}
 	}
 }
+
+func TestKnowledgeRetryDelayDoublesToTheMax(t *testing.T) {
+	want := []time.Duration{0, time.Minute, 2 * time.Minute, 4 * time.Minute, 8 * time.Minute, 16 * time.Minute, 30 * time.Minute, 30 * time.Minute, 30 * time.Minute}
+	for fails, w := range want {
+		if got := knowledgeRetryDelay(fails); got != w {
+			t.Errorf("%d fails: got %s, want %s", fails, got, w)
+		}
+	}
+	if got := knowledgeRetryDelay(1000); got != 30*time.Minute {
+		t.Errorf("1000 fails: got %s", got)
+	}
+}
+
+func TestKnowledgeRefreshWaitsAfterAFailureAndClearsOnSuccess(t *testing.T) {
+	org := "org-" + t.Name()
+	now := time.Date(2026, 12, 22, 9, 0, 0, 0, time.UTC)
+	if !knowledgeRefreshDue(org, now) {
+		t.Fatal("a new org is not due")
+	}
+	if wait := knowledgeRefreshDone(org, false, now); wait != time.Minute {
+		t.Fatalf("first failure waits %s", wait)
+	}
+	if wait := knowledgeRefreshDone(org, false, now); wait != 2*time.Minute {
+		t.Fatalf("second failure waits %s", wait)
+	}
+	if knowledgeRefreshDue(org, now.Add(119*time.Second)) || !knowledgeRefreshDue(org, now.Add(2*time.Minute)) {
+		t.Fatal("the org is due at the wrong time")
+	}
+	knowledgeRefreshDone(org, true, now)
+	if !knowledgeRefreshDue(org, now) {
+		t.Fatal("a success did not clear the wait")
+	}
+}
