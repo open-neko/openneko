@@ -1,5 +1,16 @@
 # Changelog
 
+## [7.4.3](https://github.com/open-neko/openneko/compare/v7.4.2...v7.4.3) (2026-12-22)
+
+
+### Bug Fixes
+
+* **bots:** keep a bot's workflows when the bot is deleted ([7debf70](https://github.com/open-neko/openneko/commit/7debf709fd88d1bcd609a588e8fda196f8f46227))
+* **cli:** accept the real binary size, restore with no source roles, find the home install ([bb0bd75](https://github.com/open-neko/openneko/commit/bb0bd756c4ca6e042dddf05f768d534971432ec9))
+* **compose:** resolve host.docker.internal on Linux ([4c77dbc](https://github.com/open-neko/openneko/commit/4c77dbc55f55d40964bcb9bc38d688a004a0d2a0))
+* **graphjin:** longer write timeout, refresh backoff, dev defaults off ([d381fac](https://github.com/open-neko/openneko/commit/d381fac8b5340a359e5abaa7dd095d133d6af4e6))
+* keep bot workflows, repair the CLI upgrade, harden the built-in engine ([09cfeb6](https://github.com/open-neko/openneko/commit/09cfeb6716c61dba6a447e740a214ac54f9f53ef))
+
 ## [7.4.2](https://github.com/open-neko/openneko/compare/v7.4.1...v7.4.2) (2026-12-22)
 
 
