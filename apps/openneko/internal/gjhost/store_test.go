@@ -130,3 +130,41 @@ sources: []
 		t.Fatal("the artifact store is off, so DeepORG does not watch the store")
 	}
 }
+
+func TestStartWithNoArtifactStoreStillStopsOnANewConfig(t *testing.T) {
+	t.Setenv(ArtifactStoreEnv, "off")
+	dir := testsock.Dir(t)
+	file := seedConfig(t, dir)
+	var log syncBuffer
+	in, err := start(file, "unix:"+dir+"/gj.sock", StoreFromEnv(), &log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stop(in, time.Second)
+	if in.gj.GetGraphJin() == nil {
+		t.Fatal("the engine has no query engine")
+	}
+	writeDoc(t, strings.Replace(readDoc(t), "default_limit: 20", "default_limit: 7", 1))
+	select {
+	case err := <-in.done:
+		if !errors.Is(err, errStoredConfigChanged) {
+			t.Fatalf("the engine stopped with %v", err)
+		}
+	case <-time.After(30 * time.Second):
+		t.Fatal("the engine did not notice the new stored configuration")
+	}
+}
+
+func TestLoadStoredTurnsTheArtifactStoreOffOnRequest(t *testing.T) {
+	doc := "roles:\n  - name: user\nsources: []\n"
+	for value, want := range map[string]bool{"": true, "on": true, "off": false, "OFF": false, "false": false, "0": false} {
+		t.Setenv(ArtifactStoreEnv, value)
+		conf, err := loadStored(doc, testJWTSecret, t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if conf.Core.Artifacts.Enabled != want {
+			t.Errorf("%s=%q: artifact store on is %v, want %v", ArtifactStoreEnv, value, conf.Core.Artifacts.Enabled, want)
+		}
+	}
+}
