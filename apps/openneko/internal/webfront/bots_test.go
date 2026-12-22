@@ -332,11 +332,14 @@ func TestBotRoutes(t *testing.T) {
 	if w := call(f, "DELETE", "/api/v1/bots/"+botOther, "", member); w.Code != 200 || w.Body.String() != `{"ok":true}` {
 		t.Errorf("delete: %d %s", w.Code, w.Body)
 	}
-	var left int
-	if err := db.QueryRow(ctx, `select (select count(*) from bot where id = $1) + (select count(*) from work_thread where id = $2)
-		+ (select count(*) from workflow_definition where created_by_thread_id = $2) + (select count(*) from workflow_run where workflow_id = $3)`,
-		botOther, botThread, botCron).Scan(&left); err != nil || left != 0 {
+	var left, kept int
+	if err := db.QueryRow(ctx, `select (select count(*) from bot where id = $1) + (select count(*) from work_thread where id = $2),
+		(select count(*) from workflow_definition where id = $3 and created_by_thread_id is null)`,
+		botOther, botThread, botCron).Scan(&left, &kept); err != nil || left != 0 {
 		t.Errorf("delete left %d rows: %v", left, err)
+	}
+	if kept != 1 {
+		t.Errorf("delete removed the workflow that the bot made, or kept its thread link: %d", kept)
 	}
 	if w := call(f, "DELETE", "/api/v1/bots/"+botOther, "", member); w.Code != 404 {
 		t.Errorf("delete twice: %d", w.Code)

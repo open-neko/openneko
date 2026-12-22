@@ -566,9 +566,6 @@ func (a *API) botDelete(w http.ResponseWriter, r *http.Request) {
 	}
 	err = pgx.BeginFunc(ctx, a.DB, func(tx pgx.Tx) error {
 		if b.threadID != nil {
-			if _, err := tx.Exec(ctx, `delete from workflow_definition where org_id = $1 and created_by_thread_id = $2`, act.OrgID, *b.threadID); err != nil {
-				return err
-			}
 			if _, err := tx.Exec(ctx, `delete from work_thread where org_id = $1 and id = $2`, act.OrgID, *b.threadID); err != nil {
 				return err
 			}
