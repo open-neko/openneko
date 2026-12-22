@@ -54,8 +54,7 @@ const NoStoredConfig = "none"
 
 // BaseConfig holds the settings that DeepORG refuses in a stored
 // configuration. OpenNeko sets them in code at each start. It leaves
-// artifacts to DeepORG, which keeps them in the store: DeepORG watches
-// the store for a new configuration only with its artifact store on.
+// artifacts to DeepORG, which keeps them in the store.
 func BaseConfig(jwtSecret string) (string, error) {
 	base := map[string]any{
 		"app_name":        "OpenNeko Customer Data",
@@ -83,14 +82,16 @@ func loadStored(doc, jwtSecret, configDir string) (*serv.Config, error) {
 	if err != nil {
 		return nil, err
 	}
+	if merged, err = pinDevDefaults(merged); err != nil {
+		return nil, err
+	}
 	conf, err := serv.NewConfig(merged, "yaml")
 	if err != nil {
 		return nil, err
 	}
 	conf.Serv.ConfigPath = filepath.Clean(configDir)
-	// DeepORG's artifact store must be on for the store watch. These parts
-	// of DeepORG follow it by default and stay off: OpenNeko has its own
-	// agent, memory, tasks and watches.
+	// These parts of DeepORG follow its artifact store by default and stay
+	// off: OpenNeko has its own agent, memory, tasks and watches.
 	conf.Agent.Enabled, conf.Agent.Lead.Enabled = false, false
 	conf.Memory.Enabled = false
 	conf.Core.Watches.Enabled, conf.Core.Watches.Runner = false, "off"
@@ -99,6 +100,30 @@ func loadStored(doc, jwtSecret, configDir string) (*serv.Config, error) {
 		conf.Core.Artifacts.Enabled, conf.Core.Artifacts.Source = false, ""
 	}
 	return conf, nil
+}
+
+// devDefaultKeys are the mcp settings that DeepORG turns on in agentic mode
+// when a configuration leaves them out.
+var devDefaultKeys = []string{"allow_schema_reload", "allow_schema_updates", "allow_workflow_updates", "allow_workflow_execution", "allow_dev_tools"}
+
+// pinDevDefaults sets each of devDefaultKeys to false unless doc sets it.
+func pinDevDefaults(doc string) (string, error) {
+	settings := map[string]any{}
+	if err := yaml.Unmarshal([]byte(doc), &settings); err != nil {
+		return "", err
+	}
+	mcp, _ := settings["mcp"].(map[string]any)
+	if mcp == nil {
+		mcp = map[string]any{}
+	}
+	for _, key := range devDefaultKeys {
+		if _, set := mcp[key]; !set {
+			mcp[key] = false
+		}
+	}
+	settings["mcp"] = mcp
+	out, err := yaml.Marshal(settings)
+	return string(out), err
 }
 
 // CheckStored loads doc as a start does and runs DeepORG's config checks.

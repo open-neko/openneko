@@ -168,3 +168,23 @@ func TestLoadStoredTurnsTheArtifactStoreOffOnRequest(t *testing.T) {
 		}
 	}
 }
+
+func TestLoadStoredKeepsTheDevDefaultsOffUnlessTheConfigSetsThem(t *testing.T) {
+	conf, err := loadStored("roles:\n  - name: user\nsources: []\n", testJWTSecret, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := conf.MCP
+	if m.AllowSchemaReload || m.AllowSchemaUpdates || m.AllowWorkflowUpdates || m.AllowWorkflowExecution || m.AllowDevTools {
+		t.Errorf("a dev default is on: %+v", m)
+	}
+	pinned, err := pinDevDefaults("mcp:\n  allow_dev_tools: true\n  allow_mutations: true\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"allow_dev_tools: true", "allow_mutations: true", "allow_schema_updates: false", "allow_schema_reload: false", "allow_workflow_updates: false", "allow_workflow_execution: false"} {
+		if !strings.Contains(pinned, want) {
+			t.Errorf("pinned config lacks %q:\n%s", want, pinned)
+		}
+	}
+}

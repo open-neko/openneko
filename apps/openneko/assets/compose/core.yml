@@ -197,6 +197,10 @@ services:
       - openneko-serve-memory:/credentials:ro
       - openneko-files:/data
       - openneko-graphjin-cli:/config/graphjin
+    # host.docker.internal resolves on Docker Desktop only. This entry gives
+    # the same name on Linux, for a model server or a database on the host.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     restart: unless-stopped
 
   web:
@@ -241,6 +245,10 @@ services:
       - openneko-agent-tmp:/tmp/openneko-tmp
       - openneko-agent-runs:/var/lib/openneko/agent-runs
       - openneko-run:/run/openneko
+    # host.docker.internal resolves on Docker Desktop only. This entry gives
+    # the same name on Linux, for a model server or a database on the host.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     restart: unless-stopped
 
 volumes:

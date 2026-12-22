@@ -1,6 +1,7 @@
 package compose
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -254,5 +255,42 @@ func TestImageVersionMarker(t *testing.T) {
 	}
 	if v != "v1.2.3" {
 		t.Fatalf("image version = %q", v)
+	}
+}
+
+func TestRuntimeDirFallsBackToTheHomeInstall(t *testing.T) {
+	t.Setenv("OPENNEKO_WORKSPACE_ROOT", "")
+	t.Setenv(instance.EnvName, "")
+	home, elsewhere := t.TempDir(), t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Chdir(elsewhere)
+	here, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &Supervisor{}
+	got, err := s.runtimeDir()
+	if err != nil || got != filepath.Join(here, ".openneko", "runtime") {
+		t.Fatalf("with no install: %q %v", got, err)
+	}
+	atHome := filepath.Join(home, ".openneko", "runtime")
+	if err := os.MkdirAll(atHome, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(atHome, projectNameMarker), []byte("openneko-prod\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.runtimeDir(); err != nil || got != atHome {
+		t.Fatalf("with a home install: %q %v", got, err)
+	}
+	if name, err := s.ProjectName(""); err != nil || name != "openneko-prod" {
+		t.Fatalf("project name: %q %v", name, err)
+	}
+	if err := os.MkdirAll(filepath.Join(elsewhere, ".openneko", "runtime"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.runtimeDir(); err != nil || got != filepath.Join(here, ".openneko", "runtime") {
+		t.Fatalf("with an install in this folder: %q %v", got, err)
 	}
 }

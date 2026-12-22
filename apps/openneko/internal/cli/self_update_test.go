@@ -337,3 +337,26 @@ func standaloneSelfUpdate(t *testing.T) {
 		t.Skip("the standalone CLI self-update is refused on Windows; TestStandaloneSelfUpdateIsRefusedOnWindows checks the refusal")
 	}
 }
+
+func TestOpenNekoBinaryFromArchiveTakesABinaryOverTheDownloadCap(t *testing.T) {
+	size := maxReleaseAssetBytes + 1<<20
+	var archive bytes.Buffer
+	gz := gzip.NewWriter(&archive)
+	tw := tar.NewWriter(gz)
+	if err := tw.WriteHeader(&tar.Header{Name: "openneko", Mode: 0o755, Size: int64(size)}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tw.Write(make([]byte, size)); err != nil {
+		t.Fatal(err)
+	}
+	if err := tw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := gz.Close(); err != nil {
+		t.Fatal(err)
+	}
+	binary, err := openNekoBinaryFromArchive(archive.Bytes())
+	if err != nil || len(binary) != size {
+		t.Fatalf("got %d bytes, %v", len(binary), err)
+	}
+}

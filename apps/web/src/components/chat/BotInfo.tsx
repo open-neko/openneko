@@ -114,12 +114,12 @@ export default function BotInfo({ botId }: { botId: string }) {
 
   async function removeBot() {
     const count = routines.length + schedules.length;
-    const parts = count
-      ? `the bot, its whole chat history and its ${count === 1 ? "routine" : `${count} routines`}`
-      : "the bot and its whole chat history";
+    const kept = count
+      ? ` ${count === 1 ? "Its routine stays as a workflow" : `Its ${count} routines stay as workflows`}.`
+      : "";
     const ok = await confirmDialog({
       title: `Delete ${bot.name}?`,
-      description: `This deletes ${parts}. You cannot undo this.`,
+      description: `This deletes the bot and its whole chat history.${kept} You cannot undo this.`,
       confirmLabel: "Delete bot",
       destructive: true,
     });
