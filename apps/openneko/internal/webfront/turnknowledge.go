@@ -29,7 +29,7 @@ var agenticKnowledgeIndex string
 const knowledgeSnapshotName = ".knowledge-snapshot.json"
 
 var (
-	knowledgeFetchTimeout = 10 * time.Second
+	knowledgeFetchTimeout = knowledgeFetchTimeoutFromEnv()
 	discoveryRetryDelay   = time.Second
 	knowledgeSections     = [][2]string{
 		{"tables?limit=500", "tables.json"}, {"namespaces", "namespaces.json"},
@@ -42,6 +42,10 @@ var (
 	relationshipID          = regexp.MustCompile(`^relationship:(` + jsLineChars + `+?)->(` + jsLineChars + `+)$`)
 	relationshipPrefix      = regexp.MustCompile(`^[^:]+:`)
 )
+
+func knowledgeFetchTimeoutFromEnv() time.Duration {
+	return time.Duration(readLimitInt("OPENNEKO_KNOWLEDGE_FETCH_TIMEOUT_MS", 10*60_000, 1_000, 0)) * time.Millisecond
+}
 
 type knowledgeFile struct {
 	File  string `json:"file"`
