@@ -90,7 +90,7 @@ func ChildEnv(env []string) []string {
 		if secretenv.Secret(upper, value) && !childEnvNames[upper] {
 			continue
 		}
-		if childEnvNames[upper] || strings.HasPrefix(upper, "GJ_") || strings.HasPrefix(upper, "OTEL_") || upper == "OPENNEKO_OTEL_ENABLED" {
+		if childEnvNames[upper] || upper == ArtifactStoreEnv || strings.HasPrefix(upper, "GJ_") || strings.HasPrefix(upper, "OTEL_") || upper == "OPENNEKO_OTEL_ENABLED" {
 			out = append(out, kv)
 		}
 	}

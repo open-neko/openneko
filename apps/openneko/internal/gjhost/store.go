@@ -20,6 +20,17 @@ const (
 	JWTSecretEnv = "OPENNEKO_GRAPHJIN_JWT_SECRET"
 )
 
+// ArtifactStoreEnv set to off runs DeepORG with no artifact store.
+const ArtifactStoreEnv = "OPENNEKO_GRAPHJIN_ARTIFACT_STORE"
+
+func artifactStoreOff() bool {
+	switch strings.ToLower(strings.TrimSpace(os.Getenv(ArtifactStoreEnv))) {
+	case "off", "false", "0", "no":
+		return true
+	}
+	return false
+}
+
 // Store is the database that holds the customer DeepORG configuration,
 // the key that encrypts it and the secret that signs the tokens DeepORG
 // accepts.
@@ -84,6 +95,9 @@ func loadStored(doc, jwtSecret, configDir string) (*serv.Config, error) {
 	conf.Memory.Enabled = false
 	conf.Core.Watches.Enabled, conf.Core.Watches.Runner = false, "off"
 	conf.Core.Tasks.Enabled, conf.Core.Threads.Enabled = false, false
+	if artifactStoreOff() {
+		conf.Core.Artifacts.Enabled, conf.Core.Artifacts.Source = false, ""
+	}
 	return conf, nil
 }
 

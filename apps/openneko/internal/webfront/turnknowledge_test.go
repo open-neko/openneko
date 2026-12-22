@@ -409,3 +409,18 @@ func TestTurnContextKnowledgeAndSkillIndex(t *testing.T) {
 		t.Fatalf("no data source must hide the old pack: %+v", snap)
 	}
 }
+
+func TestKnowledgeFetchTimeoutFromEnv(t *testing.T) {
+	for raw, want := range map[string]time.Duration{
+		"":       10 * time.Minute,
+		"junk":   10 * time.Minute,
+		"30000":  30 * time.Second,
+		"5":      time.Second,
+		"900000": 15 * time.Minute,
+	} {
+		t.Setenv("OPENNEKO_KNOWLEDGE_FETCH_TIMEOUT_MS", raw)
+		if got := knowledgeFetchTimeoutFromEnv(); got != want {
+			t.Errorf("OPENNEKO_KNOWLEDGE_FETCH_TIMEOUT_MS=%q: got %s, want %s", raw, got, want)
+		}
+	}
+}
