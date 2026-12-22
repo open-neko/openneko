@@ -88,31 +88,6 @@ func TestWorkflowAPIRunFireSingle(t *testing.T) {
 	}
 }
 
-func TestWorkflowAPIRunFireCompatSeed(t *testing.T) {
-	a, db, job := apiRunFront(t, "single")
-	seed(t, db, `update workflow_api_admission set request_payload = $2 where id = $1`, wfAPIAdmissionID,
-		`{"`+hookSeedKey+`":{"mode":"sync","message":"Start the import."},"params":{"file":"a.csv"}}`)
-	a.turnResolve = fixedBackend("http://unused")
-	var got agentCoreInput
-	a.turnCore = func(ctx context.Context, in agentCoreInput) (axRunResult, error) {
-		got = in
-		return axRunResult{Status: "completed", FinalText: `{"ok":true}`}, nil
-	}
-	if err := a.WorkflowRunFire(context.Background(), job, 1); err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(got.UserMessage, "Start the import.") || strings.Contains(got.UserMessage, "externally admitted") {
-		t.Errorf("seed %q", got.UserMessage)
-	}
-	ws, _ := turnWorkspace("org", wfTurnThread, wfTurnWorkRun)
-	if input, _ := os.ReadFile(filepath.Join(ws.RunRoot, workflowAPIInputFile)); string(input) != "{\n  \"file\": \"a.csv\"\n}\n" {
-		t.Errorf("trigger input %q", input)
-	}
-	if g := rowText(t, db, `select terminal_result::text from workflow_run where id = $1`, wfTurnRun); g != `{"ok": true}` {
-		t.Errorf("result %s", g)
-	}
-}
-
 func TestWorkflowAPIRunFireCeilings(t *testing.T) {
 	for _, c := range []struct {
 		name, limits string

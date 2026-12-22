@@ -14,7 +14,7 @@ import OwnerlessWorkflows from "./OwnerlessWorkflows";
 import HeldWorkflows from "./HeldWorkflows";
 import { Card } from "@/components/ui/card";
 
-type WorkflowItem = { id: string; name: string; needsOwner?: boolean; accessHeld?: boolean; versionHash?: string; apiAccess?: boolean; webhook?: boolean };
+type WorkflowItem = { id: string; name: string; needsOwner?: boolean; accessHeld?: boolean; versionHash?: string; apiAccess?: boolean };
 type UserItem = { id: string; email: string; name: string | null; disabled: boolean };
 type PublicUrl = Parameters<typeof PublicUrlForm>[0]["initial"];
 type Limits = { rollingTokenBudget: number | null; rollingCostMicrosBudget: number | null };
@@ -61,7 +61,7 @@ function WorkflowSettings({
         description="Set the public URL, the organization budget, and each workflow's API execution limits. Runtime also sets the agent's time allowance for API runs."
       />
       <OwnerlessWorkflows
-        workflows={workflows.filter((item) => item.needsOwner).map(({ id, name, apiAccess, webhook }) => ({ id, name, apiAccess, webhook }))}
+        workflows={workflows.filter((item) => item.needsOwner).map(({ id, name, apiAccess }) => ({ id, name, apiAccess }))}
         users={users.map(({ id, email, name }) => ({ id, email, name }))}
       />
       <HeldWorkflows workflows={workflows.filter((item) => item.accessHeld).map(({ id, name, versionHash }) => ({ id, name, versionHash: versionHash ?? "" }))} />

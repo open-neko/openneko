@@ -409,19 +409,7 @@ func (a *API) workflowAPIRunFire(ctx context.Context, job jobs.WorkflowRunFireAr
 	return nil
 }
 
-func wfAPICompatMessage(payload any) (string, bool) {
-	seed, ok := jsGet(payload, hookSeedKey).(*jsObj)
-	if !ok {
-		return "", false
-	}
-	message, ok := jsGet(seed, "message").(string)
-	return message, ok && jsTrim(message) != ""
-}
-
 func wfAPIInputMessage(payload any) string {
-	if compat, ok := wfAPICompatMessage(payload); ok {
-		return compat
-	}
 	if payload == nil {
 		payload = jsObjOf()
 	}
@@ -434,12 +422,6 @@ func wfAPIInputMessage(payload any) string {
 }
 
 func wfAPITriggerInput(payload any) any {
-	if _, ok := wfAPICompatMessage(payload); ok {
-		if params := jsGet(payload, "params"); params != nil {
-			return params
-		}
-		return jsObjOf()
-	}
 	if payload == nil {
 		return jsObjOf()
 	}

@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// workflowVersionHash covers what an API or webhook run of the workflow
+// workflowVersionHash covers what an API run of the workflow
 // does: its text and steps, its schedule, watchers and data triggers, its
 // output and input contract, the owner's own skills and the team skills
 // its script steps run.
@@ -79,7 +79,7 @@ func (a *API) workflowVersionHash(ctx context.Context, orgID, workflowID string)
 	return sha256Hex(string(content)), nil
 }
 
-// workflowAccessHeld says whether API and webhook runs wait for an admin.
+// workflowAccessHeld says whether API runs wait for an admin.
 // A workflow with API access from before the approved hash has no hash; it
 // takes the current version as approved on its first check. The caller
 // may hold the workflow's row lock, so the record skips a locked row.
