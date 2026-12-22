@@ -1,5 +1,14 @@
 # Changelog
 
+## [7.4.2](https://github.com/open-neko/openneko/compare/v7.4.1...v7.4.2) (2026-12-22)
+
+
+### Bug Fixes
+
+* **graphjin:** add a setting that runs DeepORG with no artifact store ([73b1d04](https://github.com/open-neko/openneko/commit/73b1d04464504b43297a04404d308be9d09654e1))
+* **graphjin:** serve a 100,000-card catalog: artifact store setting and a 10-minute knowledge limit ([a02cf3d](https://github.com/open-neko/openneko/commit/a02cf3d33d9dbe39bdd65f6bf22f151a4f1663ca))
+* **knowledge:** give each catalog request 10 minutes, with a setting ([f83b24f](https://github.com/open-neko/openneko/commit/f83b24fbb5495982b67b6e5dc85322bfcb332c4e))
+
 ## [7.4.1](https://github.com/open-neko/openneko/compare/v7.4.0...v7.4.1) (2026-12-21)
 
 
