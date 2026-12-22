@@ -112,6 +112,9 @@ func TestMetricRefreshMatchesNode(t *testing.T) {
 			t.Errorf("%s: result %s, want %s", c.Text, jsCanonical(r), c.Result)
 		}
 	}
+	local := time.Local
+	time.Local = time.UTC
+	t.Cleanup(func() { time.Local = local })
 	now, _ := time.Parse(time.RFC3339, f.Now)
 	data := parseJS(t, f.Data)
 	for _, c := range f.Mappings {
