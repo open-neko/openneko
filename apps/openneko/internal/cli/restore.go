@@ -350,7 +350,7 @@ SQL`
 		return err
 	}
 	if err := s.compose(ctx, bufio.NewReaderSize(dump, 1<<20), io.Discard, "exec", "-T", "neko-db", "sh", "-ec",
-		`exec pg_restore --clean --if-exists --no-privileges --exit-on-error --single-transaction --no-password -U "$POSTGRES_USER" -d "$POSTGRES_DB"`); err != nil {
+		`exec pg_restore --clean --if-exists --no-owner --no-privileges --exit-on-error --single-transaction --no-password -U "$POSTGRES_USER" -d "$POSTGRES_DB"`); err != nil {
 		return err
 	}
 	if rolePassword == "" {

@@ -93,7 +93,19 @@ func (s *Supervisor) runtimeDir() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(cwd, ".openneko", "runtime"), nil
+	here := filepath.Join(cwd, ".openneko", "runtime")
+	if _, err := os.Stat(here); err == nil {
+		return here, nil
+	}
+	// The unnamed install keeps its runtime where it first started. A
+	// command from another folder uses the install in the home folder.
+	if home, err := os.UserHomeDir(); err == nil && home != "" {
+		atHome := filepath.Join(home, ".openneko", "runtime")
+		if _, err := os.Stat(filepath.Join(atHome, projectNameMarker)); err == nil {
+			return atHome, nil
+		}
+	}
+	return here, nil
 }
 
 // Materialize writes the embedded compose files for the given mode into the

@@ -23,7 +23,10 @@ import (
 	opennekoversion "github.com/open-neko/neko/apps/openneko/internal/version"
 )
 
-const maxReleaseAssetBytes = 128 << 20
+const (
+	maxReleaseAssetBytes  = 128 << 20
+	maxReleaseBinaryBytes = 512 << 20
+)
 
 var (
 	latestOpenNekoReleaseURL = "https://github.com/open-neko/openneko/releases/latest"
@@ -464,10 +467,10 @@ func openNekoBinaryFromArchive(archive []byte) ([]byte, error) {
 		if header.Typeflag != tar.TypeReg || filepath.Base(header.Name) != "openneko" {
 			continue
 		}
-		if header.Size <= 0 || header.Size > maxReleaseAssetBytes {
+		if header.Size <= 0 || header.Size > maxReleaseBinaryBytes {
 			return nil, errors.New("OpenNeko CLI archive contains an invalid binary size")
 		}
-		binary, err := io.ReadAll(io.LimitReader(tarReader, maxReleaseAssetBytes+1))
+		binary, err := io.ReadAll(io.LimitReader(tarReader, maxReleaseBinaryBytes+1))
 		if err != nil {
 			return nil, fmt.Errorf("extract OpenNeko CLI: %w", err)
 		}
