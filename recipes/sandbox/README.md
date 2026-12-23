@@ -154,9 +154,9 @@ package of `pdfjs-dist`; the `pdf` skill draws pages with Poppler. Keep it in st
 The image holds only what the skills and the service use, plus `jq`,
 `ripgrep` and `file` for the agent's shell. It has no compiler, no pip, no
 npm and no git, so a command cannot install a package at run time. It is
-about 522 MB unpacked. The published image is 131 MiB compressed on amd64
-and 130 MiB on arm64; the release fails above 132 MiB
-(`scripts/image-size-budgets.json`).
+about 590 MB unpacked. pandas and numpy, without their test files, add
+about 24 MiB compressed. The published image is about 155 MiB compressed;
+the release fails above 160 MiB (`scripts/image-size-budgets.json`).
 
 ## Skills
 

@@ -3,7 +3,7 @@
   "neko-cli": 60,
   "neko-serve": 90,
   "neko-db": 165,
-  "neko-sandbox": 132,
+  "neko-sandbox": 160,
   "neko-computer": 60,
   "neko-computer-desktop": 260,
   "uniqueStack": 2500
