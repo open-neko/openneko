@@ -6,6 +6,8 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -29,6 +31,13 @@ type doorRun struct {
 	// Surfaces are the same cards as the chat draws them.
 	Cards    []string `json:"-"`
 	Surfaces []*jsObj `json:"-"`
+	// Files are the files that the run made, as the chat serves them.
+	Files []doorFile `json:"files,omitempty"`
+}
+
+type doorFile struct {
+	Path string `json:"path"`
+	Name string `json:"name"`
 }
 
 // doorAction is one action request as its requester sees it: what the
@@ -259,6 +268,26 @@ func (a *API) doorRunRow(ctx context.Context, orgID, runID string) (doorRun, err
 			out.WaitingApprovals++
 		}
 	}
+	made, err := a.DB.Query(ctx, `select coalesce(payload->'artifact'->>'path', ''), coalesce(payload->'artifact'->>'label', '')
+		from work_run_event where org_id = $1 and run_id = $2 and kind = 'artifact' order by id`, orgID, runID)
+	if err != nil {
+		return out, err
+	}
+	files, err := pgx.CollectRows(made, func(row pgx.CollectableRow) (doorFile, error) {
+		var f doorFile
+		err := row.Scan(&f.Path, &f.Name)
+		return f, err
+	})
+	if err != nil {
+		return out, err
+	}
+	for _, f := range files {
+		path, ok := canonicalRunArtifactPath(f.Path, runID)
+		if !ok {
+			continue
+		}
+		out.Files = append(out.Files, doorFile{Path: path, Name: orDefault(f.Name, filepath.Base(path))})
+	}
 	events, err := a.DB.Query(ctx, `select payload from work_run_event where org_id = $1 and run_id = $2 and kind = 'surface' order by id`, orgID, runID)
 	if err != nil {
 		return out, err
@@ -390,7 +419,23 @@ func (a *API) shareOriginUploads(ctx context.Context, orgID, originRunID, taskTh
 	if err := linkUploads(filepath.Join(roots.Uploads, fromSeg), filepath.Join(roots.Uploads, toSeg)); err != nil {
 		return "", err
 	}
-	return strings.ReplaceAll(message, "uploads/"+fromSeg+"/", "uploads/"+toSeg+"/"), nil
+	message = strings.ReplaceAll(message, "uploads/"+fromSeg+"/", "uploads/"+toSeg+"/")
+	var asked string
+	if err := noRows(a.DB.QueryRow(ctx, `select content from work_message where org_id = $1 and run_id = $2::uuid and role = 'user'
+		order by created_at limit 1`, orgID, originRunID).Scan(&asked)); err != nil {
+		return "", err
+	}
+	var unnamed []string
+	for _, m := range regexp.MustCompile(regexp.QuoteMeta("uploads/"+fromSeg+"/")+`[^\s()]+`).FindAllString(asked, -1) {
+		path := "uploads/" + toSeg + "/" + filepath.Base(m)
+		if !strings.Contains(message, path) && !slices.Contains(unnamed, "- "+path) {
+			unnamed = append(unnamed, "- "+path)
+		}
+	}
+	if len(unnamed) > 0 {
+		message += "\n\nThe person attached:\n" + strings.Join(unnamed, "\n")
+	}
+	return message, nil
 }
 
 // linkUploads puts each regular file of src in dst. It links the file and

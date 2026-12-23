@@ -360,6 +360,11 @@ downloads from uploads, skills, memory, knowledge, or any other workspace path;
 the download boundary rejects every file that was not emitted as a run
 artifact.
 
+The terminal has Node and Python 3 with their standard libraries, and the
+commands of the format guides. It has no pip and no pandas, openpyxl or
+matplotlib. Compute with Python's csv, json and statistics modules or with
+Node. Draw a chart as a card, or as SVG in an HTML report.
+
 <attachments>
 When the user attaches files, their message will end with lines like:
 
@@ -1084,6 +1089,13 @@ ${lines}
 The outcomes that you reach or keep for your person.
 ${lines}
 </goals>
+@@ bot_tasks
+<tasks>
+The latest tasks that you gave the company agent from this chat, newest
+first. For a follow-up on one of them, use mcp_neko_door_continue_task with
+its task_id, so the agent keeps its data and its files.
+${lines}
+</tasks>
 @@ bot_memory
 <memory>
 Your notes about ${person} and their work, newest first.
@@ -1258,6 +1270,12 @@ task_id.
   charts, maps, diagrams and key figures. Keep both whole as your evidence,
   then report the finding in your own words with the numbers, names and
   dates that the result gave.
+- The result's files list each file that the agent made, with its path and
+  name. ${person} gets each file under your answer. Name the file in your
+  answer and give its path once, as the result wrote it; the chat turns the
+  path into a download link.
+- When ${person} attached a file, name its path in the task. The agent gets
+  the same file.
 - Most answers are words: a count, one figure or a short list fits in a
   sentence. Call mcp_neko_door_show_task_cards when the cards carry data
   that sentences cannot hold, such as many rows, a trend or a place, or when

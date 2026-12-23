@@ -10,6 +10,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // A bot turn is one answer of a bot in its own chat. The bot has one tool
@@ -57,6 +59,9 @@ type botPromptInput struct {
 	Notes    []botNote
 	Routines []botTimed
 	Goals    []botGoal
+	// Tasks are the latest tasks that the bot gave the company agent from
+	// this chat.
+	Tasks []botTask
 	// Checked is the goal whose check woke the bot.
 	Checked  *botGoal
 	JobTitle string
@@ -101,6 +106,9 @@ func buildBotPrompt(in botPromptInput) string {
 	}
 	if len(in.Goals) > 0 {
 		job += "\n\n" + section("bot_goals", "lines", botGoalLines(in.Goals))
+	}
+	if len(in.Tasks) > 0 {
+		job += "\n\n" + section("bot_tasks", "lines", botTaskLines(in.Tasks))
 	}
 	if len(in.Notes) > 0 {
 		job += "\n\n" + section("bot_memory", "person", person, "lines", botNoteLines(in.Notes))
@@ -210,6 +218,11 @@ func (a *API) botDoorTools(in agentCoreInput) []toolDef {
 		}
 		_, selection := splitWorkMentions(in.UserMessage)
 		run, err := a.doorAsk(ctx, act, taskID, message+selection, origin, steps(ctx))
+		if err == nil && in.Emit != nil {
+			if err := showTaskFiles(ctx, in.Emit, run.Files); err != nil {
+				log.Printf("[bot] files of task run %s not shown: %v", run.RunID, err)
+			}
+		}
 		if err == nil {
 			for _, action := range run.Actions {
 				showMu.Lock()
@@ -311,7 +324,7 @@ func botDoorResult(run doorRun, err error) (toolResult, error) {
 		return toolResult{}, err
 	}
 	task := doorTask{TaskID: run.ThreadID, Status: run.Status, Answer: run.Answer, Error: run.Error,
-		WaitingApprovals: run.WaitingApprovals, Actions: run.Actions}
+		WaitingApprovals: run.WaitingApprovals, Actions: run.Actions, Files: run.Files}
 	for _, card := range run.Cards {
 		var parsed any
 		if json.Unmarshal([]byte(card), &parsed) == nil {
@@ -352,4 +365,45 @@ func botMessageWithSelection(message string) string {
 		return body
 	}
 	return body + "\n\n(Selected for this request: " + strings.Join(names, ", ") + ".)"
+}
+
+// showTaskFiles puts the files that a task run made into the bot chat, so
+// the person gets each file under the bot's answer as in a direct chat.
+func showTaskFiles(ctx context.Context, emit func(context.Context, any) error, files []doorFile) error {
+	for _, f := range files {
+		if err := emit(ctx, jsObjOf("type", "artifact", "artifact", jsObjOf("path", f.Path, "label", f.Name))); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+type botTask struct {
+	ID, Title, Status, Day string
+}
+
+func botTaskLines(tasks []botTask) string {
+	lines := make([]string, len(tasks))
+	for i, t := range tasks {
+		lines[i] = "- task_id " + t.ID + ": " + t.Title + " (" + t.Status + ", " + t.Day + ")"
+	}
+	return strings.Join(lines, "\n")
+}
+
+// botTasks lists the latest tasks that a bot started from one chat.
+func (a *API) botTasks(ctx context.Context, orgID, botID, threadID string) ([]botTask, error) {
+	rows, err := a.DB.Query(ctx, `select t.id::text, coalesce(t.title, ''),
+			coalesce((select r.status from work_run r where r.thread_id = t.id order by r.created_at desc, r.id desc limit 1), ''),
+			to_char(t.created_at at time zone 'UTC', 'YYYY-MM-DD')
+		from work_thread t where t.org_id = $1 and t.origin_bot_id = $2::uuid
+			and t.origin_run_id in (select id from work_run where thread_id = $3::uuid)
+		order by t.created_at desc, t.id desc limit 5`, orgID, botID, threadID)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (botTask, error) {
+		var t botTask
+		err := row.Scan(&t.ID, &t.Title, &t.Status, &t.Day)
+		return t, err
+	})
 }
