@@ -1,5 +1,13 @@
 # Changelog
 
+## [7.5.1](https://github.com/open-neko/openneko/compare/v7.5.0...v7.5.1) (2026-12-23)
+
+
+### Bug Fixes
+
+* **sandbox:** fit the image with pandas inside its size budget ([57e61b0](https://github.com/open-neko/openneko/commit/57e61b0768b9fe7635e63793973ae7ce77287692))
+* **sandbox:** fit the image with pandas inside its size budget ([c5d40da](https://github.com/open-neko/openneko/commit/c5d40daa65fafe00168d83450314e0c917ca6bf8))
+
 ## [7.5.0](https://github.com/open-neko/openneko/compare/v7.4.3...v7.5.0) (2026-12-23)
 
 
