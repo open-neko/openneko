@@ -63,9 +63,10 @@ from a sheet of records. Do them before you write one number.
    across rows. If it does, the sum over every row counts some amounts more
    than once. Give the figure for the rule the person asked for and say which
    rule it is. When they gave no rule, give both figures and label them.
-6. Run `export` to write the sheet as CSV, then compute with Python's `csv`
-   module or with Node. Row N of the CSV is row N of the sheet, so skip the
-   rows above the header.
+6. Run `export` to write the sheet as CSV, then compute with pandas:
+   `pandas.read_csv(path, skiprows=HEADER_ROW - 1, low_memory=False)`. Row N
+   of the CSV is row N of the sheet. pandas cannot open the .xlsx file
+   itself.
 7. In the answer, say what one row is, the rule you counted by, and the dates
    the data covers. Compare two periods over the same dates.
 

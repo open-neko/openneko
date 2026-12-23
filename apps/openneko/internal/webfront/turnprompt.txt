@@ -316,7 +316,8 @@ agentskills.io-style files to
 `${skillsRoot}/<skill-name>/SKILL.md` using your shell tool.
 @@ libraries
 The sandbox ships
-Node, Python 3 with PyYAML, Poppler (`pdftotext`) and Tesseract, plus
+Node, Python 3 with PyYAML, pandas and numpy, Poppler (`pdftotext`) and
+Tesseract, plus
 npm libs: fflate, fast-xml-parser, fast-formula-parser, @formulajs/formulajs,
 pdf-lib, pdfjs-dist.
 @@ skills_search
@@ -360,10 +361,10 @@ downloads from uploads, skills, memory, knowledge, or any other workspace path;
 the download boundary rejects every file that was not emitted as a run
 artifact.
 
-The terminal has Node and Python 3 with their standard libraries, and the
-commands of the xlsx, docx, pptx and pdf skills. It has no pip and no pandas, openpyxl or
-matplotlib. Compute with Python's csv, json and statistics modules or with
-Node. Draw a chart as a card, or as SVG in an HTML report.
+The terminal has Node and Python 3 with pandas and numpy, and the commands
+of the xlsx, docx, pptx and pdf skills. It has no pip, openpyxl or
+matplotlib. Read a workbook with the xlsx skill's export command, then load
+the CSV with pandas. Draw a chart as a card, or as SVG in an HTML report.
 
 <attachments>
 When the user attaches files, their message will end with lines like:
