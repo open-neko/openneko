@@ -253,3 +253,70 @@ print(json.dumps(out))
     edited: 102,
   });
 });
+
+test("profile, export and the large-sheet path read every row without loading the sheet whole", () => {
+  const rows = [["Applied filters: Year is 2025"], [], ["MEMBER", "DAY", "QUOTE", "ORDER", "AMOUNT", "NOTE"]];
+  for (let i = 0; i < 300; i++) {
+    const member = `m${i % 100}`;
+    rows.push([member, { date: i % 2 ? "2025-03-01" : "2026-03-01" }, `q${i}`, i % 3 ? null : `o${i % 30}`, i % 3 ? null : 10, i === 5 ? 'a "quoted", note' : null]);
+  }
+  const file = path.join(dir, "records.xlsx");
+  cli("create", writeJson("records.json", { sheets: [{ name: "Data", rows }] }), file);
+
+  const profile = JSON.parse(cli("profile", file, "--key", "MEMBER,DAY"));
+  assert.equal(profile.headerRow, 3);
+  assert.equal(profile.rows, 300);
+  assert.deepEqual(profile.columns.map((column) => column.name), ["MEMBER", "DAY", "QUOTE", "ORDER", "AMOUNT", "NOTE"]);
+  assert.equal(profile.columns[0].distinct, 100);
+  assert.deepEqual(profile.columns[1].kinds, { date: 300 });
+  assert.deepEqual(profile.columns[1].values, { "2026-03-01": 150, "2025-03-01": 150 });
+  assert.equal(profile.columns[2].distinct, 300);
+  assert.equal(profile.columns[4].filled, 100);
+  assert.deepEqual(profile.key, { columns: ["MEMBER", "DAY"], distinct: 100, repeated: 100, mostRowsForOneKey: 3 });
+  assert.match(profile.note, /can identify one row/);
+  assert.match(JSON.parse(cli("profile", file, "--key", "A")).key.columns[0], /MEMBER/);
+  const failed = spawnSync(process.execPath, [CLI, "profile", file, "--key", "NOPE"], { encoding: "utf8" });
+  assert.equal(failed.status, 1);
+  assert.match(failed.stderr, /no column named "NOPE"/);
+
+  const out = path.join(dir, "records.csv");
+  const exported = JSON.parse(cli("export", file, out));
+  assert.equal(exported.rows, 303);
+  const lines = fs.readFileSync(out, "utf8").split("\n");
+  assert.equal(lines[1], "");
+  assert.equal(lines[2], "MEMBER,DAY,QUOTE,ORDER,AMOUNT,NOTE");
+  assert.equal(lines[3], "m0,2026-03-01,q0,o0,10");
+  assert.equal(lines[8], 'm5,2025-03-01,q5,,,"a ""quoted"", note"');
+
+  const large = { ...process.env, XLSX_LARGE_SHEET_BYTES: "1000" };
+  const run = (...args) => spawnSync(process.execPath, [CLI, ...args], { encoding: "utf8", env: large });
+  const info = JSON.parse(run("info", file).stdout);
+  assert.equal(info.sheets[0].rows, 303);
+  assert.equal(info.sheets[0].columns, 6);
+  assert.match(info.large, /profile/);
+  const read = run("read", file, "--max-rows", "4", "--format", "csv").stdout;
+  assert.match(read, /MEMBER,DAY,QUOTE,ORDER,AMOUNT,NOTE\nm0,2026-03-01,q0,o0,10,\n/);
+  assert.match(read, /first 4 rows of a large sheet/);
+  const refused = run("check", file);
+  assert.equal(refused.status, 1);
+  assert.match(refused.stderr, /too large to load whole/);
+});
+
+test("the stream reader takes shared strings, cell references with gaps and plain numbers", () => {
+  const { eachRow } = require("../xlsx/scripts/lib/stream.cjs");
+  const file = path.join(dir, "foreign-stream.xlsx");
+  foreignWorkbook(file);
+  const seen = [];
+  eachRow(file, undefined, (number, values) => {
+    seen.push([number, values]);
+  });
+  const book = Workbook.open(new Uint8Array(fs.readFileSync(file)));
+  const sheet = book.sheet();
+  for (const [number, values] of seen) {
+    values.forEach((value, index) => {
+      const cell = sheet.cell(refs.cellName(number, index + 1));
+      assert.deepEqual(value, cell.value, `row ${number} column ${index + 1}`);
+    });
+  }
+  assert.ok(seen.length > 0);
+});
