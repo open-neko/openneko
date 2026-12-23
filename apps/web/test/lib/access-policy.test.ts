@@ -78,7 +78,7 @@ describe("api v1 paths", () => {
       ["/api/auth/callback", "public"],
       ["/api/admin/groups", "admin"],
       ["/api/work/threads", "signed-in"],
-      ["/api/hooks/reckon", "token"],
+      ["/api/hooks/packs/magento", "token"],
       ["/api/pack-accounts/magento/main/callback", "token"],
     ] as const) {
       expect(accessPolicyFor(alias)?.rule).toBe(rule);

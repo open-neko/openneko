@@ -117,11 +117,6 @@ export const workflowCases: Case[] = [
     op: "POST /hooks/packs/{packId}", name: "refuses an event without an access key", as: "anonymous", status: 401,
     request: { headers: { "X-OpenNeko-Event-Id": "contract-1", "X-OpenNeko-Timestamp": "0", "X-OpenNeko-Signature": "sha256=00" }, body: { event: "contract" } },
   },
-  { op: "POST /hooks/{workflowId}", name: "refuses a workflow without a webhook", as: "anonymous", status: 404, request: (c) => ({ params: workflowParams(c), body: {} }) },
-  {
-    op: "GET /hooks/{workflowId}/result/{runId}", name: "refuses an unknown run", as: "anonymous", status: 404,
-    request: (c) => ({ params: { ...workflowParams(c), runId: c.ids.unknownId } }),
-  },
   {
     op: "GET /action-requests", name: "lists the member's action requests", as: "member", status: 200,
     check: (r, c) => expect((body(r).actionRequests as { id: string }[]).map((a) => a.id)).toEqual([c.ids.memberActionRequestId]),

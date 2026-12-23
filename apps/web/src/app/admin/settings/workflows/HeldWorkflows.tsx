@@ -16,7 +16,7 @@ export default function HeldWorkflows({ workflows }: { workflows: Workflow[] }) 
       <div>
         <h2 id="held-title" className="settings-card-title">Changed workflows with API access</h2>
         <p className="settings-card-copy">
-          A run changed these workflows, or a skill they use, after you gave them API access. API and webhook runs wait until you read the new version and approve it. When the workflow changes again after you opened this page, the approval is refused; reload and read it again.
+          A run changed these workflows, or a skill they use, after you gave them API access. API runs wait until you read the new version and approve it. When the workflow changes again after you opened this page, the approval is refused; reload and read it again.
         </p>
       </div>
       <ul className="grid gap-3">

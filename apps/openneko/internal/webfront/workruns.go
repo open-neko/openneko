@@ -484,7 +484,7 @@ type workflowRefusal string
 
 func (e workflowRefusal) Error() string { return string(e) }
 
-// apiRunPrincipal is who an API or webhook run of the workflow acts as. A
+// apiRunPrincipal is who an API run of the workflow acts as. A
 // workflow whose version differs from the one an admin approved waits for
 // the admin to approve the new version.
 func (a *API) apiRunPrincipal(ctx context.Context, orgID, workflowID string) (graphjinPrincipal, error) {
@@ -511,7 +511,7 @@ func (a *API) workflowPrincipal(ctx context.Context, wf workflowRecord) (graphji
 			return graphjinPrincipal{}, err
 		}
 		if needs {
-			return graphjinPrincipal{}, workflowRefusal("Workflow " + wf.Name + " has no owner, so it does not run. An admin assigns an owner at Admin, Settings, Workflow API; the workflow then runs with the owner's access, and its API key and webhook keep working.")
+			return graphjinPrincipal{}, workflowRefusal("Workflow " + wf.Name + " has no owner, so it does not run. An admin assigns an owner at Admin, Settings, Workflow API; the workflow then runs with the owner's access, and its API key keeps working.")
 		}
 		return graphjinPrincipal{role: "service"}, nil
 	}

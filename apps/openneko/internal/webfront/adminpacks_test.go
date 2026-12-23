@@ -69,9 +69,6 @@ func TestAdminPacksAdminOnly(t *testing.T) {
 		{"POST", "/api/v1/admin/packs/magento/install", `{}`},
 		{"GET", "/api/v1/admin/packs/magento/controls", ""},
 		{"POST", "/api/admin/packs/magento/controls", `{}`},
-		{"GET", "/api/v1/admin/reckon-webhooks", ""},
-		{"POST", "/api/v1/admin/reckon-webhooks", `{}`},
-		{"DELETE", "/api/v1/admin/reckon-webhooks/x", ""},
 	} {
 		header := map[string]string{"Content-Type": "application/zip"}
 		for k, v := range sessionCookie("member") {
@@ -338,108 +335,5 @@ func TestAdminPackUpload(t *testing.T) {
 	_ = zw.Close()
 	if w := upload("application/zip", renamed.String()); w.Code != 400 || !strings.Contains(w.Body.String(), "reserved for a first-party pack") {
 		t.Errorf("an upload took a built-in id with no packs folder: %d %s", w.Code, w.Body.String())
-	}
-}
-
-func TestAdminCompatWebhooks(t *testing.T) {
-	f, _, db := signinFront(t, liveScalekit)
-	admin := sessionCookie("admin")
-	ctx := context.Background()
-	var workflowID, otherID string
-	if err := db.QueryRow(ctx, `insert into workflow_definition (org_id, name) values ('org', 'Daily lead union') returning id`).Scan(&workflowID); err != nil {
-		t.Fatal(err)
-	}
-	seed(t, db, `insert into organization (id, name) values ('other', 'Other')`)
-	if err := db.QueryRow(ctx, `insert into workflow_definition (org_id, name) values ('other', 'Theirs') returning id`).Scan(&otherID); err != nil {
-		t.Fatal(err)
-	}
-	const token = "compat-token-0123456789abcdef"
-	if w := call(f, "GET", "/api/v1/admin/reckon-webhooks", "", admin); w.Body.String() != `{"webhooks":[]}` {
-		t.Errorf("empty list %s", w.Body.String())
-	}
-	body := func(fields string) string {
-		return `{"reckonWorkflowId":" 01JIMPORT ","workflowId":"` + workflowID + `","token":"` + token + `"` + fields + `}`
-	}
-	for _, c := range []struct{ body, message string }{
-		{`not json`, "reckonWorkflowId, workflowId and token are required."},
-		{`{"reckonWorkflowId":"a","workflowId":"b"}`, "reckonWorkflowId, workflowId and token are required."},
-		{`{"reckonWorkflowId":"a b","workflowId":"` + workflowID + `","token":"` + token + `"}`, "The Reckon workflow id must be 1 to 120 plain identifier characters."},
-		{`{"reckonWorkflowId":"a","workflowId":"` + workflowID + `","token":"  short-token-15c  "}`, "The webhook token must be at least 16 characters."},
-		{body(`,"batchChunkSize":1.5`), "The batch chunk size must be a whole number from 1 to 1000."},
-		{body(`,"batchChunkSize":1001`), "The batch chunk size must be a whole number from 1 to 1000."},
-		{body(`,"params":["date","bad-name"]`), "Each parameter name must be 1 to 64 letters, numbers or underscores."},
-		{body(`,"params":[7]`), "Each parameter name must be 1 to 64 letters, numbers or underscores."},
-		{`{"reckonWorkflowId":"a","workflowId":"nope","token":"` + token + `"}`, "Workflow not found."},
-		{`{"reckonWorkflowId":"a","workflowId":"` + otherID + `","token":"` + token + `"}`, "Workflow not found."},
-	} {
-		if w := call(f, "POST", "/api/v1/admin/reckon-webhooks", c.body, admin); w.Code != 400 || decode(t, w)["error"] != c.message {
-			t.Errorf("%.40s: %d %s", c.body, w.Code, w.Body.String())
-		}
-	}
-	var count int
-	if err := db.QueryRow(ctx, `select (select count(*) from compat_webhook) + (select count(*) from workflow_api_access)`).Scan(&count); err != nil || count != 0 {
-		t.Fatalf("rows after refusals: %d %v", count, err)
-	}
-
-	w := call(f, "POST", "/api/v1/admin/reckon-webhooks", body(`,"params":["date"]`), admin)
-	got := decode(t, w)
-	hook, _ := got["webhook"].(map[string]any)
-	if w.Code != 201 || hook["reckonWorkflowId"] != "01JIMPORT" || hook["workflowId"] != workflowID || hook["workflowName"] != "Daily lead union" ||
-		hook["enabled"] != true || hook["batchChunkSize"] != 1000.0 || len(hook["params"].([]any)) != 1 || strings.Contains(w.Body.String(), token) {
-		t.Fatalf("import: %d %s", w.Code, w.Body.String())
-	}
-	var digest string
-	var params []string
-	if err := db.QueryRow(ctx, `select token_sha256, params from compat_webhook where reckon_workflow_id = '01JIMPORT'`).Scan(&digest, &params); err != nil ||
-		digest != sha256Hex(token) || len(params) != 1 || params[0] != "date" {
-		t.Errorf("stored %q %v %v", digest, params, err)
-	}
-	var enabled bool
-	var tokens, runtime, tools, requests, chunk int64
-	if err := db.QueryRow(ctx, `select enabled, max_tokens_per_run, max_runtime_seconds, max_tool_calls, request_limit_per_minute, batch_chunk_size
-		from workflow_api_access where workflow_id = $1`, workflowID).Scan(&enabled, &tokens, &runtime, &tools, &requests, &chunk); err != nil ||
-		!enabled || tokens != 3000000 || runtime != 1800 || tools != 1024 || requests != 60 || chunk != 100 {
-		t.Errorf("access %v %d %d %d %d %d %v", enabled, tokens, runtime, tools, requests, chunk, err)
-	}
-	var prefix string
-	if err := db.QueryRow(ctx, `select token_prefix from workflow_api_access where workflow_id = $1`, workflowID).Scan(&prefix); err != nil {
-		t.Fatal(err)
-	}
-
-	if w := call(f, "POST", "/api/v1/admin/reckon-webhooks", body(`,"batchChunkSize":250,"enabled":false`), admin); w.Code != 201 {
-		t.Fatalf("reimport: %d %s", w.Code, w.Body.String())
-	}
-	list := decode(t, call(f, "GET", "/api/v1/admin/reckon-webhooks", "", admin))["webhooks"].([]any)
-	if len(list) != 1 || list[0].(map[string]any)["batchChunkSize"] != 250.0 || list[0].(map[string]any)["enabled"] != false || list[0].(map[string]any)["params"] != nil {
-		t.Errorf("list after reimport %v", list)
-	}
-	var samePrefix string
-	if err := db.QueryRow(ctx, `select token_prefix from workflow_api_access where workflow_id = $1`, workflowID).Scan(&samePrefix); err != nil || samePrefix != prefix {
-		t.Errorf("reimport issued a new API token: %q %q %v", prefix, samePrefix, err)
-	}
-
-	if w := call(f, "DELETE", "/api/v1/admin/reckon-webhooks/unknown", "", admin); w.Code != 404 || w.Body.String() != `{"error":"Webhook not found."}` {
-		t.Errorf("unknown delete: %d %s", w.Code, w.Body.String())
-	}
-	if w := call(f, "DELETE", "/api/v1/admin/reckon-webhooks/01JIMPORT", "", admin); w.Code != 200 || w.Body.String() != `{"ok":true}` {
-		t.Errorf("delete: %d %s", w.Code, w.Body.String())
-	}
-	if w := call(f, "GET", "/api/v1/admin/reckon-webhooks", "", admin); w.Body.String() != `{"webhooks":[]}` {
-		t.Errorf("list after delete %s", w.Body.String())
-	}
-	var events []string
-	rows, err := db.Query(ctx, `select event || ' ' || (payload->>'actorUserId') || ' ' || coalesce(payload->>'batchChunkSize', '-')
-		from audit_chain where org_id = 'org' and entity_kind = 'compat_webhook' order by seq`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for rows.Next() {
-		var e string
-		_ = rows.Scan(&e)
-		events = append(events, e)
-	}
-	rows.Close()
-	if strings.Join(events, "|") != "imported admin 1000|imported admin 250|removed admin -" {
-		t.Errorf("audit %v", events)
 	}
 }
