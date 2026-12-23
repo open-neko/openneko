@@ -3,6 +3,9 @@ package webfront
 import (
 	"context"
 	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -84,6 +87,13 @@ func (a *API) doorAsk(ctx context.Context, act actor, threadID, message string, 
 	}
 	if err := a.ensureHostConfigProvisioned(ctx, act.OrgID); err != nil {
 		return doorRun{}, err
+	}
+	if origin.RunID != "" {
+		shared, err := a.shareOriginUploads(ctx, act.OrgID, origin.RunID, threadID, message)
+		if err != nil {
+			return doorRun{}, err
+		}
+		message = shared
 	}
 	packActions, err := a.packActionDescriptors(ctx, act.OrgID)
 	if err != nil {
@@ -358,4 +368,63 @@ func (l *doorLines) rest() string {
 	out := l.pending.String()
 	l.pending.Reset()
 	return out
+}
+
+// shareOriginUploads gives a task the files that the person attached in the
+// chat of the run that started it, and points the message at the task's copy.
+func (a *API) shareOriginUploads(ctx context.Context, orgID, originRunID, taskThreadID, message string) (string, error) {
+	var from string
+	err := a.DB.QueryRow(ctx, `select thread_id::text from work_run where org_id = $1 and id = $2::uuid`, orgID, originRunID).Scan(&from)
+	if errors.Is(err, pgx.ErrNoRows) || from == taskThreadID {
+		return message, nil
+	}
+	if err != nil {
+		return "", err
+	}
+	roots, err := orgWorkspace(orgID)
+	if err != nil {
+		return "", err
+	}
+	fromSeg := unsafeSegmentPattern.ReplaceAllString(from, "_")
+	toSeg := unsafeSegmentPattern.ReplaceAllString(taskThreadID, "_")
+	if err := linkUploads(filepath.Join(roots.Uploads, fromSeg), filepath.Join(roots.Uploads, toSeg)); err != nil {
+		return "", err
+	}
+	return strings.ReplaceAll(message, "uploads/"+fromSeg+"/", "uploads/"+toSeg+"/"), nil
+}
+
+// linkUploads puts each regular file of src in dst. It links the file and
+// copies it when a link is not possible. A file that dst holds stays.
+func linkUploads(src, dst string) error {
+	entries, err := os.ReadDir(src)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		if !e.Type().IsRegular() {
+			continue
+		}
+		if err := os.MkdirAll(dst, 0o755); err != nil {
+			return err
+		}
+		target := filepath.Join(dst, e.Name())
+		if _, err := os.Lstat(target); err == nil {
+			continue
+		}
+		source := filepath.Join(src, e.Name())
+		if os.Link(source, target) == nil {
+			continue
+		}
+		data, err := os.ReadFile(source)
+		if err != nil {
+			return err
+		}
+		if err := os.WriteFile(target, data, 0o644); err != nil {
+			return err
+		}
+	}
+	return nil
 }

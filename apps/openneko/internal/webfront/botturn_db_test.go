@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -105,6 +107,40 @@ func TestBotTurn(t *testing.T) {
 		}
 		if n := doorThreads(); n != "0" {
 			t.Fatalf("%s server threads", n)
+		}
+	})
+
+	t.Run("a file attached in the bot chat reaches the server agent's task", func(t *testing.T) {
+		roots, err := orgWorkspace("org")
+		if err != nil {
+			t.Fatal(err)
+		}
+		mine := filepath.Join(roots.Uploads, threadMine)
+		if err := os.MkdirAll(mine, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(mine, "leads.xlsx"), []byte("workbook"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { os.RemoveAll(mine) })
+		plan = func(in agentCoreInput) string {
+			if in.Bot != nil {
+				return "Count the leads in uploads/" + threadMine + "/leads.xlsx (leads.xlsx, 1 KB)."
+			}
+			return ""
+		}
+		runID := send(threadMine, "Count the leads in the file.")
+		if status := waitRun(t, db, runID); status != "completed" {
+			t.Fatalf("status %s", status)
+		}
+		taskID := rowText(t, db, `select id::text from work_thread where channel = 'door' and origin_run_id = $1`, runID)
+		t.Cleanup(func() { os.RemoveAll(filepath.Join(roots.Uploads, taskID)) })
+		if got, err := os.ReadFile(filepath.Join(roots.Uploads, taskID, "leads.xlsx")); err != nil || string(got) != "workbook" {
+			t.Fatalf("the task has no copy of the file: %q %v", got, err)
+		}
+		want := "Count the leads in uploads/" + taskID + "/leads.xlsx (leads.xlsx, 1 KB)."
+		if got := rowText(t, db, `select content from work_message where thread_id = $1 and role = 'user'`, taskID); got != want {
+			t.Fatalf("task message %q, want %q", got, want)
 		}
 	})
 
