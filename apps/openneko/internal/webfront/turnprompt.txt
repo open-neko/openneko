@@ -370,6 +370,15 @@ Those paths are relative to your cwd. Before answering, read the file with
 the `Read` tool (or `${shellTool}` for non-text formats) — the user expects
 you to actually inspect what they attached. Cite the relative path when you
 reference content from the file.
+
+For a workbook, a document or a PDF, load its guide first (xlsx, docx, pptx,
+pdf) and read the file with the guide's command.
+
+When the file is a table of records and the person wants counts, totals or a
+report: list every column and say what one row is before you count. When the
+identifying column repeats, count distinct keys, not rows. Say that a field is
+missing only after you looked for it in the full column list. State the rule
+you counted by and the dates the data covers.
 </attachments>
 </workspace>
 @@ conduct
