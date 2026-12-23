@@ -1,6 +1,6 @@
 {
   "name": "@neko/web",
-  "version": "7.4.3",
+  "version": "7.5.0",
   "private": true,
   "scripts": {
     "dev": "vite --config spa.vite.config.mts",

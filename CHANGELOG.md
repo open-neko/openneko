@@ -1,5 +1,23 @@
 # Changelog
 
+## [7.5.0](https://github.com/open-neko/openneko/compare/v7.4.3...v7.5.0) (2026-12-23)
+
+
+### Features
+
+* **sandbox:** add pandas to the sandbox image ([424550d](https://github.com/open-neko/openneko/commit/424550d948f925fbb78cfb565811cc430411f701))
+* **xlsx:** profile and export a large data sheet ([a6e8ccf](https://github.com/open-neko/openneko/commit/a6e8ccf2c2eb3263687675db46b060ce995f4ed4))
+
+
+### Bug Fixes
+
+* attached files reach the agent, and a large workbook is read and counted correctly ([9c71d63](https://github.com/open-neko/openneko/commit/9c71d6332bd89e7333749fa7260d5b45c93242b7))
+* **bots:** give a delegated task the files attached in the bot chat ([c09130d](https://github.com/open-neko/openneko/commit/c09130d077bcc179e323c47109ca7fd6696aaf7b))
+* **bots:** keep files, attachments and earlier tasks across the hand-off to the agent ([2cba4b9](https://github.com/open-neko/openneko/commit/2cba4b978f5ee9f3e7d516cb465ee97dc106f3fd))
+* **prompts:** name the file skills as skills ([9df0456](https://github.com/open-neko/openneko/commit/9df045619da0e1f507bf5dcd4315074247e2e911))
+* **prompts:** state what one row is before counting an attached table ([2686cef](https://github.com/open-neko/openneko/commit/2686cef53cbf5a1b4b19ee4e82ada9e6e7bd5490))
+* **skills:** always offer the guide of a file that the request names ([ada444f](https://github.com/open-neko/openneko/commit/ada444fbd9376841ed357687051062aa710c7970))
+
 ## [7.4.3](https://github.com/open-neko/openneko/compare/v7.4.2...v7.4.3) (2026-12-22)
 
 
