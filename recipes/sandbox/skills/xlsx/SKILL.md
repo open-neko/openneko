@@ -16,7 +16,7 @@ One command does each job. It runs in the sandbox with Node:
 node $SKILL_DIR/scripts/xlsx.cjs info FILE.xlsx
 node $SKILL_DIR/scripts/xlsx.cjs read FILE.xlsx [--sheet NAME] [--range A1:F40] [--format markdown|csv|json] [--formulas] [--max-rows N] [--all-sheets]
 node $SKILL_DIR/scripts/xlsx.cjs profile FILE.xlsx [--sheet NAME] [--header-row N] [--key COLUMN[,COLUMN]]
-node $SKILL_DIR/scripts/xlsx.cjs export FILE.xlsx OUT.csv [--sheet NAME]
+node $SKILL_DIR/scripts/xlsx.cjs export FILE.xlsx OUT.csv --key COLUMN[,COLUMN] [--sheet NAME] [--header-row N]
 node $SKILL_DIR/scripts/xlsx.cjs create SPEC.json OUT.xlsx
 node $SKILL_DIR/scripts/xlsx.cjs edit IN.xlsx OPS.json OUT.xlsx
 node $SKILL_DIR/scripts/xlsx.cjs recalc IN.xlsx [OUT.xlsx]
@@ -51,23 +51,26 @@ from a sheet of records. Do them before you write one number.
 2. Read the whole column list. A field is absent only when no column of the
    profile holds it. Do not tell the person that the file has no revenue, date
    or status until you have looked for it there.
-3. Decide what one row is. When no column is distinct on every row, a row is
-   not one customer, lead or order. Name the columns that identify the thing
-   the person asked you to count, and run `profile` again with
-   `--key COL1,COL2`. It reports the number of distinct keys, how many keys
-   have more than one row, and the most rows for one key.
-4. Count distinct keys, not rows, when keys repeat. Find which columns differ
-   across the rows of one key; they show what one row is (for example one row
-   per quote of a lead).
-5. Before you sum an amount, check whether its own ID (order, invoice) repeats
-   across rows. If it does, the sum over every row counts some amounts more
-   than once. Give the figure for the rule the person asked for and say which
-   rule it is. When they gave no rule, give both figures and label them.
-6. Run `export` to write the sheet as CSV, then compute with pandas:
+3. Name the thing the person asked you to count (a lead, a customer, an
+   order) and the columns that identify one of it. Run `export` with those
+   columns as `--key`. `export` writes the CSV and tests the key on every
+   row. It does not run without `--key`.
+4. Read `key.verdict` in the output of `export`. Do not skip it.
+   - `oneRowPerKey: true`: one row is one of the thing. Count rows.
+   - `oneRowPerKey: false`: rows repeat. Count distinct keys, which is
+     `key.distinct`. `key.differsInsideAKey` lists the columns that change
+     from row to row inside one key; they show what one row is (for example
+     one row per quote of a lead). In pandas:
+     `df.drop_duplicates(KEY_COLUMNS)` before you count.
+5. Before you sum an amount, check whether its own ID (order, invoice) is in
+   `key.differsInsideAKey` or repeats across rows. If it does, the sum over
+   every row counts some amounts more than once. Sum once per ID, say which
+   rule you used, and give both figures when the person gave no rule.
+6. Compute with pandas:
    `pandas.read_csv(path, skiprows=HEADER_ROW - 1, low_memory=False)`. Row N
    of the CSV is row N of the sheet. pandas cannot open the .xlsx file
    itself.
-7. In the answer, say what one row is, the rule you counted by, and the dates
+7. In the answer, say what one row is, the key you counted by, and the dates
    the data covers. Compare two periods over the same dates.
 
 A sheet of more than about 24 MB of XML is too large to load whole. `info`,
