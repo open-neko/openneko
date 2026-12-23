@@ -1,5 +1,13 @@
 # Changelog
 
+## [7.5.2](https://github.com/open-neko/openneko/compare/v7.5.1...v7.5.2) (2026-12-23)
+
+
+### Bug Fixes
+
+* **xlsx:** export tests the key that the agent counts by ([b4ced90](https://github.com/open-neko/openneko/commit/b4ced90c90d92a9a5533985c84090594f3433599))
+* **xlsx:** export tests the key that the agent counts by ([e36ac53](https://github.com/open-neko/openneko/commit/e36ac5371666416813ed2ad892ee84c93bf26b5f))
+
 ## [7.5.1](https://github.com/open-neko/openneko/compare/v7.5.0...v7.5.1) (2026-12-23)
 
 
