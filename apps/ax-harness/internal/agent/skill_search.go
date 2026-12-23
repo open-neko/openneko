@@ -3,6 +3,8 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"regexp"
+	"slices"
 	"strings"
 
 	ax "github.com/ax-llm/ax/packages/go"
@@ -43,38 +45,46 @@ func skillStubs(skills []Skill, names []string) []ax.Value {
 type skillRerank func(ctx context.Context, request string, candidates []Skill) ([]string, error)
 
 func skillShortlist(ctx context.Context, search *admittedTool, skills []Skill, query string, rerank skillRerank) (string, []string, error) {
-	if search == nil || strings.TrimSpace(query) == "" {
-		return "", nil, nil
-	}
-	input, _ := json.Marshal(map[string]any{"query": query, "limit": shortlistSize})
-	raw, err := search.Call(ctx, input)
-	if err != nil {
-		return "", nil, err
-	}
 	described := make(map[string]string, len(skills))
 	for _, skill := range skills {
 		described[skill.Name] = skill.Description
 	}
-	var recalled []Skill
-	for _, match := range skillMatches(raw) {
-		if description, staged := described[match.Name]; staged {
-			recalled = append(recalled, Skill{Name: match.Name, Description: description})
-		}
-	}
-	names := make([]string, 0, len(recalled))
-	for _, skill := range recalled {
-		names = append(names, skill.Name)
-	}
+	pinned := fileSkills(query, described)
+	var names []string
 	var rerankErr error
-	if rerank != nil && len(recalled) > 1 {
-		var picked []string
-		if picked, rerankErr = rerank(ctx, query, recalled); rerankErr == nil {
-			names = picked
+	if search != nil && strings.TrimSpace(query) != "" {
+		input, _ := json.Marshal(map[string]any{"query": query, "limit": shortlistSize})
+		raw, err := search.Call(ctx, input)
+		if err != nil {
+			if len(pinned) == 0 {
+				return "", nil, err
+			}
+			rerankErr = err
+		}
+		var recalled []Skill
+		for _, match := range skillMatches(raw) {
+			if description, staged := described[match.Name]; staged {
+				recalled = append(recalled, Skill{Name: match.Name, Description: description})
+				names = append(names, match.Name)
+			}
+		}
+		if rerank != nil && len(recalled) > 1 {
+			if picked, err := rerank(ctx, query, recalled); err == nil {
+				names = picked
+			} else {
+				rerankErr = err
+			}
+		}
+		if (rerank == nil || rerankErr != nil) && len(names) > rerankKeep {
+			names = names[:rerankKeep]
 		}
 	}
-	if (rerank == nil || rerankErr != nil) && len(names) > rerankKeep {
-		names = names[:rerankKeep]
+	for _, name := range names {
+		if !slices.Contains(pinned, name) {
+			pinned = append(pinned, name)
+		}
 	}
+	names = pinned
 	if len(names) == 0 {
 		return "", nil, rerankErr
 	}
@@ -83,6 +93,25 @@ func skillShortlist(ctx context.Context, search *admittedTool, skills []Skill, q
 		lines = append(lines, "- "+name+" — "+described[name])
 	}
 	return "\n\nSkill guides that may fit this request. Load the one that fits with discover() before you start, and follow it:\n" + strings.Join(lines, "\n"), names, rerankErr
+}
+
+// fileSkillOf names the guide that reads each file type.
+var fileSkillOf = map[string]string{"xlsx": "xlsx", "xlsm": "xlsx", "docx": "docx", "pptx": "pptx", "pdf": "pdf"}
+
+var fileNamePattern = regexp.MustCompile(`(?i)\.(xlsx|xlsm|docx|pptx|pdf)\b`)
+
+// fileSkills names the staged guides for the file types that the request
+// names. A request with a workbook always gets the workbook guide, whatever
+// the search and the rerank return.
+func fileSkills(request string, staged map[string]string) []string {
+	var names []string
+	for _, m := range fileNamePattern.FindAllStringSubmatch(request, -1) {
+		name := fileSkillOf[strings.ToLower(m[1])]
+		if _, ok := staged[name]; ok && !slices.Contains(names, name) {
+			names = append(names, name)
+		}
+	}
+	return names
 }
 
 // axSkillRerank asks the model which recalled guides fit the request. It

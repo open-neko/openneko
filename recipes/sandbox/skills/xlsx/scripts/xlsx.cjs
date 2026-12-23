@@ -8,10 +8,15 @@ const path = require("node:path");
 const { Workbook } = require("./lib/workbook.cjs");
 const { recalculate } = require("./lib/recalc.cjs");
 const refs = require("./lib/refs.cjs");
+const { eachRow, largestSheetBytes, readParts } = require("./lib/stream.cjs");
+
+const LARGE_SHEET_BYTES = Number(process.env.XLSX_LARGE_SHEET_BYTES) || 24 << 20;
 
 const USAGE = `Usage:
   xlsx.cjs info <file.xlsx>
   xlsx.cjs read <file.xlsx> [--sheet NAME] [--range A1:F40] [--format markdown|csv|json] [--formulas] [--max-rows N] [--all-sheets]
+  xlsx.cjs profile <file.xlsx> [--sheet NAME] [--header-row N] [--key COLUMN[,COLUMN]]
+  xlsx.cjs export <file.xlsx> <out.csv> [--sheet NAME]
   xlsx.cjs create <spec.json|-> <out.xlsx> [--no-recalc]
   xlsx.cjs edit <in.xlsx> <ops.json|-> <out.xlsx> [--no-recalc]
   xlsx.cjs recalc <in.xlsx> [out.xlsx]
@@ -48,10 +53,188 @@ function readJson(source) {
   }
 }
 
-function openBook(file) {
+function checkFile(file) {
   if (!fs.existsSync(file)) fail(`no such file: ${file}`);
   if (/\.(xls|xlsb|ods|csv)$/i.test(file)) fail(`${path.extname(file)} files are not supported; this skill reads and writes .xlsx and .xlsm`);
+}
+
+function isLarge(file) {
+  return largestSheetBytes(file) > LARGE_SHEET_BYTES;
+}
+
+function openBook(file) {
+  checkFile(file);
+  if (isLarge(file)) fail("this workbook has a sheet too large to load whole. Use `profile` to see its columns and `export` to write it as CSV, then analyse the CSV");
   return Workbook.open(new Uint8Array(fs.readFileSync(file)));
+}
+
+function largeInfo(file) {
+  const parts = readParts(file);
+  return {
+    sheets: parts.sheets.map((entry) => {
+      if (!entry.path || !/worksheets\//.test(entry.path)) return { name: entry.name, kind: "not a worksheet" };
+      let rows = 0;
+      let columns = 0;
+      let last = 0;
+      eachRow(file, entry.name, (number, values) => {
+        rows++;
+        last = number;
+        columns = Math.max(columns, values.length);
+      });
+      return { name: entry.name, state: entry.state, range: rows ? `A1:${refs.cellName(last, Math.max(columns, 1))}` : null, rows: last, columns };
+    }),
+    date1904: parts.date1904,
+    large: "Use `profile` to see the columns and `export` to write a sheet as CSV. `edit`, `recalc` and `check` do not take a sheet of this size.",
+  };
+}
+
+function largeRead(file, flags, format) {
+  if (flags.range) fail("--range is not available for a sheet this large; use `export` and read the CSV");
+  const maxRows = flags["max-rows"] ? Number(flags["max-rows"]) : 200;
+  const rows = [];
+  let width = 0;
+  let total = 0;
+  const meta = eachRow(file, flags.sheet, (number, values) => {
+    total = number;
+    if (number > maxRows) return false;
+    while (rows.length < number - 1) rows.push([]);
+    rows.push(values);
+    width = Math.max(width, values.length);
+    return true;
+  });
+  const lines = rows.map((line, r) => Array.from({ length: width }, (_, c) => ({ ref: refs.cellName(r + 1, c + 1), value: line[c] ?? null })));
+  const result = { sheet: meta.sheet, range: rows.length ? `A1:${refs.cellName(rows.length, Math.max(width, 1))}` : null, rows: lines };
+  let text = render(result, format, false);
+  if (total > maxRows) text += format === "json" ? "" : `\n\nShowing the first ${rows.length} rows of a large sheet. Use \`profile\` for every column and \`export\` for every row.`;
+  return text;
+}
+
+function kindOf(value) {
+  if (typeof value === "number") return "number";
+  if (typeof value === "boolean") return "boolean";
+  return /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}:\d{2})?$/.test(value) ? "date" : "text";
+}
+
+const DISTINCT_CAP = 200_000;
+
+function profile(file, flags) {
+  let headerRow = flags["header-row"] ? Number(flags["header-row"]) : 0;
+  if (flags["header-row"] && !(headerRow >= 1)) fail("--header-row must be a row number, from 1");
+  if (!headerRow) {
+    let best = 0;
+    eachRow(file, flags.sheet, (number, values) => {
+      if (number > 20) return false;
+      const filled = values.filter((value) => typeof value === "string" && value !== "").length;
+      if (filled > best) {
+        best = filled;
+        headerRow = number;
+      }
+      return true;
+    });
+    if (!headerRow) headerRow = 1;
+  }
+  let header = [];
+  const columns = [];
+  const column = (index) => {
+    while (columns.length <= index) columns.push({ filled: 0, kinds: {}, distinct: new Map(), capped: false, min: undefined, max: undefined });
+    return columns[index];
+  };
+  const wanted = flags.key ? String(flags.key).split(",").map((name) => name.trim()).filter(Boolean) : [];
+  let keyIndexes = [];
+  const keys = new Map();
+  let rows = 0;
+  const meta = eachRow(file, flags.sheet, (number, values) => {
+    if (number < headerRow) return true;
+    if (number === headerRow) {
+      header = values.map((value) => (value === null ? "" : String(value)));
+      keyIndexes = wanted.map((name) => {
+        const byName = header.indexOf(name);
+        if (byName >= 0) return byName;
+        if (/^[A-Za-z]{1,3}$/.test(name)) return refs.colToNumber(name.toUpperCase()) - 1;
+        fail(`--key: no column named "${name}" in row ${headerRow}`);
+        return -1;
+      });
+      return true;
+    }
+    if (!values.some((value) => value !== null && value !== "")) return true;
+    rows++;
+    values.forEach((value, index) => {
+      if (value === null || value === "") return;
+      const stats = column(index);
+      stats.filled++;
+      const kind = kindOf(value);
+      stats.kinds[kind] = (stats.kinds[kind] ?? 0) + 1;
+      if (kind !== "boolean" && (stats.min === undefined || value < stats.min)) stats.min = value;
+      if (kind !== "boolean" && (stats.max === undefined || value > stats.max)) stats.max = value;
+      if (stats.distinct.has(value)) stats.distinct.set(value, stats.distinct.get(value) + 1);
+      else if (stats.distinct.size < DISTINCT_CAP) stats.distinct.set(value, 1);
+      else stats.capped = true;
+    });
+    if (keyIndexes.length) {
+      const key = keyIndexes.map((index) => String(values[index] ?? "")).join("\u0001");
+      keys.set(key, (keys.get(key) ?? 0) + 1);
+    }
+    return true;
+  });
+  const width = Math.max(header.length, columns.length);
+  const out = {
+    sheet: meta.sheet,
+    headerRow,
+    rows,
+    columns: Array.from({ length: width }, (_, index) => {
+      const stats = column(index);
+      const entry = { column: refs.numberToCol(index + 1), name: header[index] ?? "", filled: stats.filled, distinct: stats.capped ? `over ${DISTINCT_CAP}` : stats.distinct.size, kinds: stats.kinds };
+      const numeric = Object.keys(stats.kinds).every((kind) => kind !== "text");
+      if (stats.filled && (numeric || stats.distinct.size > 12)) {
+        entry.min = stats.min;
+        entry.max = stats.max;
+      }
+      if (stats.distinct.size && stats.distinct.size <= 12) entry.values = Object.fromEntries([...stats.distinct.entries()].sort((a, b) => b[1] - a[1]));
+      else if (stats.filled) entry.examples = [...stats.distinct.keys()].slice(0, 3).map((value) => (typeof value === "string" && value.length > 60 ? `${value.slice(0, 60)}…` : value));
+      return entry;
+    }),
+  };
+  if (keyIndexes.length) {
+    let repeated = 0;
+    let most = 0;
+    for (const count of keys.values()) {
+      if (count > 1) repeated++;
+      if (count > most) most = count;
+    }
+    out.key = { columns: keyIndexes.map((index) => header[index] || refs.numberToCol(index + 1)), distinct: keys.size, repeated, mostRowsForOneKey: most };
+  }
+  out.note = rows && out.columns.some((entry) => entry.distinct === rows)
+    ? "A column with distinct equal to rows can identify one row. Other columns repeat."
+    : "No column is distinct on every row, so one row is not one entity of any single column. Run profile again with --key on the columns that identify what you count, and count distinct keys, not rows.";
+  return out;
+}
+
+function exportCsv(file, out, flags) {
+  const fd = fs.openSync(out, "w");
+  let rows = 0;
+  let width = 0;
+  let expected = 1;
+  let pending = [];
+  const flush = () => {
+    if (pending.length) fs.writeSync(fd, `${pending.join("\n")}\n`);
+    pending = [];
+  };
+  let meta;
+  try {
+    meta = eachRow(file, flags.sheet, (number, values) => {
+      for (; expected < number; expected++) pending.push("");
+      expected = number + 1;
+      pending.push(values.map(csvField).join(","));
+      rows = number;
+      width = Math.max(width, values.length);
+      if (pending.length >= 2000) flush();
+      return true;
+    });
+    flush();
+  } finally {
+    fs.closeSync(fd);
+  }
+  return { sheet: meta.sheet, out, rows, columns: width, note: "Row N of the CSV is row N of the sheet. Dates are YYYY-MM-DD." };
 }
 
 function writeBlock(sheet, start, rows) {
@@ -235,14 +418,33 @@ function main() {
   switch (command) {
     case "info": {
       if (positional.length !== 1) fail(USAGE);
-      process.stdout.write(`${JSON.stringify(info(openBook(positional[0])), null, 2)}\n`);
+      checkFile(positional[0]);
+      const result = isLarge(positional[0]) ? largeInfo(positional[0]) : info(openBook(positional[0]));
+      process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+      return;
+    }
+    case "profile": {
+      if (positional.length !== 1) fail(USAGE);
+      checkFile(positional[0]);
+      process.stdout.write(`${JSON.stringify(profile(positional[0], flags), null, 2)}\n`);
+      return;
+    }
+    case "export": {
+      if (positional.length !== 2) fail(USAGE);
+      checkFile(positional[0]);
+      process.stdout.write(`${JSON.stringify(exportCsv(positional[0], positional[1], flags), null, 2)}\n`);
       return;
     }
     case "read": {
       if (positional.length !== 1) fail(USAGE);
-      const book = openBook(positional[0]);
       const format = flags.format ?? "markdown";
       if (!["markdown", "csv", "json"].includes(format)) fail("--format must be markdown, csv or json");
+      checkFile(positional[0]);
+      if (isLarge(positional[0])) {
+        process.stdout.write(`${largeRead(positional[0], flags, format)}\n`);
+        return;
+      }
+      const book = openBook(positional[0]);
       const names = flags["all-sheets"] ? book.sheetNames() : [flags.sheet];
       const parts = names.map((name) => render(readSheet(book, name, flags), format, Boolean(flags.formulas)));
       process.stdout.write(`${parts.join(format === "json" ? "\n" : "\n\n")}\n`);

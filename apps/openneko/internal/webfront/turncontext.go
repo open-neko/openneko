@@ -218,6 +218,10 @@ func (a *API) loadTurnContext(ctx context.Context, o turnOptions) (*turnContext,
 		if err != nil {
 			return nil, err
 		}
+		tasks, err := a.botTasks(ctx, o.OrgID, bot.ID, o.ThreadID)
+		if err != nil {
+			return nil, err
+		}
 		var checked *botGoal
 		if o.Goal != "" {
 			if checked, err = a.botGoalForWake(ctx, bot.ID, o.Goal); err != nil {
@@ -245,7 +249,7 @@ func (a *API) loadTurnContext(ctx context.Context, o turnOptions) (*turnContext,
 		return &turnContext{
 			Prompt: buildBotPrompt(botPromptInput{Bot: *bot, Person: person, Company: company, Messages: prompt,
 				CurrentUserMessage: o.Message, PriorSummary: summary, Event: o.Event, Routine: o.Routine, Rules: rules, Watches: watches,
-				Notes: notes, Routines: routines, Goals: goals, Checked: checked, JobTitle: title, Group: group, Named: o.Named, Computer: a.computerOn(), Reply: reply, Reactions: reactions, Now: time.Now().UTC().Format("Monday 2 January 2006, 15:04 UTC")}),
+				Notes: notes, Routines: routines, Goals: goals, Tasks: tasks, Checked: checked, JobTitle: title, Group: group, Named: o.Named, Computer: a.computerOn(), Reply: reply, Reactions: reactions, Now: time.Now().UTC().Format("Monday 2 January 2006, 15:04 UTC")}),
 			BotWake: o.Event != "" || o.Routine != "" || o.Goal != "" || o.Named, Group: group, GoalCheck: checked,
 			Backend: "ax", Workspace: ws, Actor: act, AllowedSkills: []string{}, HeldActions: heldSet{IDs: map[string]bool{}},
 			Compaction: compaction, BackendState: backendState, Messages: messages, Bot: bot, BotTurn: true,

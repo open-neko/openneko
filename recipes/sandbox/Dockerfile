@@ -34,7 +34,7 @@ RUN printf 'Acquire::Retries "5";\nAcquire::http::Timeout "30";\n' > /etc/apt/ap
       'path-exclude=/usr/share/man/*' 'path-exclude=/usr/share/info/*' \
       'path-exclude=/usr/share/locale/*' 'path-exclude=/usr/share/lintian/*' > /etc/dpkg/dpkg.cfg.d/90-slim \
     && apt-get update && apt-get install -y --no-install-recommends \
-      ca-certificates jq ripgrep file python3 python3-yaml poppler-utils \
+      ca-certificates jq ripgrep file python3 python3-yaml python3-pandas poppler-utils \
       tesseract-ocr fonts-dejavu-core fonts-droid-fallback nftables \
     && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' ca-certificates)" ge 20250419~deb12u2 \
     && rm -rf /var/lib/apt/lists/* /var/cache/debconf/*-old /var/log/* /tmp/*

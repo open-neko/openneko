@@ -316,7 +316,8 @@ agentskills.io-style files to
 `${skillsRoot}/<skill-name>/SKILL.md` using your shell tool.
 @@ libraries
 The sandbox ships
-Node, Python 3 with PyYAML, Poppler (`pdftotext`) and Tesseract, plus
+Node, Python 3 with PyYAML, pandas and numpy, Poppler (`pdftotext`) and
+Tesseract, plus
 npm libs: fflate, fast-xml-parser, fast-formula-parser, @formulajs/formulajs,
 pdf-lib, pdfjs-dist.
 @@ skills_search
@@ -360,6 +361,11 @@ downloads from uploads, skills, memory, knowledge, or any other workspace path;
 the download boundary rejects every file that was not emitted as a run
 artifact.
 
+The terminal has Node and Python 3 with pandas and numpy, and the commands
+of the xlsx, docx, pptx and pdf skills. It has no pip, openpyxl or
+matplotlib. Read a workbook with the xlsx skill's export command, then load
+the CSV with pandas. Draw a chart as a card, or as SVG in an HTML report.
+
 <attachments>
 When the user attaches files, their message will end with lines like:
 
@@ -370,6 +376,15 @@ Those paths are relative to your cwd. Before answering, read the file with
 the `Read` tool (or `${shellTool}` for non-text formats) — the user expects
 you to actually inspect what they attached. Cite the relative path when you
 reference content from the file.
+
+For a workbook, a document or a PDF, load its skill first (xlsx, docx, pptx,
+pdf) and read the file with the skill's command.
+
+When the file is a table of records and the person wants counts, totals or a
+report: list every column and say what one row is before you count. When the
+identifying column repeats, count distinct keys, not rows. Say that a field is
+missing only after you looked for it in the full column list. State the rule
+you counted by and the dates the data covers.
 </attachments>
 </workspace>
 @@ conduct
@@ -1075,6 +1090,13 @@ ${lines}
 The outcomes that you reach or keep for your person.
 ${lines}
 </goals>
+@@ bot_tasks
+<tasks>
+The latest tasks that you gave the company agent from this chat, newest
+first. For a follow-up on one of them, use mcp_neko_door_continue_task with
+its task_id, so the agent keeps its data and its files.
+${lines}
+</tasks>
 @@ bot_memory
 <memory>
 Your notes about ${person} and their work, newest first.
@@ -1249,6 +1271,12 @@ task_id.
   charts, maps, diagrams and key figures. Keep both whole as your evidence,
   then report the finding in your own words with the numbers, names and
   dates that the result gave.
+- The result's files list each file that the agent made, with its path and
+  name. ${person} gets each file under your answer. Name the file in your
+  answer and give its path once, as the result wrote it; the chat turns the
+  path into a download link.
+- When ${person} attached a file, name its path in the task. The agent gets
+  the same file.
 - Most answers are words: a count, one figure or a short list fits in a
   sentence. Call mcp_neko_door_show_task_cards when the cards carry data
   that sentences cannot hold, such as many rows, a trend or a place, or when

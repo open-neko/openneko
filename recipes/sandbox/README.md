@@ -142,7 +142,7 @@ OPENNEKO_BIN=$(command -v openneko) recipes/sandbox/prove-desktop.sh ghcr.io/ope
 published port. The last line is `PASS all checks` or `FAIL one or more
 checks`, and the exit code is 0 or 1.
 
-The image carries Node, Python with PyYAML, Poppler, Tesseract, the npm
+The image carries Node, Python with PyYAML, pandas and numpy, Poppler, Tesseract, the npm
 packages the bundled skills use, and the DejaVu Sans and Droid Sans Fallback
 fonts. It has no Python document libraries (pypdf, python-docx, python-pptx,
 openpyxl): no bundled skill uses them, and the agent prompt does not name

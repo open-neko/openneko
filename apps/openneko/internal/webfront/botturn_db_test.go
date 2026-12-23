@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -105,6 +107,69 @@ func TestBotTurn(t *testing.T) {
 		}
 		if n := doorThreads(); n != "0" {
 			t.Fatalf("%s server threads", n)
+		}
+	})
+
+	t.Run("a file attached in the bot chat reaches the server agent's task", func(t *testing.T) {
+		roots, err := orgWorkspace("org")
+		if err != nil {
+			t.Fatal(err)
+		}
+		mine := filepath.Join(roots.Uploads, threadMine)
+		if err := os.MkdirAll(mine, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(mine, "leads.xlsx"), []byte("workbook"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { os.RemoveAll(mine) })
+		if err := os.WriteFile(filepath.Join(mine, "notes.csv"), []byte("a,b"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		plan = func(in agentCoreInput) string {
+			if in.Bot != nil {
+				return "Count the leads in uploads/" + threadMine + "/leads.xlsx (leads.xlsx, 1 KB)."
+			}
+			return ""
+		}
+		var made string
+		core := a.turnCore
+		a.turnCore = func(ctx context.Context, in agentCoreInput) (axRunResult, error) {
+			if in.Bot == nil {
+				made = "runs/" + in.RunID + "/artifacts/report.html"
+				_ = in.Emit(ctx, jsObjOf("type", "artifact", "artifact", jsObjOf("path", made, "label", "report.html")))
+			}
+			return core(ctx, in)
+		}
+		t.Cleanup(func() { a.turnCore = core })
+		runID := send(threadMine, `Count the leads.\n\nI've attached files:\n- uploads/`+threadMine+`/leads.xlsx  (leads.xlsx, 1 KB)\n- uploads/`+threadMine+`/notes.csv  (notes.csv, 1 KB)`)
+		if status := waitRun(t, db, runID); status != "completed" {
+			t.Fatalf("status %s", status)
+		}
+		taskID := rowText(t, db, `select id::text from work_thread where channel = 'door' and origin_run_id = $1`, runID)
+		t.Cleanup(func() { os.RemoveAll(filepath.Join(roots.Uploads, taskID)) })
+		if got, err := os.ReadFile(filepath.Join(roots.Uploads, taskID, "leads.xlsx")); err != nil || string(got) != "workbook" {
+			t.Fatalf("the task has no copy of the file: %q %v", got, err)
+		}
+		want := "Count the leads in uploads/" + taskID + "/leads.xlsx (leads.xlsx, 1 KB).\n\nThe person attached:\n- uploads/" + taskID + "/notes.csv"
+		if got := rowText(t, db, `select content from work_message where thread_id = $1 and role = 'user'`, taskID); got != want {
+			t.Fatalf("task message %q, want %q", got, want)
+		}
+		if got := rowText(t, db, `select payload->'artifact'->>'path' from work_run_event where run_id = $1 and kind = 'artifact'`, runID); got != made || made == "" {
+			t.Fatalf("the bot chat shows file %q, want %q", got, made)
+		}
+		mu.Lock()
+		text := toolText
+		mu.Unlock()
+		if !strings.Contains(text, `"files":[{"path":"`+made+`","name":"report.html"}]`) {
+			t.Fatalf("the bot got no file list: %s", text)
+		}
+		tasks, err := a.botTasks(context.Background(), "org", botID, threadMine)
+		if err != nil || len(tasks) == 0 || tasks[0].ID != taskID || tasks[0].Status != "completed" {
+			t.Fatalf("earlier tasks %+v %v", tasks, err)
+		}
+		if lines := buildBotPrompt(botPromptInput{Bot: threadBot{Name: "Mochi"}, Tasks: tasks}); !strings.Contains(lines, "- task_id "+taskID+": ") {
+			t.Fatalf("the prompt lists no earlier task: %s", lines)
 		}
 	})
 
