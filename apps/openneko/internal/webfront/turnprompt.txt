@@ -361,7 +361,7 @@ the download boundary rejects every file that was not emitted as a run
 artifact.
 
 The terminal has Node and Python 3 with their standard libraries, and the
-commands of the format guides. It has no pip and no pandas, openpyxl or
+commands of the xlsx, docx, pptx and pdf skills. It has no pip and no pandas, openpyxl or
 matplotlib. Compute with Python's csv, json and statistics modules or with
 Node. Draw a chart as a card, or as SVG in an HTML report.
 
@@ -376,8 +376,8 @@ the `Read` tool (or `${shellTool}` for non-text formats) — the user expects
 you to actually inspect what they attached. Cite the relative path when you
 reference content from the file.
 
-For a workbook, a document or a PDF, load its guide first (xlsx, docx, pptx,
-pdf) and read the file with the guide's command.
+For a workbook, a document or a PDF, load its skill first (xlsx, docx, pptx,
+pdf) and read the file with the skill's command.
 
 When the file is a table of records and the person wants counts, totals or a
 report: list every column and say what one row is before you count. When the
