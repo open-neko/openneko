@@ -441,3 +441,25 @@ func TestClarificationQuestionReadsAskClarification(t *testing.T) {
 		t.Fatal("a provider error read as a clarification")
 	}
 }
+
+func TestSkillShortlistAlwaysOffersTheGuideOfANamedFile(t *testing.T) {
+	skills := []Skill{{Name: "xlsx", Description: "Read workbooks."}, {Name: "pdf", Description: "Read PDF files."}, {Name: "aw-sales", Description: "Sales."}}
+	request := "Create an MQL report from uploads/t1/data__29_.XLSX (data__29_.xlsx, 10214 KB)"
+	none := func(context.Context, string, []Skill) ([]string, error) { return nil, nil }
+	index := &admittedTool{Capability: Capability{Name: SkillSearchTool, Call: func(context.Context, json.RawMessage) (json.RawMessage, error) {
+		return json.RawMessage(`{"content":["{\"skills\":[{\"name\":\"aw-sales\",\"score\":0.06},{\"name\":\"xlsx\",\"score\":0.05}]}"]}`), nil
+	}}}
+	text, names, err := skillShortlist(context.Background(), index, skills, request, none)
+	if err != nil || strings.Join(names, ",") != "xlsx" || !strings.Contains(text, "- xlsx — Read workbooks.") {
+		t.Fatalf("with a rerank that picks nothing: %v %v %q", names, err, text)
+	}
+	if _, names, _ := skillShortlist(context.Background(), nil, skills, request, nil); strings.Join(names, ",") != "xlsx" {
+		t.Fatalf("with no search tool: %v", names)
+	}
+	if names := fileSkills("see report.pdf and plan.docx and book.xlsm", map[string]string{"pdf": "", "xlsx": ""}); strings.Join(names, ",") != "pdf,xlsx" {
+		t.Fatalf("file skills: %v", names)
+	}
+	if names := fileSkills("which territory grew fastest", map[string]string{"xlsx": ""}); len(names) != 0 {
+		t.Fatalf("no file named: %v", names)
+	}
+}
