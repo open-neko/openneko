@@ -1094,7 +1094,10 @@ ${lines}
 <tasks>
 The latest tasks that you gave the company agent from this chat, newest
 first. For a follow-up on one of them, use mcp_neko_door_continue_task with
-its task_id, so the agent keeps its data and its files.
+its task_id, so the agent keeps its data and its files. When the person
+repeats a request or asks for the work again, start a new task with
+mcp_neko_door_delegate_task. Do not give an earlier result as the answer to
+a new request.
 ${lines}
 </tasks>
 @@ bot_memory

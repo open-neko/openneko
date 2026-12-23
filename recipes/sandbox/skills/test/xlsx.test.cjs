@@ -272,7 +272,8 @@ test("profile, export and the large-sheet path read every row without loading th
   assert.deepEqual(profile.columns[1].values, { "2026-03-01": 150, "2025-03-01": 150 });
   assert.equal(profile.columns[2].distinct, 300);
   assert.equal(profile.columns[4].filled, 100);
-  assert.deepEqual(profile.key, { columns: ["MEMBER", "DAY"], distinct: 100, repeated: 100, mostRowsForOneKey: 3 });
+  assert.deepEqual({ ...profile.key, verdict: undefined }, { columns: ["MEMBER", "DAY"], rows: 300, distinct: 100, repeated: 100, mostRowsForOneKey: 3, oneRowPerKey: false, differsInsideAKey: ["QUOTE", "ORDER", "AMOUNT", "NOTE"], verdict: undefined });
+  assert.match(profile.key.verdict, /One row is NOT one MEMBER \+ DAY\. 300 data rows with a key hold 100 distinct keys/);
   assert.match(profile.note, /can identify one row/);
   assert.match(JSON.parse(cli("profile", file, "--key", "A")).key.columns[0], /MEMBER/);
   const failed = spawnSync(process.execPath, [CLI, "profile", file, "--key", "NOPE"], { encoding: "utf8" });
@@ -280,8 +281,25 @@ test("profile, export and the large-sheet path read every row without loading th
   assert.match(failed.stderr, /no column named "NOPE"/);
 
   const out = path.join(dir, "records.csv");
-  const exported = JSON.parse(cli("export", file, out));
+  const noKey = spawnSync(process.execPath, [CLI, "export", file, out], { encoding: "utf8" });
+  assert.equal(noKey.status, 1);
+  assert.match(noKey.stderr, /export needs --key/);
+  const exported = JSON.parse(cli("export", file, out, "--key", "member,day"));
   assert.equal(exported.rows, 303);
+  assert.equal(exported.headerRow, 3);
+  assert.equal(exported.dataRows, 300);
+  assert.equal(exported.key.distinct, 100);
+  assert.equal(exported.key.oneRowPerKey, false);
+  assert.deepEqual(exported.key.differsInsideAKey, ["QUOTE", "ORDER", "AMOUNT", "NOTE"]);
+  const unique = JSON.parse(cli("export", file, path.join(dir, "unique.csv"), "--key", "QUOTE"));
+  assert.equal(unique.key.oneRowPerKey, true);
+  assert.match(unique.key.verdict, /One row is one QUOTE/);
+  const orders = JSON.parse(cli("export", file, path.join(dir, "orders.csv"), "--key", "ORDER"));
+  assert.equal(orders.key.rowsWithNoKey, 200);
+  assert.equal(orders.key.distinct, 10);
+  const untested = JSON.parse(cli("export", file, path.join(dir, "untested.csv"), "--key", "none"));
+  assert.equal(untested.key.tested, false);
+  assert.match(untested.key.verdict, /Do not report a count/);
   const lines = fs.readFileSync(out, "utf8").split("\n");
   assert.equal(lines[1], "");
   assert.equal(lines[2], "MEMBER,DAY,QUOTE,ORDER,AMOUNT,NOTE");

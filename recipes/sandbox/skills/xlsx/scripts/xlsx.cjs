@@ -16,7 +16,7 @@ const USAGE = `Usage:
   xlsx.cjs info <file.xlsx>
   xlsx.cjs read <file.xlsx> [--sheet NAME] [--range A1:F40] [--format markdown|csv|json] [--formulas] [--max-rows N] [--all-sheets]
   xlsx.cjs profile <file.xlsx> [--sheet NAME] [--header-row N] [--key COLUMN[,COLUMN]]
-  xlsx.cjs export <file.xlsx> <out.csv> [--sheet NAME]
+  xlsx.cjs export <file.xlsx> <out.csv> --key COLUMN[,COLUMN] [--sheet NAME] [--header-row N]
   xlsx.cjs create <spec.json|-> <out.xlsx> [--no-recalc]
   xlsx.cjs edit <in.xlsx> <ops.json|-> <out.xlsx> [--no-recalc]
   xlsx.cjs recalc <in.xlsx> [out.xlsx]
@@ -64,7 +64,7 @@ function isLarge(file) {
 
 function openBook(file) {
   checkFile(file);
-  if (isLarge(file)) fail("this workbook has a sheet too large to load whole. Use `profile` to see its columns and `export` to write it as CSV, then analyse the CSV");
+  if (isLarge(file)) fail("this workbook has a sheet too large to load whole. Use `profile` to see its columns and `export --key` to write it as CSV, then analyse the CSV");
   return Workbook.open(new Uint8Array(fs.readFileSync(file)));
 }
 
@@ -84,7 +84,7 @@ function largeInfo(file) {
       return { name: entry.name, state: entry.state, range: rows ? `A1:${refs.cellName(last, Math.max(columns, 1))}` : null, rows: last, columns };
     }),
     date1904: parts.date1904,
-    large: "Use `profile` to see the columns and `export` to write a sheet as CSV. `edit`, `recalc` and `check` do not take a sheet of this size.",
+    large: "Use `profile` to see the columns, then `export --key COLUMNS` to write a sheet as CSV and test what one row is. `edit`, `recalc` and `check` do not take a sheet of this size.",
   };
 }
 
@@ -117,43 +117,109 @@ function kindOf(value) {
 
 const DISTINCT_CAP = 200_000;
 
-function profile(file, flags) {
+function findHeaderRow(file, flags) {
   let headerRow = flags["header-row"] ? Number(flags["header-row"]) : 0;
   if (flags["header-row"] && !(headerRow >= 1)) fail("--header-row must be a row number, from 1");
-  if (!headerRow) {
-    let best = 0;
-    eachRow(file, flags.sheet, (number, values) => {
-      if (number > 20) return false;
-      const filled = values.filter((value) => typeof value === "string" && value !== "").length;
-      if (filled > best) {
-        best = filled;
-        headerRow = number;
+  if (headerRow) return headerRow;
+  let best = 0;
+  eachRow(file, flags.sheet, (number, values) => {
+    if (number > 20) return false;
+    const filled = values.filter((value) => typeof value === "string" && value !== "").length;
+    if (filled > best) {
+      best = filled;
+      headerRow = number;
+    }
+    return true;
+  });
+  return headerRow || 1;
+}
+
+function keyNames(flags) {
+  return flags.key && flags.key !== true ? String(flags.key).split(",").map((name) => name.trim()).filter(Boolean) : [];
+}
+
+function keyIndexesOf(header, wanted, headerRow) {
+  return wanted.map((name) => {
+    const byName = header.indexOf(name);
+    if (byName >= 0) return byName;
+    const loose = header.findIndex((title) => title.toLowerCase() === name.toLowerCase());
+    if (loose >= 0) return loose;
+    if (/^[A-Za-z]{1,3}$/.test(name)) return refs.colToNumber(name.toUpperCase()) - 1;
+    fail(`--key: no column named "${name}" in row ${headerRow}. The columns are: ${header.filter(Boolean).join(", ")}`);
+    return -1;
+  });
+}
+
+// keyCheck counts the rows of each key and finds the columns that differ
+// inside one key. Those columns show what one row is.
+function keyCheck(indexes) {
+  const first = new Map();
+  const counts = new Map();
+  const differs = new Set();
+  let capped = false;
+  let blank = 0;
+  return {
+    add(values) {
+      if (indexes.every((index) => (values[index] ?? "") === "")) {
+        blank++;
+        return;
       }
-      return true;
-    });
-    if (!headerRow) headerRow = 1;
-  }
+      const key = indexes.map((index) => String(values[index] ?? "")).join("\u0001");
+      const seen = counts.get(key);
+      if (seen === undefined) {
+        counts.set(key, 1);
+        if (first.size < DISTINCT_CAP) first.set(key, values);
+        else capped = true;
+        return;
+      }
+      counts.set(key, seen + 1);
+      const base = first.get(key);
+      if (!base) return;
+      const width = Math.max(base.length, values.length);
+      for (let index = 0; index < width; index++) {
+        if (!differs.has(index) && (base[index] ?? null) !== (values[index] ?? null)) differs.add(index);
+      }
+    },
+    result(header, rows) {
+      let repeated = 0;
+      let most = 0;
+      for (const count of counts.values()) {
+        if (count > 1) repeated++;
+        if (count > most) most = count;
+      }
+      const columns = indexes.map((index) => header[index] || refs.numberToCol(index + 1));
+      const out = { columns, rows, distinct: counts.size, repeated, mostRowsForOneKey: most, oneRowPerKey: repeated === 0 };
+      if (blank) out.rowsWithNoKey = blank;
+      if (repeated > 0) {
+        out.differsInsideAKey = [...differs].sort((a, b) => a - b).map((index) => header[index] || refs.numberToCol(index + 1));
+        out.verdict = `One row is NOT one ${columns.join(" + ")}. ${rows - blank} data rows with a key hold ${counts.size} distinct keys, and ${repeated} keys have more than one row. To count this entity, count distinct keys (${counts.size}), not rows. The columns in differsInsideAKey show what one row is. A sum of a column that repeats inside a key counts it more than once.`;
+        if (capped) out.verdict += " The list of columns that differ is partial for a sheet this large.";
+      } else {
+        out.verdict = `One row is one ${columns.join(" + ")}. The count of rows with a key (${rows - blank}) is the count of this entity.`;
+      }
+      return out;
+    },
+  };
+}
+
+function profile(file, flags) {
+  const headerRow = findHeaderRow(file, flags);
   let header = [];
   const columns = [];
   const column = (index) => {
     while (columns.length <= index) columns.push({ filled: 0, kinds: {}, distinct: new Map(), capped: false, min: undefined, max: undefined });
     return columns[index];
   };
-  const wanted = flags.key ? String(flags.key).split(",").map((name) => name.trim()).filter(Boolean) : [];
+  const wanted = keyNames(flags);
   let keyIndexes = [];
-  const keys = new Map();
+  let check = null;
   let rows = 0;
   const meta = eachRow(file, flags.sheet, (number, values) => {
     if (number < headerRow) return true;
     if (number === headerRow) {
       header = values.map((value) => (value === null ? "" : String(value)));
-      keyIndexes = wanted.map((name) => {
-        const byName = header.indexOf(name);
-        if (byName >= 0) return byName;
-        if (/^[A-Za-z]{1,3}$/.test(name)) return refs.colToNumber(name.toUpperCase()) - 1;
-        fail(`--key: no column named "${name}" in row ${headerRow}`);
-        return -1;
-      });
+      keyIndexes = keyIndexesOf(header, wanted, headerRow);
+      if (keyIndexes.length) check = keyCheck(keyIndexes);
       return true;
     }
     if (!values.some((value) => value !== null && value !== "")) return true;
@@ -170,10 +236,7 @@ function profile(file, flags) {
       else if (stats.distinct.size < DISTINCT_CAP) stats.distinct.set(value, 1);
       else stats.capped = true;
     });
-    if (keyIndexes.length) {
-      const key = keyIndexes.map((index) => String(values[index] ?? "")).join("\u0001");
-      keys.set(key, (keys.get(key) ?? 0) + 1);
-    }
+    if (check) check.add(values);
     return true;
   });
   const width = Math.max(header.length, columns.length);
@@ -194,22 +257,23 @@ function profile(file, flags) {
       return entry;
     }),
   };
-  if (keyIndexes.length) {
-    let repeated = 0;
-    let most = 0;
-    for (const count of keys.values()) {
-      if (count > 1) repeated++;
-      if (count > most) most = count;
-    }
-    out.key = { columns: keyIndexes.map((index) => header[index] || refs.numberToCol(index + 1)), distinct: keys.size, repeated, mostRowsForOneKey: most };
-  }
+  if (check) out.key = check.result(header, rows);
   out.note = rows && out.columns.some((entry) => entry.distinct === rows)
     ? "A column with distinct equal to rows can identify one row. Other columns repeat."
     : "No column is distinct on every row, so one row is not one entity of any single column. Run profile again with --key on the columns that identify what you count, and count distinct keys, not rows.";
   return out;
 }
 
+const KEY_HELP = "export needs --key: the columns that identify the thing you will count, for example --key CUSTOMER_ID or --key MEMBER,DATE. It tests whether rows repeat for that key. Run `profile` first to see the columns. Give --key none only when you will not count or sum the rows.";
+
 function exportCsv(file, out, flags) {
+  const wanted = keyNames(flags);
+  if (!wanted.length) fail(KEY_HELP);
+  const untested = wanted.length === 1 && wanted[0].toLowerCase() === "none";
+  const headerRow = findHeaderRow(file, flags);
+  let header = [];
+  let check = null;
+  let dataRows = 0;
   const fd = fs.openSync(out, "w");
   let rows = 0;
   let width = 0;
@@ -228,13 +292,23 @@ function exportCsv(file, out, flags) {
       rows = number;
       width = Math.max(width, values.length);
       if (pending.length >= 2000) flush();
+      if (number === headerRow) {
+        header = values.map((value) => (value === null ? "" : String(value)));
+        if (!untested) check = keyCheck(keyIndexesOf(header, wanted, headerRow));
+      } else if (number > headerRow && values.some((value) => value !== null && value !== "")) {
+        dataRows++;
+        if (check) check.add(values);
+      }
       return true;
     });
     flush();
   } finally {
     fs.closeSync(fd);
   }
-  return { sheet: meta.sheet, out, rows, columns: width, note: "Row N of the CSV is row N of the sheet. Dates are YYYY-MM-DD." };
+  const result = { sheet: meta.sheet, out, rows, columns: width, headerRow, dataRows, note: `Row N of the CSV is row N of the sheet, so the header is on line ${headerRow}. Dates are YYYY-MM-DD.` };
+  if (check) result.key = check.result(header, dataRows);
+  else result.key = { tested: false, verdict: "No key was tested, so the row count is not a count of any entity. Do not report a count or a sum from these rows. Run export again with --key first." };
+  return result;
 }
 
 function writeBlock(sheet, start, rows) {
