@@ -37,6 +37,8 @@ RUN printf 'Acquire::Retries "5";\nAcquire::http::Timeout "30";\n' > /etc/apt/ap
       ca-certificates jq ripgrep file python3 python3-yaml python3-pandas poppler-utils \
       tesseract-ocr fonts-dejavu-core fonts-droid-fallback nftables \
     && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' ca-certificates)" ge 20250419~deb12u2 \
+    && rm -rf /usr/lib/python3/dist-packages/pandas/tests /usr/lib/python3/dist-packages/numpy/tests \
+      /usr/lib/python3/dist-packages/numpy/*/tests \
     && rm -rf /var/lib/apt/lists/* /var/cache/debconf/*-old /var/log/* /tmp/*
 COPY --from=build /out/node /usr/local/bin/node
 COPY --from=skills /opt/openneko/skills/node_modules /opt/openneko/skills/node_modules
