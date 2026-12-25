@@ -363,3 +363,14 @@ func TestTokensReadsCamelCaseUsage(t *testing.T) {
 		t.Fatal("usage with no total counted as reported")
 	}
 }
+
+func TestClaudeHaikuAnswersWithJSONSchema(t *testing.T) {
+	client, err := NewClient(Route{Provider: "anthropic", Model: "claude-haiku-5-5"}, "unused", NoRetry)
+	if err != nil {
+		t.Fatal(err)
+	}
+	features := client.GetFeatures("claude-haiku-5-5")
+	if features["structured_outputs"] != true {
+		t.Fatalf("structured_outputs = %v, want true", features["structured_outputs"])
+	}
+}

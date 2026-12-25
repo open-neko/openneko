@@ -133,6 +133,12 @@ func NewClient(route Route, key string, retry Retry) (client ax.AxAIService, err
 	if route.URL != "" {
 		options["base_url"] = route.URL
 	}
+	// Ax lists no JSON Schema output for Claude Haiku 5.5 and falls back to
+	// its output tool, whose name the API then refuses (HTTP 400).
+	if provider == "anthropic" && strings.Contains(route.Model, "claude-haiku-5-5") {
+		options["model_info"] = []ax.Value{ax.Object("name", route.Model,
+			"supported", ax.Object("structuredOutputModes", []ax.Value{"native"}))}
+	}
 	if keydoor.DoorOnly() && !keydoor.IsURL(route.URL) {
 		return nil, keydoor.ErrNotDoor
 	}
