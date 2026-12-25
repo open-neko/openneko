@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"maps"
 	"math"
 	"net/http"
 	"regexp"
@@ -124,7 +123,7 @@ func optText(s *string) any {
 // buildMetricPrompt gives the prompt of testdata/metricrefresh.json, with the
 // discovery pathways. The job has no files tool, so the memory section
 // leaves out the files text.
-func buildMetricPrompt(c metricCard, k knowledgePack, memoryContext, ontology string) string {
+func buildMetricPrompt(c metricCard, k knowledgePack, memoryContext string) string {
 	input := &jsObj{}
 	if c.Question != "" {
 		input.set("userQuestion", c.Question)
@@ -137,7 +136,7 @@ func buildMetricPrompt(c metricCard, k knowledgePack, memoryContext, ontology st
 	prompt := strings.Join([]string{
 		metricSections["metric_role"],
 		readOnlyMemorySection(true, false, memoryContext),
-		dataAccessSectionAs(k, true, false, "service credential") + pick(ontology != "", "\n\n", "") + ontologySection(ontology, true),
+		dataAccessSectionAs(k, true, false, "service credential"),
 		metricSections["metric_time_window"],
 		metricSections["metric_mood_and_chart"],
 		metricSections["metric_hard_constraints"],
@@ -522,19 +521,11 @@ func (a *API) runMetricAgent(ctx context.Context, jobID, orgID string, card metr
 	}
 	started := time.Now()
 	var result *jsObj
-	calls := map[string]int{}
-	ontology, err := a.ontologyForRequest(ctx, orgID, orDefault(card.Question, card.Title))
-	if err != nil {
-		return nil, err
-	}
-	_, err = a.runAgentJob(ctx, agentJob{OrgID: orgID, RunID: jobID, Label: "metric-agent", GraphjinRead: true, MemorySearch: true, Ontology: ontology != "",
-		Prompt: buildMetricPrompt(card, readKnowledgePack(roots.Knowledge), memory, ontology), MaxAttempts: 3,
+	_, err = a.runAgentJob(ctx, agentJob{OrgID: orgID, RunID: jobID, Label: "metric-agent", GraphjinRead: true, MemorySearch: true,
+		Prompt: buildMetricPrompt(card, readKnowledgePack(roots.Knowledge), memory), MaxAttempts: 3,
 		OnEvent: func(_ int, event any) {
 			if jsGet(event, "type") == "usage" && jsGet(event, "source") == "outer" {
 				usage.add(jsGet(event, "usage"))
-			}
-			if name, _ := jsGet(event, "name").(string); jsGet(event, "type") == "tool_start" && name != "" {
-				calls[name]++
 			}
 		},
 		Validate: func(text string) error {
@@ -545,11 +536,7 @@ func (a *API) runMetricAgent(ctx context.Context, jobID, orgID string, card metr
 	if err != nil {
 		return nil, err
 	}
-	names := slices.Sorted(maps.Keys(calls))
-	for i, name := range names {
-		names[i] = fmt.Sprintf("%s=%d", name, calls[name])
-	}
-	log.Printf("[metric-agent] org=%s slug=%s done in %.0fs tools: %s", orgID, card.Slug, time.Since(started).Seconds(), strings.Join(names, " "))
+	log.Printf("[metric-agent] org=%s slug=%s done in %.0fs", orgID, card.Slug, time.Since(started).Seconds())
 	return result, nil
 }
 

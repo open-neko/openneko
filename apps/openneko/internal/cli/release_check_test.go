@@ -230,7 +230,7 @@ func TestReleaseCheckSkills(t *testing.T) {
 	}
 	t.Setenv("OPENNEKO_BUILTIN_SKILLS_ROOT", filepath.Join(root, "packages", "llm", "assets", "builtin-skills"))
 	t.Setenv("OPENNEKO_SANDBOX_SKILLS_ROOT", filepath.Join(root, "recipes", "sandbox", "skills"))
-	if out, err := run(); err != nil || !strings.Contains(out, "bundled_skills=7\n") {
+	if out, err := run(); err != nil || !strings.Contains(out, "bundled_skills=6\n") {
 		t.Fatalf("repository skills: %q %v", out, err)
 	}
 	t.Setenv("OPENNEKO_SANDBOX_SKILLS_ROOT", t.TempDir())

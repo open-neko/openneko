@@ -167,11 +167,7 @@ func (a *API) workflowTurnBody(ctx context.Context, o workflowTurnOptions, st *w
 	if err != nil {
 		return workflowTurnResult{}, err
 	}
-	ontology, err := a.ontologyForRequest(ctx, wf.OrgID, strings.Join([]string{wf.Name, wf.Description, wf.Goal, o.UserMessage}, " "))
-	if err != nil {
-		return workflowTurnResult{}, err
-	}
-	prompt := buildWorkflowPrompt(workflowPromptInput{Ontology: ontology, Backend: "ax", Name: wf.Name, Description: wf.Description, Goal: wf.Goal,
+	prompt := buildWorkflowPrompt(workflowPromptInput{Backend: "ax", Name: wf.Name, Description: wf.Description, Goal: wf.Goal,
 		SystemPromptOverlay: wf.SystemPromptOverlay, Steps: jsArray(steps), Mode: o.Mode, IncludeUxMetadata: o.IncludeUxMetadata,
 		MemoryContext: memory, Workspace: ws, Knowledge: readKnowledgePack(ws.KnowledgeRoot), FilesEnabled: files, ScriptData: terminal})
 	now := time.Now
@@ -198,7 +194,7 @@ func (a *API) workflowTurnBody(ctx context.Context, o workflowTurnOptions, st *w
 		maxCalls = o.MaxToolIterations
 	}
 	in := agentCoreInput{Backend: backend, Prompt: prompt, UserMessage: seed, OrgID: wf.OrgID, ThreadID: o.ThreadID, RunID: o.RunID,
-		CoreCards: o.CardsOff, CardsOff: o.CardsOff, Shell: terminal, Keys: keys, Socket: a.serveSocket(), Emit: st.wrapped, Ontology: ontology != "",
+		CoreCards: o.CardsOff, CardsOff: o.CardsOff, Shell: terminal, Keys: keys, Socket: a.serveSocket(), Emit: st.wrapped,
 		Workflow: &workflowCoreInput{WorkflowRunID: o.WorkflowRunID, ObservationID: o.ObservationID, Servers: workflowCoreServers(files),
 			NetworkHosts: wf.NetworkHosts, TimeoutMs: timeout, MaxToolIterations: maxCalls, MaxModelCalls: o.MaxModelCalls, ReasoningEffort: limits.ReasoningEffort}}
 	scripted := slices.ContainsFunc(jsArray(steps), func(s any) bool { return jsTruthy(jsGet(s, "script")) })

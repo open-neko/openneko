@@ -113,7 +113,6 @@ type workPromptInput struct {
 	PriorSummary              string           `json:"priorSummary"`
 	MemoryContext             string           `json:"memoryContext"`
 	Business                  string           `json:"business"`
-	Ontology                  string           `json:"ontology"`
 	OperatorProfile           string           `json:"operatorProfile"`
 	InstalledSkills           []installedSkill `json:"installedSkills"`
 	WantsCards                bool             `json:"wantsCards"`
@@ -176,7 +175,6 @@ func buildWorkPrompt(in workPromptInput) string {
 		section("conduct", "date_rule", section("date_rule"), "step_failure_rule", section("step_failure_rule")),
 		closing,
 		in.Business,
-		ontologySection(in.Ontology, false),
 		in.OperatorProfile,
 		bot,
 		section("workspace", "orgRoot", ws.OrgRoot, "skillsRoot", ws.SkillsRoot, "memoryRoot", ws.MemoryRoot,

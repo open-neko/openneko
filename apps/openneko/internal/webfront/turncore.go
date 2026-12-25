@@ -3,7 +3,6 @@ package webfront
 import (
 	"context"
 	"os"
-	"slices"
 	"strings"
 
 	"github.com/open-neko/neko/apps/openneko/internal/llm"
@@ -23,7 +22,6 @@ type agentCoreInput struct {
 	CoreCards              bool
 	CardsOff               bool
 	Shell                  bool
-	Ontology               bool
 	Keys                   map[string]string
 	Socket                 string
 	Emit                   func(ctx context.Context, event any) error
@@ -92,9 +90,6 @@ func (a *API) runAgentCore(ctx context.Context, in agentCoreInput) (axRunResult,
 		return a.runBotCore(ctx, in)
 	}
 	b := in.binding()
-	if in.Ontology {
-		b.OntologyTools = a.ontologyTools("neko_ontology", in.OrgID, in.Workflow != nil)
-	}
 	var be toolBackend
 	if in.toolBackend != nil {
 		be = in.toolBackend(b)
@@ -108,9 +103,6 @@ func (a *API) runAgentCore(ctx context.Context, in agentCoreInput) (axRunResult,
 		servers = in.Workflow.Servers
 	} else {
 		servers = agentCoreServers(in, len(packActionTools(b, be)))
-	}
-	if in.Ontology {
-		servers = append(slices.Clone(servers), "neko_ontology")
 	}
 	tools, err := turnTools(b, be, servers)
 	if err != nil {

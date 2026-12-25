@@ -137,7 +137,6 @@ func isolatedJobWorkspace(label string) (agentWorkspace, func(), error) {
 type agentJob struct {
 	OrgID, RunID, Label, Prompt string
 	GraphjinRead, MemorySearch  bool
-	Ontology                    bool
 	TimeoutMs                   int
 	MaxAttempts                 int
 	Validate                    func(finalText string) error
@@ -166,17 +165,13 @@ func (a *API) runAgentJob(ctx context.Context, j agentJob) (string, error) {
 	if o.Door, err = a.keyDoor(o.Socket); err != nil {
 		return "", err
 	}
-	if j.GraphjinRead || j.MemorySearch || j.Ontology {
+	if j.GraphjinRead || j.MemorySearch {
 		b := turnBinding{OrgID: j.OrgID, ThreadID: j.RunID, RunID: j.RunID, Kind: "agent-job", MemoryReadOnly: true}
 		if j.GraphjinRead {
 			o.Servers = append(o.Servers, "neko_graphjin")
 		}
 		if j.MemorySearch {
 			o.Servers = append(o.Servers, "neko_memory")
-		}
-		if j.Ontology {
-			o.Servers = append(o.Servers, "neko_ontology")
-			b.OntologyTools = a.ontologyTools("neko_ontology", j.OrgID, true)
 		}
 		var be toolBackend = a.runTools(b)
 		if a.jobTools != nil {

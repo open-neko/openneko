@@ -63,7 +63,6 @@ type turnContext struct {
 	BotWake    bool
 	GoalCheck  *botGoal
 	Terminal   bool
-	Ontology   bool
 	WantsCards bool
 	RichCards  bool
 }
@@ -155,10 +154,6 @@ func (a *API) loadTurnContext(ctx context.Context, o turnOptions) (*turnContext,
 		return nil, err
 	}
 	terminal, err := a.orgTerminal(ctx, o.OrgID)
-	if err != nil {
-		return nil, err
-	}
-	ontology, err := a.ontologyForRequest(ctx, o.OrgID, o.Message)
 	if err != nil {
 		return nil, err
 	}
@@ -254,10 +249,10 @@ func (a *API) loadTurnContext(ctx context.Context, o turnOptions) (*turnContext,
 		return &turnContext{
 			Prompt: buildBotPrompt(botPromptInput{Bot: *bot, Person: person, Company: company, Messages: prompt,
 				CurrentUserMessage: o.Message, PriorSummary: summary, Event: o.Event, Routine: o.Routine, Rules: rules, Watches: watches,
-				Notes: notes, Routines: routines, Goals: goals, Tasks: tasks, Checked: checked, JobTitle: title, Group: group, Named: o.Named, Computer: a.computerOn(), Reply: reply, Reactions: reactions, Ontology: ontology, Now: time.Now().UTC().Format("Monday 2 January 2006, 15:04 UTC")}),
+				Notes: notes, Routines: routines, Goals: goals, Tasks: tasks, Checked: checked, JobTitle: title, Group: group, Named: o.Named, Computer: a.computerOn(), Reply: reply, Reactions: reactions, Now: time.Now().UTC().Format("Monday 2 January 2006, 15:04 UTC")}),
 			BotWake: o.Event != "" || o.Routine != "" || o.Goal != "" || o.Named, Group: group, GoalCheck: checked,
 			Backend: "ax", Workspace: ws, Actor: act, AllowedSkills: []string{}, HeldActions: heldSet{IDs: map[string]bool{}},
-			Compaction: compaction, BackendState: backendState, Messages: messages, Bot: bot, BotTurn: true, Ontology: ontology != "",
+			Compaction: compaction, BackendState: backendState, Messages: messages, Bot: bot, BotTurn: true,
 		}, nil
 	}
 	// A task that a bot gave through the door shows its cards in the bot chat.
@@ -280,7 +275,6 @@ func (a *API) loadTurnContext(ctx context.Context, o turnOptions) (*turnContext,
 			PriorSummary:              summary,
 			MemoryContext:             memory,
 			Business:                  businessSection(business),
-			Ontology:                  ontology,
 			OperatorProfile:           operatorProfileSection(profile),
 			InstalledSkills:           skills,
 			WantsCards:                wantsCards,
@@ -308,7 +302,6 @@ func (a *API) loadTurnContext(ctx context.Context, o turnOptions) (*turnContext,
 		Messages:      messages,
 		Bot:           bot,
 		Terminal:      terminal,
-		Ontology:      ontology != "",
 		WantsCards:    wantsCards,
 		RichCards:     richCards,
 	}, nil

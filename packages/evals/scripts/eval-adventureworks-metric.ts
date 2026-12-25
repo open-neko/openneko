@@ -1,5 +1,4 @@
 import { readFile } from "node:fs/promises";
-import { resolve } from "node:path";
 import {
   EvalEnvironmentError,
   EvalTaskError,
@@ -315,37 +314,6 @@ export async function runMetricRefreshJob(
   };
 }
 
-type OntologySeed = {
-  kind: string;
-  name: string;
-  aliases?: string[];
-  meaning: string;
-  detail?: Record<string, unknown>;
-  basis: string;
-};
-
-// seedOntology sets the ontology of the episode's company. "off" turns the
-// ontology off. Any other text is the path of a JSON file that holds the
-// items of an ontology built before the run.
-async function seedOntology(orgId: string, setting: unknown): Promise<void> {
-  if (setting === undefined) return;
-  if (typeof setting !== "string" || !setting) {
-    throw new EvalEnvironmentError('settings.ontology is "off" or the path of an items file', "invalid_config");
-  }
-  if (setting === "off") {
-    await metadataPool().query(`insert into ontology_settings (org_id, enabled) values ($1, false)`, [orgId]);
-    return;
-  }
-  const path = resolve(process.env.OPENNEKO_WORKSPACE_ROOT ?? process.cwd(), setting);
-  const items = JSON.parse(await readFile(path, "utf8")) as OntologySeed[];
-  for (const item of items) {
-    await metadataPool().query(
-      `insert into ontology_item (org_id, kind, name, aliases, meaning, detail, basis) values ($1, $2, $3, $4, $5, $6, $7)`,
-      [orgId, item.kind, item.name, item.aliases ?? [], item.meaning, JSON.stringify(item.detail ?? {}), item.basis],
-    );
-  }
-}
-
 export function createAdventureWorksMetricDriver(
   context: { loaded: LoadedEval; plan: EvalPlan },
   options: AdventureWorksMetricDriverOptions = {},
@@ -396,7 +364,6 @@ export function createAdventureWorksMetricDriver(
       });
     }
     await seedProvider(orgId, { scope: "agent", provider: "ax", enabled: true, config: { backend: "ax" } });
-    await seedOntology(orgId, variant.settings?.ontology);
     return orgId;
   }
 
