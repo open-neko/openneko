@@ -19,6 +19,9 @@ const (
 	botNotePromptChars = 6000
 	botNoteHits        = 5
 	botChatHits        = 8
+	botTaskHits        = 5
+	botTaskSearchSpan  = 300
+	botTaskAnswerChars = 600
 )
 
 type botNote struct {
@@ -91,28 +94,83 @@ func (a *API) botPromptNotes(ctx context.Context, botID, message string) ([]botN
 
 type botChatHit struct {
 	At   string `json:"at"`
+	Chat string `json:"chat"`
 	From string `json:"from"`
 	Text string `json:"text"`
 }
 
-// searchBotChat finds earlier messages of one chat by their words.
-func (a *API) searchBotChat(ctx context.Context, threadID, query string) ([]botChatHit, error) {
-	const body = `left(content, 20000)`
-	rows, err := a.DB.Query(ctx, `select created_at, role,
+// searchBotChats finds earlier messages by their words: in one chat, in the
+// chats of the bots of the bot's person, and in that person's group chats.
+func (a *API) searchBotChats(ctx context.Context, botID, threadID, query string) ([]botChatHit, error) {
+	const body = `left(m.content, 20000)`
+	rows, err := a.DB.Query(ctx, `select m.created_at, m.role, coalesce(author.name, own.name, ''), coalesce(own.name, t.title, ''),
 			ts_headline('english', `+body+`, `+botWordQuery+`, 'StartSel="", StopSel="", MaxWords=90, MinWords=40')
-		from work_message
-		where thread_id = $1::uuid and role in ('user', 'assistant') and to_tsvector('english', `+body+`) @@ `+botWordQuery+`
-		order by ts_rank_cd(to_tsvector('english', `+body+`), `+botWordQuery+`) desc, created_at desc limit $3`,
-		threadID, query, botChatHits)
+		from work_message m
+		join work_thread t on t.id = m.thread_id
+		join bot me on me.id = $1::uuid
+		left join bot own on own.thread_id = t.id
+		left join bot author on author.id = m.author_bot_id
+		where m.role in ('user', 'assistant') and to_tsvector('english', `+body+`) @@ `+botWordQuery+`
+			and (t.id = $4::uuid or (t.org_id = me.org_id and (own.owner_user_id = me.owner_user_id
+				or (t.channel = 'group' and t.created_by_user_id = me.owner_user_id))))
+		order by ts_rank_cd(to_tsvector('english', `+body+`), `+botWordQuery+`) desc, m.created_at desc limit $3`,
+		botID, query, botChatHits, threadID)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (botChatHit, error) {
 		var h botChatHit
 		var at time.Time
-		var role string
-		err := row.Scan(&at, &role, &h.Text)
-		h.At, h.From = jsTime(at), pick(role == "user", "person", "bot")
+		var role, bot string
+		err := row.Scan(&at, &role, &bot, &h.Chat, &h.Text)
+		h.At, h.From = jsTime(at), pick(role == "user", "person", orDefault(bot, "bot"))
+		return h, err
+	})
+}
+
+type botTaskHit struct {
+	TaskID string `json:"task_id"`
+	Bot    string `json:"bot"`
+	At     string `json:"at"`
+	Title  string `json:"title"`
+	Answer string `json:"answer"`
+}
+
+// searchBotTasks finds earlier tasks of the bots of the bot's person by the
+// words of the request, the answer and the cards.
+func (a *API) searchBotTasks(ctx context.Context, botID, query string) ([]botTaskHit, error) {
+	rows, err := a.DB.Query(ctx, `with recent as (
+			select t.id, t.title, t.created_at, b.name
+			from bot me
+			join bot b on b.org_id = me.org_id and b.owner_user_id = me.owner_user_id
+			join work_thread t on t.origin_bot_id = b.id and t.org_id = me.org_id and t.channel = $4
+				and t.created_by_user_id = me.owner_user_id and t.pack_service_key_id is null
+			where me.id = $1::uuid
+			order by t.created_at desc, t.id desc limit $5
+		), task as (
+			select r.*,
+				coalesce((select string_agg(left(m.content, 20000), E'\n\n' order by m.created_at, m.id)
+					from work_message m where m.thread_id = r.id and m.role = 'assistant'), '') as answer,
+				coalesce((select string_agg(left(m.content, 20000), E'\n\n' order by m.created_at, m.id)
+					from work_message m where m.thread_id = r.id and m.role = 'user'), '') as asked
+			from recent r
+		), ranked as (
+			select k.*, to_tsvector('english', coalesce(k.title, '') || ' ' || k.asked || ' ' || k.answer) as words from task k
+		)
+		select id::text, name, created_at, coalesce(title, ''), left(answer, $6)
+		from ranked
+		where words @@ `+botWordQuery+` or exists (select 1 from work_run r join work_run_event e on e.run_id = r.id
+			where r.thread_id = ranked.id and e.kind = 'surface' and jsonb_to_tsvector('english', e.payload, '["string"]') @@ `+botWordQuery+`)
+		order by ts_rank_cd(words, `+botWordQuery+`) desc, created_at desc, id desc limit $3`,
+		botID, query, botTaskHits, doorChannel, botTaskSearchSpan, botTaskAnswerChars)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (botTaskHit, error) {
+		var h botTaskHit
+		var at time.Time
+		err := row.Scan(&h.TaskID, &h.Bot, &at, &h.Title, &h.Answer)
+		h.At = jsTime(at)
 		return h, err
 	})
 }
@@ -198,15 +256,23 @@ func (a *API) botMemoryTools(in agentCoreInput) []toolDef {
 				}
 				return botJSON(map[string]any{"notes": found}, err)
 			}},
-		{server: "neko_bot", name: "search_chat",
-			description: "Find earlier messages of this chat by their words." + result,
+		{server: "neko_bot", name: "search_work",
+			description: "Find earlier messages and earlier tasks by their words, in all chats of your person's bots." + result,
 			props:       []toolProp{strProp("query", 1, 300, true)},
 			call: func(ctx context.Context, args *jsObj) (toolResult, error) {
-				found, err := a.searchBotChat(ctx, in.ThreadID, jsTrim(stringArg(args, "query")))
-				if found == nil {
-					found = []botChatHit{}
+				query := jsTrim(stringArg(args, "query"))
+				messages, err := a.searchBotChats(ctx, botID, in.ThreadID, query)
+				if err != nil {
+					return toolResult{}, err
 				}
-				return botJSON(map[string]any{"messages": found}, err)
+				tasks, err := a.searchBotTasks(ctx, botID, query)
+				if messages == nil {
+					messages = []botChatHit{}
+				}
+				if tasks == nil {
+					tasks = []botTaskHit{}
+				}
+				return botJSON(map[string]any{"messages": messages, "tasks": tasks}, err)
 			}},
 	}
 }

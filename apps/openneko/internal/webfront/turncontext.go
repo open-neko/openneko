@@ -218,7 +218,7 @@ func (a *API) loadTurnContext(ctx context.Context, o turnOptions) (*turnContext,
 		if err != nil {
 			return nil, err
 		}
-		tasks, err := a.botTasks(ctx, o.OrgID, bot.ID, o.ThreadID)
+		tasks, err := a.botTasks(ctx, o.OrgID, bot.ID)
 		if err != nil {
 			return nil, err
 		}

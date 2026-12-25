@@ -164,7 +164,7 @@ func TestBotTurn(t *testing.T) {
 		if !strings.Contains(text, `"files":[{"path":"`+made+`","name":"report.html"}]`) {
 			t.Fatalf("the bot got no file list: %s", text)
 		}
-		tasks, err := a.botTasks(context.Background(), "org", botID, threadMine)
+		tasks, err := a.botTasks(context.Background(), "org", botID)
 		if err != nil || len(tasks) == 0 || tasks[0].ID != taskID || tasks[0].Status != "completed" {
 			t.Fatalf("earlier tasks %+v %v", tasks, err)
 		}

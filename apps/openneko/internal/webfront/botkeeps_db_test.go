@@ -105,11 +105,11 @@ func TestBotKeepsNotesAndRoutines(t *testing.T) {
 	})
 
 	t.Run("the bot finds an old message of its chat", func(t *testing.T) {
-		res := tool("search_chat", "query", "copper foil supplier")
-		if !strings.Contains(res.text, "Kestrel Metals") || !strings.Contains(res.text, `"from":"person"`) {
+		res := tool("search_work", "query", "copper foil supplier")
+		if !strings.Contains(res.text, "Kestrel Metals") || !strings.Contains(res.text, `"from":"person"`) || !strings.Contains(res.text, `"chat":"Mochi"`) {
 			t.Fatalf("chat search: %s", res.text)
 		}
-		if res := tool("search_chat", "query", "zebra"); !strings.Contains(res.text, `"messages":[]`) {
+		if res := tool("search_work", "query", "zebra"); !strings.Contains(res.text, `"messages":[]`) || !strings.Contains(res.text, `"tasks":[]`) {
 			t.Fatalf("a search with no hit: %s", res.text)
 		}
 	})

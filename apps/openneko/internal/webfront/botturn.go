@@ -59,8 +59,7 @@ type botPromptInput struct {
 	Notes    []botNote
 	Routines []botTimed
 	Goals    []botGoal
-	// Tasks are the latest tasks that the bot gave the company agent from
-	// this chat.
+	// Tasks are the latest tasks that the bot gave the company agent.
 	Tasks []botTask
 	// Checked is the goal whose check woke the bot.
 	Checked  *botGoal
@@ -390,14 +389,13 @@ func botTaskLines(tasks []botTask) string {
 	return strings.Join(lines, "\n")
 }
 
-// botTasks lists the latest tasks that a bot started from one chat.
-func (a *API) botTasks(ctx context.Context, orgID, botID, threadID string) ([]botTask, error) {
+// botTasks lists the latest tasks that a bot started, from all its chats.
+func (a *API) botTasks(ctx context.Context, orgID, botID string) ([]botTask, error) {
 	rows, err := a.DB.Query(ctx, `select t.id::text, coalesce(t.title, ''),
 			coalesce((select r.status from work_run r where r.thread_id = t.id order by r.created_at desc, r.id desc limit 1), ''),
 			to_char(t.created_at at time zone 'UTC', 'YYYY-MM-DD')
 		from work_thread t where t.org_id = $1 and t.origin_bot_id = $2::uuid
-			and t.origin_run_id in (select id from work_run where thread_id = $3::uuid)
-		order by t.created_at desc, t.id desc limit 5`, orgID, botID, threadID)
+		order by t.created_at desc, t.id desc limit 8`, orgID, botID)
 	if err != nil {
 		return nil, err
 	}
