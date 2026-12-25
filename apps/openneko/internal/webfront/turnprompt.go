@@ -126,8 +126,11 @@ type workPromptInput struct {
 	SupportsNativeDelegation  bool             `json:"supportsNativeDelegation"`
 	InlineTranscript          bool             `json:"inlineTranscript"`
 	Bot                       *threadBot       `json:"bot"`
-	FilesEnabled              bool             `json:"filesEnabled"`
-	ScriptData                bool             `json:"scriptData"`
+	// BotTurn makes the prompt of a bot's own turn: the company agent's
+	// prompt with the bot's role, rules, notes, routines and goals.
+	BotTurn      *botPromptInput `json:"-"`
+	FilesEnabled bool            `json:"filesEnabled"`
+	ScriptData   bool            `json:"scriptData"`
 }
 
 const graphjinExecuteTool = "mcp_neko_graphjin_execute_graphql"
@@ -157,11 +160,14 @@ func buildWorkPrompt(in workPromptInput) string {
 			"subMax", closingLimit(vitalsShape, "vitals", "sub"))
 	}
 	bot := ""
-	if in.Bot != nil {
+	role := section("role", "backend", in.Backend)
+	if in.BotTurn != nil {
+		role, bot = botRole(*in.BotTurn, in.Backend), botHead(*in.BotTurn)
+	} else if in.Bot != nil {
 		bot = botSection(*in.Bot)
 	}
 	parts := []string{
-		section("role", "backend", in.Backend),
+		role,
 		section("conversation"),
 		pick(in.SupportsClarificationTool, section("clarification_tool"), section("clarification_plain")),
 		section("selected_mentions", "skillsRoot", ws.SkillsRoot),
@@ -188,7 +194,9 @@ func buildWorkPrompt(in workPromptInput) string {
 			kept = append(kept, p)
 		}
 	}
-	if in.InlineTranscript {
+	if in.BotTurn != nil {
+		kept = append(kept, botBody(*in.BotTurn))
+	} else if in.InlineTranscript {
 		summary := ""
 		if in.PriorSummary != "" {
 			summary = "[Earlier conversation summary]\n" + in.PriorSummary + "\n\n"

@@ -91,8 +91,7 @@ func (a *API) loadTurnContext(ctx context.Context, o turnOptions) (*turnContext,
 	if err != nil {
 		return nil, err
 	}
-	if o.Bot {
-	} else if r := a.prefetchKnowledge(ctx, o.OrgID, ws.KnowledgeRoot, false); !r.OK {
+	if r := a.prefetchKnowledge(ctx, o.OrgID, ws.KnowledgeRoot, false); !r.OK {
 		log.Printf("[work-run] org=%s knowledge refresh failed (%s); proceeding with on-disk pack", o.OrgID, r.Error)
 	}
 	knowledge := readKnowledgePack(ws.KnowledgeRoot)
@@ -180,6 +179,10 @@ func (a *API) loadTurnContext(ctx context.Context, o turnOptions) (*turnContext,
 		prompt[i] = promptMessage{Role: m.Role, Content: m.Content}
 	}
 	backendState, _ := jsParse(state)
+	var botTurn *botPromptInput
+	var botWake bool
+	var botGroup []chatBot
+	var goalCheck *botGoal
 	if o.Bot && bot != nil {
 		person, company, err := a.botPromptNames(ctx, o.OrgID, act.UserID)
 		if err != nil {
@@ -246,14 +249,11 @@ func (a *API) loadTurnContext(ctx context.Context, o turnOptions) (*turnContext,
 			o.OrgID, act.UserID).Scan(&title)); err != nil {
 			return nil, err
 		}
-		return &turnContext{
-			Prompt: buildBotPrompt(botPromptInput{Bot: *bot, Person: person, Company: company, Messages: prompt,
-				CurrentUserMessage: o.Message, PriorSummary: summary, Event: o.Event, Routine: o.Routine, Rules: rules, Watches: watches,
-				Notes: notes, Routines: routines, Goals: goals, Tasks: tasks, Checked: checked, JobTitle: title, Group: group, Named: o.Named, Computer: a.computerOn(), Reply: reply, Reactions: reactions, Now: time.Now().UTC().Format("Monday 2 January 2006, 15:04 UTC")}),
-			BotWake: o.Event != "" || o.Routine != "" || o.Goal != "" || o.Named, Group: group, GoalCheck: checked,
-			Backend: "ax", Workspace: ws, Actor: act, AllowedSkills: []string{}, HeldActions: heldSet{IDs: map[string]bool{}},
-			Compaction: compaction, BackendState: backendState, Messages: messages, Bot: bot, BotTurn: true,
-		}, nil
+		botTurn = &botPromptInput{Bot: *bot, Person: person, Company: company, Messages: prompt,
+			CurrentUserMessage: o.Message, PriorSummary: summary, Event: o.Event, Routine: o.Routine, Rules: rules, Watches: watches,
+			Notes: notes, Routines: routines, Goals: goals, Tasks: tasks, Checked: checked, JobTitle: title, Group: group, Named: o.Named,
+			Computer: a.computerOn(), Reply: reply, Reactions: reactions, Now: time.Now().UTC().Format("2006-01-02 15:04 UTC")}
+		botWake, botGroup, goalCheck = o.Event != "" || o.Routine != "" || o.Goal != "" || o.Named, group, checked
 	}
 	// A task that a bot gave through the door shows its cards in the bot chat.
 	forBotChat := false
@@ -288,6 +288,7 @@ func (a *API) loadTurnContext(ctx context.Context, o turnOptions) (*turnContext,
 			SupportsNativeDelegation:  !o.NativeDelegationOff,
 			InlineTranscript:          true,
 			Bot:                       bot,
+			BotTurn:                   botTurn,
 			FilesEnabled:              strings.TrimSpace(os.Getenv("OPENNEKO_SERVE_URL")) != "",
 			ScriptData:                terminal,
 		}),
@@ -301,6 +302,10 @@ func (a *API) loadTurnContext(ctx context.Context, o turnOptions) (*turnContext,
 		BackendState:  backendState,
 		Messages:      messages,
 		Bot:           bot,
+		BotTurn:       botTurn != nil,
+		BotWake:       botWake,
+		Group:         botGroup,
+		GoalCheck:     goalCheck,
 		Terminal:      terminal,
 		WantsCards:    wantsCards,
 		RichCards:     richCards,

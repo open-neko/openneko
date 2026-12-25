@@ -10,6 +10,7 @@ import (
 	"log"
 	"math"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -29,6 +30,8 @@ type turnBinding struct {
 	CardSchema, SkillsRoot       string
 	WorkflowRunID, ObservationID string
 	PackActions                  []packActionDescriptor
+	// BotTools are the tools that a bot turn adds, under neko_door and neko_bot.
+	BotTools []toolDef
 }
 
 func (b turnBinding) trace() traceBinding {
@@ -179,6 +182,8 @@ func turnTools(b turnBinding, be toolBackend, servers []string) (*toolServer, er
 			groups = append(groups, toolGroup{static: channelManagerTools(b, be)})
 		case "neko_data_source_manager":
 			groups = append(groups, toolGroup{static: dataSourceManagerTools(b, be)})
+		case "neko_door", "neko_bot":
+			groups = append(groups, toolGroup{static: slices.DeleteFunc(slices.Clone(b.BotTools), func(t toolDef) bool { return t.server != name })})
 		case "neko_audit":
 			groups = append(groups, toolGroup{static: auditTools(b, be)})
 		case "neko_pack_actions":
