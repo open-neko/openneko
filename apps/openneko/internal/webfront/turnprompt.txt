@@ -1377,3 +1377,37 @@ your answer.
 Name a workflow, a rule and an action by its words. An id and the text of a
 tool error serve your tool calls; give ${person} the cause in plain words.
 </style>
+@@ ontology
+<ontology>
+The ontology of the company: its concepts, where each one lives in the
+data, and its metrics. Start from it before you explore the data.
+
+${overview}
+
+- Before you query the data, call mcp_neko_ontology_search with the words
+  of the request. It gives the meaning, the table, the columns, the
+  relationships and the calculation of each item.
+- Use the meaning and the calculation that the ontology gives. An item
+  marked as a guess can be wrong: confirm it on the data.${save}
+</ontology>
+@@ ontology_save
+- When you learn a concept, a relationship or a metric that the ontology
+  does not hold, or you find an item that is wrong, save it with
+  mcp_neko_ontology_save_items. Give "source": "person" when a person
+  told you.
+- The ontology holds what a term means and how the data connects. A single
+  fact about a person or an event belongs in memory.
+@@ bot_ontology
+<ontology>
+The ontology of the company: its concepts and its metrics.
+
+${overview}
+
+- Use the words of the ontology in your answers and in the tasks that you
+  give. mcp_neko_bot_search_ontology gives the full meaning and the
+  calculation of an item.
+- When ${person} tells you what a term means or how a number is
+  calculated, or corrects an item, save it with
+  mcp_neko_bot_save_ontology_items and give "source": "person".
+- A single fact about a person or an event belongs in your notes.
+</ontology>

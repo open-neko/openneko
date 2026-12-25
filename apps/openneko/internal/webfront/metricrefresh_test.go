@@ -80,7 +80,7 @@ func TestMetricRefreshMatchesNode(t *testing.T) {
 	}
 	for _, c := range f.Prompts {
 		got := buildMetricPrompt(metricCard{Question: c.Question, Role: c.Role, Slug: c.Slug, Title: c.Title, Why: c.Why, ChartHint: c.ChartHint},
-			c.Knowledge, c.MemoryContext)
+			c.Knowledge, c.MemoryContext, "")
 		if got != c.Prompt {
 			i := firstDiff(got, c.Prompt)
 			t.Errorf("prompt %s differs at %d: %q", c.Slug, i, got[max(0, i-40):min(len(got), i+80)])

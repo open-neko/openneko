@@ -225,7 +225,7 @@ func (a *API) runChatTurn(ctx context.Context, o chatTurnOptions) (chatTurnResul
 		UserMessage: orDefault(o.Message, botWakeMessage(o.Event, o.Routine, o.Goal, o.Named)), OrgID: o.OrgID, ThreadID: o.ThreadID, RunID: o.RunID, Workspace: stage.Workspace,
 		BackendState: tc.BackendState, PackActions: held, GraphjinToolPolicy: o.GraphjinToolPolicy,
 		NativeDelegationOff: o.NativeDelegationOff, CoreCards: !tc.RichCards, CardsOff: !tc.WantsCards, Shell: tc.Terminal,
-		Keys: keys, Socket: a.serveSocket(), Emit: st.wrapped, Bot: bot})
+		Keys: keys, Socket: a.serveSocket(), Emit: st.wrapped, Bot: bot, Ontology: tc.Ontology})
 	bg := context.WithoutCancel(ctx)
 	var evidence *skillEvidence
 	if err == nil && res.Status == "completed" {

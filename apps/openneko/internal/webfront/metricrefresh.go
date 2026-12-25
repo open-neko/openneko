@@ -123,7 +123,7 @@ func optText(s *string) any {
 // buildMetricPrompt gives the prompt of testdata/metricrefresh.json, with the
 // discovery pathways. The job has no files tool, so the memory section
 // leaves out the files text.
-func buildMetricPrompt(c metricCard, k knowledgePack, memoryContext string) string {
+func buildMetricPrompt(c metricCard, k knowledgePack, memoryContext, ontology string) string {
 	input := &jsObj{}
 	if c.Question != "" {
 		input.set("userQuestion", c.Question)
@@ -136,7 +136,7 @@ func buildMetricPrompt(c metricCard, k knowledgePack, memoryContext string) stri
 	prompt := strings.Join([]string{
 		metricSections["metric_role"],
 		readOnlyMemorySection(true, false, memoryContext),
-		dataAccessSectionAs(k, true, false, "service credential"),
+		dataAccessSectionAs(k, true, false, "service credential") + pick(ontology != "", "\n\n", "") + ontologySection(ontology, true),
 		metricSections["metric_time_window"],
 		metricSections["metric_mood_and_chart"],
 		metricSections["metric_hard_constraints"],
@@ -521,8 +521,12 @@ func (a *API) runMetricAgent(ctx context.Context, jobID, orgID string, card metr
 	}
 	started := time.Now()
 	var result *jsObj
-	_, err = a.runAgentJob(ctx, agentJob{OrgID: orgID, RunID: jobID, Label: "metric-agent", GraphjinRead: true, MemorySearch: true,
-		Prompt: buildMetricPrompt(card, readKnowledgePack(roots.Knowledge), memory), MaxAttempts: 3,
+	ontology, err := a.ontologyOverview(ctx, orgID)
+	if err != nil {
+		return nil, err
+	}
+	_, err = a.runAgentJob(ctx, agentJob{OrgID: orgID, RunID: jobID, Label: "metric-agent", GraphjinRead: true, MemorySearch: true, Ontology: ontology != "",
+		Prompt: buildMetricPrompt(card, readKnowledgePack(roots.Knowledge), memory, ontology), MaxAttempts: 3,
 		OnEvent: func(_ int, event any) {
 			if jsGet(event, "type") == "usage" && jsGet(event, "source") == "outer" {
 				usage.add(jsGet(event, "usage"))

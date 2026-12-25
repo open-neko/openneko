@@ -74,6 +74,7 @@ type botPromptInput struct {
 	// Reply is the message that the person's message replies to.
 	Reply     *botReply
 	Reactions []botReaction
+	Ontology  string
 }
 
 func buildBotPrompt(in botPromptInput) string {
@@ -111,6 +112,9 @@ func buildBotPrompt(in botPromptInput) string {
 	}
 	if len(in.Notes) > 0 {
 		job += "\n\n" + section("bot_memory", "person", person, "lines", botNoteLines(in.Notes))
+	}
+	if in.Ontology != "" {
+		job += "\n\n" + section("bot_ontology", "person", person, "overview", in.Ontology)
 	}
 	if in.Computer {
 		job += "\n\n" + section("bot_computer", "person", person)
@@ -157,7 +161,11 @@ func (a *API) botPromptNames(ctx context.Context, orgID, userID string) (person,
 // runBotCore runs the model loop of a bot turn with the door as its only
 // tool server.
 func (a *API) runBotCore(ctx context.Context, in agentCoreInput) (axRunResult, error) {
-	tools := newToolServer(toolGroup{static: slices.Concat(a.botDoorTools(in), a.botOwnTools(in), a.botReactTools(in), a.botMemoryTools(in), a.botRoutineTools(in), a.botGoalTools(in), a.botComputerTools(in))})
+	var ontology []toolDef
+	if in.Ontology {
+		ontology = a.ontologyTools("neko_bot", in.OrgID, false)
+	}
+	tools := newToolServer(toolGroup{static: slices.Concat(a.botDoorTools(in), a.botOwnTools(in), a.botReactTools(in), a.botMemoryTools(in), a.botRoutineTools(in), a.botGoalTools(in), a.botComputerTools(in), ontology)})
 	if in.afterTools != nil {
 		in.afterTools(tools)
 	}

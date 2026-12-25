@@ -23,6 +23,7 @@ type workflowPromptInput struct {
 	Knowledge           knowledgePack  `json:"knowledge"`
 	FilesEnabled        bool           `json:"filesEnabled"`
 	ScriptData          bool           `json:"scriptData"`
+	Ontology            string         `json:"ontology"`
 }
 
 func jsProp(v any, key string) any {
@@ -74,7 +75,7 @@ func buildWorkflowPrompt(in workflowPromptInput) string {
 		"goal", goal,
 		"author", author,
 		"steps", steps,
-		"data_access", dataAccessSection(in.Knowledge, true, in.ScriptData),
+		"data_access", dataAccessSection(in.Knowledge, true, in.ScriptData)+pick(in.Ontology != "", "\n\n", "")+ontologySection(in.Ontology, true),
 		"date_rule", section("date_rule"),
 		"step_failure_rule", section("step_failure_rule"),
 		"outputs", section("workflow_outputs"),

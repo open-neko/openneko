@@ -1,0 +1,651 @@
+package webfront
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+)
+
+const (
+	ontologyOverviewMaxRunes = 3000
+	ontologySearchHits       = 8
+	ontologySaveMax          = 20
+	ontologySample           = 50
+	// A relationship is checked when at least this share of the sampled
+	// values of one side exists on the other side.
+	ontologyMatchShare = 0.9
+)
+
+type ontologyItem struct {
+	Kind    string         `json:"kind"`
+	Name    string         `json:"name"`
+	Aliases []string       `json:"aliases,omitempty"`
+	Meaning string         `json:"meaning"`
+	Detail  map[string]any `json:"detail,omitempty"`
+	Basis   string         `json:"how_we_know"`
+}
+
+var ontologyBasisWords = map[string]string{"checked": "checked on the data", "person": "said by a person", "guess": "a guess"}
+
+// ontologyOn is the switch of the company. A company with no row has the
+// ontology on.
+func (a *API) ontologyOn(ctx context.Context, orgID string) (bool, error) {
+	on := true
+	err := noRows(a.DB.QueryRow(ctx, `select enabled from ontology_settings where org_id = $1`, orgID).Scan(&on))
+	return on, err
+}
+
+func (a *API) setOntology(ctx context.Context, orgID string, on bool) error {
+	_, err := a.DB.Exec(ctx, `insert into ontology_settings (org_id, enabled) values ($1, $2)
+		on conflict (org_id) do update set enabled = excluded.enabled, updated_at = now()`, orgID, on)
+	return err
+}
+
+func firstSentence(text string) string {
+	text = strings.Join(strings.Fields(text), " ")
+	if i := strings.Index(text, ". "); i > 0 {
+		return text[:i+1]
+	}
+	return text
+}
+
+// ontologyOverview is the short text that starts each run: what the company
+// does, then each concept and each metric in one line. It is empty when the
+// ontology is off.
+func (a *API) ontologyOverview(ctx context.Context, orgID string) (string, error) {
+	on, err := a.ontologyOn(ctx, orgID)
+	if err != nil || !on {
+		return "", err
+	}
+	rows, err := a.DB.Query(ctx, `select kind, name, meaning, coalesce(detail->>'table', '') from ontology_item
+		where org_id = $1 and kind <> 'relationship' order by kind, lower(name)`, orgID)
+	if err != nil {
+		return "", err
+	}
+	defer rows.Close()
+	var company string
+	var concepts, metrics []string
+	for rows.Next() {
+		var kind, name, meaning, table string
+		if err := rows.Scan(&kind, &name, &meaning, &table); err != nil {
+			return "", err
+		}
+		switch kind {
+		case "company":
+			company = strings.Join(strings.Fields(meaning), " ")
+		case "concept":
+			line := "- " + name
+			if table != "" {
+				line += " (" + table + ")"
+			}
+			concepts = append(concepts, line+": "+firstSentence(meaning))
+		case "metric":
+			metrics = append(metrics, "- "+name+": "+firstSentence(meaning))
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return "", err
+	}
+	var parts []string
+	if company != "" {
+		parts = append(parts, company)
+	}
+	if len(concepts) > 0 {
+		parts = append(parts, "Concepts:\n"+strings.Join(concepts, "\n"))
+	}
+	if len(metrics) > 0 {
+		parts = append(parts, "Metrics:\n"+strings.Join(metrics, "\n"))
+	}
+	text := strings.Join(parts, "\n\n")
+	if text == "" {
+		return "(The ontology holds no item yet.)", nil
+	}
+	if r := []rune(text); len(r) > ontologyOverviewMaxRunes {
+		cut := string(r[:ontologyOverviewMaxRunes])
+		if i := strings.LastIndex(cut, "\n"); i > 0 {
+			cut = cut[:i]
+		}
+		text = cut + "\n(The search gives the other items.)"
+	}
+	return text, nil
+}
+
+func scanOntologyItems(rows pgx.Rows) ([]ontologyItem, error) {
+	defer rows.Close()
+	items := []ontologyItem{}
+	for rows.Next() {
+		var it ontologyItem
+		var detail []byte
+		if err := rows.Scan(&it.Kind, &it.Name, &it.Aliases, &it.Meaning, &detail, &it.Basis); err != nil {
+			return nil, err
+		}
+		_ = json.Unmarshal(detail, &it.Detail)
+		it.Basis = ontologyBasisWords[it.Basis]
+		items = append(items, it)
+	}
+	return items, rows.Err()
+}
+
+var ontologyWord = regexp.MustCompile(`[\p{L}\p{N}_]+`)
+
+// searchOntology gives the full items that match the words, and the
+// relationships of the tables of the concepts it found.
+func (a *API) searchOntology(ctx context.Context, orgID, query string) ([]ontologyItem, error) {
+	words := ontologyWord.FindAllString(strings.ToLower(query), -1)
+	if len(words) == 0 {
+		return []ontologyItem{}, nil
+	}
+	const text = `name || ' ' || array_to_string(aliases, ' ') || ' ' || meaning || ' ' || detail::text`
+	rows, err := a.DB.Query(ctx, `select kind, name, aliases, meaning, detail, basis from ontology_item
+		where org_id = $1 and kind <> 'company'
+		  and (to_tsvector('english', `+text+`) @@ to_tsquery('english', $2) or lower(name) = any($3) or lower(aliases::text)::text[] && $3)
+		order by (lower(name) = any($3) or lower(aliases::text)::text[] && $3) desc,
+		  ts_rank_cd(to_tsvector('english', `+text+`), to_tsquery('english', $2)) desc, lower(name)
+		limit $4`, orgID, strings.Join(words, " | "), words, ontologySearchHits)
+	if err != nil {
+		return nil, err
+	}
+	items, err := scanOntologyItems(rows)
+	if err != nil {
+		return nil, err
+	}
+	var tables []string
+	seen := map[string]bool{}
+	for _, it := range items {
+		seen[it.Kind+"\x00"+strings.ToLower(it.Name)] = true
+		if t, _ := it.Detail["table"].(string); it.Kind == "concept" && t != "" {
+			tables = append(tables, t)
+		}
+	}
+	if len(tables) == 0 {
+		return items, nil
+	}
+	rows, err = a.DB.Query(ctx, `select kind, name, aliases, meaning, detail, basis from ontology_item
+		where org_id = $1 and kind = 'relationship' and (detail->>'from_table' = any($2) or detail->>'to_table' = any($2))
+		order by lower(name) limit 20`, orgID, tables)
+	if err != nil {
+		return nil, err
+	}
+	links, err := scanOntologyItems(rows)
+	if err != nil {
+		return nil, err
+	}
+	for _, it := range links {
+		if !seen[it.Kind+"\x00"+strings.ToLower(it.Name)] {
+			items = append(items, it)
+		}
+	}
+	return items, nil
+}
+
+// ontologyData reads the data of the company through DeepORG with the
+// service identity.
+type ontologyData struct {
+	endpoint string
+	header   http.Header
+}
+
+func (a *API) ontologyData(ctx context.Context, orgID string) (*ontologyData, error) {
+	var url, auth *string
+	if err := noRows(a.DB.QueryRow(ctx, `select graphql_url, auth_mode from data_source where org_id = $1 and enabled
+		order by is_default desc, created_at limit 1`, orgID).Scan(&url, &auth)); err != nil {
+		return nil, err
+	}
+	endpoint := strings.TrimRight(strings.TrimSpace(deref(url)), "/")
+	if endpoint == "" {
+		return nil, nil
+	}
+	if !strings.HasSuffix(endpoint, "/api/v1/graphql") {
+		endpoint += "/api/v1/graphql"
+	}
+	header := http.Header{"Content-Type": {"application/json"}, "X-Role": {"service"}}
+	if deref(auth) == "jwt" {
+		token, err := a.graphjinToken(orgID, "service", 300*time.Second)
+		if err != nil {
+			return nil, err
+		}
+		header.Set("Authorization", "Bearer "+token)
+	}
+	return &ontologyData{endpoint: endpoint, header: header}, nil
+}
+
+// ontologyQueryError is an answer of DeepORG that refuses the query. Other
+// errors mean that DeepORG did not answer.
+type ontologyQueryError struct{ message string }
+
+func (e *ontologyQueryError) Error() string { return e.message }
+
+func (d *ontologyData) query(ctx context.Context, query string) (map[string]any, error) {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	payload, _ := json.Marshal(map[string]string{"query": query})
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, d.endpoint, bytes.NewReader(payload))
+	if err != nil {
+		return nil, err
+	}
+	req.Header = d.header.Clone()
+	res, err := graphjinClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer res.Body.Close()
+	raw, err := io.ReadAll(io.LimitReader(res.Body, 4<<20))
+	if err != nil {
+		return nil, err
+	}
+	var body struct {
+		Data   map[string]any `json:"data"`
+		Errors []struct {
+			Message string `json:"message"`
+		} `json:"errors"`
+	}
+	if err := json.Unmarshal(raw, &body); err != nil {
+		return nil, fmt.Errorf("DeepORG HTTP %d", res.StatusCode)
+	}
+	if len(body.Errors) > 0 {
+		return nil, &ontologyQueryError{body.Errors[0].Message}
+	}
+	if res.StatusCode < 200 || res.StatusCode > 299 {
+		return nil, fmt.Errorf("DeepORG HTTP %d", res.StatusCode)
+	}
+	return body.Data, nil
+}
+
+func splitTable(table string) (schema, name string) {
+	if i := strings.LastIndex(table, "."); i >= 0 {
+		return table[:i], table[i+1:]
+	}
+	return "", table
+}
+
+func catalogList(data map[string]any, field string) []string {
+	rows, _ := data["gj_catalog"].([]any)
+	var out []string
+	for _, r := range rows {
+		row, _ := r.(map[string]any)
+		if s, _ := row[field].(string); s != "" && !slices.Contains(out, s) {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// columns gives the columns of a table. The table name may hold its schema.
+func (d *ontologyData) columns(ctx context.Context, table string) ([]string, error) {
+	schema, name := splitTable(table)
+	where := `{ kind: { eq: "column" } }, { table_name: { eq: ` + jsStringify(name, false) + ` } }`
+	if schema != "" {
+		where += `, { schema_name: { eq: ` + jsStringify(schema, false) + ` } }`
+	}
+	data, err := d.query(ctx, `query { gj_catalog(where: { and: [`+where+`] }, limit: 500) { column_name } }`)
+	if err != nil {
+		return nil, err
+	}
+	return catalogList(data, "column_name"), nil
+}
+
+// tablesLike gives the names of the tables that hold a word of the name.
+func (d *ontologyData) tablesLike(ctx context.Context, table string) []string {
+	_, name := splitTable(table)
+	data, err := d.query(ctx, `query { gj_catalog(where: { kind: { eq: "table" } }, search: `+jsStringify(name, false)+`, limit: 12) { table_name } }`)
+	if err != nil {
+		return nil
+	}
+	return catalogList(data, "table_name")
+}
+
+type ontologyRefusal struct{ message string }
+
+func (e *ontologyRefusal) Error() string { return e.message }
+
+func refuseOntology(format string, args ...any) error {
+	return &ontologyRefusal{fmt.Sprintf(format, args...)}
+}
+
+// checkColumns refuses a table or a column that the data does not hold, and
+// says what the data holds.
+func (d *ontologyData) checkColumns(ctx context.Context, table string, columns ...string) error {
+	have, err := d.columns(ctx, table)
+	if err != nil {
+		return err
+	}
+	if len(have) == 0 {
+		if like := d.tablesLike(ctx, table); len(like) > 0 {
+			return refuseOntology("the data has no table %q. Tables with a similar name: %s", table, strings.Join(like, ", "))
+		}
+		return refuseOntology("the data has no table %q. Find the table in the data catalog", table)
+	}
+	for _, c := range columns {
+		if !slices.Contains(have, c) {
+			return refuseOntology("table %q has no column %q. Its columns: %s", table, c, strings.Join(have, ", "))
+		}
+	}
+	return nil
+}
+
+func rowValues(data map[string]any, table, column string) []string {
+	rows, _ := data[table].([]any)
+	var out []string
+	for _, r := range rows {
+		row, _ := r.(map[string]any)
+		if v := row[column]; v != nil {
+			raw, _ := json.Marshal(v)
+			if s := string(raw); !slices.Contains(out, s) {
+				out = append(out, s)
+			}
+		}
+	}
+	return out
+}
+
+// checkRelationship reads a sample of the values of the first side and
+// counts how many of them the second side holds. It answers "checked" when
+// enough values match, and "guess" when the data cannot say.
+func (d *ontologyData) checkRelationship(ctx context.Context, fromTable, fromColumn, toTable, toColumn string) (string, error) {
+	_, from := splitTable(fromTable)
+	_, to := splitTable(toTable)
+	for _, n := range []string{from, fromColumn, to, toColumn} {
+		if !graphqlName.MatchString(n) {
+			return "guess", nil
+		}
+	}
+	data, err := d.query(ctx, fmt.Sprintf(`query { %s(limit: %d, distinct: [%s], where: { %s: { is_null: false } }) { %s } }`,
+		from, ontologySample, fromColumn, fromColumn, fromColumn))
+	var refused *ontologyQueryError
+	if errors.As(err, &refused) {
+		return "guess", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	values := rowValues(data, from, fromColumn)
+	if len(values) == 0 {
+		return "guess", nil
+	}
+	data, err = d.query(ctx, fmt.Sprintf(`query { %s(limit: %d, distinct: [%s], where: { %s: { in: [%s] } }) { %s } }`,
+		to, ontologySample, toColumn, toColumn, strings.Join(values, ", "), toColumn))
+	if errors.As(err, &refused) {
+		return "guess", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	found := 0
+	held := rowValues(data, to, toColumn)
+	for _, v := range values {
+		if slices.Contains(held, v) {
+			found++
+		}
+	}
+	if float64(found) < ontologyMatchShare*float64(len(values)) {
+		return "", refuseOntology("%s.%s does not connect to %s.%s: of %d sampled values, %d exist on the other side",
+			fromTable, fromColumn, toTable, toColumn, len(values), found)
+	}
+	return "checked", nil
+}
+
+var mutationQuery = regexp.MustCompile(`(?i)^\s*(mutation|subscription)\b`)
+
+type ontologySave struct {
+	Kind, Name, Meaning, Table, Calculation, Query string
+	FromTable, FromColumn, ToTable, ToColumn       string
+	Aliases                                        []string
+	Columns                                        map[string]string
+	HasAliases, FromPerson                         bool
+}
+
+func textArg(o *jsObj, name string) string { return strings.TrimSpace(stringArg(o, name)) }
+
+func parseOntologySave(o *jsObj) ontologySave {
+	s := ontologySave{Kind: textArg(o, "kind"), Name: textArg(o, "name"), Meaning: textArg(o, "meaning"),
+		Table: textArg(o, "table"), Calculation: textArg(o, "calculation"), Query: textArg(o, "query"),
+		FromTable: textArg(o, "from_table"), FromColumn: textArg(o, "from_column"),
+		ToTable: textArg(o, "to_table"), ToColumn: textArg(o, "to_column"), FromPerson: stringArg(o, "source") == "person"}
+	if list, ok := o.vals["aliases"].([]any); ok {
+		s.HasAliases = true
+		for _, v := range list {
+			if t, _ := v.(string); strings.TrimSpace(t) != "" {
+				s.Aliases = append(s.Aliases, strings.TrimSpace(t))
+			}
+		}
+	}
+	if list, ok := o.vals["columns"].([]any); ok {
+		s.Columns = map[string]string{}
+		for _, v := range list {
+			if c, ok := v.(*jsObj); ok && textArg(c, "name") != "" {
+				s.Columns[textArg(c, "name")] = textArg(c, "meaning")
+			}
+		}
+	}
+	return s
+}
+
+// saveOntologyItem adds an item or corrects the item with the same kind and
+// name. A field that the save leaves out keeps its value. Code sets how we
+// know the item: only a check on the data gives "checked".
+func (a *API) saveOntologyItem(ctx context.Context, orgID string, data *ontologyData, s ontologySave) (ontologyItem, error) {
+	if s.Kind == "company" {
+		s.Name = "company"
+	}
+	var old ontologyItem
+	var oldDetail []byte
+	err := a.DB.QueryRow(ctx, `select meaning, aliases, detail from ontology_item where org_id = $1 and kind = $2 and lower(name) = lower($3)`,
+		orgID, s.Kind, s.Name).Scan(&old.Meaning, &old.Aliases, &oldDetail)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return ontologyItem{}, err
+	}
+	detail := map[string]any{}
+	_ = json.Unmarshal(oldDetail, &detail)
+	str := func(key string) string { v, _ := detail[key].(string); return v }
+	put := func(key, value string) {
+		if value != "" {
+			detail[key] = value
+		}
+	}
+	put("table", s.Table)
+	put("calculation", s.Calculation)
+	put("query", s.Query)
+	put("from_table", s.FromTable)
+	put("from_column", s.FromColumn)
+	put("to_table", s.ToTable)
+	put("to_column", s.ToColumn)
+	if s.Columns != nil {
+		columns, _ := detail["columns"].(map[string]any)
+		if columns == nil {
+			columns = map[string]any{}
+		}
+		for name, meaning := range s.Columns {
+			columns[name] = meaning
+		}
+		detail["columns"] = columns
+	}
+	meaning := orDefault(s.Meaning, old.Meaning)
+	if meaning == "" {
+		return ontologyItem{}, refuseOntology("give the meaning of %q", s.Name)
+	}
+	aliases := old.Aliases
+	if s.HasAliases {
+		aliases = s.Aliases
+	}
+	if aliases == nil {
+		aliases = []string{}
+	}
+	basis := "guess"
+	needData := func() error {
+		if data == nil {
+			return refuseOntology("no data source is connected, so the item cannot be checked")
+		}
+		return nil
+	}
+	switch s.Kind {
+	case "company":
+	case "concept":
+		if table := str("table"); table != "" {
+			if err := needData(); err != nil {
+				return ontologyItem{}, err
+			}
+			var names []string
+			if columns, _ := detail["columns"].(map[string]any); columns != nil {
+				for name := range columns {
+					names = append(names, name)
+				}
+				slices.Sort(names)
+			}
+			if err := data.checkColumns(ctx, table, names...); err != nil {
+				return ontologyItem{}, err
+			}
+			basis = "checked"
+		}
+	case "relationship":
+		for _, key := range []string{"from_table", "from_column", "to_table", "to_column"} {
+			if str(key) == "" {
+				return ontologyItem{}, refuseOntology("a relationship needs from_table, from_column, to_table and to_column")
+			}
+		}
+		if err := needData(); err != nil {
+			return ontologyItem{}, err
+		}
+		if err := data.checkColumns(ctx, str("from_table"), str("from_column")); err != nil {
+			return ontologyItem{}, err
+		}
+		if err := data.checkColumns(ctx, str("to_table"), str("to_column")); err != nil {
+			return ontologyItem{}, err
+		}
+		if basis, err = data.checkRelationship(ctx, str("from_table"), str("from_column"), str("to_table"), str("to_column")); err != nil {
+			return ontologyItem{}, err
+		}
+	case "metric":
+		if str("calculation") == "" {
+			return ontologyItem{}, refuseOntology("a metric needs its calculation")
+		}
+		if table := str("table"); table != "" {
+			if err := needData(); err != nil {
+				return ontologyItem{}, err
+			}
+			if err := data.checkColumns(ctx, table); err != nil {
+				return ontologyItem{}, err
+			}
+		}
+		if query := str("query"); query != "" {
+			if mutationQuery.MatchString(query) {
+				return ontologyItem{}, refuseOntology("the query of a metric only reads data")
+			}
+			if err := needData(); err != nil {
+				return ontologyItem{}, err
+			}
+			if _, err := data.query(ctx, query); err != nil {
+				var refused *ontologyQueryError
+				if errors.As(err, &refused) {
+					return ontologyItem{}, refuseOntology("the query of the metric fails: %s", refused.message)
+				}
+				return ontologyItem{}, err
+			}
+			basis = "checked"
+		}
+	default:
+		return ontologyItem{}, refuseOntology("kind is company, concept, relationship or metric")
+	}
+	if s.FromPerson {
+		basis = "person"
+	}
+	raw, _ := json.Marshal(detail)
+	if _, err := a.DB.Exec(ctx, `insert into ontology_item (org_id, kind, name, aliases, meaning, detail, basis)
+		values ($1, $2, $3, $4, $5, $6, $7)
+		on conflict (org_id, kind, lower(name)) do update set aliases = excluded.aliases, meaning = excluded.meaning,
+		  detail = excluded.detail, basis = excluded.basis, updated_at = now()`,
+		orgID, s.Kind, s.Name, aliases, meaning, raw, basis); err != nil {
+		return ontologyItem{}, err
+	}
+	return ontologyItem{Kind: s.Kind, Name: s.Name, Aliases: aliases, Meaning: meaning, Detail: detail, Basis: ontologyBasisWords[basis]}, nil
+}
+
+var ontologySaveShape = &zObj{fields: []zField{
+	zRequired("items", &zArr{min: num(1), max: num(ontologySaveMax), elem: &zObj{fields: []zField{
+		zRequired("kind", zEnum("", "company", "concept", "relationship", "metric")),
+		zRequired("name", zText(1, 120)),
+		zOptional("meaning", zText(1, 1200)),
+		zOptional("aliases", &zArr{elem: zText(1, 120), max: num(12)}),
+		zOptional("table", zText(1, 200)),
+		zOptional("columns", &zArr{max: num(40), elem: &zObj{fields: []zField{
+			zRequired("name", zText(1, 120)), zRequired("meaning", zText(1, 400))}}}),
+		zOptional("from_table", zText(1, 200)),
+		zOptional("from_column", zText(1, 120)),
+		zOptional("to_table", zText(1, 200)),
+		zOptional("to_column", zText(1, 120)),
+		zOptional("calculation", zText(1, 1200)),
+		zOptional("query", zText(1, 4000)),
+		zOptional("source", zEnum("", "data", "person")),
+	}}}),
+}}
+
+// ontologyTools are the tools of the ontology under one server name. A run
+// that only reads gets the search alone.
+func (a *API) ontologyTools(server, orgID string, readOnly bool) []toolDef {
+	searchName, saveName := "search", "save_items"
+	if server == "neko_bot" {
+		searchName, saveName = "search_ontology", "save_ontology_items"
+	}
+	search := toolDef{server: server, name: searchName,
+		description: "Find the concepts, relationships and metrics of the company by a word or a question.",
+		props:       []toolProp{strProp("query", 2, 400, true)},
+		call: func(ctx context.Context, args *jsObj) (toolResult, error) {
+			items, err := a.searchOntology(ctx, orgID, stringArg(args, "query"))
+			if err != nil {
+				return toolResult{}, err
+			}
+			raw, _ := json.Marshal(map[string]any{"items": items})
+			return toolResult{text: string(raw)}, nil
+		}}
+	if readOnly {
+		return []toolDef{search}
+	}
+	save := toolDef{server: server, name: saveName, shape: ontologySaveShape,
+		description: "Add or correct concepts, relationships and metrics of the company. An item with the same kind and name is corrected.",
+		call: func(ctx context.Context, args *jsObj) (toolResult, error) {
+			data, err := a.ontologyData(ctx, orgID)
+			if err != nil {
+				return toolResult{}, err
+			}
+			list, _ := args.vals["items"].([]any)
+			results := make([]map[string]any, 0, len(list))
+			for _, v := range list {
+				o, _ := v.(*jsObj)
+				if o == nil {
+					continue
+				}
+				in := parseOntologySave(o)
+				item, err := a.saveOntologyItem(ctx, orgID, data, in)
+				var refused *ontologyRefusal
+				switch {
+				case errors.As(err, &refused):
+					results = append(results, map[string]any{"kind": in.Kind, "name": in.Name, "saved": false, "reason": refused.message})
+				case err != nil:
+					return toolResult{}, err
+				default:
+					results = append(results, map[string]any{"kind": item.Kind, "name": item.Name, "saved": true, "how_we_know": item.Basis})
+				}
+			}
+			raw, _ := json.Marshal(map[string]any{"items": results})
+			return toolResult{text: string(raw)}, nil
+		}}
+	return []toolDef{search, save}
+}
+
+// ontologySection is the part of a prompt that holds the overview. A run
+// that only reads gets no rule about saves.
+func ontologySection(overview string, readOnly bool) string {
+	if overview == "" {
+		return ""
+	}
+	return section("ontology", "overview", overview, "save", pick(readOnly, "", "\n"+section("ontology_save")))
+}
