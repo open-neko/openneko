@@ -8,6 +8,7 @@ void runEvalCli(process.argv.slice(2), {
   cwd: process.env.OPENNEKO_WORKSPACE_ROOT || process.cwd(),
   adapters: {
     "adventureworks.metric": createAdventureWorksMetricDriver,
+    "adventureworks.chat": (context) => createAdventureWorksMetricDriver(context, { surface: "chat" }),
     "openneko.lifecycle": createOpenNekoLifecycleDriver,
     "openneko.work-backend": createOpenNekoBackendDriver,
     "openneko.work-memory": createOpenNekoWorkDriver,

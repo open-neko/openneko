@@ -22,6 +22,7 @@ import { enqueueMetricRefresh } from "@neko/db/jobs";
 import type { AgentTokenUsage } from "@neko/llm";
 import { maybeEncryptSecret } from "@neko/llm/secrets";
 import pg from "pg";
+import { askChat, statesNumber } from "./eval-adventureworks-chat";
 import { EvalInstallHost, type EvalEpisode, type EvalInstallHostOptions } from "./eval-install";
 import { RunEventFeed, type ScriptedModelProgram, type ScriptedModelServer } from "./eval-scripted-model";
 
@@ -74,7 +75,19 @@ export type MetricClassifier = (
   options: { onDiagnostics?: (diagnostics: MetricClassification) => void },
 ) => Promise<{ slug: string; title: string; why: string; chartHint: string }>;
 
+const CHAT_SCORER = {
+  id: "adventureworks.chat",
+  version: "1.0.0",
+  definition: {
+    numeric: "the answer states the number of the host SQL, within the tolerance or as a correct rounding",
+    baseline: "the answer states the baseline number of the host SQL",
+    dimension: "the answer names the expected item",
+  },
+} as const;
+
 export type AdventureWorksMetricDriverOptions = {
+  // "chat" asks the question in a chat. The default runs the metric job.
+  surface?: "metric" | "chat";
   host?: EvalInstallHostOptions;
   model?: ScriptedModelServer;
   program?: (input: MetricCardInput) => ScriptedModelProgram;
@@ -338,6 +351,7 @@ export function createAdventureWorksMetricDriver(
   options: AdventureWorksMetricDriverOptions = {},
 ): EvalDriver {
   const classify = options.classify;
+  const chat = options.surface === "chat";
   let host: EvalInstallHost | undefined;
   let pool: pg.Pool | undefined;
   const datasetId = context.loaded.cases[0]?.dataset ?? "adventureworks";
@@ -386,19 +400,20 @@ export function createAdventureWorksMetricDriver(
     return orgId;
   }
 
-  return {
+  const metricScorer = {
     id: "adventureworks.metric",
-    scorer: {
-      id: "adventureworks.metric",
-      version: "2.0.0",
-      definition: {
-        classification: "card metadata from the question text",
-        numeric: "relative error against host SQL",
-        baseline: "baselineValue (else the first chart target) relative error against host SQL",
-        timeWindow: "exact grain/start/end",
-        contract: "OpenNeko metric result contract",
-      },
+    version: "2.0.0",
+    definition: {
+      classification: "card metadata from the question text",
+      numeric: "relative error against host SQL",
+      baseline: "baselineValue (else the first chart target) relative error against host SQL",
+      timeWindow: "exact grain/start/end",
+      contract: "OpenNeko metric result contract",
     },
+  };
+  return {
+    id: chat ? CHAT_SCORER.id : metricScorer.id,
+    scorer: chat ? CHAT_SCORER : metricScorer,
     async preflight({ loaded, plan }) {
       if (plan.slots.some((slot) => slot.case.product_path !== "metric")) {
         throw new EvalEnvironmentError(
@@ -409,14 +424,14 @@ export function createAdventureWorksMetricDriver(
       for (const variant of loaded.config.variants) {
         if (variant.data_path !== "graphjin-direct") {
           throw new EvalEnvironmentError(
-            `adventureworks.metric does not support ${variant.data_path}`,
+            `the AdventureWorks questions do not support ${variant.data_path}`,
             "data_path_unsupported",
           );
         }
         if (variant.backend.startsWith("scripted-")) continue;
         if (variant.backend !== "ax") {
           throw new EvalEnvironmentError(
-            `the metric_refresh job runs on Ax; variant ${variant.id} asks for ${variant.backend}`,
+            `the AdventureWorks questions run on Ax; variant ${variant.id} asks for ${variant.backend}`,
             "backend_adapter_missing",
           );
         }
@@ -538,6 +553,36 @@ export function createAdventureWorksMetricDriver(
       const started = Date.now();
       const operationId = `metric:${runId}-${slot.caseId}-${slot.repetition}`;
       const metricOrgId = uniqueOrgId(`eval-${slot.variant.id}`);
+      if (chat) {
+        const episode = await host.startEpisode({
+          label: slot.caseId,
+          org: { id: metricOrgId, name: `Eval ${slot.variant.id}` },
+        });
+        try {
+          episode.activate();
+          const orgId = await seedOrg(slot.variant, episode, metricOrgId);
+          const timeoutMs = durationMs(slot.case.timeout ?? context.loaded.config.defaults.timeout);
+          const surface = String(slot.variant.settings?.surface ?? "chat");
+          const answer = await askChat(episode, orgId, question, surface, timeoutMs, signal);
+          const measurements = {
+            wallDurationMs: Date.now() - started,
+            toolCalls: Object.values(answer.tools).reduce((sum, n) => sum + n, 0),
+            ...metricUsageMeasurements({
+              variant: slot.variant,
+              catalog: context.loaded.pricing,
+              ledger: answer.ledger,
+            }),
+          };
+          if (answer.status !== "completed" || !answer.text) {
+            const message = answer.error || `the chat run ended ${answer.status} with no answer`;
+            if (INFRASTRUCTURE_ERROR.test(message)) throw new Error(message);
+            throw new EvalTaskError(message, "agent_failure", { measurements });
+          }
+          return { output: { answer: answer.text, tools: answer.tools }, measurements };
+        } finally {
+          await episode.stop();
+        }
+      }
       const episode = await host.startEpisode({
         label: slot.caseId,
         org: { id: metricOrgId, name: `Eval ${slot.variant.id}` },
@@ -602,6 +647,39 @@ export function createAdventureWorksMetricDriver(
     },
     score({ case: evalCase, oracle: rawOracle, execution }) {
       const oracle = rawOracle as AdventureWorksOracle;
+      if (chat) {
+        const answer = String((execution.output as { answer?: unknown } | undefined)?.answer ?? "");
+        const checks = evalCase.assertions.flatMap((assertion) => {
+          const tolerance = Number(assertion.params?.max_relative_error ?? 0.01);
+          const check = (passed: boolean, diagnostic: string) => [
+            { assertionId: assertion.id, dimension: assertion.dimension, passed, gate: assertion.gate, diagnostic },
+          ];
+          if (assertion.kind === "numeric.relative-error") {
+            return check(statesNumber(answer, oracle.expectedValue, tolerance), `expected=${oracle.expectedValue}`);
+          }
+          if (assertion.kind === "numeric.baseline-relative-error") {
+            return check(statesNumber(answer, oracle.baselineValue, tolerance), `expected=${oracle.baselineValue}`);
+          }
+          if (assertion.kind === "dimension.contains") {
+            const expected = oracle.expectedDimension?.toLocaleLowerCase();
+            return check(
+              Boolean(expected && answer.toLocaleLowerCase().includes(expected)),
+              `expected_dimension=${oracle.expectedDimension ?? "missing"}`,
+            );
+          }
+          if (assertion.kind === "duration.under") {
+            const actual = Number(execution.measurements?.wallDurationMs);
+            return check(actual <= Number(assertion.params?.max_ms ?? 600_000), `duration_ms=${actual}`);
+          }
+          return [];
+        });
+        return createScore({
+          scorerId: CHAT_SCORER.id,
+          scorerVersion: CHAT_SCORER.version,
+          scorerDefinition: CHAT_SCORER.definition,
+          checks,
+        });
+      }
       const output = outputOf(execution);
       const parsed =
         parseHeadline(output.headlineMetric) ?? output.chartData[0]?.v ?? null;
