@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log"
 	"maps"
 	"net/http"
 	"regexp"
@@ -143,16 +142,15 @@ var ontologyWord = regexp.MustCompile(`[\p{L}\p{N}_]+`)
 
 const ontologyItemColumns = `kind, name, aliases, meaning, detail, basis`
 
-// ontologyItemText is the text of an item that the search matches and the
-// embedding holds.
+// ontologyItemText is the text of an item that the search matches.
 const ontologyItemText = `name || ' ' || array_to_string(aliases, ' ') || ' ' || meaning || ' ' || detail::text`
 
 func itemKey(it ontologyItem) string { return it.Kind + "\x00" + strings.ToLower(it.Name) }
 
-// searchOntology gives the full items that fit the words: first by meaning,
-// when an embedding service is set, then by keyword. An item with one of
-// the words as its name or other name comes first. The relationships of the
-// tables of the concepts it found follow.
+// searchOntology gives the full items that hold the words, by keyword rank.
+// An item with one of the words as its name or other name comes first. The
+// relationships of the tables of the concepts it found follow. It needs no
+// embedding service.
 func (a *API) searchOntology(ctx context.Context, orgID, query string) ([]ontologyItem, error) {
 	words := ontologyWord.FindAllString(strings.ToLower(query), -1)
 	if len(words) == 0 {
@@ -171,33 +169,11 @@ func (a *API) searchOntology(ctx context.Context, orgID, query string) ([]ontolo
 	if err != nil {
 		return nil, err
 	}
-	var semantic []ontologyItem
-	if model := a.EmbeddingModel(); model != "" {
-		if v, err := a.EmbedText(ctx, query); err != nil {
-			log.Printf("[ontology] embedding unavailable; searching by keyword: %v", err)
-		} else {
-			rows, err := a.DB.Query(ctx, `select `+ontologyItemColumns+` from ontology_item
-				where org_id = $1 and kind <> 'company' and embedding is not null and embedding_model = $2
-				order by embedding <=> $3::vector limit $4`, orgID, model, vectorText(v), ontologySearchHits)
-			if err != nil {
-				return nil, err
-			}
-			if semantic, err = scanOntologyItems(rows); err != nil {
-				return nil, err
-			}
-		}
-	}
 	items := []ontologyItem{}
 	seen := map[string]bool{}
-	push := func(list []ontologyItem, i int) {
-		if i < len(list) && len(items) < ontologySearchHits && !seen[itemKey(list[i])] {
-			seen[itemKey(list[i])] = true
-			items = append(items, list[i])
-		}
-	}
-	for i := 0; i < max(len(keyword), len(semantic)); i++ {
-		push(semantic, i)
-		push(keyword, i)
+	for _, it := range keyword {
+		seen[itemKey(it)] = true
+		items = append(items, it)
 	}
 	var tables []string
 	for _, it := range items {
@@ -282,28 +258,6 @@ func (a *API) ontologyForRequest(ctx context.Context, orgID, request string) (st
 		lines = append(lines, line)
 	}
 	return overview + "\n\nThe items that fit this request, in full:\n" + strings.Join(lines, "\n"), nil
-}
-
-// embedOntologyItem stores the embedding of an item when an embedding
-// service is set. The keyword search finds an item that has none.
-func (a *API) embedOntologyItem(ctx context.Context, orgID, kind, name string) {
-	model := a.EmbeddingModel()
-	if model == "" || kind == "company" {
-		return
-	}
-	var text string
-	if err := a.DB.QueryRow(ctx, `select `+ontologyItemText+` from ontology_item where org_id = $1 and kind = $2 and lower(name) = lower($3)`,
-		orgID, kind, name).Scan(&text); err != nil {
-		return
-	}
-	v, err := a.EmbedText(ctx, text)
-	if err == nil {
-		_, err = a.DB.Exec(ctx, `update ontology_item set embedding = $4::vector, embedding_model = $5
-			where org_id = $1 and kind = $2 and lower(name) = lower($3)`, orgID, kind, name, vectorText(v), model)
-	}
-	if err != nil {
-		log.Printf("[ontology] item %q has no embedding: %v", name, err)
-	}
 }
 
 // ontologyData reads the data of the company through DeepORG with the
@@ -680,11 +634,10 @@ func (a *API) saveOntologyItem(ctx context.Context, orgID string, data *ontology
 	if _, err := a.DB.Exec(ctx, `insert into ontology_item (org_id, kind, name, aliases, meaning, detail, basis)
 		values ($1, $2, $3, $4, $5, $6, $7)
 		on conflict (org_id, kind, lower(name)) do update set aliases = excluded.aliases, meaning = excluded.meaning,
-		  detail = excluded.detail, basis = excluded.basis, embedding = null, embedding_model = null, updated_at = now()`,
+		  detail = excluded.detail, basis = excluded.basis, updated_at = now()`,
 		orgID, s.Kind, s.Name, aliases, meaning, raw, basis); err != nil {
 		return ontologyItem{}, err
 	}
-	a.embedOntologyItem(ctx, orgID, s.Kind, s.Name)
 	return ontologyItem{Kind: s.Kind, Name: s.Name, Aliases: aliases, Meaning: meaning, Detail: detail, Basis: ontologyBasisWords[basis]}, nil
 }
 
