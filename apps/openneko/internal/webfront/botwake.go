@@ -12,18 +12,21 @@ import (
 	"github.com/open-neko/neko/apps/openneko/internal/jobs"
 )
 
-const botEventBodyChars = 4000
+const (
+	botEventBodyChars = 4000
+	botEventOutputs   = 5
+	// botInboxTurnItems is the most results that one turn of a bot takes.
+	botInboxTurnItems = 10
+)
 
-func botWakeMessage(event, routine, goal string, named bool) string {
+func botWakeMessage(event, goal string, named bool) string {
 	switch {
 	case goal != "":
 		return "It is time to check one of your goals. Read it in <goal>."
 	case named:
 		return "The latest message of this group chat names you. Answer it."
-	case routine != "":
-		return "It is time for one of your routines. Read it in <routine>."
 	case event != "":
-		return "A workflow that you watch has news. Read it in <event>."
+		return "Your inbox has news. Read it in <inbox>."
 	}
 	return ""
 }
@@ -64,20 +67,40 @@ func (a *API) botEvent(ctx context.Context, orgID, observationID string) (string
 	return jsTrim(b.String()), nil
 }
 
-// botRunEvent is the text of a workflow run that ended with no output, as
-// the bot reads it.
+// botRunEvent is the text of a workflow run that ended, as the bot reads it:
+// its state, its outputs and its summary.
 func (a *API) botRunEvent(ctx context.Context, orgID, workflowRunID string) (string, error) {
 	var workflow, status string
 	var summary, runErr *string
-	err := a.DB.QueryRow(ctx, `select d.name, r.status, r.summary, r.error from workflow_run r
-		join workflow_definition d on d.id = r.workflow_id where r.org_id = $1 and r.id = $2::uuid`,
-		orgID, workflowRunID).Scan(&workflow, &status, &summary, &runErr)
+	var waiting int
+	err := a.DB.QueryRow(ctx, `select d.name, r.status, r.summary, r.error,
+			(select count(*) from action_request q where q.org_id = r.org_id and q.workflow_run_id = r.id and q.status = 'pending_approval')
+		from workflow_run r join workflow_definition d on d.id = r.workflow_id where r.org_id = $1 and r.id = $2::uuid`,
+		orgID, workflowRunID).Scan(&workflow, &status, &summary, &runErr, &waiting)
 	if err != nil {
 		return "", err
 	}
 	state := map[string]string{"completed": "finished", "failed": "failed", "cancelled": "stopped", "needs_input": "waits for input"}[status]
 	var b strings.Builder
 	fmt.Fprintf(&b, "Workflow: %s\nRun state: %s\n", workflow, orDefault(state, status))
+	if waiting > 0 {
+		fmt.Fprintf(&b, "Actions of this run that wait for approval: %d\n", waiting)
+	}
+	rows, err := a.DB.Query(ctx, `select kind, coalesce(mood, ''), title, body from workflow_output
+		where org_id = $1 and workflow_run_id = $2::uuid order by created_at, id limit $3`, orgID, workflowRunID, botEventOutputs)
+	if err != nil {
+		return "", err
+	}
+	var kind, mood, title, body string
+	if _, err := pgx.ForEachRow(rows, []any{&kind, &mood, &title, &body}, func() error {
+		fmt.Fprintf(&b, "\nOutput (%s%s): %s\n", kind, pick(mood != "", ", mood "+mood, ""), jsTrim(title))
+		if body = jsTrim(body); body != "" {
+			b.WriteString(truncateUTF16Units(body, botEventBodyChars) + "\n")
+		}
+		return nil
+	}); err != nil {
+		return "", err
+	}
 	for _, text := range []string{deref(summary), deref(runErr)} {
 		if text = jsTrim(text); text != "" {
 			b.WriteString("\n" + truncateUTF16Units(text, botEventBodyChars) + "\n")
@@ -86,8 +109,136 @@ func (a *API) botRunEvent(ctx context.Context, orgID, workflowRunID string) (str
 	return jsTrim(b.String()), nil
 }
 
-// BotWake is the bot_wake job: one turn of a bot that an observation, a
-// routine or the end of a workflow run started. The bot writes to its chat.
+// inboxItem is one result that waits for a bot.
+type inboxItem struct {
+	ID, WorkflowRunID, ObservationID string
+}
+
+// putInbox adds a result to the inbox of the bot. It adds nothing unless
+// the result belongs there: a run of a workflow that the bot holds or
+// follows, with the owner of the bot as the owner of a held workflow, or an
+// observation that a watch of the bot made. A result that is in the inbox
+// stays there once.
+func putInbox(ctx context.Context, db querier, orgID, botID, workflowRunID, observationID string) error {
+	if workflowRunID != "" {
+		_, err := db.Exec(ctx, `insert into bot_inbox (org_id, bot_id, workflow_run_id)
+			select r.org_id, b.id, r.id from workflow_run r
+			join workflow_definition d on d.id = r.workflow_id and d.org_id = r.org_id
+			join bot b on b.org_id = r.org_id and b.id = $2::uuid
+			where r.org_id = $1 and r.id = $3::uuid and (
+				(d.bot_id = b.id and d.owner_user_id = b.owner_user_id)
+				or exists (select 1 from subscription s where s.org_id = r.org_id and s.bot_id = b.id and s.enabled
+					and s.filter->>'workflow_id' = d.id::text))
+			on conflict do nothing`, orgID, botID, workflowRunID)
+		return err
+	}
+	_, err := db.Exec(ctx, `insert into bot_inbox (org_id, bot_id, observation_id)
+		select o.org_id, s.bot_id, o.id from observation o
+		join subscription s on s.id = o.subscription_id and s.org_id = o.org_id and s.bot_id = $2::uuid
+		where o.org_id = $1 and o.id = $3::uuid and o.consumer_kind = 'bot'
+		on conflict do nothing`, orgID, botID, observationID)
+	return err
+}
+
+const inboxItemColumns = `id::text, coalesce(workflow_run_id::text, ''), coalesce(observation_id::text, '')`
+
+// waitingInbox gives the oldest items that no turn of the bot took.
+func (a *API) waitingInbox(ctx context.Context, db querier, botID string) ([]inboxItem, error) {
+	rows, err := db.Query(ctx, `select `+inboxItemColumns+` from bot_inbox where bot_id = $1::uuid and taken_at is null and message_id is null
+		order by created_at, id limit $2`, botID, botInboxTurnItems)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[inboxItem])
+}
+
+// inboxText is the items as the bot reads them. Each item says where it
+// comes from: a routine that the bot holds, or a workflow that it follows.
+// An item whose run or output is gone has no text.
+func (a *API) inboxText(ctx context.Context, orgID, botID string, items []inboxItem) (string, error) {
+	var parts []string
+	for _, it := range items {
+		var text string
+		var held bool
+		var err error
+		if it.WorkflowRunID != "" {
+			err = a.DB.QueryRow(ctx, `select d.bot_id is not distinct from $2::uuid from workflow_run r
+				join workflow_definition d on d.id = r.workflow_id where r.id = $1::uuid`, it.WorkflowRunID, botID).Scan(&held)
+			if err == nil {
+				text, err = a.botRunEvent(ctx, orgID, it.WorkflowRunID)
+			}
+		} else {
+			text, err = a.botEvent(ctx, orgID, it.ObservationID)
+		}
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return "", err
+		}
+		if text != "" {
+			parts = append(parts, "From: "+pick(held, "a routine of yours", "a workflow that you follow")+"\n"+text)
+		}
+	}
+	if len(parts) < 2 {
+		return strings.Join(parts, ""), nil
+	}
+	for i := range parts {
+		parts[i] = fmt.Sprintf("[%d of %d]\n%s", i+1, len(parts), parts[i])
+	}
+	return strings.Join(parts, "\n\n"), nil
+}
+
+// takeWaitingInbox gives a turn that a message of the person started the
+// results that wait, as text, and marks them as taken by that turn.
+func (a *API) takeWaitingInbox(ctx context.Context, orgID, botID, runID string) (string, error) {
+	var text string
+	err := pgx.BeginFunc(ctx, a.DB, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, `select `+inboxItemColumns+` from bot_inbox where bot_id = $1::uuid and message_id is null
+			and (taken_at is null or taken_run_id::text = $3) order by created_at, id limit $2 for update`, botID, botInboxTurnItems, runID)
+		if err != nil {
+			return err
+		}
+		items, err := pgx.CollectRows(rows, pgx.RowToStructByPos[inboxItem])
+		if err != nil || len(items) == 0 {
+			return err
+		}
+		if text, err = a.inboxText(ctx, orgID, botID, items); err != nil {
+			return err
+		}
+		return takeInbox(ctx, tx, items, runID)
+	})
+	return text, err
+}
+
+// inboxPersonMessage records the message of a person in the inbox of the
+// bot that answers it: the bot of the chat, or the first bot that a group
+// message names. The run of the message takes it at once.
+func (a *API) inboxPersonMessage(ctx context.Context, orgID, threadID, runID string, named []chatBot) error {
+	botID := ""
+	if len(named) > 0 {
+		botID = named[0].ID
+	} else if bot, err := a.threadBotFor(ctx, orgID, threadID); err != nil || bot == nil {
+		return err
+	} else {
+		botID = bot.ID
+	}
+	_, err := a.DB.Exec(ctx, `insert into bot_inbox (org_id, bot_id, message_id, taken_run_id, taken_at)
+		select m.org_id, $2::uuid, m.id, m.run_id, now() from work_message m
+		where m.org_id = $1 and m.run_id::text = $3 and m.role = 'user' on conflict do nothing`, orgID, botID, runID)
+	return err
+}
+
+func takeInbox(ctx context.Context, tx pgx.Tx, items []inboxItem, runID string) error {
+	ids := make([]string, len(items))
+	for i, it := range items {
+		ids[i] = it.ID
+	}
+	_, err := tx.Exec(ctx, `update bot_inbox set taken_run_id = $2::uuid, taken_at = now() where id::text = any($1) and taken_at is null`, ids, runID)
+	return err
+}
+
+// BotWake is the bot_wake job: one turn of a bot that a goal, a group
+// message or its inbox started. An observation or the end of a workflow run
+// goes to the inbox first, and the turn takes all that waits there. The bot
+// writes to its chat.
 // After the turn starts the job returns no error, so River never repeats a
 // paid turn.
 func (a *API) BotWake(ctx context.Context, job jobs.BotWakeArgs) error {
@@ -102,7 +253,8 @@ func (a *API) BotWake(ctx context.Context, job jobs.BotWakeArgs) error {
 	if err != nil {
 		return err
 	}
-	var event, routine, goal, request string
+	var event, goal, request string
+	var items []inboxItem
 	named := false
 	switch {
 	case job.MessageID != "":
@@ -118,23 +270,41 @@ func (a *API) BotWake(ctx context.Context, job jobs.BotWakeArgs) error {
 		}
 		threadID, named = &job.GroupThreadID, true
 	case job.RoutineID != "":
-		request = "routine-" + job.RoutineID + "-" + job.FireAt
-		err = a.DB.QueryRow(ctx, `select instruction from bot_routine where bot_id = $1::uuid and id = $2::uuid and enabled`,
-			job.BotID, job.RoutineID).Scan(&routine)
+		log.Printf("[bot-wake] routine %s now runs as a workflow of the bot; skipping the old wake", job.RoutineID)
+		return nil
 	case job.GoalID != "":
 		request = "goal-" + job.GoalID + "-" + job.FireAt
 		var g *botGoal
 		if g, err = a.botGoalForWake(ctx, job.BotID, job.GoalID); err == nil && g != nil {
 			goal = g.ID
 		}
-	case job.WorkflowRunID != "":
-		request = "run-" + job.WorkflowRunID
-		event, err = a.botRunEvent(ctx, job.OrgID, job.WorkflowRunID)
 	default:
-		request = "wake-" + job.ObservationID
-		event, err = a.botEvent(ctx, job.OrgID, job.ObservationID)
+		if err = putInbox(ctx, a.DB, job.OrgID, job.BotID, job.WorkflowRunID, job.ObservationID); err != nil {
+			return err
+		}
+		if items, err = a.waitingInbox(ctx, a.DB, job.BotID); err != nil {
+			return err
+		}
+		if len(items) == 0 {
+			// An earlier attempt of this job, or the turn of another job, took the item.
+			rows, qerr := a.DB.Query(ctx, `select `+inboxItemColumns+` from bot_inbox where taken_run_id = (select i.taken_run_id from bot_inbox i
+				join work_run r on r.id = i.taken_run_id and r.status = 'queued'
+				where i.bot_id = $1::uuid and (i.workflow_run_id::text = $2 or i.observation_id::text = $3) limit 1) order by created_at, id`,
+				job.BotID, job.WorkflowRunID, job.ObservationID)
+			if qerr != nil {
+				return qerr
+			}
+			if items, err = pgx.CollectRows(rows, pgx.RowToStructByPos[inboxItem]); err != nil {
+				return err
+			}
+			if len(items) == 0 {
+				return nil
+			}
+		}
+		request = "inbox-" + items[0].ID
+		event, err = a.inboxText(ctx, job.OrgID, job.BotID, items)
 	}
-	if errors.Is(err, pgx.ErrNoRows) || (err == nil && event == "" && routine == "" && goal == "" && !named) {
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && event == "" && goal == "" && !named) {
 		log.Printf("[bot-wake] the cause of %s has no content; skipping", request)
 		return nil
 	}
@@ -178,8 +348,14 @@ func (a *API) BotWake(ctx context.Context, job jobs.BotWakeArgs) error {
 		if runID, _, err = insertWorkRun(ctx, tx, job.OrgID, *threadID, owner, role, "chat", "", request, ""); err != nil {
 			return err
 		}
-		if job.RoutineID != "" {
-			_, err = tx.Exec(ctx, `delete from bot_routine where id = $1::uuid and once`, job.RoutineID)
+		if err := takeInbox(ctx, tx, items, runID); err != nil {
+			return err
+		}
+		if named {
+			if _, err := tx.Exec(ctx, `update bot_inbox set taken_run_id = $3::uuid, taken_at = now()
+				where bot_id = $1::uuid and message_id::text = $2 and taken_at is null`, job.BotID, job.MessageID, runID); err != nil {
+				return err
+			}
 		}
 		if err != nil || !named {
 			return err
@@ -201,7 +377,7 @@ func (a *API) BotWake(ctx context.Context, job jobs.BotWakeArgs) error {
 	if existing && status != "queued" {
 		return nil
 	}
-	o := chatTurnOptions{OrgID: job.OrgID, ThreadID: *threadID, RunID: runID, Event: event, Routine: routine, Goal: goal, Named: named, Channel: "web",
+	o := chatTurnOptions{OrgID: job.OrgID, ThreadID: *threadID, RunID: runID, Event: event, Goal: goal, Named: named, Channel: "web",
 		IncludeUxMetadata: true, PackActions: packActions, resolve: a.turnResolve, runCore: a.turnCore}
 	done, err := a.startChatRun(ctx, o)
 	if errors.Is(err, errRunStarted) {

@@ -108,6 +108,12 @@ func (a *API) fireWorkflowRun(ctx context.Context, job jobs.WorkflowRunFireArgs)
 			return err
 		}
 	}
+	if p.workflow.Once {
+		if _, err := a.DB.Exec(ctx, `update workflow_definition set status = 'done', enabled = false, cron_enabled = false, updated_at = now()
+			where id = $1`, p.workflow.ID); err != nil {
+			return err
+		}
+	}
 	message := ""
 	if job.UserMessage != nil {
 		message = *job.UserMessage

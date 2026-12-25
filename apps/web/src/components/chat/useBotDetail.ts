@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import type { BotGoal, BotMemory, BotRoutine, BotRule, BotSchedule, BotSummary, BotWatch } from "@/lib/bots";
+import type { BotGoal, BotMemory, BotRoutine, BotRule, BotSummary, BotWatch } from "@/lib/bots";
 import { onPersonEvent } from "@/lib/person-events";
 
 export type BotDetail = {
@@ -9,7 +9,6 @@ export type BotDetail = {
   routines: BotRoutine[];
   rules?: BotRule[];
   watches?: BotWatch[];
-  schedules?: BotSchedule[];
   goals?: BotGoal[];
   memories?: BotMemory[];
 };
@@ -45,10 +44,10 @@ export function useBotDetail(botId: string) {
   );
 
   const setEnabled = useCallback(
-    async (kind: "routines" | "schedules", id: string, enabled: boolean) => {
+    async (id: string, enabled: boolean) => {
       setBusy(id);
       try {
-        const res = await fetch(`/api/v1/bots/${botId}/${kind}/${id}`, {
+        const res = await fetch(`/api/v1/bots/${botId}/routines/${id}`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ enabled }),
@@ -56,9 +55,7 @@ export function useBotDetail(botId: string) {
         if (!res.ok) return;
         setDetail((prev) => {
           if (!prev) return prev;
-          return kind === "routines"
-            ? { ...prev, routines: prev.routines.map((r) => (r.id === id ? { ...r, enabled } : r)) }
-            : { ...prev, schedules: (prev.schedules ?? []).map((s) => (s.id === id ? { ...s, enabled } : s)) };
+          return { ...prev, routines: prev.routines.map((r) => (r.id === id ? { ...r, enabled } : r)) };
         });
       } finally {
         setBusy(null);

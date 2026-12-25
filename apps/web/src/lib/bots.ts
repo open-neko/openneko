@@ -52,14 +52,6 @@ export function namedMembers(text: string, members: GroupMember[]): GroupMember[
   return hits.sort((a, b) => a.at - b.at).map((hit) => hit.member);
 }
 
-export type BotSchedule = {
-  id: string;
-  schedule: string;
-  instruction: string;
-  enabled: boolean;
-  nextAt: string | null;
-};
-
 export type BotGoal = {
   id: string;
   text: string;
@@ -107,4 +99,7 @@ export type BotRoutine = {
   steps: string[];
   runs: BotRoutineRun[];
   moreRuns: boolean;
+  /** True for a routine that the bot holds: its results come to the bot. */
+  held?: boolean;
+  nextAt?: string | null;
 };

@@ -58,18 +58,15 @@ func TestBotActsOnAnEvent(t *testing.T) {
 	}
 
 	t.Run("a bot watches only a workflow that its person can see", func(t *testing.T) {
-		if res := tool(in, "watch_workflow", "workflow", "Payroll check"); !res.isError {
+		if res := tool(in, "follow_workflow", "workflow", "Payroll check"); !res.isError {
 			t.Fatalf("the bot watches a workflow of another person: %s", res.text)
 		}
-		if res := tool(in, "watch_workflow", "workflow", "late orders"); res.isError {
+		if res := tool(in, "follow_workflow", "workflow", "late orders"); res.isError {
 			t.Fatal(res.text)
 		}
-		tool(in, "watch_workflow", "workflow", mine)
+		tool(in, "follow_workflow", "workflow", mine)
 		if got := rowText(t, db, `select count(*)::text || ' ' || max(filter->>'workflow_id') from subscription where bot_id = $1`, botID); got != "1 "+mine {
 			t.Fatalf("subscriptions: %s", got)
-		}
-		if res := tool(in, "list_workflows"); !strings.Contains(res.text, "Late orders") || strings.Contains(res.text, "Payroll check") {
-			t.Fatalf("workflow list: %s", res.text)
 		}
 	})
 
@@ -184,8 +181,8 @@ func TestBotActsOnAnEvent(t *testing.T) {
 		if got.Bot == nil || !got.Bot.Wake || got.Bot.BotID != botID {
 			t.Fatalf("not a wake turn: %+v", got.Bot)
 		}
-		for _, want := range []string{"<event>", "Workflow: Late orders", "Three orders are late", "Orders 11, 12 and 13", "<wake>",
-			"[ask_first] Ask me before you cancel an order.", "<watched_workflows>", "Late orders (workflow id " + mine + ")"} {
+		for _, want := range []string{"<inbox>\nFrom: a workflow that you follow\nWorkflow: Late orders", "Three orders are late", "Orders 11, 12 and 13", "<wake>",
+			"[ask_first] Ask me before you cancel an order.", "<followed_workflows>", "Late orders (workflow id " + mine + ")"} {
 			if !strings.Contains(got.Prompt, want) {
 				t.Errorf("the prompt lacks %q", want)
 			}
@@ -197,7 +194,7 @@ func TestBotActsOnAnEvent(t *testing.T) {
 			t.Errorf("user messages %s -> %s", before, after)
 		}
 		if got := rowText(t, db, `select r.kind || ' ' || r.status || ' ' || r.actor_user_id || ' ' || m.content from work_run r
-			join work_message m on m.run_id = r.id and m.role = 'assistant' where r.client_request_id = $1`, "wake-"+observation); got != "bot completed member Three orders are late: 11, 12 and 13." {
+			join work_message m on m.run_id = r.id and m.role = 'assistant' where r.client_request_id = 'inbox-' || (select id::text from bot_inbox where observation_id = $1::uuid)`, observation); got != "bot completed member Three orders are late: 11, 12 and 13." {
 			t.Fatalf("wake run: %s", got)
 		}
 	})
@@ -298,7 +295,7 @@ func TestBotActsOnAnEvent(t *testing.T) {
 	})
 
 	t.Run("a stopped watch has no subscription", func(t *testing.T) {
-		tool(in, "stop_watch", "workflow", "Late orders")
+		tool(in, "stop_follow", "workflow", "Late orders")
 		if got := rowText(t, db, `select count(*)::text from subscription where bot_id = $1`, botID); got != "0" {
 			t.Fatalf("subscriptions: %s", got)
 		}

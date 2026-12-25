@@ -280,6 +280,11 @@ func (a *API) startRun(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if !existing {
+		if err := a.inboxPersonMessage(ctx, act.OrgID, threadID, runID, named); err != nil {
+			log.Printf("[bot-inbox] the message of run %s was not recorded: %v", runID, err)
+		}
+	}
 	if existing {
 		stored, resume, err := a.unstartedRun(ctx, runID)
 		if err != nil {

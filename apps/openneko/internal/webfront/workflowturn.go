@@ -167,7 +167,11 @@ func (a *API) workflowTurnBody(ctx context.Context, o workflowTurnOptions, st *w
 	if err != nil {
 		return workflowTurnResult{}, err
 	}
-	prompt := buildWorkflowPrompt(workflowPromptInput{Backend: "ax", Name: wf.Name, Description: wf.Description, Goal: wf.Goal,
+	holder, err := a.routineHolder(ctx, wf, act.UserID)
+	if err != nil {
+		return workflowTurnResult{}, err
+	}
+	prompt := buildWorkflowPrompt(workflowPromptInput{Backend: "ax", Name: wf.Name, Description: wf.Description, Goal: wf.Goal, Holder: holder,
 		SystemPromptOverlay: wf.SystemPromptOverlay, Steps: jsArray(steps), Mode: o.Mode, IncludeUxMetadata: o.IncludeUxMetadata,
 		MemoryContext: memory, Workspace: ws, Knowledge: readKnowledgePack(ws.KnowledgeRoot), FilesEnabled: files, ScriptData: terminal})
 	now := time.Now
@@ -635,8 +639,12 @@ func (a *API) finishWorkflowRun(ctx context.Context, workflowRunID, status strin
 	return nil
 }
 
-// wakeWatchingBots wakes each bot that watches the workflow when a run of it
-// ended with no output. A run with an output wakes the bot through its watch.
+// wakeWatchingBots puts the run in the inbox of the bots that must hear of
+// it. A bot that watches the workflow hears of a run that ended with no
+// output; a run with an output reaches that bot through its watch. The bot
+// that holds the workflow hears of each run when its report is always, and
+// else of a run that failed, waits, or has an output or an action for the
+// person.
 func (a *API) wakeWatchingBots(ctx context.Context, workflowRunID string) error {
 	if a.Jobs == nil {
 		return nil
@@ -646,7 +654,16 @@ func (a *API) wakeWatchingBots(ctx context.Context, workflowRunID string) error 
 			join subscription s on s.org_id = r.org_id and s.bot_id is not null and s.enabled
 				and s.filter->>'workflow_id' = r.workflow_id::text
 			where r.id = $1 and (r.status <> 'completed' or btrim(coalesce(r.summary, '')) <> '')
-				and not exists (select 1 from workflow_output o where o.workflow_run_id = r.id)`, workflowRunID)
+				and not exists (select 1 from workflow_output o where o.workflow_run_id = r.id)
+			union
+			select r.org_id, d.bot_id::text from workflow_run r
+			join workflow_definition d on d.id = r.workflow_id and d.bot_id is not null
+			where r.id = $1 and r.status <> 'cancelled' and (
+				r.status <> 'completed'
+				or exists (select 1 from workflow_output o where o.workflow_run_id = r.id and o.mood in ('watch', 'act'))
+				or exists (select 1 from action_request q where q.workflow_run_id = r.id and q.status = 'pending_approval')
+				or (d.report = 'always' and r.trigger_kind <> 'api' and (btrim(coalesce(r.summary, '')) <> ''
+					or exists (select 1 from workflow_output o where o.workflow_run_id = r.id))))`, workflowRunID)
 		if err != nil {
 			return err
 		}
@@ -658,6 +675,9 @@ func (a *API) wakeWatchingBots(ctx context.Context, workflowRunID string) error 
 			return err
 		}
 		for _, b := range bots {
+			if err := putInbox(ctx, tx, b[0], b[1], workflowRunID, ""); err != nil {
+				return err
+			}
 			if err := a.Jobs.BotWake(ctx, tx, jobs.BotWakeArgs{OrgID: b[0], BotID: b[1], WorkflowRunID: workflowRunID}); err != nil {
 				return err
 			}

@@ -23,6 +23,8 @@ type workflowPromptInput struct {
 	Knowledge           knowledgePack  `json:"knowledge"`
 	FilesEnabled        bool           `json:"filesEnabled"`
 	ScriptData          bool           `json:"scriptData"`
+	// Holder is the text of the bot that holds the workflow, or "".
+	Holder string `json:"-"`
 }
 
 func jsProp(v any, key string) any {
@@ -60,6 +62,7 @@ func buildWorkflowPrompt(in workflowPromptInput) string {
 	if overlay := jsTrim(in.SystemPromptOverlay); overlay != "" {
 		author = section("workflow_author", "overlay", overlay) + "\n\n"
 	}
+	author = in.Holder + author
 	goal := ""
 	if g := jsTrim(in.Goal); g != "" {
 		goal = "<goal>" + g + "</goal>\n"

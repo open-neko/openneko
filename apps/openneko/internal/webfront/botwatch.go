@@ -222,22 +222,12 @@ func (a *API) botOwnTools(in agentCoreInput) []toolDef {
 				return w, nil
 			}
 		}
-		return doorWorkflow{}, doorRefusal("no workflow with that id or name; read the list with list_workflows")
+		return doorWorkflow{}, doorRefusal("no workflow with that id or name; read the list with mcp_neko_workflow_builder_list_workflows")
 	}
 	const result = " The result's content[0] is JSON text; read it with JSON.parse."
 	return []toolDef{
-		{server: "neko_bot", name: "list_workflows",
-			description: "List the workflows that your person can see, each with its id and name." + result,
-			call: func(ctx context.Context, _ *jsObj) (toolResult, error) {
-				act, err := person(ctx)
-				if err != nil {
-					return botJSON(nil, err)
-				}
-				list, err := a.doorWorkflows(ctx, act)
-				return botJSON(map[string]any{"workflows": list}, err)
-			}},
-		{server: "neko_bot", name: "watch_workflow",
-			description: "Start to watch a workflow by its id or name. Each new output of the workflow wakes you." + result,
+		{server: "neko_bot", name: "follow_workflow",
+			description: "Follow a workflow that is not yours, by its id or name. Each new output of it comes to your inbox." + result,
 			props:       []toolProp{strProp("workflow", 1, 200, true)},
 			call: func(ctx context.Context, args *jsObj) (toolResult, error) {
 				w, err := findWorkflow(ctx, stringArg(args, "workflow"))
@@ -245,14 +235,18 @@ func (a *API) botOwnTools(in agentCoreInput) []toolDef {
 					return botJSON(nil, err)
 				}
 				var count int
-				var watched bool
-				if err := a.DB.QueryRow(ctx, `select count(*), coalesce(bool_or(filter->>'workflow_id' = $2), false)
-					from subscription where bot_id = $1::uuid`, botID, w.ID).Scan(&count, &watched); err != nil {
+				var watched, held bool
+				if err := a.DB.QueryRow(ctx, `select count(*), coalesce(bool_or(filter->>'workflow_id' = $2), false),
+					exists (select 1 from workflow_definition where id::text = $2 and bot_id = $1::uuid)
+					from subscription where bot_id = $1::uuid`, botID, w.ID).Scan(&count, &watched, &held); err != nil {
 					return toolResult{}, err
+				}
+				if held {
+					return botJSON(nil, doorRefusal("this routine is yours: its results come to your inbox already"))
 				}
 				if !watched {
 					if count >= botMaxWatches {
-						return botJSON(nil, doorRefusal("you watch the most workflows that a bot can watch; stop one watch first"))
+						return botJSON(nil, doorRefusal("you follow the most workflows that a bot can follow; stop one first"))
 					}
 					filter, _ := json.Marshal(map[string]string{"workflow_id": w.ID, "after": time.Now().UTC().Format(time.RFC3339Nano)})
 					if _, err := a.DB.Exec(ctx, `insert into subscription (org_id, bot_id, source_kind, filter)
@@ -262,8 +256,8 @@ func (a *API) botOwnTools(in agentCoreInput) []toolDef {
 				}
 				return botJSON(map[string]any{"watching": w.Name, "workflow_id": w.ID}, nil)
 			}},
-		{server: "neko_bot", name: "stop_watch",
-			description: "Stop to watch a workflow, by its id or name." + result,
+		{server: "neko_bot", name: "stop_follow",
+			description: "Stop to follow a workflow, by its id or name." + result,
 			props:       []toolProp{strProp("workflow", 1, 200, true)},
 			call: func(ctx context.Context, args *jsObj) (toolResult, error) {
 				ref := jsTrim(stringArg(args, "workflow"))
@@ -274,7 +268,7 @@ func (a *API) botOwnTools(in agentCoreInput) []toolDef {
 					return toolResult{}, err
 				}
 				if tag.RowsAffected() == 0 {
-					return botJSON(nil, doorRefusal("you do not watch that workflow"))
+					return botJSON(nil, doorRefusal("you do not follow that workflow"))
 				}
 				return botJSON(map[string]any{"stopped": true}, nil)
 			}},

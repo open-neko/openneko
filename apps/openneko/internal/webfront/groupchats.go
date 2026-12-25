@@ -128,8 +128,8 @@ func (a *API) groupAuthors(ctx context.Context, threadID string) (map[string]str
 	return out, rows.Err()
 }
 
-// wakeNamedBots queues one wake for each member that the message names,
-// except the bot that wrote it.
+// wakeNamedBots puts the message in the inbox of each member that it names,
+// except the bot that wrote it, and queues one wake for each.
 func (a *API) wakeNamedBots(ctx context.Context, orgID, threadID, messageID, authorBotID string, named []chatBot) error {
 	if a.Jobs == nil || messageID == "" {
 		return nil
@@ -137,6 +137,19 @@ func (a *API) wakeNamedBots(ctx context.Context, orgID, threadID, messageID, aut
 	return pgx.BeginFunc(ctx, a.DB, func(tx pgx.Tx) error {
 		for _, m := range named {
 			if m.ID == authorBotID {
+				continue
+			}
+			// Only a message of a group chat that holds the bot, of the person who owns the bot, goes in.
+			tag, err := tx.Exec(ctx, `insert into bot_inbox (org_id, bot_id, message_id)
+				select w.org_id, b.id, w.id from work_message w
+				join work_thread t on t.id = w.thread_id and t.channel = 'group'
+				join chat_member c on c.thread_id = t.id and c.bot_id = $2::uuid
+				join bot b on b.id = c.bot_id and b.org_id = w.org_id and b.owner_user_id = t.created_by_user_id
+				where w.org_id = $1 and w.id = $3::uuid and w.thread_id = $4::uuid on conflict do nothing`, orgID, m.ID, messageID, threadID)
+			if err != nil {
+				return err
+			}
+			if tag.RowsAffected() == 0 {
 				continue
 			}
 			if err := a.Jobs.BotWake(ctx, tx, jobs.BotWakeArgs{OrgID: orgID, BotID: m.ID, GroupThreadID: threadID, MessageID: messageID}); err != nil {

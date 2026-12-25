@@ -5,7 +5,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/open-neko/neko/apps/openneko/internal/jobs"
 )
@@ -33,7 +32,7 @@ func TestBotKeepsNotesAndRoutines(t *testing.T) {
 	in := agentCoreInput{OrgID: "org", ThreadID: threadMine, RunID: workRun, Bot: &botCoreInput{BotID: botID, Actor: runActorRow{UserID: "member"}}}
 	tool := func(name string, pairs ...any) toolResult {
 		t.Helper()
-		for _, d := range append(a.botMemoryTools(in), a.botRoutineTools(in)...) {
+		for _, d := range a.botMemoryTools(in) {
 			if d.name == name {
 				res, err := d.call(ctx, jsObjOf(pairs...))
 				if err != nil {
@@ -114,82 +113,231 @@ func TestBotKeepsNotesAndRoutines(t *testing.T) {
 		}
 	})
 
+	save := func(pairs ...any) (*jsObj, error) {
+		in := jsObjOf(append([]any{"orgId", "org", "createdByThreadId", threadMine,
+			"steps", []any{jsObjOf("id", "s1", "description", "Send me the stock list of the Leeds warehouse.")}}, pairs...)...)
+		out, err := a.runTools(turnBinding{OrgID: "org", ThreadID: threadMine}).saveWorkflow(ctx, in)
+		saved, _ := out.(*jsObj)
+		return saved, err
+	}
+	held := func(name string) string {
+		return rowText(t, db, `select coalesce(bot_id::text, 'none') || '|' || report || '|' || enabled || '|' || once
+			from workflow_definition where org_id = 'org' and owner_user_id = 'member' and name = $1`, name)
+	}
 	var routine string
-	t.Run("a routine needs a real schedule", func(t *testing.T) {
-		for _, bad := range [][2]string{{"* * * * *", "UTC"}, {"0 7 * *", "UTC"}, {"0 7 * * *", "Mars/Olympus"}} {
-			if res := tool("add_routine", "cron", bad[0], "timezone", bad[1], "instruction", "Send the stock list."); !res.isError {
-				t.Fatalf("%v passed: %s", bad, res.text)
-			}
+	t.Run("a routine that a bot chat saves belongs to the bot", func(t *testing.T) {
+		if _, err := save("name", "Each minute", "triggers", jsObjOf("cron", "* * * * *")); err == nil {
+			t.Fatal("a routine that wakes the bot each minute passed")
 		}
-		routine = idOf(tool("add_routine", "cron", "0  7 * * 1-5", "timezone", "Europe/Berlin", "instruction", "Send me the stock list."), "routine_id")
-		if got := rowText(t, db, `select cron || '|' || timezone || '|' || enabled || '|' || (next_fire_at > now()) from bot_routine where id = $1`, routine); got != "0 7 * * 1-5|Europe/Berlin|true|true" {
-			t.Fatalf("routine row %s", got)
+		if _, err := save("name", "Stock list", "triggers", jsObjOf("cron", "0 7 * * 1-5", "timezone", "Europe/Berlin")); err != nil {
+			t.Fatal(err)
 		}
-		if res := tool("change_routine", "routine_id", routine, "state", "paused"); !strings.Contains(res.text, `"state":"paused"`) {
-			t.Fatal(res.text)
+		if got := held("Stock list"); got != botID+"|always|true|false" {
+			t.Fatalf("routine %s", got)
 		}
-		tool("change_routine", "routine_id", routine, "state", "active", "instruction", "Send me the stock list of the Leeds warehouse.")
+		routine = rowText(t, db, `select id::text from workflow_definition where name = 'Stock list'`)
+		if _, err := save("name", "Stock list", "paused", true, "report", "when_needed", "triggers", jsObjOf("cron", "0 8 * * 1-5")); err != nil {
+			t.Fatal(err)
+		}
+		if got := held("Stock list"); got != botID+"|when_needed|false|false" {
+			t.Fatalf("changed routine %s", got)
+		}
+		if _, err := save("name", "Stock list", "paused", false, "report", "always", "triggers", jsObjOf("cron", "0 7 * * 1-5")); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := save("name", "Feed for the ERP", "report", "never"); err != nil {
+			t.Fatal(err)
+		}
+		if got := held("Feed for the ERP"); got != "none|always|true|false" {
+			t.Fatalf("a workflow that reports to no person: %s", got)
+		}
+		list, err := a.heldRoutines(ctx, "org", botID)
+		if err != nil || len(list) != 1 || list[0].Name != "Stock list" || !strings.Contains(heldRoutineLines(list), "workflow id "+routine) {
+			t.Fatalf("held routines %+v %v", list, err)
+		}
 	})
 
 	var mu sync.Mutex
 	var turns []agentCoreInput
+	answer := "The Leeds warehouse holds 40 rolls."
 	a.turnCore = func(ctx context.Context, in agentCoreInput) (axRunResult, error) {
 		mu.Lock()
 		turns = append(turns, in)
 		mu.Unlock()
-		return axRunResult{Status: "completed", FinalText: "The Leeds warehouse holds 40 rolls."}, nil
+		return axRunResult{Status: "completed", FinalText: answer}, nil
 	}
-
-	t.Run("a routine whose time came wakes the bot once", func(t *testing.T) {
-		now := time.Now().UTC()
-		if n, err := a.fireDueBotRoutines(ctx, now); err != nil || n != 0 {
-			t.Fatalf("fired before the time: %d %v", n, err)
-		}
-		seed(t, db, `update bot_routine set next_fire_at = $2 where id = $1`, routine, now.Add(-3*time.Hour))
-		if n, err := a.fireDueBotRoutines(ctx, now); err != nil || n != 1 {
-			t.Fatalf("fired %d %v", n, err)
-		}
-		if n, err := a.fireDueBotRoutines(ctx, now); err != nil || n != 0 {
-			t.Fatalf("fired again: %d %v", n, err)
-		}
-		queued := riverQueueJobs(t, db, "bot_wake", "work_run")
-		if len(queued) != 1 || !strings.Contains(queued[0].Args, routine) {
-			t.Fatalf("wake jobs: %+v", queued)
-		}
-		wake := jobs.BotWakeArgs{OrgID: "org", BotID: botID, RoutineID: routine, FireAt: jsTime(now.Add(-3 * time.Hour))}
-		if err := a.BotWake(ctx, wake); err != nil {
-			t.Fatal(err)
-		}
-		if err := a.BotWake(ctx, wake); err != nil {
-			t.Fatal(err)
-		}
+	last := func() agentCoreInput {
 		mu.Lock()
 		defer mu.Unlock()
-		if len(turns) != 1 {
-			t.Fatalf("turns = %d", len(turns))
+		return turns[len(turns)-1]
+	}
+	count := func() int {
+		mu.Lock()
+		defer mu.Unlock()
+		return len(turns)
+	}
+	wakes := func() []riverJob { return riverQueueJobs(t, db, "bot_wake", "work_run") }
+	fire := func(id string) string {
+		t.Helper()
+		if err := a.WorkflowRunFire(ctx, jobs.WorkflowRunFireArgs{OrgID: "org", WorkflowID: id, TriggerKind: "cron"}, 1); err != nil {
+			t.Fatal(err)
 		}
-		got := turns[0]
-		if got.Bot == nil || !got.Bot.Wake {
-			t.Fatalf("not a wake turn: %+v", got.Bot)
+		return rowText(t, db, `select id::text from workflow_run where workflow_id = $1 order by created_at desc limit 1`, id)
+	}
+
+	t.Run("a routine runs in the background and its result goes to the inbox of the bot", func(t *testing.T) {
+		before := len(wakes())
+		first := fire(routine)
+		work := last()
+		if work.Bot != nil || work.Workflow == nil || work.ThreadID == threadMine {
+			t.Fatalf("the routine ran in the chat of the bot: thread %s", work.ThreadID)
 		}
-		for _, want := range []string{"<routine>\nSend me the stock list of the Leeds warehouse.\n</routine>", "Keep the reorder list short.",
-			"gave this as their job title: Head of purchasing", "<memory>", "Amit wants the reorder list on Tuesdays.",
-			"<routines>", "0 7 * * 1-5 (Europe/Berlin): Send me the stock list of the Leeds warehouse."} {
+		for _, want := range []string{"<held_by>", "This routine belongs to Mochi, the bot of", "Keep the reorder list short.",
+			"Amit wants the reorder list on Tuesdays.", "Send me the stock list of the Leeds warehouse."} {
+			if !strings.Contains(work.Prompt, want) {
+				t.Errorf("the prompt of the background run lacks %q", want)
+			}
+		}
+		if n := rowText(t, db, `select count(*)::text from work_message where thread_id = $1 and role = 'assistant' and content = $2`, threadMine, answer); n != "0" {
+			t.Fatal("the result of the background run is in the chat of the bot")
+		}
+		second := fire(routine)
+		queued := wakes()
+		if len(queued) != before+2 || !strings.Contains(queued[len(queued)-1].Args, second) {
+			t.Fatalf("wake jobs: %+v", queued)
+		}
+		answer = "Both stock lists are ready. Nothing needs you."
+		ran := count()
+		if err := a.BotWake(ctx, jobs.BotWakeArgs{OrgID: "org", BotID: botID, WorkflowRunID: first}); err != nil {
+			t.Fatal(err)
+		}
+		if err := a.BotWake(ctx, jobs.BotWakeArgs{OrgID: "org", BotID: botID, WorkflowRunID: second}); err != nil {
+			t.Fatal(err)
+		}
+		if count() != ran+1 {
+			t.Fatalf("two results that waited made %d turns of the bot", count()-ran)
+		}
+		got := last()
+		if got.Bot == nil || !got.Bot.Wake || got.ThreadID != threadMine {
+			t.Fatalf("not a wake turn of the bot: %+v", got.Bot)
+		}
+		for _, want := range []string{"<inbox>\n[1 of 2]\nFrom: a routine of yours\nWorkflow: Stock list\nRun state: finished", "[2 of 2]", "The Leeds warehouse holds 40 rolls.",
+			"gave this as their job title: Head of purchasing", "<routines>", "- Stock list ("} {
+			if !strings.Contains(got.Prompt, want) {
+				t.Errorf("the prompt of the bot lacks %q", want)
+			}
+		}
+		if n := rowText(t, db, `select count(*)::text from bot_inbox where bot_id = $1 and taken_at is null`, botID); n != "0" {
+			t.Fatalf("%s results still wait", n)
+		}
+		if n := rowText(t, db, `select count(*)::text from work_message where thread_id = $1 and role = 'assistant' and content = $2`, threadMine, answer); n != "1" {
+			t.Fatalf("the bot wrote %s messages", n)
+		}
+	})
+
+	t.Run("a routine that reports when needed stays silent on a good run", func(t *testing.T) {
+		if _, err := save("name", "Stock list", "report", "when_needed", "triggers", jsObjOf("cron", "0 7 * * 1-5")); err != nil {
+			t.Fatal(err)
+		}
+		before := len(wakes())
+		quiet := fire(routine)
+		if len(wakes()) != before {
+			t.Fatal("a good run woke the bot")
+		}
+		if got := rowText(t, db, `select status || '|' || summary from workflow_run where id = $1`, quiet); !strings.HasPrefix(got, "completed|") {
+			t.Fatalf("the run keeps no result for the panel: %s", got)
+		}
+		loud := fire(routine)
+		seed(t, db, `insert into workflow_output (org_id, workflow_run_id, work_run_id, kind, title, body, mood)
+			select 'org', id, work_run_id, 'alert', 'Copper foil is below its reorder point', '12 rolls left.', 'act' from workflow_run where id = $1`, loud)
+		if err := a.wakeWatchingBots(ctx, loud); err != nil {
+			t.Fatal(err)
+		}
+		if queued := wakes(); len(queued) != before+1 || !strings.Contains(queued[len(queued)-1].Args, loud) {
+			t.Fatalf("wake jobs: %+v", queued)
+		}
+	})
+
+	t.Run("a message of the person takes the results that wait", func(t *testing.T) {
+		loud := rowText(t, db, `select id::text from workflow_run where workflow_id = $1 order by created_at desc limit 1`, routine)
+		if err := putInbox(ctx, db, "org", botID, loud, ""); err != nil {
+			t.Fatal(err)
+		}
+		w := call(f, "POST", "/api/v1/work/threads/"+threadMine+"/runs", `{"message":"How is the week?"}`, sessionCookie("member"))
+		runID, _ := decode(t, w)["runId"].(string)
+		if status := waitRun(t, db, runID); status != "completed" {
+			t.Fatalf("status %s", status)
+		}
+		got := last()
+		for _, want := range []string{"How is the week?", "<inbox>", "Output (alert, mood act): Copper foil is below its reorder point", "12 rolls left."} {
 			if !strings.Contains(got.Prompt, want) {
 				t.Errorf("the prompt lacks %q", want)
 			}
 		}
-		if got := rowText(t, db, `select m.content from work_run r join work_message m on m.run_id = r.id and m.role = 'assistant'
-			where r.thread_id = $1 and r.client_request_id like 'routine-%'`, threadMine); got != "The Leeds warehouse holds 40 rolls." {
-			t.Fatalf("routine message: %s", got)
+		ran := count()
+		if err := a.BotWake(ctx, jobs.BotWakeArgs{OrgID: "org", BotID: botID, WorkflowRunID: loud}); err != nil {
+			t.Fatal(err)
+		}
+		if count() != ran {
+			t.Fatal("a result that the bot took started a second turn")
 		}
 	})
 
-	t.Run("a paused routine does not fire", func(t *testing.T) {
-		tool("change_routine", "routine_id", routine, "state", "paused")
-		seed(t, db, `update bot_routine set next_fire_at = now() - interval '1 hour' where id = $1`, routine)
-		if n, err := a.fireDueBotRoutines(ctx, time.Now().UTC()); err != nil || n != 0 {
-			t.Fatalf("fired %d %v", n, err)
+	t.Run("a result reaches only the bot that it belongs to", func(t *testing.T) {
+		const (
+			other    = "b0900000-0000-4000-8000-000000000002"
+			stranger = "b0900000-0000-4000-8000-000000000003"
+		)
+		seed(t, db, `insert into work_thread (id, org_id, title, channel, created_by_user_id, backend_state) values
+			('b0950000-0000-4000-8000-000000000002', 'org', 'Biscuit', 'web', 'member', '{}'),
+			('b0950000-0000-4000-8000-000000000003', 'org', 'Shadow', 'web', 'admin', '{}')`)
+		seed(t, db, `insert into bot (id, org_id, owner_user_id, name, coat, pattern, thread_id) values
+			($1, 'org', 'member', 'Biscuit', 'ginger', 'solid', 'b0950000-0000-4000-8000-000000000002'),
+			($2, 'org', 'admin', 'Shadow', 'ginger', 'solid', 'b0950000-0000-4000-8000-000000000003')`, other, stranger)
+		mine := rowText(t, db, `select id::text from workflow_run where workflow_id = $1 order by created_at desc limit 1`, routine)
+		ran := count()
+		for _, botID := range []string{other, stranger} {
+			if err := a.BotWake(ctx, jobs.BotWakeArgs{OrgID: "org", BotID: botID, WorkflowRunID: mine}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if n := rowText(t, db, `select count(*)::text from bot_inbox where bot_id in ($1, $2)`, other, stranger); n != "0" || count() != ran {
+			t.Fatalf("a run of the routine of Mochi reached another bot: %s items, %d turns", n, count()-ran)
+		}
+		// A routine of one person that names the bot of another person is not that bot's routine.
+		seed(t, db, `update workflow_definition set bot_id = $2 where id = $1`, routine, stranger)
+		if err := putInbox(ctx, db, "org", stranger, mine, ""); err != nil {
+			t.Fatal(err)
+		}
+		seed(t, db, `update workflow_definition set bot_id = $2 where id = $1`, routine, botID)
+		if n := rowText(t, db, `select count(*)::text from bot_inbox where bot_id = $1`, stranger); n != "0" {
+			t.Fatal("the bot of another person got the result of a routine that is not its person's")
+		}
+		// A message of a chat that does not hold the bot is not its message.
+		var message string
+		if err := db.QueryRow(ctx, `select id::text from work_message where thread_id = $1 order by created_at desc limit 1`, threadMine).Scan(&message); err != nil {
+			t.Fatal(err)
+		}
+		before := len(wakes())
+		if err := a.wakeNamedBots(ctx, "org", threadMine, message, "", []chatBot{{ID: stranger, Name: "Shadow"}}); err != nil {
+			t.Fatal(err)
+		}
+		if n := rowText(t, db, `select count(*)::text from bot_inbox where bot_id = $1`, stranger); n != "0" || len(wakes()) != before {
+			t.Fatal("a message of a chat that does not hold the bot reached it")
+		}
+	})
+
+	t.Run("a one-time routine runs once and then ends", func(t *testing.T) {
+		if _, err := save("name", "Call Kestrel", "once", true, "triggers", jsObjOf("cron", "26 17 15 12 *")); err != nil {
+			t.Fatal(err)
+		}
+		once := rowText(t, db, `select id::text from workflow_definition where name = 'Call Kestrel'`)
+		fire(once)
+		if got := rowText(t, db, `select status || '|' || enabled from workflow_definition where id = $1`, once); got != "done|false" {
+			t.Fatalf("one-time routine after its run: %s", got)
+		}
+		if list, err := a.heldRoutines(ctx, "org", botID); err != nil || len(list) != 1 {
+			t.Fatalf("held routines after a one-time run: %+v %v", list, err)
 		}
 	})
 
@@ -212,28 +360,6 @@ func TestBotKeepsNotesAndRoutines(t *testing.T) {
 		event, err := a.botRunEvent(ctx, "org", run)
 		if err != nil || !strings.Contains(event, "Workflow: Late orders") || !strings.Contains(event, "Run state: failed") || !strings.Contains(event, cause) {
 			t.Fatalf("event %q %v", event, err)
-		}
-	})
-
-	t.Run("a one-time routine fires once and is then removed", func(t *testing.T) {
-		now := time.Now().UTC()
-		var once string
-		if err := db.QueryRow(ctx, `insert into bot_routine (org_id, bot_id, cron, timezone, instruction, next_fire_at, once)
-			values ('org', $1::uuid, '26 17 15 12 *', 'UTC', 'Say the stock of Leeds.', $2, true) returning id::text`,
-			botID, now.Add(-time.Minute)).Scan(&once); err != nil {
-			t.Fatal(err)
-		}
-		if n, err := a.fireDueBotRoutines(ctx, now); err != nil || n != 1 {
-			t.Fatalf("fired %d %v", n, err)
-		}
-		if got := rowText(t, db, `select (next_fire_at is null)::text from bot_routine where id = $1`, once); got != "true" {
-			t.Fatalf("next time of a one-time routine: %s", got)
-		}
-		if err := a.BotWake(ctx, jobs.BotWakeArgs{OrgID: "org", BotID: botID, RoutineID: once, FireAt: jsTime(now)}); err != nil {
-			t.Fatal(err)
-		}
-		if got := rowText(t, db, `select count(*)::text from bot_routine where id = $1`, once); got != "0" {
-			t.Fatalf("one-time routine rows after its run: %s", got)
 		}
 	})
 }

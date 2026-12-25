@@ -5,7 +5,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 
 import type { NekoPattern } from "@neko/avatars/react";
-import type { BotGoal, BotMemory, BotRoutine, BotRoutineRun, BotSchedule } from "@/lib/bots";
+import type { BotGoal, BotMemory, BotRoutine, BotRoutineRun } from "@/lib/bots";
 import type { BotSummary } from "@/lib/bots";
 import { Badge } from "@/components/ui/badge";
 import { Button, ButtonLink } from "@/components/ui/button";
@@ -86,7 +86,6 @@ export default function BotInfo({ botId }: { botId: string }) {
 
   const { bot, routines } = detail;
   const rules = detail.rules ?? [];
-  const schedules = detail.schedules ?? [];
   const memories = detail.memories ?? [];
   const watches = (detail.watches ?? []).filter((watch) => !routines.some((r) => r.id === watch.workflowId));
   const chatHref = bot.threadId ? `/chat/t/${bot.threadId}` : "/chat";
@@ -113,10 +112,8 @@ export default function BotInfo({ botId }: { botId: string }) {
   }
 
   async function removeBot() {
-    const count = routines.length + schedules.length;
-    const kept = count
-      ? ` ${count === 1 ? "Its routine stays as a workflow" : `Its ${count} routines stay as workflows`}.`
-      : "";
+    const count = routines.filter((r) => r.held).length;
+    const kept = count ? ` ${count === 1 ? "Its routine ends" : `Its ${count} routines end`} with it.` : "";
     const ok = await confirmDialog({
       title: `Delete ${bot.name}?`,
       description: `This deletes the bot and its whole chat history.${kept} You cannot undo this.`,
@@ -138,17 +135,17 @@ export default function BotInfo({ botId }: { botId: string }) {
     }
   }
 
-  async function removeSchedule(schedule: BotSchedule) {
+  async function removeRoutine(routine: BotRoutine) {
     const ok = await confirmDialog({
       title: "Remove this routine?",
-      description: `I stop this work: ${schedule.instruction}`,
+      description: `I stop this work and delete its run history: ${routine.name}`,
       confirmLabel: "Remove routine",
       destructive: true,
     });
     if (!ok) return;
-    const res = await fetch(`/api/v1/bots/${botId}/schedules/${schedule.id}`, { method: "DELETE" });
+    const res = await fetch(`/api/v1/bots/${botId}/routines/${routine.id}`, { method: "DELETE" });
     if (res.ok) {
-      setDetail((prev) => (prev ? { ...prev, schedules: (prev.schedules ?? []).filter((s) => s.id !== schedule.id) } : prev));
+      setDetail((prev) => (prev ? { ...prev, routines: prev.routines.filter((r) => r.id !== routine.id) } : prev));
     }
   }
 
@@ -297,35 +294,12 @@ export default function BotInfo({ botId }: { botId: string }) {
       </Section>
 
       <Section title="Routines">
-        {routines.length === 0 && watches.length === 0 && schedules.length === 0 ? (
+        {routines.length === 0 && watches.length === 0 ? (
           <p className="bot-info-copy">
-            No routines yet. Ask me to do something on a schedule, or to watch a workflow.
+            No routines yet. Ask me to do work at set times, or to tell you when something changes.
           </p>
         ) : (
           <RowList>
-            {schedules.map((schedule) => (
-              <Row
-                key={schedule.id}
-                title={schedule.instruction}
-                meta={schedule.enabled ? schedule.schedule : "Paused"}
-                trailing={
-                  <>
-                    <Switch
-                      checked={schedule.enabled}
-                      disabled={routineBusy === schedule.id}
-                      aria-label={`Run the routine: ${schedule.instruction}`}
-                      onCheckedChange={(on) => void setEnabled("schedules", schedule.id, on)}
-                    />
-                    <OverflowMenu label={`More actions for the routine: ${schedule.instruction}`}>
-                      <MenuItem danger onSelect={() => void removeSchedule(schedule)}>
-                        <Trash2 aria-hidden="true" strokeWidth={1.9} />
-                        Remove routine
-                      </MenuItem>
-                    </OverflowMenu>
-                  </>
-                }
-              />
-            ))}
             {routines.map((routine) => (
               <li key={routine.id}>
                 <Disclosure
@@ -343,8 +317,16 @@ export default function BotInfo({ botId }: { botId: string }) {
                         checked={routine.enabled}
                         disabled={routineBusy === routine.id}
                         aria-label={`Run the routine: ${routine.name}`}
-                        onCheckedChange={(on) => void setEnabled("routines", routine.id, on)}
+                        onCheckedChange={(on) => void setEnabled(routine.id, on)}
                       />
+                      {routine.held ? (
+                        <OverflowMenu label={`More actions for the routine: ${routine.name}`}>
+                          <MenuItem danger onSelect={() => void removeRoutine(routine)}>
+                            <Trash2 aria-hidden="true" strokeWidth={1.9} />
+                            Remove routine
+                          </MenuItem>
+                        </OverflowMenu>
+                      ) : null}
                     </div>
                     <div>
                       <h3 className="bot-routine-label">Recent runs</h3>
@@ -386,7 +368,7 @@ export default function BotInfo({ botId }: { botId: string }) {
               </li>
             ))}
             {watches.map((watch) => (
-              <Row key={watch.workflowId} title={`Watch ${watch.workflow}`} meta="On each new result" />
+              <Row key={watch.workflowId} title={`Follows ${watch.workflow}`} meta="On each new result" />
             ))}
           </RowList>
         )}

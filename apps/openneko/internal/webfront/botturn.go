@@ -43,13 +43,11 @@ type botPromptInput struct {
 	Messages                         []promptMessage
 	CurrentUserMessage, PriorSummary string
 	// Event is the output that woke the bot. It is data, with no message.
-	Event string
-	// Routine is the instruction of the routine that woke the bot.
-	Routine  string
+	Event    string
 	Rules    []botRule
 	Watches  []botWatched
 	Notes    []botNote
-	Routines []botTimed
+	Routines []heldRoutine
 	Goals    []botGoal
 	// Tasks are the latest tasks that the bot gave the company agent.
 	Tasks []botTask
@@ -61,11 +59,15 @@ type botPromptInput struct {
 	// message started by @name with no message to this bot alone.
 	Group []chatBot
 	Named bool
+	// NamedBy is the bot that wrote the message that names this bot, or "".
+	NamedBy string
 	// Computer is true when the bot has a computer.
 	Computer bool
 	// Reply is the message that the person's message replies to.
 	Reply     *botReply
 	Reactions []botReaction
+	// Inbox is the results that came in since the last turn of the bot.
+	Inbox string
 }
 
 // botHead is the part of a bot prompt that the company agent's prompt does
@@ -91,7 +93,7 @@ func botHead(in botPromptInput) string {
 		job += "\n\n" + section("bot_watches", "lines", strings.Join(lines, "\n"))
 	}
 	if len(in.Routines) > 0 {
-		job += "\n\n" + section("bot_routines", "lines", botTimedLines(in.Routines))
+		job += "\n\n" + section("bot_routines", "lines", heldRoutineLines(in.Routines))
 	}
 	if len(in.Goals) > 0 {
 		job += "\n\n" + section("bot_goals", "lines", botGoalLines(in.Goals))
@@ -120,6 +122,27 @@ func botHead(in botPromptInput) string {
 	return strings.ReplaceAll(head, "\n\n\n\n", "\n\n")
 }
 
+// botHolder is what the background run of a routine reads of the bot that
+// holds it: the job, the standing rules and the notes.
+func botHolder(in botPromptInput) string {
+	person := orDefault(in.Person, "the operator")
+	job := ""
+	if instructions := jsTrim(in.Bot.Instructions); instructions != "" {
+		job = section("bot_job", "instructions", instructions)
+	}
+	if len(in.Rules) > 0 {
+		lines := make([]string, len(in.Rules))
+		for i, r := range in.Rules {
+			lines[i] = "- [" + r.Kind + "] " + r.Text
+		}
+		job += "\n\n" + section("bot_rules", "person", person, "lines", strings.Join(lines, "\n"))
+	}
+	if len(in.Notes) > 0 {
+		job += "\n\n" + section("bot_memory", "person", person, "lines", botNoteLines(in.Notes))
+	}
+	return section("workflow_holder", "name", in.Bot.Name, "person", person, "company", orDefault(in.Company, "the company"), "job", jsTrim(job))
+}
+
 // botRole says who the bot is and for whom it works.
 func botRole(in botPromptInput, backend string) string {
 	return section("bot_role", "name", in.Bot.Name, "person", orDefault(in.Person, "the operator"),
@@ -136,20 +159,23 @@ func botBody(in botPromptInput) string {
 	person := orDefault(in.Person, "the operator")
 	var body string
 	switch {
+	case in.Named && in.NamedBy != "":
+		body = section("bot_named_by_bot", "summaryBlock", summary, "transcript_lines", formatTranscript(in.Messages),
+			"person", person, "author", in.NamedBy)
 	case in.Named:
 		body = section("bot_named", "summaryBlock", summary, "transcript_lines", formatTranscript(in.Messages), "person", person)
 	case in.Checked != nil:
 		body = section("bot_goal_wake", "summaryBlock", summary, "transcript_lines", formatTranscript(in.Messages),
 			"goal", botGoalWakeText(*in.Checked, person), "person", person)
-	case in.Routine != "":
-		body = section("bot_routine_wake", "summaryBlock", summary, "transcript_lines", formatTranscript(in.Messages),
-			"routine", in.Routine, "person", person)
 	case in.Event != "":
 		body = section("bot_wake", "summaryBlock", summary, "transcript_lines", formatTranscript(in.Messages),
 			"event", in.Event, "person", person)
 	default:
 		body = section("transcript", "summaryBlock", summary,
 			"transcript_lines", formatTranscript(in.Messages), "currentUserMessage", in.CurrentUserMessage)
+		if in.Inbox != "" {
+			body += section("bot_inbox", "person", person, "items", in.Inbox)
+		}
 	}
 	return body + botFeedbackSections(in)
 }
@@ -164,7 +190,7 @@ func (a *API) botPromptNames(ctx context.Context, orgID, userID string) (person,
 // agent: the bot's own tools, and the two door tools that read a task from
 // before the bot did its work itself.
 func (a *API) botTools(in agentCoreInput) []toolDef {
-	return slices.Concat(a.botDoorTools(in), a.botOwnTools(in), a.botReactTools(in), a.botMemoryTools(in), a.botRoutineTools(in), a.botGoalTools(in), a.botComputerTools(in))
+	return slices.Concat(a.botDoorTools(in), a.botOwnTools(in), a.botReactTools(in), a.botMemoryTools(in), a.botGoalTools(in), a.botComputerTools(in))
 }
 
 // botDoorTools read a task that the bot gave the company agent before it

@@ -71,9 +71,8 @@ function Activity({ botId }: { botId: string }) {
   const { detail, failed, busy, setEnabled, changeGoal } = useBotDetail(botId);
   if (failed) return <p className="bot-info-copy" role="alert">The routines did not load. Open the chat again.</p>;
   if (!detail) return <SkeletonList rows={2} variant="row" label="Loading the routines" />;
-  const schedules = detail.schedules ?? [];
   const watches = (detail.watches ?? []).filter((watch) => !detail.routines.some((r) => r.id === watch.workflowId));
-  const empty = schedules.length === 0 && detail.routines.length === 0 && watches.length === 0;
+  const empty = detail.routines.length === 0 && watches.length === 0;
   const goals = detail.goals ?? [];
   return (
     <>
@@ -86,25 +85,9 @@ function Activity({ botId }: { botId: string }) {
       </Section>
       <Section variant="label" level={3} title="Routines">
         {empty ? (
-          <p className="bot-info-copy">No routines yet. Ask me to do something on a schedule, or to watch a workflow.</p>
+          <p className="bot-info-copy">No routines yet. Ask me to do work at set times, or to tell you when something changes.</p>
         ) : (
           <RowList framed>
-            {schedules.map((schedule) => (
-              <Row
-                key={schedule.id}
-                clampTitle
-                title={schedule.instruction}
-                meta={schedule.enabled ? schedule.schedule : "Paused"}
-                trailing={
-                  <Switch
-                    checked={schedule.enabled}
-                    disabled={busy === schedule.id}
-                    aria-label={`Run the routine: ${schedule.instruction}`}
-                    onCheckedChange={(on) => void setEnabled("schedules", schedule.id, on)}
-                  />
-                }
-              />
-            ))}
             {detail.routines.map((routine) => (
               <Row
                 key={routine.id}
@@ -116,13 +99,13 @@ function Activity({ botId }: { botId: string }) {
                     checked={routine.enabled}
                     disabled={busy === routine.id}
                     aria-label={`Run the routine: ${routine.name}`}
-                    onCheckedChange={(on) => void setEnabled("routines", routine.id, on)}
+                    onCheckedChange={(on) => void setEnabled(routine.id, on)}
                   />
                 }
               />
             ))}
             {watches.map((watch) => (
-              <Row key={watch.workflowId} clampTitle title={`Watch ${watch.workflow}`} meta="On each new result" />
+              <Row key={watch.workflowId} clampTitle title={`Follows ${watch.workflow}`} meta="On each new result" />
             ))}
           </RowList>
         )}

@@ -248,6 +248,9 @@ type botRoutine struct {
 	Steps       []string        `json:"steps"`
 	Runs        []botRoutineRun `json:"runs"`
 	MoreRuns    bool            `json:"moreRuns"`
+	// Held is true for a routine that the bot holds: its results come to the bot.
+	Held   bool    `json:"held"`
+	NextAt *string `json:"nextAt"`
 }
 
 func (a *API) botDetail(w http.ResponseWriter, r *http.Request) {
@@ -282,11 +285,6 @@ func (a *API) botDetail(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, r, err)
 		return
 	}
-	schedules, err := a.botTimedList(ctx, b.id)
-	if err != nil {
-		a.fail(w, r, err)
-		return
-	}
 	goals, err := a.botGoals(ctx, b.id, botGoalShownNotes)
 	if err != nil {
 		a.fail(w, r, err)
@@ -298,20 +296,20 @@ func (a *API) botDetail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sendJSON(w, http.StatusOK, map[string]any{"bot": b.summary(nil, nil, nil), "routines": routines, "rules": rules, "watches": watches,
-		"schedules": schedules, "goals": goals, "memories": memories})
+		"goals": goals, "memories": memories})
 }
 
-// botMadeWorkflow is true for a workflow w that the chat of bot b made, or
-// that a task of the bot made.
-const botMadeWorkflow = `(w.created_by_thread_id = b.thread_id
+// botMadeWorkflow is true for a workflow w that bot b holds, that the chat of
+// the bot made, or that a task of the bot made.
+const botMadeWorkflow = `(w.bot_id = b.id or w.created_by_thread_id = b.thread_id
 	or w.created_by_thread_id in (select id from work_thread where origin_bot_id = b.id))`
 
 func (a *API) botRoutines(ctx context.Context, orgID, botID string) ([]botRoutine, error) {
 	rows, err := a.DB.Query(ctx, `select w.id::text, w.name, w.description, w.goal, w.steps, w.cron, w.cron_timezone, w.cron_enabled, w.enabled,
-			(select cadence_seconds from watcher where org_id = w.org_id and workflow_id = w.id limit 1),
-			(select source_kind from subscription where org_id = w.org_id and workflow_id = w.id limit 1)
+			`+routineStarts+`, w.bot_id is not distinct from b.id,
+			(select next_fire_at from workflow_schedule_state where workflow_id = w.id)
 		from workflow_definition w join bot b on b.org_id = w.org_id and b.id = $2::uuid
-		where w.org_id = $1 and `+botMadeWorkflow+` order by w.created_at asc`, orgID, botID)
+		where w.org_id = $1 and w.status <> 'done' and `+botMadeWorkflow+` order by w.created_at asc`, orgID, botID)
 	if err != nil {
 		return nil, err
 	}
@@ -323,17 +321,15 @@ func (a *API) botRoutines(ctx context.Context, orgID, botID string) ([]botRoutin
 		var cron, source *string
 		var cronEnabled bool
 		var cadence *int
-		if err := rows.Scan(&rt.ID, &rt.Name, &description, &goal, &steps, &cron, &timezone, &cronEnabled, &rt.Enabled, &cadence, &source); err != nil {
+		var next *time.Time
+		if err := rows.Scan(&rt.ID, &rt.Name, &description, &goal, &steps, &cron, &timezone, &cronEnabled, &rt.Enabled, &cadence, &source,
+			&rt.Held, &next); err != nil {
 			rows.Close()
 			return nil, err
 		}
-		switch {
-		case cadence != nil:
-			rt.Schedule = "Checks every " + everyLabel(*cadence)
-		case source != nil:
-			rt.Schedule = "Runs on each " + sourceSeparators.ReplaceAllString(*source, " ") + " event"
-		default:
-			rt.Schedule = describeSchedule(cron, timezone, cronEnabled)
+		rt.Schedule = routineSchedule(cron, timezone, cronEnabled, cadence, source)
+		if rt.Enabled && cronEnabled {
+			rt.NextAt = optJSTime(next)
 		}
 		if description == "" {
 			description = goal
@@ -731,6 +727,35 @@ func (a *API) botRoutineEnable(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sendJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+// botRoutineRemove is DELETE /api/v1/bots/{botId}/routines/{workflowId}: it
+// removes a routine that the bot holds.
+func (a *API) botRoutineRemove(w http.ResponseWriter, r *http.Request) {
+	act, ok := a.botActor(w, r)
+	if !ok {
+		return
+	}
+	ctx := r.Context()
+	b, err := a.ownBot(ctx, act, r.PathValue("botId"))
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	workflowID := r.PathValue("workflowId")
+	if b == nil || !isUUID(workflowID) {
+		sendError(w, http.StatusNotFound, "not found")
+		return
+	}
+	tag, err := a.DB.Exec(ctx, `delete from workflow_definition where org_id = $1 and id = $2 and bot_id = $3::uuid`, act.OrgID, workflowID, b.id)
+	switch {
+	case err != nil:
+		a.fail(w, r, err)
+	case tag.RowsAffected() == 0:
+		sendError(w, http.StatusNotFound, "not found")
+	default:
+		sendJSON(w, http.StatusOK, map[string]any{"ok": true})
+	}
 }
 
 var starterJobs = []string{

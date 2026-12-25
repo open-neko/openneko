@@ -57,6 +57,9 @@ var workflowSaveShape = &zObj{fields: []zField{
 	zOptional("description", zMax(2000)),
 	zOptional("goal", zMax(2000)),
 	zOptional("systemPromptOverlay", zMax(16000)),
+	zOptional("once", zPrim("boolean")),
+	zOptional("paused", zPrim("boolean")),
+	zOptional("report", zEnum("", "always", "when_needed", "never")),
 	zRequired("steps", &zArr{min: num(1), max: num(40), elem: &zObj{fields: []zField{
 		zRequired("id", zText(1, 60)),
 		zRequired("description", zText(1, 2000)),

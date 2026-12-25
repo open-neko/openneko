@@ -23,7 +23,7 @@ type turnOptions struct {
 	OrgID, ThreadID, RunID, Message string
 	Channel                         string
 	Bot                             bool
-	Event, Routine, Goal            string
+	Event, Goal                     string
 	Named                           bool
 	IncludeUxMetadata               bool
 	NativeDelegationOff             bool
@@ -184,22 +184,11 @@ func (a *API) loadTurnContext(ctx context.Context, o turnOptions) (*turnContext,
 	var botGroup []chatBot
 	var goalCheck *botGoal
 	if o.Bot && bot != nil {
-		person, company, err := a.botPromptNames(ctx, o.OrgID, act.UserID)
+		loaded, err := a.loadBotPrompt(ctx, o.OrgID, o.ThreadID, *bot, act.UserID, o.Message+" "+o.Event)
 		if err != nil {
 			return nil, err
 		}
-		rules, err := a.botRules(ctx, bot.ID)
-		if err != nil {
-			return nil, err
-		}
-		watches, err := a.botWatches(ctx, bot.ID)
-		if err != nil {
-			return nil, err
-		}
-		group, err := a.chatMembers(ctx, o.ThreadID)
-		if err != nil {
-			return nil, err
-		}
+		person, group := loaded.Person, loaded.Group
 		if len(group) > 0 {
 			authors, err := a.groupAuthors(ctx, o.ThreadID)
 			if err != nil {
@@ -208,22 +197,9 @@ func (a *API) loadTurnContext(ctx context.Context, o turnOptions) (*turnContext,
 			for i, m := range kept {
 				prompt[i].Name = pick(m.Role == "user", orDefault(person, "User"), pick(m.Role == "service", "Service", orDefault(authors[m.ID], "A bot")))
 			}
-		}
-		notes, err := a.botPromptNotes(ctx, bot.ID, o.Message+" "+o.Event+" "+o.Routine)
-		if err != nil {
-			return nil, err
-		}
-		routines, err := a.botTimedList(ctx, bot.ID)
-		if err != nil {
-			return nil, err
-		}
-		goals, err := a.botGoals(ctx, bot.ID, 0)
-		if err != nil {
-			return nil, err
-		}
-		tasks, err := a.botTasks(ctx, o.OrgID, bot.ID)
-		if err != nil {
-			return nil, err
+			if o.Named && len(kept) > 0 && kept[len(kept)-1].Role == "assistant" {
+				loaded.NamedBy = orDefault(authors[kept[len(kept)-1].ID], "A bot")
+			}
 		}
 		var checked *botGoal
 		if o.Goal != "" {
@@ -236,24 +212,23 @@ func (a *API) loadTurnContext(ctx context.Context, o turnOptions) (*turnContext,
 		}
 		var reply *botReply
 		var reactions []botReaction
-		if o.Event == "" && o.Routine == "" && o.Goal == "" {
+		if o.Event == "" && o.Goal == "" {
 			if reply, err = a.turnReply(ctx, o.OrgID, o.ThreadID, o.RunID, o.Named, *bot, orDefault(person, "the operator")); err != nil {
 				return nil, err
 			}
 			if reactions, err = a.takeReactions(ctx, o.ThreadID, bot.ID, len(group) > 0); err != nil {
 				return nil, err
 			}
+			if len(group) == 0 && !o.Named {
+				if loaded.Inbox, err = a.takeWaitingInbox(ctx, o.OrgID, bot.ID, o.RunID); err != nil {
+					return nil, err
+				}
+			}
 		}
-		var title string
-		if err := noRows(a.DB.QueryRow(ctx, `select role_template from operator_profile where org_id = $1 and user_id = $2 limit 1`,
-			o.OrgID, act.UserID).Scan(&title)); err != nil {
-			return nil, err
-		}
-		botTurn = &botPromptInput{Bot: *bot, Person: person, Company: company, Messages: prompt,
-			CurrentUserMessage: o.Message, PriorSummary: summary, Event: o.Event, Routine: o.Routine, Rules: rules, Watches: watches,
-			Notes: notes, Routines: routines, Goals: goals, Tasks: tasks, Checked: checked, JobTitle: title, Group: group, Named: o.Named,
-			Computer: a.computerOn(), Reply: reply, Reactions: reactions, Now: time.Now().UTC().Format("2006-01-02 15:04 UTC")}
-		botWake, botGroup, goalCheck = o.Event != "" || o.Routine != "" || o.Goal != "" || o.Named, group, checked
+		loaded.Messages, loaded.CurrentUserMessage, loaded.PriorSummary, loaded.Event = prompt, o.Message, summary, o.Event
+		loaded.Checked, loaded.Named, loaded.Reply, loaded.Reactions = checked, o.Named, reply, reactions
+		botTurn = &loaded
+		botWake, botGroup, goalCheck = o.Event != "" || o.Goal != "" || o.Named, group, checked
 	}
 	// A task that a bot gave through the door shows its cards in the bot chat.
 	forBotChat := false
@@ -310,6 +285,40 @@ func (a *API) loadTurnContext(ctx context.Context, o turnOptions) (*turnContext,
 		WantsCards:    wantsCards,
 		RichCards:     richCards,
 	}, nil
+}
+
+// loadBotPrompt reads what a prompt says of a bot: its person, its rules,
+// watches, routines, goals, earlier tasks and the notes that fit recall.
+func (a *API) loadBotPrompt(ctx context.Context, orgID, threadID string, bot threadBot, userID, recall string) (botPromptInput, error) {
+	in := botPromptInput{Bot: bot, Computer: a.computerOn(), Now: time.Now().UTC().Format("2006-01-02 15:04 UTC")}
+	var err error
+	if in.Person, in.Company, err = a.botPromptNames(ctx, orgID, userID); err != nil {
+		return in, err
+	}
+	if in.Rules, err = a.botRules(ctx, bot.ID); err != nil {
+		return in, err
+	}
+	if in.Watches, err = a.botWatches(ctx, bot.ID); err != nil {
+		return in, err
+	}
+	if in.Group, err = a.chatMembers(ctx, threadID); err != nil {
+		return in, err
+	}
+	if in.Notes, err = a.botPromptNotes(ctx, bot.ID, recall); err != nil {
+		return in, err
+	}
+	if in.Routines, err = a.heldRoutines(ctx, orgID, bot.ID); err != nil {
+		return in, err
+	}
+	if in.Goals, err = a.botGoals(ctx, bot.ID, 0); err != nil {
+		return in, err
+	}
+	if in.Tasks, err = a.botTasks(ctx, orgID, bot.ID); err != nil {
+		return in, err
+	}
+	err = noRows(a.DB.QueryRow(ctx, `select role_template from operator_profile where org_id = $1 and user_id = $2 limit 1`,
+		orgID, userID).Scan(&in.JobTitle))
+	return in, err
 }
 
 func orDefault(s, fallback string) string {

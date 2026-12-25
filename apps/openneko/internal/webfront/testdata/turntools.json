@@ -1607,6 +1607,20 @@
         "type": "string",
         "maxLength": 16000
        },
+       "once": {
+        "type": "boolean"
+       },
+       "paused": {
+        "type": "boolean"
+       },
+       "report": {
+        "type": "string",
+        "enum": [
+         "always",
+         "when_needed",
+         "never"
+        ]
+       },
        "steps": {
         "minItems": 1,
         "maxItems": 40,

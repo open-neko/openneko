@@ -235,11 +235,6 @@ func (a *API) RunWorkflowSchedulerTick(ctx context.Context, now time.Time) Sched
 		return a.WorkflowSchedulerHealth(now)
 	}
 
-	if fired, err := a.fireDueBotRoutines(ctx, now); err != nil {
-		log.Printf("[bot-routine] tick failed: %v", err)
-	} else if fired > 0 {
-		log.Printf("[bot-routine] fired=%d", fired)
-	}
 	if fired, err := a.fireDueBotGoals(ctx, now); err != nil {
 		log.Printf("[bot-goal] tick failed: %v", err)
 	} else if fired > 0 {
