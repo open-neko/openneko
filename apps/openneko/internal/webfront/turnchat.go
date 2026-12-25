@@ -523,7 +523,7 @@ func (t *chatTurn) applyFences(ctx context.Context, rt *runTools, source string)
 	workflow := extractFence(source, workflowSaveFence, workflowSaveShape, true)
 	if p := workflow.first(); p != nil {
 		in := jsObjOf("orgId", o.OrgID)
-		copyPresent(in, p, "name", "description", "goal", "systemPromptOverlay", "steps", "batch", "triggers")
+		copyPresent(in, p, "name", "description", "goal", "systemPromptOverlay", "steps", "batch", "triggers", "once", "paused", "report")
 		in.set("createdByThreadId", o.ThreadID)
 		in.set("createdByRunId", o.RunID)
 		saved, err := rt.saveWorkflow(ctx, in)

@@ -321,7 +321,7 @@ func workflowBuilderTools(b turnBinding, be toolBackend) []toolDef {
 				"also emits a confirmation card the operator can click."),
 			call: func(ctx context.Context, args *jsObj) (toolResult, error) {
 				in := jsObjOf("orgId", b.OrgID)
-				copyPresent(in, args, "name", "description", "goal", "systemPromptOverlay", "steps", "batch", "triggers")
+				copyPresent(in, args, "name", "description", "goal", "systemPromptOverlay", "steps", "batch", "triggers", "once", "paused", "report")
 				setNonNil(in, "createdByThreadId", b.threadID())
 				setNonNil(in, "createdByRunId", b.runID())
 				be.audit(ctx, "/v1/workflow/save")

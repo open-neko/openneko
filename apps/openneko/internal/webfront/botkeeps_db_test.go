@@ -114,11 +114,16 @@ func TestBotKeepsNotesAndRoutines(t *testing.T) {
 	})
 
 	save := func(pairs ...any) (*jsObj, error) {
-		in := jsObjOf(append([]any{"orgId", "org", "createdByThreadId", threadMine,
-			"steps", []any{jsObjOf("id", "s1", "description", "Send me the stock list of the Leeds warehouse.")}}, pairs...)...)
-		out, err := a.runTools(turnBinding{OrgID: "org", ThreadID: threadMine}).saveWorkflow(ctx, in)
-		saved, _ := out.(*jsObj)
-		return saved, err
+		binding := turnBinding{OrgID: "org", ThreadID: threadMine}
+		args := jsObjOf(append([]any{"steps", []any{jsObjOf("id", "s1", "description", "Send me the stock list of the Leeds warehouse.")}}, pairs...)...)
+		for _, tool := range workflowBuilderTools(binding, a.runTools(binding)) {
+			if tool.name == "create_workflow" {
+				_, err := tool.call(ctx, args)
+				return nil, err
+			}
+		}
+		t.Fatal("no create_workflow tool")
+		return nil, nil
 	}
 	held := func(name string) string {
 		return rowText(t, db, `select coalesce(bot_id::text, 'none') || '|' || report || '|' || enabled || '|' || once
