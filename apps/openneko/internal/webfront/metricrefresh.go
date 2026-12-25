@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"math"
 	"net/http"
 	"regexp"
@@ -521,6 +522,7 @@ func (a *API) runMetricAgent(ctx context.Context, jobID, orgID string, card metr
 	}
 	started := time.Now()
 	var result *jsObj
+	calls := map[string]int{}
 	ontology, err := a.ontologyOverview(ctx, orgID)
 	if err != nil {
 		return nil, err
@@ -531,6 +533,9 @@ func (a *API) runMetricAgent(ctx context.Context, jobID, orgID string, card metr
 			if jsGet(event, "type") == "usage" && jsGet(event, "source") == "outer" {
 				usage.add(jsGet(event, "usage"))
 			}
+			if name, _ := jsGet(event, "name").(string); jsGet(event, "type") == "tool_start" && name != "" {
+				calls[name]++
+			}
 		},
 		Validate: func(text string) error {
 			var verr error
@@ -540,7 +545,11 @@ func (a *API) runMetricAgent(ctx context.Context, jobID, orgID string, card metr
 	if err != nil {
 		return nil, err
 	}
-	log.Printf("[metric-agent] org=%s slug=%s done in %.0fs", orgID, card.Slug, time.Since(started).Seconds())
+	names := slices.Sorted(maps.Keys(calls))
+	for i, name := range names {
+		names[i] = fmt.Sprintf("%s=%d", name, calls[name])
+	}
+	log.Printf("[metric-agent] org=%s slug=%s done in %.0fs tools: %s", orgID, card.Slug, time.Since(started).Seconds(), strings.Join(names, " "))
 	return result, nil
 }
 

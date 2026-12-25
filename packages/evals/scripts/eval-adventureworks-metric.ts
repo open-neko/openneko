@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+import { resolve } from "node:path";
 import {
   EvalEnvironmentError,
   EvalTaskError,
@@ -319,12 +320,13 @@ async function seedOntology(orgId: string, setting: unknown): Promise<void> {
     throw new EvalEnvironmentError('settings.ontology is "off" or the path of an items file', "invalid_config");
   }
   if (setting === "off") {
-    await metadataPool.query(`insert into ontology_settings (org_id, enabled) values ($1, false)`, [orgId]);
+    await metadataPool().query(`insert into ontology_settings (org_id, enabled) values ($1, false)`, [orgId]);
     return;
   }
-  const items = JSON.parse(await readFile(setting, "utf8")) as OntologySeed[];
+  const path = resolve(process.env.OPENNEKO_WORKSPACE_ROOT ?? process.cwd(), setting);
+  const items = JSON.parse(await readFile(path, "utf8")) as OntologySeed[];
   for (const item of items) {
-    await metadataPool.query(
+    await metadataPool().query(
       `insert into ontology_item (org_id, kind, name, aliases, meaning, detail, basis) values ($1, $2, $3, $4, $5, $6, $7)`,
       [orgId, item.kind, item.name, item.aliases ?? [], item.meaning, JSON.stringify(item.detail ?? {}), item.basis],
     );
