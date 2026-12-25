@@ -1384,11 +1384,12 @@ data, and its metrics. Start from it before you explore the data.
 
 ${overview}
 
-- Before you query the data, call mcp_neko_ontology_search with the words
-  of the request. It gives the meaning, the table, the columns, the
-  relationships and the calculation of each item.
-- Use the meaning and the calculation that the ontology gives. An item
-  marked as a guess can be wrong: confirm it on the data.${save}
+- Use the tables, the columns, the relationships and the calculation that
+  the items give. For a term that no item above covers, call
+  mcp_neko_ontology_search with that term before you query the data.
+- Name a thing by its name column, as a person of the company says it:
+  follow the relationship from an id to the row that holds the name.
+- An item marked as a guess can be wrong: confirm it on the data.${save}
 </ontology>
 @@ ontology_save
 - When you learn a concept, a relationship or a metric that the ontology

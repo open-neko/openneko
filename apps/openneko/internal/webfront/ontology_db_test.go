@@ -185,6 +185,21 @@ func TestOntologyKeepsWhatTheCompanyMeans(t *testing.T) {
 			t.Fatalf("concepts = %d %v", n, err)
 		}
 	})
+	t.Run("a run starts with the full items that fit its request", func(t *testing.T) {
+		text, err := a.ontologyForRequest(ctx, "org", "Which customer had the most sales last year?")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, want := range []string{"The items that fit this request, in full:", "- [concept] Order (also: sale, purchase order), table orders.",
+			"total_due = The order total with tax.", "- [relationship] Order to customer: orders.customer_id -> customers.customer_id.", "(said by a person)"} {
+			if !strings.Contains(text, want) {
+				t.Fatalf("the start text lacks %q: %s", want, text)
+			}
+		}
+		if strings.Contains(text, "[metric] Revenue") {
+			t.Fatalf("the start text holds an item that does not fit: %s", text)
+		}
+	})
 	t.Run("the overview stays within its size and the switch turns it off", func(t *testing.T) {
 		save("kind", "company", "name", "x", "meaning", "The company sells bicycles to stores.")
 		for i := range 200 {

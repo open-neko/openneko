@@ -167,7 +167,7 @@ func (a *API) workflowTurnBody(ctx context.Context, o workflowTurnOptions, st *w
 	if err != nil {
 		return workflowTurnResult{}, err
 	}
-	ontology, err := a.ontologyOverview(ctx, wf.OrgID)
+	ontology, err := a.ontologyForRequest(ctx, wf.OrgID, strings.Join([]string{wf.Name, wf.Description, wf.Goal, o.UserMessage}, " "))
 	if err != nil {
 		return workflowTurnResult{}, err
 	}

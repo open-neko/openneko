@@ -10,6 +10,8 @@ create table if not exists ontology_item (
   meaning text not null default '',
   detail jsonb not null default '{}',
   basis text not null default 'guess' check (basis in ('checked', 'person', 'guess')),
+  embedding vector(384),
+  embedding_model text,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );

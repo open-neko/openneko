@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
+	"maps"
 	"net/http"
 	"regexp"
 	"slices"
@@ -19,6 +21,7 @@ import (
 const (
 	ontologyOverviewMaxRunes = 3000
 	ontologySearchHits       = 8
+	ontologyMatchesMaxRunes  = 6000
 	ontologySaveMax          = 20
 	ontologySample           = 50
 	// A relationship is checked when at least this share of the sampled
@@ -138,31 +141,66 @@ func scanOntologyItems(rows pgx.Rows) ([]ontologyItem, error) {
 
 var ontologyWord = regexp.MustCompile(`[\p{L}\p{N}_]+`)
 
-// searchOntology gives the full items that match the words, and the
-// relationships of the tables of the concepts it found.
+const ontologyItemColumns = `kind, name, aliases, meaning, detail, basis`
+
+// ontologyItemText is the text of an item that the search matches and the
+// embedding holds.
+const ontologyItemText = `name || ' ' || array_to_string(aliases, ' ') || ' ' || meaning || ' ' || detail::text`
+
+func itemKey(it ontologyItem) string { return it.Kind + "\x00" + strings.ToLower(it.Name) }
+
+// searchOntology gives the full items that fit the words: first by meaning,
+// when an embedding service is set, then by keyword. An item with one of
+// the words as its name or other name comes first. The relationships of the
+// tables of the concepts it found follow.
 func (a *API) searchOntology(ctx context.Context, orgID, query string) ([]ontologyItem, error) {
 	words := ontologyWord.FindAllString(strings.ToLower(query), -1)
 	if len(words) == 0 {
 		return []ontologyItem{}, nil
 	}
-	const text = `name || ' ' || array_to_string(aliases, ' ') || ' ' || meaning || ' ' || detail::text`
-	rows, err := a.DB.Query(ctx, `select kind, name, aliases, meaning, detail, basis from ontology_item
+	rows, err := a.DB.Query(ctx, `select `+ontologyItemColumns+` from ontology_item
 		where org_id = $1 and kind <> 'company'
-		  and (to_tsvector('english', `+text+`) @@ to_tsquery('english', $2) or lower(name) = any($3) or lower(aliases::text)::text[] && $3)
+		  and (to_tsvector('english', `+ontologyItemText+`) @@ to_tsquery('english', $2) or lower(name) = any($3) or lower(aliases::text)::text[] && $3)
 		order by (lower(name) = any($3) or lower(aliases::text)::text[] && $3) desc,
-		  ts_rank_cd(to_tsvector('english', `+text+`), to_tsquery('english', $2)) desc, lower(name)
+		  ts_rank_cd(to_tsvector('english', `+ontologyItemText+`), to_tsquery('english', $2)) desc, lower(name)
 		limit $4`, orgID, strings.Join(words, " | "), words, ontologySearchHits)
 	if err != nil {
 		return nil, err
 	}
-	items, err := scanOntologyItems(rows)
+	keyword, err := scanOntologyItems(rows)
 	if err != nil {
 		return nil, err
 	}
-	var tables []string
+	var semantic []ontologyItem
+	if model := a.EmbeddingModel(); model != "" {
+		if v, err := a.EmbedText(ctx, query); err != nil {
+			log.Printf("[ontology] embedding unavailable; searching by keyword: %v", err)
+		} else {
+			rows, err := a.DB.Query(ctx, `select `+ontologyItemColumns+` from ontology_item
+				where org_id = $1 and kind <> 'company' and embedding is not null and embedding_model = $2
+				order by embedding <=> $3::vector limit $4`, orgID, model, vectorText(v), ontologySearchHits)
+			if err != nil {
+				return nil, err
+			}
+			if semantic, err = scanOntologyItems(rows); err != nil {
+				return nil, err
+			}
+		}
+	}
+	items := []ontologyItem{}
 	seen := map[string]bool{}
+	push := func(list []ontologyItem, i int) {
+		if i < len(list) && len(items) < ontologySearchHits && !seen[itemKey(list[i])] {
+			seen[itemKey(list[i])] = true
+			items = append(items, list[i])
+		}
+	}
+	for i := 0; i < max(len(keyword), len(semantic)); i++ {
+		push(semantic, i)
+		push(keyword, i)
+	}
+	var tables []string
 	for _, it := range items {
-		seen[it.Kind+"\x00"+strings.ToLower(it.Name)] = true
 		if t, _ := it.Detail["table"].(string); it.Kind == "concept" && t != "" {
 			tables = append(tables, t)
 		}
@@ -170,7 +208,7 @@ func (a *API) searchOntology(ctx context.Context, orgID, query string) ([]ontolo
 	if len(tables) == 0 {
 		return items, nil
 	}
-	rows, err = a.DB.Query(ctx, `select kind, name, aliases, meaning, detail, basis from ontology_item
+	rows, err = a.DB.Query(ctx, `select `+ontologyItemColumns+` from ontology_item
 		where org_id = $1 and kind = 'relationship' and (detail->>'from_table' = any($2) or detail->>'to_table' = any($2))
 		order by lower(name) limit 20`, orgID, tables)
 	if err != nil {
@@ -181,11 +219,91 @@ func (a *API) searchOntology(ctx context.Context, orgID, query string) ([]ontolo
 		return nil, err
 	}
 	for _, it := range links {
-		if !seen[it.Kind+"\x00"+strings.ToLower(it.Name)] {
+		if !seen[itemKey(it)] {
+			seen[itemKey(it)] = true
 			items = append(items, it)
 		}
 	}
 	return items, nil
+}
+
+// itemLine writes one item as the text that a prompt holds.
+func itemLine(it ontologyItem) string {
+	str := func(key string) string { v, _ := it.Detail[key].(string); return v }
+	var b strings.Builder
+	b.WriteString("- [" + it.Kind + "] " + it.Name)
+	if len(it.Aliases) > 0 {
+		b.WriteString(" (also: " + strings.Join(it.Aliases, ", ") + ")")
+	}
+	switch it.Kind {
+	case "relationship":
+		b.WriteString(": " + str("from_table") + "." + str("from_column") + " -> " + str("to_table") + "." + str("to_column"))
+	default:
+		if t := str("table"); t != "" {
+			b.WriteString(", table " + t)
+		}
+	}
+	b.WriteString(". " + strings.Join(strings.Fields(it.Meaning), " "))
+	if columns, _ := it.Detail["columns"].(map[string]any); len(columns) > 0 {
+		names := slices.Sorted(maps.Keys(columns))
+		for i, name := range names {
+			meaning, _ := columns[name].(string)
+			names[i] = name + " = " + strings.Join(strings.Fields(meaning), " ")
+		}
+		b.WriteString(" Columns: " + strings.Join(names, "; ") + ".")
+	}
+	if c := str("calculation"); c != "" {
+		b.WriteString(" Calculation: " + strings.Join(strings.Fields(c), " "))
+	}
+	if q := str("query"); q != "" {
+		b.WriteString(" Query: " + strings.Join(strings.Fields(q), " "))
+	}
+	return b.String() + " (" + it.Basis + ")"
+}
+
+// ontologyForRequest is what a run starts with: the overview, then the full
+// items that fit the request. It is empty when the ontology is off.
+func (a *API) ontologyForRequest(ctx context.Context, orgID, request string) (string, error) {
+	overview, err := a.ontologyOverview(ctx, orgID)
+	if err != nil || overview == "" || strings.TrimSpace(request) == "" {
+		return overview, err
+	}
+	items, err := a.searchOntology(ctx, orgID, request)
+	if err != nil || len(items) == 0 {
+		return overview, err
+	}
+	var lines []string
+	size := 0
+	for _, it := range items {
+		line := itemLine(it)
+		if size += len([]rune(line)); size > ontologyMatchesMaxRunes {
+			break
+		}
+		lines = append(lines, line)
+	}
+	return overview + "\n\nThe items that fit this request, in full:\n" + strings.Join(lines, "\n"), nil
+}
+
+// embedOntologyItem stores the embedding of an item when an embedding
+// service is set. The keyword search finds an item that has none.
+func (a *API) embedOntologyItem(ctx context.Context, orgID, kind, name string) {
+	model := a.EmbeddingModel()
+	if model == "" || kind == "company" {
+		return
+	}
+	var text string
+	if err := a.DB.QueryRow(ctx, `select `+ontologyItemText+` from ontology_item where org_id = $1 and kind = $2 and lower(name) = lower($3)`,
+		orgID, kind, name).Scan(&text); err != nil {
+		return
+	}
+	v, err := a.EmbedText(ctx, text)
+	if err == nil {
+		_, err = a.DB.Exec(ctx, `update ontology_item set embedding = $4::vector, embedding_model = $5
+			where org_id = $1 and kind = $2 and lower(name) = lower($3)`, orgID, kind, name, vectorText(v), model)
+	}
+	if err != nil {
+		log.Printf("[ontology] item %q has no embedding: %v", name, err)
+	}
 }
 
 // ontologyData reads the data of the company through DeepORG with the
@@ -562,10 +680,11 @@ func (a *API) saveOntologyItem(ctx context.Context, orgID string, data *ontology
 	if _, err := a.DB.Exec(ctx, `insert into ontology_item (org_id, kind, name, aliases, meaning, detail, basis)
 		values ($1, $2, $3, $4, $5, $6, $7)
 		on conflict (org_id, kind, lower(name)) do update set aliases = excluded.aliases, meaning = excluded.meaning,
-		  detail = excluded.detail, basis = excluded.basis, updated_at = now()`,
+		  detail = excluded.detail, basis = excluded.basis, embedding = null, embedding_model = null, updated_at = now()`,
 		orgID, s.Kind, s.Name, aliases, meaning, raw, basis); err != nil {
 		return ontologyItem{}, err
 	}
+	a.embedOntologyItem(ctx, orgID, s.Kind, s.Name)
 	return ontologyItem{Kind: s.Kind, Name: s.Name, Aliases: aliases, Meaning: meaning, Detail: detail, Basis: ontologyBasisWords[basis]}, nil
 }
 

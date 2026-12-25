@@ -158,7 +158,7 @@ func (a *API) loadTurnContext(ctx context.Context, o turnOptions) (*turnContext,
 	if err != nil {
 		return nil, err
 	}
-	ontology, err := a.ontologyOverview(ctx, o.OrgID)
+	ontology, err := a.ontologyForRequest(ctx, o.OrgID, o.Message)
 	if err != nil {
 		return nil, err
 	}

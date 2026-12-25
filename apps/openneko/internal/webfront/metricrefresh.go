@@ -523,7 +523,7 @@ func (a *API) runMetricAgent(ctx context.Context, jobID, orgID string, card metr
 	started := time.Now()
 	var result *jsObj
 	calls := map[string]int{}
-	ontology, err := a.ontologyOverview(ctx, orgID)
+	ontology, err := a.ontologyForRequest(ctx, orgID, orDefault(card.Question, card.Title))
 	if err != nil {
 		return nil, err
 	}

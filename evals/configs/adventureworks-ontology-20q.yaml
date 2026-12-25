@@ -15,7 +15,7 @@ datasets:
     snapshot: full
 
 defaults:
-  repetitions: 1
+  repetitions: 3
   timeout: 10m
   execution_order: counterbalanced
   concurrency: 1
