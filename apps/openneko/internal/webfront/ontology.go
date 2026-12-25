@@ -2,12 +2,14 @@ package webfront
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"maps"
+	"math"
 	"net/http"
 	"regexp"
 	"slices"
@@ -143,62 +145,168 @@ var ontologyWord = regexp.MustCompile(`[\p{L}\p{N}_]+`)
 
 const ontologyItemColumns = `kind, name, aliases, meaning, detail, basis`
 
-// ontologyItemText is the text of an item that the search matches.
-const ontologyItemText = `name || ' ' || array_to_string(aliases, ' ') || ' ' || meaning || ' ' || detail::text`
-
 func itemKey(it ontologyItem) string { return it.Kind + "\x00" + strings.ToLower(it.Name) }
 
-// searchOntology gives the full items that hold the words, by keyword rank.
-// An item with one of the words as its name or other name comes first. The
-// relationships of the tables of the concepts it found follow. It needs no
-// embedding service.
-func (a *API) searchOntology(ctx context.Context, orgID, query string) ([]ontologyItem, error) {
-	words := ontologyWord.FindAllString(strings.ToLower(query), -1)
-	if len(words) == 0 {
-		return []ontologyItem{}, nil
-	}
-	rows, err := a.DB.Query(ctx, `select `+ontologyItemColumns+` from ontology_item
-		where org_id = $1 and kind <> 'company'
-		  and (to_tsvector('english', `+ontologyItemText+`) @@ to_tsquery('english', $2) or lower(name) = any($3) or lower(aliases::text)::text[] && $3)
-		order by (lower(name) = any($3) or lower(aliases::text)::text[] && $3) desc,
-		  ts_rank_cd(to_tsvector('english', `+ontologyItemText+`), to_tsquery('english', $2)) desc, lower(name)
-		limit $4`, orgID, strings.Join(words, " | "), words, ontologySearchHits)
-	if err != nil {
-		return nil, err
-	}
-	keyword, err := scanOntologyItems(rows)
-	if err != nil {
-		return nil, err
-	}
-	items := []ontologyItem{}
-	seen := map[string]bool{}
-	for _, it := range keyword {
-		seen[itemKey(it)] = true
-		items = append(items, it)
-	}
-	var tables []string
-	for _, it := range items {
-		if t, _ := it.Detail["table"].(string); it.Kind == "concept" && t != "" {
-			tables = append(tables, t)
+// ontologyStopWords say how a request is asked or for which period, not
+// what it is about.
+var ontologyStopWords = map[string]bool{"a": true, "an": true, "and": true, "are": true, "as": true, "at": true, "be": true, "by": true,
+	"for": true, "from": true, "has": true, "have": true, "how": true, "i": true, "in": true, "into": true, "is": true, "it": true,
+	"of": true, "on": true, "or": true, "our": true, "please": true, "show": true, "that": true, "the": true, "their": true,
+	"this": true, "to": true, "use": true, "with": true, "you": true, "what": true, "which": true, "me": true, "give": true,
+	"we": true, "us": true, "did": true, "do": true, "does": true, "was": true, "were": true, "many": true, "much": true, "most": true, "number": true,
+	"data": true, "over": true, "per": true, "compare": true, "compared": true, "latest": true, "last": true, "recent": true,
+	"previous": true, "preceding": true, "prior": true, "day": true, "week": true, "month": true, "quarter": true, "year": true}
+
+var ontologyCamel = regexp.MustCompile(`([a-z0-9])([A-Z])`)
+
+// ontologyTerms are the words of a text that the ranking compares: lower
+// case, an identifier split into its words, a plural as its singular.
+func ontologyTerms(text string) []string {
+	var out []string
+	for _, w := range ontologyWord.FindAllString(strings.ToLower(strings.ReplaceAll(ontologyCamel.ReplaceAllString(text, "$1 $2"), "_", " ")), -1) {
+		if ontologyStopWords[w] {
+			continue
+		}
+		switch {
+		case len(w) > 4 && strings.HasSuffix(w, "ies"):
+			w = strings.TrimSuffix(w, "ies") + "y"
+		case len(w) > 3 && strings.HasSuffix(w, "s") && !strings.HasSuffix(w, "ss") && !strings.HasSuffix(w, "us"):
+			w = strings.TrimSuffix(w, "s")
+		}
+		if len([]rune(w)) > 1 && !ontologyStopWords[w] && strings.Trim(w, "0123456789") != "" {
+			out = append(out, w)
 		}
 	}
-	if len(tables) == 0 {
-		return items, nil
+	return out
+}
+
+const (
+	ontologyMinCoverage = 0.08
+	ontologyMargin      = 0.15
+)
+
+// rankOntology orders the items by how well they hold the words of the
+// query. A word that few items hold counts more, and a word in a name
+// counts double. It gives no item when the words do not tell the items
+// apart: a weak hint misleads more than no hint. A sure caller gets the
+// best items whatever the margin.
+func rankOntology(items []ontologyItem, query string, sure bool) []ontologyItem {
+	frequency := make([]map[string]float64, len(items))
+	holders := map[string]int{}
+	for i, it := range items {
+		tf := map[string]float64{}
+		add := func(text string, weight float64) {
+			for _, term := range ontologyTerms(text) {
+				tf[term] += weight
+			}
+		}
+		add(it.Name, 2)
+		add(strings.Join(it.Aliases, " "), 2)
+		add(it.Meaning, 1)
+		for key, value := range it.Detail {
+			switch v := value.(type) {
+			case string:
+				if key != "query" {
+					add(v, 1)
+				}
+			case map[string]any:
+				for column, meaning := range v {
+					text, _ := meaning.(string)
+					add(column+" "+text, 1)
+				}
+			}
+		}
+		frequency[i] = tf
+		for term := range tf {
+			holders[term]++
+		}
 	}
-	rows, err = a.DB.Query(ctx, `select `+ontologyItemColumns+` from ontology_item
-		where org_id = $1 and kind = 'relationship' and (detail->>'from_table' = any($2) or detail->>'to_table' = any($2))
-		order by lower(name) limit 20`, orgID, tables)
+	weight := map[string]float64{}
+	total := 0.0
+	for _, term := range ontologyTerms(query) {
+		if _, seen := weight[term]; !seen && holders[term] > 0 {
+			weight[term] = math.Log(1 + float64(len(items))/float64(holders[term]))
+			total += weight[term]
+		}
+	}
+	if total == 0 {
+		return nil
+	}
+	type scored struct {
+		item          ontologyItem
+		raw, coverage float64
+	}
+	var hits []scored
+	for i, tf := range frequency {
+		var hit scored
+		for term, w := range weight {
+			if n := tf[term]; n > 0 {
+				hit.raw += w * n / (n + 1)
+				hit.coverage += w / total
+			}
+		}
+		if hit.raw > 0 {
+			hit.item = items[i]
+			hits = append(hits, hit)
+		}
+	}
+	if len(hits) == 0 {
+		return nil
+	}
+	slices.SortStableFunc(hits, func(a, b scored) int {
+		return cmp.Or(cmp.Compare(b.raw, a.raw), cmp.Compare(strings.ToLower(a.item.Name), strings.ToLower(b.item.Name)))
+	})
+	if !sure {
+		near := 0
+		for _, hit := range hits {
+			if (hits[0].raw-hit.raw)/hits[0].raw < ontologyMargin {
+				near++
+			}
+		}
+		if hits[0].coverage < ontologyMinCoverage || (len(items) > 1 && near == len(items)) {
+			return nil
+		}
+	}
+	out := make([]ontologyItem, 0, ontologySearchHits)
+	for _, hit := range hits[:min(len(hits), ontologySearchHits)] {
+		out = append(out, hit.item)
+	}
+	return out
+}
+
+// searchOntology gives the full items that fit the words, best first, then
+// the relationships of the tables of the concepts it found. Code ranks the
+// items; it needs no model call and no embedding service.
+func (a *API) searchOntology(ctx context.Context, orgID, query string, sure bool) ([]ontologyItem, error) {
+	rows, err := a.DB.Query(ctx, `select `+ontologyItemColumns+` from ontology_item
+		where org_id = $1 and kind <> 'company' order by lower(name), kind`, orgID)
 	if err != nil {
 		return nil, err
 	}
-	links, err := scanOntologyItems(rows)
+	all, err := scanOntologyItems(rows)
 	if err != nil {
 		return nil, err
 	}
-	for _, it := range links {
-		if !seen[itemKey(it)] {
+	items := rankOntology(all, query, sure)
+	if items == nil {
+		return []ontologyItem{}, nil
+	}
+	seen := map[string]bool{}
+	tables := map[string]bool{}
+	for _, it := range items {
+		seen[itemKey(it)] = true
+		if t, _ := it.Detail["table"].(string); it.Kind == "concept" && t != "" {
+			tables[t] = true
+		}
+	}
+	links := 0
+	for _, it := range all {
+		from, _ := it.Detail["from_table"].(string)
+		to, _ := it.Detail["to_table"].(string)
+		if it.Kind == "relationship" && !seen[itemKey(it)] && (tables[from] || tables[to]) && links < 20 {
 			seen[itemKey(it)] = true
 			items = append(items, it)
+			links++
 		}
 	}
 	return items, nil
@@ -275,7 +383,7 @@ func (a *API) ontologyForRequest(ctx context.Context, orgID, request string) (st
 	if strings.TrimSpace(request) == "" {
 		return overview, nil
 	}
-	items, err := a.searchOntology(ctx, orgID, request)
+	items, err := a.searchOntology(ctx, orgID, request, false)
 	if err != nil || len(items) == 0 {
 		return overview, err
 	}
@@ -702,7 +810,7 @@ func (a *API) ontologyTools(server, orgID string, readOnly bool) []toolDef {
 		description: "Find the concepts, relationships and metrics of the company by a word or a question.",
 		props:       []toolProp{strProp("query", 2, 400, true)},
 		call: func(ctx context.Context, args *jsObj) (toolResult, error) {
-			items, err := a.searchOntology(ctx, orgID, stringArg(args, "query"))
+			items, err := a.searchOntology(ctx, orgID, stringArg(args, "query"), true)
 			if err != nil {
 				return toolResult{}, err
 			}

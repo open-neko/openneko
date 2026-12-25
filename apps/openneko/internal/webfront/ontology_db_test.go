@@ -253,3 +253,35 @@ func TestOntologyInPrompts(t *testing.T) {
 		t.Fatal("bot prompt lacks the ontology section")
 	}
 }
+
+func TestOntologyRanking(t *testing.T) {
+	items := []ontologyItem{
+		{Kind: "concept", Name: "Sales order", Aliases: []string{"sale"}, Meaning: "One order of a customer.", Detail: map[string]any{"table": "sales_order_header"}},
+		{Kind: "concept", Name: "Purchase order", Meaning: "One order to a vendor.", Detail: map[string]any{"table": "purchase_order_header"}},
+		{Kind: "concept", Name: "Territory", Meaning: "A sales region.", Detail: map[string]any{"table": "sales_territory", "columns": map[string]any{"name": "The name of the region."}}},
+		{Kind: "concept", Name: "Employee", Meaning: "A person who works here.", Detail: map[string]any{"table": "employee"}},
+	}
+	names := func(found []ontologyItem) string {
+		var out []string
+		for _, it := range found {
+			out = append(out, it.Name)
+		}
+		return strings.Join(out, ", ")
+	}
+	if got := names(rankOntology(items, "Which territories had the most sales?", false)); !strings.HasPrefix(got, "Territory, Sales order") {
+		t.Fatalf("a name and a rare word did not come first: %s", got)
+	}
+	if got := names(rankOntology(items, "How many vendors did we pay?", false)); got != "Purchase order" {
+		t.Fatalf("one word in one item gave %q", got)
+	}
+	if got := rankOntology(items, "What is the weather in Dubai?", false); got != nil {
+		t.Fatalf("a request with no shared word gave %s", names(got))
+	}
+	same := []ontologyItem{{Kind: "concept", Name: "Order A", Meaning: "An order."}, {Kind: "concept", Name: "Order B", Meaning: "An order."}}
+	if got := rankOntology(same, "orders", false); got != nil {
+		t.Fatalf("words that do not tell the items apart gave %s", names(got))
+	}
+	if got := rankOntology(same, "orders", true); len(got) != 2 {
+		t.Fatalf("a direct search gave %d items, want 2", len(got))
+	}
+}
