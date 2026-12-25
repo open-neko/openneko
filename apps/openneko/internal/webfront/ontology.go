@@ -21,6 +21,7 @@ const (
 	ontologyOverviewMaxRunes = 3000
 	ontologySearchHits       = 8
 	ontologyMatchesMaxRunes  = 6000
+	ontologyWholeMaxRunes    = 40_000
 	ontologySaveMax          = 20
 	ontologySample           = 50
 	// A relationship is checked when at least this share of the sampled
@@ -237,19 +238,49 @@ func itemLine(it ontologyItem) string {
 	return b.String() + " (" + it.Basis + ")"
 }
 
-// ontologyForRequest is what a run starts with: the overview, then the full
-// items that fit the request. It is empty when the ontology is off.
+// ontologyForRequest is what a run starts with. A whole ontology that fits
+// ontologyWholeMaxRunes goes in full, so no item depends on a search. A
+// larger one gives its overview and the full items that fit the request. It
+// is empty when the ontology is off.
 func (a *API) ontologyForRequest(ctx context.Context, orgID, request string) (string, error) {
 	overview, err := a.ontologyOverview(ctx, orgID)
-	if err != nil || overview == "" || strings.TrimSpace(request) == "" {
+	if err != nil || overview == "" {
 		return overview, err
+	}
+	rows, err := a.DB.Query(ctx, `select `+ontologyItemColumns+` from ontology_item where org_id = $1
+		order by array_position(array['company', 'concept', 'relationship', 'metric'], kind), lower(name)`, orgID)
+	if err != nil {
+		return "", err
+	}
+	all, err := scanOntologyItems(rows)
+	if err != nil {
+		return "", err
+	}
+	if len(all) == 0 {
+		return overview, nil
+	}
+	var whole []string
+	size := 0
+	for _, it := range all {
+		line := itemLine(it)
+		if it.Kind == "company" {
+			line = strings.Join(strings.Fields(it.Meaning), " ")
+		}
+		size += len([]rune(line)) + 1
+		whole = append(whole, line)
+	}
+	if size <= ontologyWholeMaxRunes {
+		return "This is the whole ontology.\n" + strings.Join(whole, "\n"), nil
+	}
+	if strings.TrimSpace(request) == "" {
+		return overview, nil
 	}
 	items, err := a.searchOntology(ctx, orgID, request)
 	if err != nil || len(items) == 0 {
 		return overview, err
 	}
 	var lines []string
-	size := 0
+	size = 0
 	for _, it := range items {
 		line := itemLine(it)
 		if size += len([]rune(line)); size > ontologyMatchesMaxRunes {

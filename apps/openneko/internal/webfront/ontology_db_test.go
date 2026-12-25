@@ -185,19 +185,17 @@ func TestOntologyKeepsWhatTheCompanyMeans(t *testing.T) {
 			t.Fatalf("concepts = %d %v", n, err)
 		}
 	})
-	t.Run("a run starts with the full items that fit its request", func(t *testing.T) {
+	t.Run("a run starts with the whole of a small ontology", func(t *testing.T) {
 		text, err := a.ontologyForRequest(ctx, "org", "Which customer had the most sales last year?")
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, want := range []string{"The items that fit this request, in full:", "- [concept] Order (also: sale, purchase order), table orders.",
-			"total_due = The order total with tax.", "- [relationship] Order to customer: orders.customer_id -> customers.customer_id.", "(said by a person)"} {
+		for _, want := range []string{"This is the whole ontology.", "- [concept] Order (also: sale, purchase order), table orders.",
+			"total_due = The order total with tax.", "- [relationship] Order to customer: orders.customer_id -> customers.customer_id.",
+			"(said by a person)", "- [metric] Revenue"} {
 			if !strings.Contains(text, want) {
 				t.Fatalf("the start text lacks %q: %s", want, text)
 			}
-		}
-		if strings.Contains(text, "[metric] Revenue") {
-			t.Fatalf("the start text holds an item that does not fit: %s", text)
 		}
 	})
 	t.Run("the overview stays within its size and the switch turns it off", func(t *testing.T) {
@@ -213,6 +211,19 @@ func TestOntologyKeepsWhatTheCompanyMeans(t *testing.T) {
 		if n := len([]rune(text)); n > ontologyOverviewMaxRunes+60 || !strings.HasPrefix(text, "The company sells bicycles to stores.") ||
 			!strings.Contains(text, "The search gives the other items.") {
 			t.Fatalf("overview has %d runes: %.200s", n, text)
+		}
+		start, err := a.ontologyForRequest(ctx, "org", "Which customer had the most sales last year?")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, want := range []string{"The items that fit this request, in full:", "- [concept] Order (also: sale, purchase order), table orders.",
+			"- [relationship] Order to customer"} {
+			if !strings.Contains(start, want) {
+				t.Fatalf("the start text of a large ontology lacks %q: %.400s", want, start)
+			}
+		}
+		if strings.Contains(start, "This is the whole ontology.") || strings.Contains(start, "[metric] Revenue") {
+			t.Fatalf("a large ontology went in whole: %.300s", start)
 		}
 		if err := a.setOntology(ctx, "org", false); err != nil {
 			t.Fatal(err)
