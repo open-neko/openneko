@@ -345,11 +345,14 @@ func (t *chatTurn) finish(ctx context.Context, res axRunResult) (chatTurnResult,
 		}
 		state := jsSpread(base)
 		if c := tc.Compaction; c != nil {
-			operator := make([]any, len(c.Operator))
+			operator, cards := make([]any, len(c.Operator)), make([]any, len(c.Cards))
 			for i, line := range c.Operator {
 				operator[i] = line
 			}
-			state.set("compaction", jsObjOf("summary", c.Summary, "operator", operator, "throughMessageId", c.ThroughMessageID,
+			for i, line := range c.Cards {
+				cards[i] = line
+			}
+			state.set("compaction", jsObjOf("summary", c.Summary, "operator", operator, "cards", cards, "throughMessageId", c.ThroughMessageID,
 				"updatedAt", c.UpdatedAt, "version", float64(c.Version)))
 		}
 		if _, err := a.DB.Exec(ctx, `update work_thread set backend_state = $2::jsonb, updated_at = now() where id = $1`,

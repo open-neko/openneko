@@ -167,6 +167,24 @@ func TestCompactTranscript(t *testing.T) {
 	}
 }
 
+func TestCompactKeepsTheTitlesOfTheCards(t *testing.T) {
+	var msgs []transcriptMessage
+	for i := range 45 {
+		msgs = append(msgs, transcriptMessage{ID: fmt.Sprint(i), Role: pick(i%2 == 0, "user", "assistant"), Content: fmt.Sprint("m", i), Day: "2026-12-01"})
+	}
+	msgs[3].Cards = []string{"Late orders by vendor"}
+	msgs[40].Cards = []string{"A card that stays in the chat"}
+	summary, _, c, err := compactTranscript(context.Background(), "org", msgs, &threadCompaction{Summary: "old", ThroughMessageID: "0", Cards: []string{"An older card"}}, "now",
+		func(context.Context, string, string, string) (string, error) { return "folded", nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "\n\nThe tables and charts that the earlier answers showed, by title, oldest first:\nAn older card\n[2026-12-01] Late orders by vendor"
+	if !strings.HasSuffix(summary, want) || len(c.Cards) != 2 {
+		t.Fatalf("fold: %q %v", summary, c.Cards)
+	}
+}
+
 func TestCompactKeepsTheWordsOfTheOperator(t *testing.T) {
 	long := strings.Repeat("x", 4000)
 	msgs := []transcriptMessage{{ID: "a", Role: "user", Content: "Always show amounts in AED.", Day: "2026-11-02"}, {ID: "b", Role: "assistant", Content: "I will."},

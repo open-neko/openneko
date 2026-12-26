@@ -42,6 +42,14 @@ func TestBotFindsEarlierWork(t *testing.T) {
 		'{"type":"surface","messages":[{"createSurface":{"components":[{"component":"Table","rows":[{"c0":"Half-Finger Gloves, M","c1":"11,825"},{"c0":"Touring Pedal","c1":"438"}]}]}}]}')`,
 		list, listRun)
 
+	const reportRun = "b0a30000-0000-4000-8000-000000000002"
+	seed(t, db, `insert into work_run (id, org_id, thread_id, backend, status) values ($1, 'org', $2, 'test', 'completed')`, reportRun, chatBuy)
+	seed(t, db, `insert into work_message (org_id, thread_id, run_id, role, content) values
+		('org', $1, $2, 'assistant', 'Two purchase orders are late.')`, chatBuy, reportRun)
+	seed(t, db, `insert into work_run_event (org_id, thread_id, run_id, kind, payload) values ('org', $1, $2, 'surface', jsonb_build_object(
+		'type', 'surface', 'source', jsonb_build_array($3::text)))`, chatBuy, reportRun,
+		`{"title":"Late purchase orders","table":"PO | Vendor\n25 | Lakewood Bicycle\n31 | Vista Road Bikes","callout":"Lakewood Bicycle is 40 days late."}`)
+
 	search := func(botID, user, thread, query string) string {
 		t.Helper()
 		in := agentCoreInput{OrgID: "org", ThreadID: thread, Bot: &botCoreInput{BotID: botID, Actor: runActorRow{UserID: user}}}
@@ -93,6 +101,29 @@ func TestBotFindsEarlierWork(t *testing.T) {
 	t.Run("a word that only a card row holds finds the task", func(t *testing.T) {
 		if found := search(keeper, "member", group, "touring pedal"); !strings.Contains(found, `"task_id":"`+list+`"`) {
 			t.Fatalf("search: %s", found)
+		}
+	})
+
+	t.Run("a word that only a card of a chat message holds finds the message", func(t *testing.T) {
+		if found := search(keeper, "member", group, "lakewood"); !strings.Contains(found, "Two purchase orders are late") || !strings.Contains(found, `"chat":"Purchasing"`) {
+			t.Fatalf("search: %s", found)
+		}
+	})
+
+	t.Run("a later turn reads the card of an earlier reply", func(t *testing.T) {
+		messages, _, _, err := a.turnTranscript(ctx, "org", chatBuy)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var report string
+		for _, m := range messages {
+			if m.Role == "assistant" {
+				report = m.Content
+			}
+		}
+		want := "Two purchase orders are late.\n\n[Card shown]\nLate purchase orders\nPO | Vendor\n25 | Lakewood Bicycle\n31 | Vista Road Bikes\nLakewood Bicycle is 40 days late."
+		if report != want {
+			t.Fatalf("report: %q", report)
 		}
 	})
 

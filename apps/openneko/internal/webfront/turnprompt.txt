@@ -1354,6 +1354,8 @@ The time now is ${now}.
 - <memory> holds your newest notes. mcp_neko_bot_search_memory finds your
   older notes. mcp_neko_bot_search_chat finds earlier messages and earlier
   tasks in every chat, yours and those of the other bots of ${person}.
+  When the summary of this chat names a table or a chart by its title,
+  mcp_neko_bot_search_chat finds its rows.
 - When ${person} or a bot refers to work that already exists (a list, a
   report or a figure that you or another bot made), find it first: in
   <tasks>, or with mcp_neko_bot_search_chat. Read the task with

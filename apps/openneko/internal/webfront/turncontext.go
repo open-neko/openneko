@@ -36,7 +36,9 @@ type threadCompaction struct {
 	Summary string `json:"summary"`
 	// Operator holds the folded messages of the operator, word for word,
 	// oldest first. The model compacts only the rest.
-	Operator         []string `json:"operator,omitempty"`
+	Operator []string `json:"operator,omitempty"`
+	// Cards holds the titles of the folded cards, oldest first.
+	Cards            []string `json:"cards,omitempty"`
 	ThroughMessageID string   `json:"throughMessageId"`
 	UpdatedAt        string   `json:"updatedAt"`
 	Version          int      `json:"version"`
@@ -75,6 +77,8 @@ type transcriptMessage struct {
 	RunID             *string
 	// Day is the UTC date of the message, as YYYY-MM-DD.
 	Day string
+	// Cards holds the titles of the cards shown with the message.
+	Cards []string
 }
 
 func (a *API) loadTurnContext(ctx context.Context, o turnOptions) (*turnContext, error) {
@@ -355,8 +359,17 @@ func (a *API) turnTranscript(ctx context.Context, orgID, threadID string) ([]tra
 	if err != nil {
 		return nil, nil, false, err
 	}
+	cards, err := a.threadCardText(ctx, orgID, threadID)
+	if err != nil {
+		return nil, nil, false, err
+	}
 	labels := map[string]string{}
 	for i, m := range messages {
+		if shown := cards[deref(m.RunID)]; m.Role == "assistant" && shown.Text != "" {
+			messages[i].Content = strings.TrimRight(m.Content, "\n") + "\n\n" + shown.Text
+			messages[i].Cards = shown.Titles
+			delete(cards, deref(m.RunID))
+		}
 		if m.Role != "service" {
 			continue
 		}
@@ -366,6 +379,66 @@ func (a *API) turnTranscript(ctx context.Context, orgID, threadID string) ([]tra
 		messages[i].Content = packServiceQuote(labels[packIDs[i]], m.Content)
 	}
 	return messages, state, true, err
+}
+
+// cardTextChars is the most of one card that a later turn reads.
+const cardTextChars = 6000
+
+// runCards holds the cards of one run as a model reads them.
+type runCards struct {
+	Text   string
+	Titles []string
+}
+
+// cardText is one card as a model reads it: the title, the rows of the
+// table and the callout.
+func cardText(source string) (text, title string) {
+	parsed, err := jsParse([]byte(source))
+	card, ok := parsed.(*jsObj)
+	if err != nil || !ok {
+		return "", ""
+	}
+	var parts []string
+	for _, key := range []string{"title", "table", "callout"} {
+		if text, _ := card.vals[key].(string); jsTrim(text) != "" {
+			parts = append(parts, jsTrim(text))
+		}
+	}
+	if len(parts) == 0 {
+		return "", ""
+	}
+	title, _ = card.vals["title"].(string)
+	return "[Card shown]\n" + truncateUTF16Units(strings.Join(parts, "\n"), cardTextChars), jsTrim(title)
+}
+
+// threadCardText gives the cards of each run of a chat as text. The reply
+// of a run holds only its sentences, so a later turn reads the cards here.
+func (a *API) threadCardText(ctx context.Context, orgID, threadID string) (map[string]runCards, error) {
+	rows, err := a.DB.Query(ctx, `select e.run_id::text, s from work_run_event e,
+			jsonb_array_elements_text(case when jsonb_typeof(e.payload->'source') = 'array' then e.payload->'source' else '[]' end) with ordinality c(s, n)
+		where e.org_id = $1 and e.thread_id = $2 and e.kind = 'surface' order by e.id, c.n`, orgID, threadID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]runCards{}
+	for rows.Next() {
+		var run, source string
+		if err := rows.Scan(&run, &source); err != nil {
+			return nil, err
+		}
+		text, title := cardText(source)
+		if text == "" {
+			continue
+		}
+		c := out[run]
+		c.Text = strings.TrimPrefix(c.Text+"\n\n"+text, "\n\n")
+		if title != "" {
+			c.Titles = append(c.Titles, title)
+		}
+		out[run] = c
+	}
+	return out, rows.Err()
 }
 
 func (a *API) threadBotFor(ctx context.Context, orgID, threadID string) (*threadBot, error) {
@@ -572,21 +645,24 @@ func compactTranscript(ctx context.Context, orgID string, messages []transcriptM
 	fold, kept := pending[:len(pending)-keepLastValue], pending[len(pending)-keepLastValue:]
 	turns := make([]string, len(fold))
 	var previous string
-	var operator []string
+	var operator, cards []string
 	if prior != nil {
-		previous, operator = prior.Summary, slices.Clone(prior.Operator)
+		previous, operator, cards = prior.Summary, slices.Clone(prior.Operator), slices.Clone(prior.Cards)
 	}
 	for i, m := range fold {
 		turns[i] = pick(m.Role == "user", "Operator", pick(m.Role == "service", "Service", "Agent")) + ": " + m.Content
 		if text := jsTrim(m.Content); m.Role == "user" && text != "" {
 			operator = append(operator, pick(m.Day == "", "", "["+m.Day+"] ")+truncateUTF16Units(text, operatorMessageChars))
 		}
+		for _, title := range m.Cards {
+			cards = append(cards, pick(m.Day == "", "", "["+m.Day+"] ")+title)
+		}
 	}
 	summary, err := summarize(ctx, orgID, previous, strings.Join(turns, "\n\n"))
 	if err != nil {
 		return "", nil, nil, err
 	}
-	c := &threadCompaction{Summary: summary, Operator: keepNewest(operator, operatorKeptChars), ThroughMessageID: fold[len(fold)-1].ID, UpdatedAt: now, Version: 2}
+	c := &threadCompaction{Summary: summary, Operator: keepNewest(operator, operatorKeptChars), Cards: keepNewest(cards, cardTitlesKeptChars), ThroughMessageID: fold[len(fold)-1].ID, UpdatedAt: now, Version: 2}
 	return c.promptText(), kept, c, nil
 }
 
@@ -597,6 +673,8 @@ const (
 	// operatorKeptChars is the most of all such messages of one chat. Past
 	// it the oldest go, and only the summary holds them.
 	operatorKeptChars = 12000
+	// cardTitlesKeptChars is the most of the titles of the folded cards.
+	cardTitlesKeptChars = 3000
 )
 
 // keepNewest drops the oldest lines until the rest fits in limit characters.
@@ -613,10 +691,14 @@ func keepNewest(lines []string, limit int) []string {
 // promptText is the folded part of a chat as the agent reads it: the
 // summary of the model, then the words of the operator.
 func (c *threadCompaction) promptText() string {
-	if len(c.Operator) == 0 {
-		return c.Summary
+	text := c.Summary
+	if len(c.Operator) > 0 {
+		text += "\n\nThe earlier messages of the operator, word for word, oldest first:\n" + strings.Join(c.Operator, "\n")
 	}
-	return c.Summary + "\n\nThe earlier messages of the operator, word for word, oldest first:\n" + strings.Join(c.Operator, "\n")
+	if len(c.Cards) > 0 {
+		text += "\n\nThe tables and charts that the earlier answers showed, by title, oldest first:\n" + strings.Join(c.Cards, "\n")
+	}
+	return text
 }
 
 var compactorProgram = llm.Program{

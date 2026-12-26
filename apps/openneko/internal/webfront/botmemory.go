@@ -102,7 +102,10 @@ type botChatHit struct {
 // searchBotChats finds earlier messages by their words: in one chat, in the
 // chats of the bots of the bot's person, and in that person's group chats.
 func (a *API) searchBotChats(ctx context.Context, botID, threadID, query string) ([]botChatHit, error) {
-	const body = `left(m.content, 20000)`
+	const body = `left(m.content || coalesce((select string_agg(E'\n\n[Card shown]\n' || concat_ws(E'\n', c.card->>'title', c.card->>'table', c.card->>'callout'), '' order by e.id, c.n)
+		from work_run_event e, lateral (select s::jsonb as card, n from jsonb_array_elements_text(
+			case when jsonb_typeof(e.payload->'source') = 'array' then e.payload->'source' else '[]' end) with ordinality x(s, n)) c
+		where m.role = 'assistant' and e.run_id = m.run_id and e.kind = 'surface'), ''), 20000)`
 	rows, err := a.DB.Query(ctx, `select m.created_at, m.role, coalesce(author.name, own.name, ''), coalesce(own.name, t.title, ''),
 			ts_headline('english', `+body+`, `+botWordQuery+`, 'StartSel="", StopSel="", MaxWords=90, MinWords=40')
 		from work_message m
