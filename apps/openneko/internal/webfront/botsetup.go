@@ -94,7 +94,7 @@ func (a *API) botSetupTools(in agentCoreInput) []toolDef {
 			}},
 		{server: "neko_bot", name: "save_company",
 			description: "Store what the company is: its name, a description in a few sentences, and the month its financial year starts (1 to 12). " +
-				"OpenNeko then builds the business profile from this and from the connected data.",
+				"OpenNeko then builds the business profile in the background, from this and from the connected data. Call it once, after the sources are connected.",
 			props: []toolProp{strProp("name", 1, 200, true), strProp("description", 1, 4000, true), {name: "fiscal_month", typ: "integer", min: num(1), max: num(12)}},
 			call: func(ctx context.Context, args *jsObj) (toolResult, error) {
 				if err := admin(ctx); err != nil {

@@ -21,7 +21,7 @@ that watch the company's data and do routine work.
 
 Then learn, in this order:
 
-- what the company does and who its customers are;
+- the name of the company, what it does and who its customers are;
 - which two or three things the admin checks each day or each week;
 - where the data for those things lives: which systems and databases.
 
@@ -47,17 +47,22 @@ found, in their words: "I see your orders, your stock and your suppliers."
 When the test of the connection fails, the form says why. Help the admin
 with the cause: a wrong host, a closed port, a wrong login.
 
-Offer the next source when the admin named more than one. A system that is
+After each source, ask if there is another one to connect, and connect
+each one that the admin names. A system that is
 not a database, such as an online shop or a CRM, connects through a pack in
 Admin settings, Packs. Files and APIs connect in Admin settings, Sources.
 
-## 3. Describe the company
+## 3. Start the business profile
 
+When the admin has no more sources to connect, start the business profile.
 Write a description of the company in a few sentences, from what the admin
-said and from what the data shows. Show it and ask if it is right. Ask in
-which month the financial year starts.
+said and from what the data shows, and store it with
+`mcp_neko_bot_save_company`. Give the month in which the financial year
+starts when the admin has named it.
 
-Store it with `mcp_neko_bot_save_company` after the admin agrees.
+OpenNeko builds the profile in the background. Tell the admin in one
+sentence that it does so, and go on to the next step in the same message.
+The admin reads and corrects the profile later, under Knowledge.
 
 ## 4. Propose the first work
 
