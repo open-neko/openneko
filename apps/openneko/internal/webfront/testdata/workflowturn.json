@@ -57,8 +57,8 @@
         "filesEnabled": false,
         "scriptData": true
       },
-      "bytes": 14046,
-      "sha256": "ca6250d7e79626570b453963a13f9fa614c2194412f86363937d5b3a5c38ae01"
+      "bytes": 14133,
+      "sha256": "da300225e6adaa439e357aafe95f454514e1cb14d2fff271ae1d85134211f006"
     },
     {
       "name": "live with goal, overlay, memory and files",
@@ -117,8 +117,8 @@
         "filesEnabled": true,
         "scriptData": true
       },
-      "bytes": 14613,
-      "sha256": "514c182f05c76414582855fd51a96c3bc1527f910e5da00ea3af2311a2c36979"
+      "bytes": 14700,
+      "sha256": "14b69a0423272693612125a14fc1299eef730124fc005a44b3c68ce214085823"
     },
     {
       "name": "eval without value block",
@@ -154,8 +154,8 @@
         "filesEnabled": false,
         "scriptData": true
       },
-      "bytes": 12420,
-      "sha256": "8527d3a044c9aa8f44b7f5b879c8e966bf455498aeebcbc6955e19ccb992554a"
+      "bytes": 12507,
+      "sha256": "00736cf1e0442036efa222066eb6edee40ad77522acce51c4dcc7853c65995bd"
     },
     {
       "name": "other backend",
@@ -214,8 +214,8 @@
         "filesEnabled": false,
         "scriptData": true
       },
-      "bytes": 13469,
-      "sha256": "658aa2f6c778e5c0570a9d38344ae624154ca7de53d9975d889fe17d5c409235"
+      "bytes": 13556,
+      "sha256": "67c1b982b112655be9b48454b4c1b0be8a87922fa4a6bbcec41dd66cf718146c"
     },
     {
       "name": "no sandbox, so no script data",
@@ -274,8 +274,8 @@
         "filesEnabled": false,
         "scriptData": false
       },
-      "bytes": 12997,
-      "sha256": "c38efd569b9968c7c30f9ce1756d2e118e8aad09801eeec055b0ef8522a6d938"
+      "bytes": 13084,
+      "sha256": "0525127d574164f07dccb8907cfc2c3e7a8a84bb5ed9c8d210ef1b9c4ab11f25"
     },
     {
       "name": "step names a skill folder",
@@ -324,8 +324,8 @@
         "filesEnabled": false,
         "scriptData": true
       },
-      "bytes": 14156,
-      "sha256": "df90bdd3956394a38f99c6e8c1585d69880d987d9be76778b58fa5d773ec884e"
+      "bytes": 14243,
+      "sha256": "6a1000d7f332fe781ad96f1795dea1395f8ba65f4d309fa61010639fd77bc6ab"
     }
   ],
   "seeds": [

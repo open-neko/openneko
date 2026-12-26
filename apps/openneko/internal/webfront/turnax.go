@@ -23,6 +23,7 @@ import (
 
 	"github.com/open-neko/neko/apps/openneko/internal/llm"
 	"github.com/open-neko/neko/apps/openneko/internal/runnerlink"
+	answerfigures "github.com/open-neko/openneko/apps/ax-harness/figures"
 	"github.com/open-neko/openneko/apps/ax-harness/keydoor"
 )
 
@@ -710,6 +711,24 @@ func runAxOnce(ctx context.Context, cfg *llm.AxBackendConfig, o axTurnOptions, n
 		}
 	}
 	out := axTurnOutcome{finalText: jsTrim(finalText), rawText: answer, hasRaw: true}
+	if unverified := unverifiedFigures(result.vals["figures"], answer); len(unverified) > 0 && out.finalText != "" {
+		note := "I could not check these figures against the data of this turn: " + strings.Join(unverified, ", ") + "."
+		log.Printf("[ax] figures with no source in the answer: %s", strings.Join(unverified, ", "))
+		emit(jsObjOf("type", "notice", "code", "unverified_figures", "message", note, "figures", result.vals["figures"]))
+		out.finalText += "\n\n" + note
+	}
+	if fields := jsArray(result.vals["unknown_fields"]); len(fields) > 0 && out.finalText != "" {
+		names := make([]string, 0, len(fields))
+		for _, f := range fields {
+			if name, ok := f.(string); ok {
+				names = append(names, name)
+			}
+		}
+		note := "I named these fields, and the data of this turn does not hold them: " + strings.Join(names, ", ") + "."
+		log.Printf("[ax] fields with no source in the answer: %s", strings.Join(names, ", "))
+		emit(jsObjOf("type", "notice", "code", "unknown_fields", "message", note))
+		out.finalText += "\n\n" + note
+	}
 	if kind, _ := result.vals["kind"].(string); kind == "summary" {
 		out.degraded = true
 		if hasCode {
@@ -717,6 +736,28 @@ func runAxOnce(ctx context.Context, cfg *llm.AxBackendConfig, o axTurnOptions, n
 		}
 	}
 	return out, nil
+}
+
+// unverifiedFigures gives the figures of an answer that no source of the
+// turn holds, as the harness reports them. It leaves out a figure that only
+// a block for the system holds, which the person does not read.
+func unverifiedFigures(reported any, answer string) []string {
+	shown := answer
+	for _, re := range []*regexp.Regexp{valueFence, followupsFence, workflowSaveFence, actionRequestFence, ruleSaveFence, memoryFence} {
+		shown = re.ReplaceAllString(shown, " ")
+	}
+	visible := map[string]bool{}
+	for _, n := range answerfigures.Scan(shown, true) {
+		visible[n.Text] = true
+	}
+	var out []string
+	for _, entry := range jsArray(reported) {
+		text, _ := jsGet(entry, "text").(string)
+		if source, _ := jsGet(entry, "source").(string); source == "" && visible[text] {
+			out = append(out, text)
+		}
+	}
+	return out
 }
 
 func cardNotShownNotice() *jsObj {

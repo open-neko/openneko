@@ -29,7 +29,9 @@ type handoffRuntime struct {
 	onExecutorError func()
 	onStep          func(title string)
 	onExecute       func(code string, result ax.Value)
-	failures        stepFailures
+	// refuseFinal gives the reason to send a final step back, or "".
+	refuseFinal func(code string, result ax.Value) string
+	failures    stepFailures
 }
 
 func (r *handoffRuntime) CreateSession(globals map[string]ax.Value, options map[string]ax.Value) (ax.CodeSession, error) {
@@ -37,7 +39,7 @@ func (r *handoffRuntime) CreateSession(globals map[string]ax.Value, options map[
 	if err != nil {
 		return nil, err
 	}
-	return &handoffSession{CodeSession: base, onExecutorError: r.onExecutorError, onStep: r.onStep, onExecute: r.onExecute, failures: &r.failures}, nil
+	return &handoffSession{CodeSession: base, onExecutorError: r.onExecutorError, onStep: r.onStep, onExecute: r.onExecute, refuseFinal: r.refuseFinal, failures: &r.failures}, nil
 }
 
 type handoffSession struct {
@@ -47,6 +49,7 @@ type handoffSession struct {
 	onExecutorError func()
 	onStep          func(title string)
 	onExecute       func(code string, result ax.Value)
+	refuseFinal     func(code string, result ax.Value) string
 	failures        *stepFailures
 }
 
@@ -62,6 +65,11 @@ func (s *handoffSession) Execute(code string, options map[string]ax.Value) ax.Va
 			return map[string]ax.Value{"kind": "error", "is_error": true,
 				"error": "These calls failed and no later call fixed them:\n" + strings.Join(open, "\n") +
 					"\nFix and rerun them, or call final() again with an answer that states each failure. Never report a file or result that a failed call should have made."}
+		}
+		if s.refuseFinal != nil {
+			if reason := s.refuseFinal(code, result); reason != "" {
+				return map[string]ax.Value{"kind": "error", "is_error": true, "error": reason}
+			}
 		}
 	}
 	if s.patched {
