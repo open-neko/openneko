@@ -269,7 +269,9 @@ func RunWithTools(ctx context.Context, spec Spec, client ax.AIClient, tools Tool
 				events.progress(Event{Type: "actor.step", Data: payload})
 			}
 		}
-		checks := &answerChecks{question: spec.SkillQuery}
+		checks := &answerChecks{question: spec.SkillQuery, sentBack: func(check string) {
+			events.send(Event{Type: "answer.check", Name: check})
+		}}
 		checks.ledger.Add(figures.SourcePrompt, spec.Prompt)
 		checks.addEvidence(spec.Instructions, spec.Prompt)
 		runtime.refuseFinal = checks.refuseFinal
