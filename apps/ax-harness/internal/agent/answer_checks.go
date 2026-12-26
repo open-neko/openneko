@@ -62,6 +62,8 @@ type answerChecks struct {
 	ranked      bool
 	typedSent   int
 	computeSent int
+	// sentBack reports each final step that a check sent back, by check.
+	sentBack func(check string)
 }
 
 func isDataQueryTool(name string) bool {
@@ -109,6 +111,7 @@ func (c *answerChecks) refuseFinal(code string, result ax.Value) string {
 	if c.active && c.typedSent < typedFigureRefusals {
 		if typed := c.ledger.Typed(code, stepOutputs(result, false)...); len(typed) > 0 {
 			c.typedSent++
+			c.noteSentBack("typed_figures")
 			return "These figures are typed into your code, and no tool result of this turn and no message holds them: " + strings.Join(typed, ", ") +
 				". A figure that you work out yourself can be wrong. Compute each one in code from the tool results, or let the data source compute it, and pass the computed value to final()."
 		}
@@ -117,6 +120,7 @@ func (c *answerChecks) refuseFinal(code string, result ax.Value) string {
 		needs, needsOrder := computationIntent(c.question)
 		if needs && !(c.ranked && rankedRowIntent(c.question)) {
 			c.computeSent++
+			c.noteSentBack("database_computation")
 			requirement := "an aggregate field such as count_<column>, sum_<column>, avg_<column>, min_<column> or max_<column>"
 			if needsOrder {
 				requirement += ", with order_by on the aggregate"
@@ -271,4 +275,10 @@ func (c *answerChecks) report(answer string) ([]figures.Figure, []string) {
 		return nil, nil
 	}
 	return c.ledger.Attribute(answer), c.unknownFields(answer)
+}
+
+func (c *answerChecks) noteSentBack(check string) {
+	if c.sentBack != nil {
+		c.sentBack(check)
+	}
 }

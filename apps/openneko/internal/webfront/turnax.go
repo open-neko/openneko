@@ -1161,6 +1161,8 @@ func (m *axEventMapper) handle(ev axEvent) {
 		}
 	case "model.route.fallback":
 		m.emit(jsObjOf("type", "retry", "reason", "model_route_fallback"))
+	case "answer.check":
+		m.emit(jsObjOf("type", "retry", "reason", "answer_check_"+name))
 	case "executor.step.failed":
 		m.emit(jsObjOf("type", "retry", "reason", "executor_step_failed"))
 	case "reply.written":
