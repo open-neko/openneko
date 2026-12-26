@@ -72,6 +72,11 @@ func TestRefuseCutList(t *testing.T) {
 			t.Fatal("a limit from a variable passed")
 		}
 	})
+	t.Run("a list that a role cut below the limit of the query is refused", func(t *testing.T) {
+		if got := check(`{ orders(limit: 500, order_by: {id: asc}) { id } }`, nil, listResult(20, orders)); !refused(got) {
+			t.Fatal("the cut list passed")
+		}
+	})
 	t.Run("a list below its limit passes", func(t *testing.T) {
 		if got := check(`{ orders(limit: 500, order_by: {id: asc}) { id } }`, nil, listResult(40, "")); refused(got) {
 			t.Fatalf("a complete list was refused: %s", text(got))
