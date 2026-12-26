@@ -33,10 +33,13 @@ type turnOptions struct {
 }
 
 type threadCompaction struct {
-	Summary          string `json:"summary"`
-	ThroughMessageID string `json:"throughMessageId"`
-	UpdatedAt        string `json:"updatedAt"`
-	Version          int    `json:"version"`
+	Summary string `json:"summary"`
+	// Operator holds the folded messages of the operator, word for word,
+	// oldest first. The model compacts only the rest.
+	Operator         []string `json:"operator,omitempty"`
+	ThroughMessageID string   `json:"throughMessageId"`
+	UpdatedAt        string   `json:"updatedAt"`
+	Version          int      `json:"version"`
 }
 
 type runActorRow struct {
@@ -70,6 +73,8 @@ type turnContext struct {
 type transcriptMessage struct {
 	ID, Role, Content string
 	RunID             *string
+	// Day is the UTC date of the message, as YYYY-MM-DD.
+	Day string
 }
 
 func (a *API) loadTurnContext(ctx context.Context, o turnOptions) (*turnContext, error) {
@@ -333,7 +338,8 @@ func (a *API) turnTranscript(ctx context.Context, orgID, threadID string) ([]tra
 	if err != nil {
 		return nil, nil, false, err
 	}
-	rows, err := a.DB.Query(ctx, `select id::text, role, content, run_id::text, coalesce(author_pack_id, '') from work_message
+	rows, err := a.DB.Query(ctx, `select id::text, role, content, run_id::text, coalesce(author_pack_id, ''),
+			to_char(created_at at time zone 'UTC', 'YYYY-MM-DD') from work_message
 		where org_id = $1 and thread_id = $2 order by created_at`, orgID, threadID)
 	if err != nil {
 		return nil, nil, false, err
@@ -342,7 +348,7 @@ func (a *API) turnTranscript(ctx context.Context, orgID, threadID string) ([]tra
 	messages, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (transcriptMessage, error) {
 		var m transcriptMessage
 		var pack string
-		err := row.Scan(&m.ID, &m.Role, &m.Content, &m.RunID, &pack)
+		err := row.Scan(&m.ID, &m.Role, &m.Content, &m.RunID, &pack, &m.Day)
 		packIDs = append(packIDs, pack)
 		return m, err
 	})
@@ -561,27 +567,61 @@ func compactTranscript(ctx context.Context, orgID string, messages []transcriptM
 		if prior == nil {
 			return "", pending, nil, nil
 		}
-		return prior.Summary, pending, nil, nil
+		return prior.promptText(), pending, nil, nil
 	}
 	fold, kept := pending[:len(pending)-keepLastValue], pending[len(pending)-keepLastValue:]
 	turns := make([]string, len(fold))
+	var previous string
+	var operator []string
+	if prior != nil {
+		previous, operator = prior.Summary, slices.Clone(prior.Operator)
+	}
 	for i, m := range fold {
 		turns[i] = pick(m.Role == "user", "Operator", pick(m.Role == "service", "Service", "Agent")) + ": " + m.Content
-	}
-	previous := ""
-	if prior != nil {
-		previous = prior.Summary
+		if text := jsTrim(m.Content); m.Role == "user" && text != "" {
+			operator = append(operator, pick(m.Day == "", "", "["+m.Day+"] ")+truncateUTF16Units(text, operatorMessageChars))
+		}
 	}
 	summary, err := summarize(ctx, orgID, previous, strings.Join(turns, "\n\n"))
 	if err != nil {
 		return "", nil, nil, err
 	}
-	return summary, kept, &threadCompaction{Summary: summary, ThroughMessageID: fold[len(fold)-1].ID, UpdatedAt: now, Version: 1}, nil
+	c := &threadCompaction{Summary: summary, Operator: keepNewest(operator, operatorKeptChars), ThroughMessageID: fold[len(fold)-1].ID, UpdatedAt: now, Version: 2}
+	return c.promptText(), kept, c, nil
+}
+
+const (
+	// operatorMessageChars is the most of one folded message of the
+	// operator that stays word for word.
+	operatorMessageChars = 1500
+	// operatorKeptChars is the most of all such messages of one chat. Past
+	// it the oldest go, and only the summary holds them.
+	operatorKeptChars = 12000
+)
+
+// keepNewest drops the oldest lines until the rest fits in limit characters.
+func keepNewest(lines []string, limit int) []string {
+	total := 0
+	for i := len(lines) - 1; i >= 0; i-- {
+		if total += len(lines[i]) + 1; total > limit {
+			return lines[i+1:]
+		}
+	}
+	return lines
+}
+
+// promptText is the folded part of a chat as the agent reads it: the
+// summary of the model, then the words of the operator.
+func (c *threadCompaction) promptText() string {
+	if len(c.Operator) == 0 {
+		return c.Summary
+	}
+	return c.Summary + "\n\nThe earlier messages of the operator, word for word, oldest first:\n" + strings.Join(c.Operator, "\n")
 }
 
 var compactorProgram = llm.Program{
 	Signature:   `priorSummary?:string "summary so far, absent on the first fold", transcript:string "older conversation turns to fold in" -> summary:string "dense factual summary, at most 1600 characters"`,
-	Instruction: "You compact an OpenNeko analyst conversation so it can continue without the full transcript. Fold the prior summary and the new turns into one dense, factual summary (at most 1,600 characters) capturing only what later turns need: the operator's goals and standing asks; key findings, metrics, and figures surfaced; decisions and actions taken (including approved/rejected actions); data sources, entities, and time ranges examined; open/pending items; and the current focus. No greetings, no meta-commentary, no markdown headers — just the substance.",
+	Instruction: "You compact an OpenNeko analyst conversation so it can continue without the full transcript. Fold the prior summary and the new turns into one dense, factual summary (at most 1,600 characters) capturing only what later turns need. The operator's own messages stay word for word next to your summary, so name their goals and standing asks in brief and give the space to the rest: key findings, metrics, and figures surfaced; decisions and actions taken (including approved/rejected actions); data sources, entities, and time ranges examined; open/pending items; and the current focus. No greetings, no meta-commentary, no markdown headers — just the substance.",
 }
 
 func (a *API) compactSummary(ctx context.Context, orgID, prior, transcript string) (string, error) {

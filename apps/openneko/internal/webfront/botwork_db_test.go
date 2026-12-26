@@ -46,15 +46,15 @@ func TestBotFindsEarlierWork(t *testing.T) {
 		t.Helper()
 		in := agentCoreInput{OrgID: "org", ThreadID: thread, Bot: &botCoreInput{BotID: botID, Actor: runActorRow{UserID: user}}}
 		for _, d := range a.botMemoryTools(in) {
-			if d.name == "search_work" {
+			if d.name == "search_chat" {
 				res, err := d.call(ctx, jsObjOf("query", query))
 				if err != nil || res.isError {
-					t.Fatalf("search_work: %s %v", res.text, err)
+					t.Fatalf("search_chat: %s %v", res.text, err)
 				}
 				return res.text
 			}
 		}
-		t.Fatal("no tool search_work")
+		t.Fatal("no tool search_chat")
 		return ""
 	}
 	open := func(botID, user, taskID string) toolResult {

@@ -83,7 +83,7 @@ func TestBotTurn(t *testing.T) {
 			names = append(names, d.server+"."+d.name)
 		}
 		for _, want := range []string{"neko_door.get_task_result", "neko_door.show_task_cards", "neko_bot.save_memory", "neko_bot.react_message",
-			"neko_bot.set_goal", "neko_bot.search_work"} {
+			"neko_bot.set_goal", "neko_bot.search_chat"} {
 			if !slices.Contains(names, want) {
 				t.Errorf("the bot lacks %s: %v", want, names)
 			}

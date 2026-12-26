@@ -141,7 +141,7 @@ func TestTurnContextDropsTamperedMemory(t *testing.T) {
 func TestCompactTranscript(t *testing.T) {
 	var msgs []transcriptMessage
 	for i := range 45 {
-		msgs = append(msgs, transcriptMessage{ID: fmt.Sprint(i), Role: pick(i%2 == 0, "user", "assistant"), Content: fmt.Sprint("m", i)})
+		msgs = append(msgs, transcriptMessage{ID: fmt.Sprint(i), Role: pick(i%2 == 0, "user", "assistant"), Content: fmt.Sprint("m", i), Day: "2026-12-01"})
 	}
 	var gotPrior, gotTurns string
 	summarize := func(_ context.Context, _ string, prior, turns string) (string, error) {
@@ -152,16 +152,51 @@ func TestCompactTranscript(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if summary != "folded" || len(kept) != 12 || kept[0].ID != "33" || gotPrior != "" ||
+	if !strings.HasPrefix(summary, "folded\n\nThe earlier messages of the operator, word for word, oldest first:\n[2026-12-01] m0\n[2026-12-01] m2\n") ||
+		!strings.HasSuffix(summary, "[2026-12-01] m32") || strings.Contains(summary, "m1\n") || len(kept) != 12 || kept[0].ID != "33" || gotPrior != "" ||
 		!strings.HasPrefix(gotTurns, "Operator: m0\n\nAgent: m1") || !strings.HasSuffix(gotTurns, "Operator: m32") {
 		t.Fatalf("fold: %q %d %q", summary, len(kept), gotTurns)
 	}
-	if *c != (threadCompaction{Summary: "folded", ThroughMessageID: "32", UpdatedAt: "now", Version: 1}) {
+	if c.Summary != "folded" || len(c.Operator) != 17 || c.ThroughMessageID != "32" || c.UpdatedAt != "now" || c.Version != 2 {
 		t.Fatalf("compaction: %+v", c)
 	}
+	first := c
 	summary, kept, c, err = compactTranscript(context.Background(), "org", msgs, c, "later", noSummary(t))
-	if err != nil || summary != "folded" || len(kept) != 12 || c != nil {
+	if err != nil || summary != first.promptText() || len(kept) != 12 || c != nil {
 		t.Fatalf("a known watermark keeps the summary: %q %d %v %v", summary, len(kept), c, err)
+	}
+}
+
+func TestCompactKeepsTheWordsOfTheOperator(t *testing.T) {
+	long := strings.Repeat("x", 4000)
+	msgs := []transcriptMessage{{ID: "a", Role: "user", Content: "Always show amounts in AED.", Day: "2026-11-02"}, {ID: "b", Role: "assistant", Content: "I will."},
+		{ID: "c", Role: "service", Content: "A run ended."}, {ID: "d", Role: "user", Content: long, Day: "2026-11-03"}}
+	for i := range 41 {
+		msgs = append(msgs, transcriptMessage{ID: fmt.Sprint("n", i), Role: "assistant", Content: "note"})
+	}
+	_, _, c, err := compactTranscript(context.Background(), "org", msgs, nil, "now", func(context.Context, string, string, string) (string, error) { return "s", nil })
+	if err != nil || len(c.Operator) != 2 || c.Operator[0] != "[2026-11-02] Always show amounts in AED." || len(c.Operator[1]) > operatorMessageChars+20 {
+		t.Fatalf("operator lines: %+v %v", c, err)
+	}
+	var many []string
+	for i := range 30 {
+		many = append(many, fmt.Sprint(i, " ", strings.Repeat("y", 998)))
+	}
+	if got := keepNewest(many, operatorKeptChars); len(got) != 11 || !strings.HasPrefix(got[len(got)-1], "29 ") {
+		t.Fatalf("kept %d lines", len(got))
+	}
+	second := append(slices.Clone(msgs), transcriptMessage{ID: "z", Role: "user", Content: "And round to thousands.", Day: "2026-11-09"})
+	for i := range 52 {
+		second = append(second, transcriptMessage{ID: fmt.Sprint("p", i), Role: "assistant", Content: "note"})
+	}
+	text, _, c2, err := compactTranscript(context.Background(), "org", second, c, "later", func(_ context.Context, _, prior, _ string) (string, error) {
+		if prior != "s" {
+			t.Fatalf("the model got the words of the operator as its prior summary: %q", prior)
+		}
+		return "s2", nil
+	})
+	if err != nil || len(c2.Operator) != 3 || !strings.Contains(text, "[2026-11-02] Always show amounts in AED.") || !strings.HasSuffix(text, "[2026-11-09] And round to thousands.") {
+		t.Fatalf("second fold: %+v %v", c2, err)
 	}
 }
 

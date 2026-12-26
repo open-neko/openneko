@@ -256,7 +256,7 @@ func (a *API) botMemoryTools(in agentCoreInput) []toolDef {
 				}
 				return botJSON(map[string]any{"notes": found}, err)
 			}},
-		{server: "neko_bot", name: "search_work",
+		{server: "neko_bot", name: "search_chat",
 			description: "Find earlier messages and earlier tasks by their words, in all chats of your person's bots." + result,
 			props:       []toolProp{strProp("query", 1, 300, true)},
 			call: func(ctx context.Context, args *jsObj) (toolResult, error) {
