@@ -103,8 +103,11 @@ func graphjinTools(b turnBinding, be toolBackend) toolGroup {
 			}
 			be.audit(ctx, "/v1/graphjin/tools/call")
 			intent, display := jsStringOrEmpty(jsGet(args, "intent")), jsGet(args, "facts")
+			if jsGet(args, "page_ok") == true {
+				ctx = allowCutList(ctx)
+			}
 			if args != nil {
-				args = dropKeysOf(args, "intent", "facts")
+				args = dropKeysOf(args, "intent", "facts", "page_ok")
 			}
 			in := graphjinToolCall{OrgID: caller.OrgID, RunID: caller.RunID, Name: name, Arguments: args}
 			return traceGraphjinToolCall(b.trace(), name, args, func() (any, error) {
@@ -121,12 +124,14 @@ func graphjinTools(b turnBinding, be toolBackend) toolGroup {
 	}}
 }
 
-// withChangeIntent adds the intent and facts arguments to execute_graphql.
-// The approver reads them on the approval card of a change.
+// withChangeIntent adds the arguments of OpenNeko to the query tools. The
+// approver reads intent and facts on the approval card of a change. page_ok
+// marks a list that the caller takes as a page on purpose.
 func withChangeIntent(tools []any) []any {
 	for _, entry := range tools {
 		tool, _ := entry.(*jsObj)
-		if jsGet(tool, "name") != "execute_graphql" {
+		name := jsGet(tool, "name")
+		if name != "execute_graphql" && name != "execute_saved_query" {
 			continue
 		}
 		input, _ := jsGet(tool, "inputSchema").(*jsObj)
@@ -136,10 +141,13 @@ func withChangeIntent(tools []any) []any {
 		}
 		input = cloneJSObj(input)
 		props = cloneJSObj(props)
-		props.set("intent", jsObjOf("type", "string", "description", "For a mutation: one sentence for the approver"))
-		props.set("facts", jsObjOf("type", "array", "description", "For a mutation: the facts for the approver",
-			"items", jsObjOf("type", "object", "properties", jsObjOf("label", jsObjOf("type", "string"), "value", jsObjOf("type", "string")),
-				"required", []any{"label", "value"})))
+		if name == "execute_graphql" {
+			props.set("intent", jsObjOf("type", "string", "description", "For a mutation: one sentence for the approver"))
+			props.set("facts", jsObjOf("type", "array", "description", "For a mutation: the facts for the approver",
+				"items", jsObjOf("type", "object", "properties", jsObjOf("label", jsObjOf("type", "string"), "value", jsObjOf("type", "string")),
+					"required", []any{"label", "value"})))
+		}
+		props.set("page_ok", jsObjOf("type", "boolean", "description", "True when the list is a page on purpose: a top N, or rows that you show as one page"))
 		input.set("properties", props)
 		tool.set("inputSchema", input)
 	}
@@ -730,13 +738,24 @@ func (r *runTools) callGraphjinTool(ctx context.Context, in graphjinToolCall) (a
 	if err != nil {
 		return nil, err
 	}
+	query := jsStringOrEmpty(jsGet(in.Arguments, "query"))
 	if in.Name == "execute_saved_query" {
 		namespace, _ := jsGet(in.Arguments, "namespace").(string)
-		if operation, text, ok := savedQueryText(ctx, ep, jsStringOrEmpty(jsGet(in.Arguments, "name")), namespace); !ok || savedQueryIsMutation(operation, text) {
+		operation, text, ok := savedQueryText(ctx, ep, jsStringOrEmpty(jsGet(in.Arguments, "name")), namespace)
+		if !ok || savedQueryIsMutation(operation, text) {
 			return nil, errors.New("DeepORG saved mutation blocked: " + runMutationRefusal)
 		}
+		query = text
 	}
-	return callGraphjinMCPTool(ctx, ep, in.Name, in.Arguments)
+	result, err := callGraphjinMCPTool(ctx, ep, in.Name, in.Arguments)
+	if err != nil {
+		return result, err
+	}
+	checked, ok := result.(*jsObj)
+	if !ok {
+		return result, nil
+	}
+	return refuseCutList(ctx, query, jsGet(in.Arguments, "variables"), checked), nil
 }
 
 // jsStringOrEmpty is String(v ?? "").

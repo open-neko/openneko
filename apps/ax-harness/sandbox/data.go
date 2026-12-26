@@ -27,6 +27,8 @@ type DataQuery struct {
 	Query     string          `json:"query"`
 	Variables json.RawMessage `json:"variables,omitempty"`
 	Namespace string          `json:"namespace,omitempty"`
+	// PageOK marks a query that takes a page of a list on purpose.
+	PageOK bool `json:"page_ok,omitempty"`
 }
 
 // DataBroker runs q under the run's identity, tool policy, audit and trace,

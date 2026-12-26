@@ -142,7 +142,7 @@ func TestTurnDataDatabase(t *testing.T) {
 	}
 	result, _ := s.handle(ctx, "tools/list", nil)
 	if listed := string(result.(json.RawMessage)); !strings.Contains(listed, `"inputSchema":{"type":"object","properties":{"query":{},"variables":{"not":{}},"intent":`) ||
-		!strings.Contains(listed, `"required":["label","value"]}}},"additionalProperties":{"not":{}}}`) {
+		!strings.Contains(listed, `"required":["label","value"]}},"page_ok":{"type":"boolean","description":"True when the list is a page on purpose: a top N, or rows that you show as one page"}},"additionalProperties":{"not":{}}}`) {
 		t.Fatalf("boolean schemas: %s", result)
 	}
 	if gj.count() != 4 {
