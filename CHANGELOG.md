@@ -1,5 +1,73 @@
 # Changelog
 
+## [7.6.0](https://github.com/open-neko/openneko/compare/v7.5.2...v7.6.0) (2026-12-26)
+
+
+### Features
+
+* **agent:** check the figures and the fields of each answer ([14213a9](https://github.com/open-neko/openneko/commit/14213a95949d42ba25c214d445e7d37983552454))
+* **agent:** check the figures and the fields of each answer ([d54de4a](https://github.com/open-neko/openneko/commit/d54de4a252e1860ba05eb8f89d6754e7d9f4f908))
+* **agent:** record each final step that a check sent back ([c42d981](https://github.com/open-neko/openneko/commit/c42d9816622298a459ee6046cc3fc6d77af15638))
+* **agent:** record each final step that a check sent back ([5089241](https://github.com/open-neko/openneko/commit/50892416b0db0bb4ea526416ac7966d56664f807))
+* **bots:** a bot does the work itself, in one agent run ([bde145c](https://github.com/open-neko/openneko/commit/bde145ca891a26be7a9987a0468784f165d987a4))
+* **bots:** a bot runs its routine when its person asks for that work ([de78769](https://github.com/open-neko/openneko/commit/de78769c4c349f355a5476d654322c04c97cdb91))
+* **bots:** a message to a busy bot waits on the server ([245f281](https://github.com/open-neko/openneko/commit/245f2819db4c56a366c11a199c3184964b8a353a))
+* **bots:** a person rewrites a goal on the settings page of the bot ([52e3052](https://github.com/open-neko/openneko/commit/52e3052af92a5c913dc87b5cc47ed4ac83baa094))
+* **bots:** a routine is a workflow of a bot, and each bot has an inbox ([97ff8a0](https://github.com/open-neko/openneko/commit/97ff8a0709c4e81bbeb9de53206bd9354a52e64b))
+* **bots:** one-loop bots, routines, inbox, chat onboarding and data accuracy checks ([a1449e7](https://github.com/open-neko/openneko/commit/a1449e71fe60b22b6a244ee63119855866ff81cf))
+* **chat:** a long chat keeps the words of the operator ([497077a](https://github.com/open-neko/openneko/commit/497077a071678bb7a04196d46f669512076b3ff7))
+* **evals:** ask the AdventureWorks questions in the chat and in a bot ([5f6600f](https://github.com/open-neko/openneko/commit/5f6600f1edffa664ff603e31c9be9d461c331c27))
+* **evals:** measure the ontology on the AdventureWorks questions ([cbefae5](https://github.com/open-neko/openneko/commit/cbefae54898abeb4b315f7e9b0299f70bf13458b))
+* **onboarding:** a bot shows a form in the chat that connects a database ([fe41a02](https://github.com/open-neko/openneko/commit/fe41a02704d4f403b51b06d8eaab0ffd5a89bdd2))
+* **onboarding:** the business profile starts after the last source ([40c2cf4](https://github.com/open-neko/openneko/commit/40c2cf43e572513afb6b26e58f65ba7ac5ddd396))
+* **onboarding:** the default bot runs the setup of a new install in its chat ([8849ef1](https://github.com/open-neko/openneko/commit/8849ef1fb1f0d7e8ebed82c7a8642c372dac96af))
+* **ontology:** a company ontology that every run starts from ([18b372f](https://github.com/open-neko/openneko/commit/18b372f2d1c7f1ace977bc9325a56f43f8ac5f21))
+* **ontology:** a run starts with the whole ontology when it fits ([e524ab1](https://github.com/open-neko/openneko/commit/e524ab1587726e37162c545bca0619d90d57acf2))
+* **ontology:** code ranks the items of a large ontology ([3f8de69](https://github.com/open-neko/openneko/commit/3f8de693b0a5de4f1944c4bbde89b2e6a0d1821a))
+* **ontology:** each run starts with the items that fit its request ([7a62acd](https://github.com/open-neko/openneko/commit/7a62acd21a22373978b57148c1e3bdc3e78673db))
+* **signin:** email-link sign-in follows the allowed email domains ([0b194ca](https://github.com/open-neko/openneko/commit/0b194ca44ef02b8a15832461e2fd8b2170b9cb79))
+* **signin:** sign-in needs at least one allowed email domain ([6ae4581](https://github.com/open-neko/openneko/commit/6ae4581757e883ff1834ce7089351bdcedc56000))
+* **signin:** single sign-on takes a list of allowed email domains ([5e03bb9](https://github.com/open-neko/openneko/commit/5e03bb9906ab5bf5b96f6d78811a02aa3f417df4))
+* **web:** the Activity tab of a bot lists its recent routine runs ([5b9f000](https://github.com/open-neko/openneko/commit/5b9f0007f18fc2361b822c8ba309fdf9de51c12d))
+
+
+### Bug Fixes
+
+* **agent:** check an answer only as the person reads it ([1d2027b](https://github.com/open-neko/openneko/commit/1d2027beb999ec10d7323ccdfd9ae79bd972ee24))
+* **agent:** check an answer only as the person reads it ([b51e60f](https://github.com/open-neko/openneko/commit/b51e60f9ba88ef9e5c85e5d5c5f98187f4b14697))
+* **bots:** a bot chat keeps its message controls and drops the evidence line ([77d22ab](https://github.com/open-neko/openneko/commit/77d22abf59dc25a46b2376b440d63dd365bdd424))
+* **bots:** a bot finds earlier work from every chat ([9e3afdf](https://github.com/open-neko/openneko/commit/9e3afdf3b4cdfc21674333fa4e68dbe0da78b70e))
+* **bots:** a bot names earlier work in plain words ([570953d](https://github.com/open-neko/openneko/commit/570953dffd21458d13af5de53b35287ad3efa6b5))
+* **bots:** a goal keeps the notes of the bot and its number ([2abe456](https://github.com/open-neko/openneko/commit/2abe456a883d9cd1d54f36cb5a48d19beb8f3df4))
+* **bots:** fixes from the full test on a new stack ([ddf8074](https://github.com/open-neko/openneko/commit/ddf807421eab79cf4f36d8d4d16164ff69076db3))
+* **bots:** the form puts its result in the inbox of the bot ([58960c9](https://github.com/open-neko/openneko/commit/58960c9c9bef651bcb02ac0797389b3d6ca16589))
+* **bots:** the text of the bot leads a bot turn ([ef60985](https://github.com/open-neko/openneko/commit/ef609859a0ebcd2d500fa48c6bff9a1650053096))
+* **bots:** the workflow tool keeps the report, once and paused settings ([73fa207](https://github.com/open-neko/openneko/commit/73fa207ac9798c5286ba9b0b4133cc3510c85fb5))
+* **chat:** a later turn reads the cards of earlier answers ([5ff1df8](https://github.com/open-neko/openneko/commit/5ff1df8f96bebf72f7fbeddea6d1d725b15b4d74))
+* **data:** a page on purpose needs a limit of its own ([7e92493](https://github.com/open-neko/openneko/commit/7e92493309ef689b213b642e8a22682a3c1356b1))
+* **data:** a page on purpose needs a limit of its own ([9f64199](https://github.com/open-neko/openneko/commit/9f64199f4cd365d85d9bd318ee8efa91daddcb18))
+* **data:** a stored plan keeps its page ([090a236](https://github.com/open-neko/openneko/commit/090a2368e9952b86320d01fa5be0cc40194fc41a))
+* **data:** a stored plan keeps its page ([8756e93](https://github.com/open-neko/openneko/commit/8756e934340f18b30a69e5d442d18a9a1a49a8aa))
+* **data:** a turn refuses a list that DeepORG cut at its default limit ([bfe45d5](https://github.com/open-neko/openneko/commit/bfe45d5adb7100b80bbc227f573e50a951fa95bf))
+* **data:** a turn refuses a list that DeepORG cut at its default limit ([9790861](https://github.com/open-neko/openneko/commit/9790861314f8fc1d0117d459795f01639793ee32))
+* **data:** a turn refuses each list that can be a part of the rows ([f4eb723](https://github.com/open-neko/openneko/commit/f4eb72360c764515c760b3ed74dab45af70b4adc))
+* **data:** a turn refuses each list that can be a part of the rows ([a6d6b86](https://github.com/open-neko/openneko/commit/a6d6b86368de61c47e347c68e619ba56a4d3f9dd))
+* **data:** refuse a list that a role limit cut below the limit of the query ([fdc2044](https://github.com/open-neko/openneko/commit/fdc2044cf10da69052f6d3d7f958ee429b46bf5a))
+* **data:** refuse a list that a role limit cut below the limit of the query ([c71d70a](https://github.com/open-neko/openneko/commit/c71d70a0cf35ae056f7d00804bf7c65816553038))
+* **dev:** give the serve container its agent runs folder ([af3f7e1](https://github.com/open-neko/openneko/commit/af3f7e1b2ec5e17f21b2d4101bd91304d4e0f30e))
+* **harness:** Claude Haiku 5.5 answers with a JSON Schema ([f842641](https://github.com/open-neko/openneko/commit/f84264187688b4944af6adbf2d367c2769ad8ae8))
+* **migrations:** add the routine migration to the source folder ([e376918](https://github.com/open-neko/openneko/commit/e376918fbde26866e049534b6e04b8a651f0411b))
+* **onboarding:** faults from a second run on a new install ([f4131ec](https://github.com/open-neko/openneko/commit/f4131ec2347dca817ed75ba458db88fd973be1a2))
+* **onboarding:** plain words in the setup screen, and one profile build ([79c821e](https://github.com/open-neko/openneko/commit/79c821ede05bc67653ee49da39174f7979fda2a9))
+* **onboarding:** the form tells the bot its result, and a new bot gets its work ([0373414](https://github.com/open-neko/openneko/commit/03734148329c7b03e2d9a938b9466e0b3de1a4dc))
+* **tests:** five tests pass on a Mac and in any time zone ([2cc43a1](https://github.com/open-neko/openneko/commit/2cc43a1ff300562bd322e21037eea1173a1e239c))
+* **tests:** the contract, the skill count and the lease test ([df0c5d8](https://github.com/open-neko/openneko/commit/df0c5d8f4412cc51ac9db0e2bd3c1b53fd56ea5e))
+
+
+### Reverts
+
+* **ontology:** take the company ontology out ([37cb9c4](https://github.com/open-neko/openneko/commit/37cb9c40c75515bdf811d91bc3bfdbb1047420fe))
+
 ## [7.5.2](https://github.com/open-neko/openneko/compare/v7.5.1...v7.5.2) (2026-12-23)
 
 
