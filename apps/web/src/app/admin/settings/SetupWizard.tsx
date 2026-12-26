@@ -307,9 +307,9 @@ export default function SetupWizard({ initial }: { initial: Initial }) {
   return (
     <EntryShell
       className="setup-entry-shell"
-      title="Connect the operating system."
-      description="Configure storage, data access, and the agent runtime. Business onboarding begins when this infrastructure check is complete."
-      steps={STEPS}
+      title="Set up OpenNeko."
+      description="Choose the AI model that does the work. Neko then takes you through the rest of the setup in a chat."
+      steps={STEPS.length > 1 ? STEPS : undefined}
       currentStep={step}
     >
       {stepName === "password" && (
@@ -410,8 +410,8 @@ export default function SetupWizard({ initial }: { initial: Initial }) {
 
       {stepName === "agent" && (
         <Step
-          title="Configure the agent"
-          description="Choose the model provider the agent uses."
+          title="Choose the AI model"
+          description="Pick the provider and the model that your bots use, and enter the key from that provider."
         >
           <div className="settings-grid">
             <Field label="Provider">
@@ -476,9 +476,11 @@ export default function SetupWizard({ initial }: { initial: Initial }) {
           <InlineError message={primaryError} />
 
           <div className="flex justify-end gap-2.5 mt-5 max-[720px]:flex-col max-[720px]:items-stretch [&>button]:max-[720px]:w-full">
-            <Button onClick={() => setStep(step - 1)} disabled={savingPrimary}>
-              Back
-            </Button>
+            {step > 0 ? (
+              <Button onClick={() => setStep(step - 1)} disabled={savingPrimary}>
+                Back
+              </Button>
+            ) : null}
             <Button
               variant="primary"
               onClick={savePrimaryAndAdvance}

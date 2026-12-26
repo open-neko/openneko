@@ -113,8 +113,14 @@ func (a *API) botSetupTools(in agentCoreInput) []toolDef {
 				if err != nil {
 					return botJSON(nil, err)
 				}
-				return botJSON(map[string]any{"saved": inflight == "", "profile_build": orDefault(jobID, inflight),
-					"note": pick(inflight != "", "a profile build already runs; try again when it ends", "the profile builds in the background")}, nil)
+				if inflight != "" {
+					if _, err := a.DB.Exec(ctx, `update onboarding_wizard set fiscal_year_start_month = coalesce($2, fiscal_year_start_month) where org_id = $1`, in.OrgID, month); err != nil {
+						return botJSON(nil, err)
+					}
+					return botJSON(map[string]any{"saved": true, "profile_build": inflight,
+						"note": "the profile build already runs in the background; the month is stored; do not call again"}, nil)
+				}
+				return botJSON(map[string]any{"saved": true, "profile_build": jobID, "note": "the profile builds in the background"}, nil)
 			}},
 		{server: "neko_bot", name: "create_bot",
 			description: "Make a new bot for your person, with a name and a job in one or two sentences. Call it only after your person agrees to the bot.",
