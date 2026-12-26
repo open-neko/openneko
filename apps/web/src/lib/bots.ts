@@ -21,6 +21,16 @@ export type BotSummary = {
 
 export type BotRoutineRun = { id: string; status: string; at: string; summary: string };
 
+/** The state of a routine run, in the words that a person reads. */
+export const RUN_STATUS: Record<string, string> = {
+  completed: "Finished",
+  failed: "Failed",
+  cancelled: "Stopped",
+  running: "Running",
+  queued: "Waiting to run",
+  needs_input: "Waits for you",
+};
+
 export type BotRule = { id: string; kind: "go_ahead" | "ask_first"; text: string };
 
 export type BotWatch = { workflowId: string; workflow: string };

@@ -15,7 +15,8 @@ import { BotAvatar } from "./BotAvatar";
 import { BotGoals } from "./BotGoals";
 import { BotLibrary } from "./BotLibrary";
 import { useBotDetail } from "./useBotDetail";
-import type { GroupChat } from "@/lib/bots";
+import { RUN_STATUS, type GroupChat } from "@/lib/bots";
+import { LocalDateTime } from "@/components/ui/local-date-time";
 import { Tooltip } from "@/components/ui/tooltip";
 
 type Computer = { available: boolean; state: "awake" | "asleep" | "none"; title: string; held: boolean };
@@ -74,6 +75,10 @@ function Activity({ botId }: { botId: string }) {
   const watches = (detail.watches ?? []).filter((watch) => !detail.routines.some((r) => r.id === watch.workflowId));
   const empty = detail.routines.length === 0 && watches.length === 0;
   const goals = detail.goals ?? [];
+  const runs = detail.routines
+    .flatMap((routine) => routine.runs.map((run) => ({ ...run, routine: routine.name })))
+    .sort((a, b) => b.at.localeCompare(a.at))
+    .slice(0, 6);
   return (
     <>
       <Section variant="label" level={3} title="Goals">
@@ -110,6 +115,25 @@ function Activity({ botId }: { botId: string }) {
           </RowList>
         )}
       </Section>
+      {runs.length > 0 ? (
+        <Section variant="label" level={3} title="Recent runs">
+          <RowList framed>
+            {runs.map((run) => (
+              <Row
+                key={run.id}
+                clampTitle
+                title={run.routine}
+                meta={
+                  <>
+                    {RUN_STATUS[run.status] ?? "Ran"} · <LocalDateTime value={run.at} relativeDay />
+                    {run.summary ? <span className="line-clamp-2">{run.summary}</span> : null}
+                  </>
+                }
+              />
+            ))}
+          </RowList>
+        </Section>
+      ) : null}
       <ComputerRow />
     </>
   );

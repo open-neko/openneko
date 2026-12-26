@@ -12,6 +12,7 @@ import { Button, ButtonLink } from "@/components/ui/button";
 import { Disclosure } from "@/components/ui/disclosure";
 import { EmptyState } from "@/components/ui/empty";
 import { LocalDateTime } from "@/components/ui/local-date-time";
+import { RUN_STATUS } from "@/lib/bots";
 import { FieldInput } from "@/components/ui/field";
 import { MenuItem, OverflowMenu } from "@/components/ui/overflow-menu";
 import { Row, RowList } from "@/components/ui/row-list";
@@ -25,13 +26,6 @@ import { BotGoals } from "./BotGoals";
 import { useBotDetail } from "./useBotDetail";
 import { useBots } from "./useBots";
 
-const RUN_STATUS: Record<string, string> = {
-  completed: "Finished",
-  failed: "Failed",
-  cancelled: "Stopped",
-  running: "Running",
-  queued: "Waiting to run",
-};
 
 type Part = "name" | "look";
 
