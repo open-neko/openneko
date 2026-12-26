@@ -104,7 +104,7 @@ func graphjinTools(b turnBinding, be toolBackend) toolGroup {
 			be.audit(ctx, "/v1/graphjin/tools/call")
 			intent, display := jsStringOrEmpty(jsGet(args, "intent")), jsGet(args, "facts")
 			if jsGet(args, "page_ok") == true {
-				ctx = allowCutList(ctx)
+				ctx = allowPage(ctx)
 			}
 			if args != nil {
 				args = dropKeysOf(args, "intent", "facts", "page_ok")

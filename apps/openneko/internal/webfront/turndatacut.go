@@ -11,9 +11,19 @@ import (
 
 type cutListAllowedKey struct{}
 
-// allowCutList marks the calls of ctx as calls that take a page on purpose.
+// allowCutList marks the calls of ctx as calls of a stored plan that takes
+// a page on purpose.
 func allowCutList(ctx context.Context) context.Context {
-	return context.WithValue(ctx, cutListAllowedKey{}, true)
+	return context.WithValue(ctx, cutListAllowedKey{}, "plan")
+}
+
+// allowPage marks the calls of ctx as calls that take a page on purpose.
+// The page needs a limit of its own.
+func allowPage(ctx context.Context) context.Context {
+	if ctx.Value(cutListAllowedKey{}) != nil {
+		return ctx
+	}
+	return context.WithValue(ctx, cutListAllowedKey{}, "page")
 }
 
 // defaultListRows is the number of rows that DeepORG gives for a list with
@@ -40,7 +50,11 @@ func refuseCutList(ctx context.Context, query string, variables any, result *jsO
 	if result == nil || jsTruthy(jsGet(result, "isError")) {
 		return result
 	}
-	page := ctx.Value(cutListAllowedKey{}) != nil
+	allowed, _ := ctx.Value(cutListAllowedKey{}).(string)
+	if allowed == "plan" {
+		return result
+	}
+	page := allowed == "page"
 	text := ""
 	for _, item := range jsArray(jsGet(result, "content")) {
 		if jsGet(item, "type") == "text" {
