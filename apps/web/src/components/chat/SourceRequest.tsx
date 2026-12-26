@@ -11,9 +11,9 @@ type Request = { source_type?: string; name?: string };
 /**
  * The form that a bot shows in its chat to connect a database. It is the form
  * of the Sources screen. The password goes from this form to the server; no
- * message and no bot holds it.
+ * message and no bot holds it. The server tells the bot the result.
  */
-export function SourceRequest({ request, onConnected }: { request: Request; onConnected: (message: string) => void }) {
+export function SourceRequest({ request, threadId }: { request: Request; threadId: string }) {
   const session = useSession();
   const admin = session?.role === "admin";
   const [connected, setConnected] = useState<string | null>(null);
@@ -56,10 +56,9 @@ export function SourceRequest({ request, onConnected }: { request: Request; onCo
         check
         initialType={request.source_type}
         initialName={request.name}
-        onAdded={(name, kind) => {
-          setConnected(name);
-          onConnected(`I connected the ${kind} source ${name}.`);
-        }}
+        chatThread={threadId}
+        onReported={() => window.dispatchEvent(new Event("openneko:chat-changed"))}
+        onAdded={(name) => setConnected(name)}
       />
     </Card>
   );

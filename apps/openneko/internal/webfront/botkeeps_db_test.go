@@ -369,6 +369,61 @@ func TestBotKeepsNotesAndRoutines(t *testing.T) {
 		}
 	})
 
+	t.Run("a bot gives a routine to another bot of its person only", func(t *testing.T) {
+		seed(t, db, `insert into work_thread (id, org_id, title) values
+			('00000000-0000-4000-8000-0000000000e1', 'org', 'Helper'), ('00000000-0000-4000-8000-0000000000e2', 'org', 'Stranger')`)
+		seed(t, db, `insert into bot (id, org_id, owner_user_id, name, coat, pattern, thread_id) values
+			('00000000-0000-4000-8000-0000000000f1', 'org', 'member', 'Helper', 'ginger', 'solid', '00000000-0000-4000-8000-0000000000e1'),
+			('00000000-0000-4000-8000-0000000000f2', 'org', 'admin', 'Stranger', 'ginger', 'solid', '00000000-0000-4000-8000-0000000000e2')`)
+		if _, err := save("name", "Late orders", "holder", "helper", "triggers", jsObjOf("cron", "0 7 * * 1-5")); err != nil {
+			t.Fatal(err)
+		}
+		if got := held("Late orders"); got != "00000000-0000-4000-8000-0000000000f1|always|true|false" {
+			t.Fatalf("holder %s", got)
+		}
+		if _, err := save("name", "Not mine", "holder", "Stranger", "triggers", jsObjOf("cron", "0 7 * * 1-5")); err == nil || !strings.Contains(err.Error(), "no bot named") {
+			t.Fatalf("a routine went to the bot of another person: %v", err)
+		}
+		seed(t, db, `delete from workflow_definition where name = 'Late orders'`)
+	})
+
+	t.Run("the connection form tells the bot of its person the result", func(t *testing.T) {
+		thread := rowText(t, db, `select thread_id::text from bot where id::text = '`+botID+`'`)
+		owner := rowText(t, db, `select owner_user_id from bot where id::text = '`+botID+`'`)
+		waits := func() string {
+			return rowText(t, db, `select count(*)::text || ' ' || coalesce(max(m.content), '') from bot_inbox i
+				join work_message m on m.id = i.message_id where i.bot_id::text = '`+botID+`' and m.content like 'Connection form:%'`)
+		}
+		queued := len(wakes())
+		a.reportSourceForm(ctx, actor{OrgID: "org", UserID: "someone-else", Admin: true}, thread, "the source erp is connected.")
+		if got := waits(); got != "0 " {
+			t.Fatalf("another person wrote to the inbox of the bot: %s", got)
+		}
+		a.reportSourceForm(ctx, actor{OrgID: "org", UserID: owner, Admin: true}, thread, "the source erp is not saved. The login is wrong. The form is still in the chat.")
+		if got := waits(); got != "1 Connection form: the source erp is not saved. The login is wrong. The form is still in the chat." {
+			t.Fatalf("the report: %s", got)
+		}
+		if len(wakes()) != queued+1 {
+			t.Fatalf("the report queued %d wakes", len(wakes())-queued)
+		}
+		seed(t, db, `delete from bot_inbox where message_id in (select id from work_message where content like 'Connection form:%')`)
+		seed(t, db, `delete from work_message where content like 'Connection form:%'`)
+	})
+
+	t.Run("the bot stores the name of its person", func(t *testing.T) {
+		core := agentCoreInput{OrgID: "org", Bot: &botCoreInput{BotID: botID, Actor: runActorRow{UserID: "admin"}}}
+		for _, d := range a.botSetupTools(core) {
+			if d.name == "save_name" {
+				if res, err := d.call(ctx, jsObjOf("name", "Maria Lopez")); err != nil || res.isError {
+					t.Fatalf("save: %v %s", err, res.text)
+				}
+			}
+		}
+		if got := rowText(t, db, `select name from app_user where id = 'admin'`); got != "Maria Lopez" {
+			t.Fatalf("the name: %q", got)
+		}
+	})
+
 	t.Run("the default bot of the admin starts the setup talk and ends it", func(t *testing.T) {
 		seed(t, db, `update organization set setup_complete_at = now(), onboarding_done_at = null where id = 'org'`)
 		ran, queued := count(), len(wakes())

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -342,6 +343,19 @@ func (r *runTools) saveWorkflow(ctx context.Context, in *jsObj) (any, error) {
 			}
 			if own {
 				holder = &bot.ID
+			}
+			// The bot gives the routine to another bot of the same person.
+			if other := jsTrim(deref(jsText(in.vals["holder"]))); own && other != "" && !strings.EqualFold(other, bot.Name) {
+				var id string
+				err := a.DB.QueryRow(ctx, `select id::text from bot where org_id = $1 and owner_user_id = $2 and lower(name) = lower($3) limit 1`,
+					orgID, owner, other).Scan(&id)
+				if errors.Is(err, pgx.ErrNoRows) {
+					return nil, fmt.Errorf(`Your person has no bot named "%s". Name one of their bots as the holder, or leave the holder out.`, other)
+				}
+				if err != nil {
+					return nil, err
+				}
+				holder = &id
 			}
 		}
 	}

@@ -263,7 +263,7 @@ export function RunTimeline({
         <SourceRequest
           key={`source-${index}`}
           request={item.request}
-          onConnected={(text) => submitFollowUp(text)}
+          threadId={threadId}
         />
       );
     }

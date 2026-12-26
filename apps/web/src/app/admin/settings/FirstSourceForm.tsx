@@ -16,10 +16,14 @@ type Props = {
   initialName?: string;
   /** Test the connection before the source is added, and stop on a failure. */
   check?: boolean;
+  /** The chat of the bot that showed this form. The server tells that bot the result. */
+  chatThread?: string;
+  onReported?: () => void;
 };
 
 /** Adds a database in one step: it saves the password, then the source. */
-export default function FirstSourceForm({ onAdded, initialType, initialName, check = false }: Props) {
+export default function FirstSourceForm({ onAdded, initialType, initialName, check = false, chatThread, onReported }: Props) {
+  const chat = chatThread ? `?chat=${encodeURIComponent(chatThread)}` : "";
   const [form, setForm] = useState(() => ({
     ...blank,
     type: SOURCE_TYPES.some((t) => t.value === initialType) ? (initialType as string) : blank.type,
@@ -82,10 +86,10 @@ export default function FirstSourceForm({ onAdded, initialType, initialName, che
     };
     if (check) {
       try {
-        const res = await fetch("/api/v1/settings/source-check", {
+        const res = await fetch("/api/v1/settings/source-check" + chat, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(answers),
+          body: JSON.stringify({ ...answers, name }),
         });
         const body = (await res.json().catch(() => null)) as {
           check?: { findings?: Array<{ status: string; message: string }> };
@@ -96,6 +100,7 @@ export default function FirstSourceForm({ onAdded, initialType, initialName, che
           : [body?.error ?? `HTTP ${res.status}`];
         if (failed.length > 0) {
           setState({ kind: "failed", message: failed.join(" "), restored: false });
+          onReported?.();
           return;
         }
       } catch (e) {
@@ -104,10 +109,11 @@ export default function FirstSourceForm({ onAdded, initialType, initialName, che
       }
     }
     const ok = await writeConfig(
-      "/api/v1/admin/graphjin/sources",
+      "/api/v1/admin/graphjin/sources" + chat,
       { action: "register_source", kind: "database", name, ...answers },
       setState,
     );
+    onReported?.();
     if (ok) {
       setForm(blank);
       onAdded(name, type.label);
@@ -168,7 +174,7 @@ export default function FirstSourceForm({ onAdded, initialType, initialName, che
       </div>
       <WriteStatus state={state} />
       <div>
-        <Button onClick={() => void add()} disabled={busy || !ready}>
+        <Button variant="primary" onClick={() => void add()} disabled={busy || !ready}>
           {busy ? "Adding…" : "Add the database"}
         </Button>
       </div>

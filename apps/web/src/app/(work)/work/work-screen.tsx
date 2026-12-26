@@ -1138,6 +1138,17 @@ export default function WorkScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hasHeldMessage, sending, activeThreadId, isOnline]);
 
+  // A form in the chat reported to the server, which wrote a message for
+  // the bot: read the chat again.
+  useEffect(() => {
+    const threadId = activeThreadId;
+    if (!threadId) return;
+    const read = () => void loadThread(threadId);
+    window.addEventListener("openneko:chat-changed", read);
+    return () => window.removeEventListener("openneko:chat-changed", read);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeThreadId]);
+
   // One loop sends the first question of each thread. A question of the open
   // thread streams here and waits while a run of this view streams; a
   // question of another thread posts in the background.

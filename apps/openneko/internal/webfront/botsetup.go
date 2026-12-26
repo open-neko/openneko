@@ -92,6 +92,17 @@ func (a *API) botSetupTools(in agentCoreInput) []toolDef {
 				_, err := a.DB.Exec(ctx, `update organization set onboarding_done_at = coalesce(onboarding_done_at, now()), updated_at = now() where id = $1`, in.OrgID)
 				return botJSON(map[string]any{"done": err == nil}, err)
 			}},
+		{server: "neko_bot", name: "save_name",
+			description: "Store the name of your person, as they gave it.",
+			props:       []toolProp{strProp("name", 1, 200, true)},
+			call: func(ctx context.Context, args *jsObj) (toolResult, error) {
+				name := jsTrim(stringArg(args, "name"))
+				if name == "" {
+					return botJSON(nil, doorRefusal("send the name"))
+				}
+				_, err := a.DB.Exec(ctx, `update app_user set name = $3, updated_at = now() where org_id = $1 and id = $2`, in.OrgID, in.Bot.Actor.UserID, name)
+				return botJSON(map[string]any{"saved": err == nil}, err)
+			}},
 		{server: "neko_bot", name: "save_company",
 			description: "Store what the company is: its name, a description in a few sentences, and the month its financial year starts (1 to 12). " +
 				"OpenNeko then builds the business profile in the background, from this and from the connected data. Call it once, after the sources are connected.",
@@ -172,5 +183,24 @@ func (a *API) botSetupTools(in agentCoreInput) []toolDef {
 				}
 				return botJSON(map[string]any{"shown": true, "kind": kind, "name": name}, nil)
 			}},
+	}
+}
+
+// reportSourceForm tells a bot what the connection form in its chat did. The
+// text holds the outcome and the server's reason; it never holds a secret.
+// Only the chat of a bot of the acting person gets a report.
+func (a *API) reportSourceForm(ctx context.Context, act actor, threadID, text string) {
+	if threadID == "" {
+		return
+	}
+	ctx = context.WithoutCancel(ctx)
+	var botID string
+	err := a.DB.QueryRow(ctx, `select id::text from bot where org_id = $1 and thread_id::text = $2 and owner_user_id = $3 limit 1`,
+		act.OrgID, threadID, act.UserID).Scan(&botID)
+	if err == nil {
+		_, _, err = a.holdPersonMessage(ctx, act.OrgID, threadID, botID, "Connection form: "+text, "", "")
+	}
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		log.Printf("[bot-setup] the result of the connection form did not reach the bot: %v", err)
 	}
 }

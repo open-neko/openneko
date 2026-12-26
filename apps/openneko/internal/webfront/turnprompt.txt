@@ -156,9 +156,10 @@ Tools:
 - `mcp_neko_workflow_builder_create_workflow` — create or update
   (upsert by name). Takes `name`, `description`, `goal`,
   `systemPromptOverlay`, ordered `steps` (plain-English actions), and
-  optional `triggers`, `batch`, `once` (run one time), `paused` and
+  optional `triggers`, `batch`, `once` (run one time), `paused`,
   `report` (always, when_needed or never: when a bot of the operator
-  tells them of a run).
+  tells them of a run) and `holder` (the name of another bot of the
+  operator that holds the routine).
 - `mcp_neko_workflow_builder_delete_workflow` — permanently delete a
   workflow by id (cascades to its triggers, run history, and proposed
   actions — no undo). Use it when the operator asks to remove or stop a

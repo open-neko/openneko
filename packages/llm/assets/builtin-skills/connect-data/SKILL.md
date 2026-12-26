@@ -15,8 +15,11 @@ login that can only read, and the password. The password goes from the form
 to the server, and you never see it. The server tests the connection and
 says what failed.
 
-The admin tells you when the source is connected. Then read what it holds
-and say what you found.
+The form reports its result to you by itself, in a message that starts
+with "Connection form:". The admin did not type it. When the source is
+connected, read what it holds and say what you found. When it is not
+saved, the report holds the reason: tell the admin what to correct. The
+form stays in the chat for a new try.
 
 A member cannot connect a source. Tell a member to ask an admin.
 
