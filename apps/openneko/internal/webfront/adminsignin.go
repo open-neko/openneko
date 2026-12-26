@@ -101,7 +101,8 @@ func rawOrNull(raw json.RawMessage) json.RawMessage {
 }
 
 func (a *API) adminSigninProvider(w http.ResponseWriter, r *http.Request) {
-	if _, ok := a.settingsAdmin(w, r); !ok {
+	act, ok := a.settingsAdmin(w, r)
+	if !ok {
 		return
 	}
 	body, parsed := readBody(r)
@@ -115,6 +116,12 @@ func (a *API) adminSigninProvider(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	providerID, _ := provider.(string)
+	if providerID != "" {
+		if err := a.signInNeedsDomain(r.Context(), act.OrgID); err != nil {
+			sendError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+	}
 	if err := a.selectSignInProvider(providerID); err != nil {
 		sendError(w, http.StatusBadGateway, err.Error())
 		return
@@ -336,6 +343,21 @@ func normalizePublicURL(input string) (string, bool) {
 
 const signInDomainsMax = 50
 
+var errNoSignInDomain = errors.New("Add an allowed email domain first. Sign-in needs at least one.")
+
+// signInNeedsDomain refuses to turn sign-in on while the list of allowed
+// email domains is empty.
+func (a *API) signInNeedsDomain(ctx context.Context, orgID string) error {
+	var some bool
+	if err := a.DB.QueryRow(ctx, `select cardinality(signin_allowed_domains) > 0 from organization where id = $1`, orgID).Scan(&some); err != nil {
+		return err
+	}
+	if !some {
+		return errNoSignInDomain
+	}
+	return nil
+}
+
 var signInDomain = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$`)
 
 // adminSigninDomains is POST /api/v1/admin/signin/domains: the email domains
@@ -363,6 +385,10 @@ func (a *API) adminSigninDomains(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		domains = append(domains, d)
+	}
+	if gate := a.Gate.Status(r.Context()); len(domains) == 0 && (gate.Provider != nil || gate.Pending != nil) {
+		sendError(w, http.StatusBadRequest, "Sign-in is on, and it needs at least one domain. Keep a domain here, or turn sign-in off first.")
+		return
 	}
 	if len(domains) > signInDomainsMax {
 		sendError(w, http.StatusBadRequest, fmt.Sprintf("A list holds at most %d domains.", signInDomainsMax))

@@ -104,6 +104,9 @@ func extractCallbackParam(text, key string) string {
 
 func newSSOFront(t *testing.T, status string, db *pgxpool.Pool) (*Front, *ssoWorker) {
 	wk := &ssoWorker{}
+	if db != nil {
+		seed(t, db, `update organization set signin_allowed_domains = '{example.com,b.co,c.co,company.com}'`)
+	}
 	g := newGate(t)
 	g.PublicURL = "https://neko.example"
 	seedSignInSecrets(t, g.SecretsDir, status)

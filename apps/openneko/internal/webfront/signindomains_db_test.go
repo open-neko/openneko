@@ -12,14 +12,19 @@ func TestSignInAllowedDomains(t *testing.T) {
 	a := f.API
 	ctx := context.Background()
 	admin := sessionCookie("admin")
+	seed(t, db, `update organization set signin_allowed_domains = '{}'`)
 	enter := func(sub, email string) error {
 		_, err := a.upsertUser(ctx, "org", identity{Sub: sub, Email: email})
 		return err
 	}
 
-	if err := enter("sub-any", "pat@elsewhere.test"); err != nil {
-		t.Fatalf("with no list, a new person did not get an account: %v", err)
+	if err := enter("sub-none", "new@elsewhere.test"); !errors.Is(err, errNotAdded) {
+		t.Fatalf("with no list, a new person got an account: %v", err)
 	}
+	if w := call(f, "POST", "/api/v1/admin/signin/provider", `{"provider":"magic-link"}`, admin); w.Code != 400 || !strings.Contains(w.Body.String(), "Add an allowed email domain first") {
+		t.Fatalf("sign-in turned on with no domain: %d %s", w.Code, w.Body)
+	}
+	seed(t, db, `insert into app_user (id, org_id, sub, email, source) values ('usr_before', 'org', 'sub-any', 'pat@elsewhere.test', 'oidc')`)
 	if w := call(f, "POST", "/api/v1/admin/signin/domains", `{"domains":["not a domain"]}`, admin); w.Code != 400 {
 		t.Fatalf("a bad domain: %d %s", w.Code, w.Body)
 	}
@@ -51,10 +56,16 @@ func TestSignInAllowedDomains(t *testing.T) {
 		t.Fatalf("a person whom an admin added, at another domain: %v", err)
 	}
 
-	if w := call(f, "POST", "/api/v1/admin/signin/domains", `{"domains":[]}`, admin); w.Code != 200 {
-		t.Fatalf("clear: %d", w.Code)
+	if w := call(f, "POST", "/api/v1/admin/signin/provider", `{"provider":"magic-link"}`, admin); w.Code != 200 {
+		t.Fatalf("sign-in with a domain: %d %s", w.Code, w.Body)
 	}
-	if err := enter("sub-out", "sam@other.test"); err != nil {
-		t.Fatalf("after the list is empty: %v", err)
+	if w := call(f, "POST", "/api/v1/admin/signin/domains", `{"domains":[]}`, admin); w.Code != 400 || !strings.Contains(w.Body.String(), "needs at least one domain") {
+		t.Fatalf("the list was emptied while sign-in is on: %d %s", w.Code, w.Body)
+	}
+	if w := call(f, "POST", "/api/v1/admin/signin/provider", `{"provider":null}`, admin); w.Code != 200 {
+		t.Fatalf("sign-in off: %d %s", w.Code, w.Body)
+	}
+	if w := call(f, "POST", "/api/v1/admin/signin/domains", `{"domains":[]}`, admin); w.Code != 200 {
+		t.Fatalf("clear with sign-in off: %d", w.Code)
 	}
 }

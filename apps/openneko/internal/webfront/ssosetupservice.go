@@ -309,9 +309,11 @@ func (a *API) ssoSetScalekitIDs(ctx context.Context, orgID, environmentID, organ
 }
 
 func (a *API) ssoSetSignInCredentials(ctx context.Context, orgID, environmentURL, clientID, clientSecret string) error {
-	_ = orgID
 	if environmentURL == "" || clientID == "" || clientSecret == "" {
 		return errors.New("environmentUrl, clientId and clientSecret are required")
+	}
+	if err := a.signInNeedsDomain(ctx, orgID); err != nil {
+		return err
 	}
 	if err := a.setSignInProviderValues(scalekitPlugin, map[string]*string{
 		"SCALEKIT_ENVIRONMENT_URL": &environmentURL,

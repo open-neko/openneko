@@ -54,6 +54,9 @@ func (s *setupWorker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 func newSetupFront(t *testing.T, status string, db *pgxpool.Pool) (*Front, *setupWorker) {
 	wk := &setupWorker{status: status, reply: map[string]string{}}
+	if db != nil {
+		seed(t, db, `update organization set signin_allowed_domains = '{example.com,b.co,c.co,company.com}'`)
+	}
 	srv := httptest.NewServer(wk)
 	t.Cleanup(srv.Close)
 	g := newGate(t)

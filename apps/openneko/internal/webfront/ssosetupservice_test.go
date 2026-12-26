@@ -110,7 +110,7 @@ func (f *fakeScalekitMCP) RoundTrip(r *http.Request) (*http.Response, error) {
 func TestSSOSetupSetScalekitIDsAndCredentials(t *testing.T) {
 	ctx := context.Background()
 	db := testpg.Migrated(t)
-	seed(t, db, `insert into organization (id, name) values ('org-sso', 'SSO Org')`)
+	seed(t, db, `insert into organization (id, name, signin_allowed_domains) values ('org-sso', 'SSO Org', '{example.com}')`)
 	dir := t.TempDir()
 	api := &API{Gate: &Gate{SecretsDir: dir, DB: db}, DB: db, SecretsDir: dir}
 

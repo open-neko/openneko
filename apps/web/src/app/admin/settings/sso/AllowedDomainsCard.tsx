@@ -17,7 +17,7 @@ function parse(text: string): string[] {
 }
 
 /** The email domains at which a person with no account gets one at the first sign-in. */
-export default function AllowedDomainsCard() {
+export default function AllowedDomainsCard({ className = "settings-card !mt-0 flex flex-col gap-3" }: { className?: string }) {
   const id = useId();
   const [text, setText] = useState("");
   const [saved, setSaved] = useState<string[] | null>(null);
@@ -57,7 +57,7 @@ export default function AllowedDomainsCard() {
   return (
     <Card
       as="form"
-      className="settings-card !mt-0 flex flex-col gap-3"
+      className={className}
       onSubmit={(event) => {
         event.preventDefault();
         if (!busy && changed) void save();
@@ -66,9 +66,8 @@ export default function AllowedDomainsCard() {
       <div>
         <h2 className="settings-card-title">Allowed email domains</h2>
         <p className="settings-card-copy">
-          A person who signs in for the first time gets an account only with an email at one of these domains. A person
-          whom you add on the Users page can always sign in. With no domain here, each person that your identity provider
-          lets in gets an account.
+          Sign-in needs at least one domain. A person who signs in for the first time gets an account only with an
+          email at one of these domains. A person whom you add on the Users page can always sign in.
         </p>
       </div>
       {error ? (
@@ -93,7 +92,7 @@ export default function AllowedDomainsCard() {
         </Button>
         {saved !== null && !changed ? (
           <span className="text-ui-caption text-text2" role="status">
-            {saved.length === 0 ? "No domain limit." : `${saved.length} ${saved.length === 1 ? "domain" : "domains"} allowed.`}
+            {saved.length === 0 ? "No domain yet. Add one before you turn sign-in on." : `${saved.length} ${saved.length === 1 ? "domain" : "domains"} allowed.`}
           </span>
         ) : null}
       </div>

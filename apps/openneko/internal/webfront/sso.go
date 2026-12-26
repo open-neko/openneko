@@ -358,7 +358,7 @@ func (a *API) upsertUser(ctx context.Context, orgID string, id identity) (string
 		if err := tx.QueryRow(ctx, `select signin_allowed_domains from organization where id = $1`, orgID).Scan(&allowed); err != nil {
 			return err
 		}
-		if len(allowed) > 0 && !slices.Contains(allowed, emailDomain(id.Email)) {
+		if !slices.Contains(allowed, emailDomain(id.Email)) {
 			return fmt.Errorf("%w: %s", errNotAdded, id.Email)
 		}
 		suffix, err := randomURL(9)
