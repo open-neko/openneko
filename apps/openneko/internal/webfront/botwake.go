@@ -226,6 +226,80 @@ func (a *API) inboxPersonMessage(ctx context.Context, orgID, threadID, runID str
 	return err
 }
 
+// heldMessage is a message of the person that waits for the bot.
+type heldMessage struct {
+	InboxID, MessageID, Content string
+}
+
+// holdPersonMessage stores a message that the person sent to a busy bot.
+// The message shows in the chat on each device, and the bot takes it when
+// its turn ends. A repeated request gives the first message and its run.
+func (a *API) holdPersonMessage(ctx context.Context, orgID, threadID, botID, message, replyTo, clientRequestID string) (messageID, runID string, err error) {
+	err = pgx.BeginFunc(ctx, a.DB, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `select 1 from work_thread where id = $1 for no key update`, threadID); err != nil {
+			return err
+		}
+		if messageID, runID, err = heldRequest(ctx, tx, botID, clientRequestID); err != nil || messageID != "" {
+			return err
+		}
+		if err := tx.QueryRow(ctx, `insert into work_message (org_id, thread_id, role, content, reply_to_id)
+			values ($1, $2, 'user', $3, nullif($4, '')::uuid) returning id::text`, orgID, threadID, message, replyTo).Scan(&messageID); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `insert into bot_inbox (org_id, bot_id, message_id, client_request_id) values ($1, $2::uuid, $3::uuid, $4)`,
+			orgID, botID, messageID, nullable(clientRequestID)); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `update work_thread set updated_at = now(), last_message_at = now() where id = $1`, threadID); err != nil {
+			return err
+		}
+		if a.Jobs == nil {
+			return nil
+		}
+		return a.Jobs.BotWake(ctx, tx, jobs.BotWakeArgs{OrgID: orgID, BotID: botID, MessageID: messageID})
+	})
+	return messageID, runID, err
+}
+
+// heldRequest finds the message that an earlier request with the same id
+// stored, and the run that took it.
+func heldRequest(ctx context.Context, db querier, botID, clientRequestID string) (messageID, runID string, err error) {
+	if clientRequestID == "" {
+		return "", "", nil
+	}
+	err = noRows(db.QueryRow(ctx, `select message_id::text, coalesce(taken_run_id::text, '') from bot_inbox
+		where bot_id = $1::uuid and client_request_id = $2`, botID, clientRequestID).Scan(&messageID, &runID))
+	return messageID, runID, err
+}
+
+// heldMessages are the messages of the person that wait for the bot, first
+// sent first.
+func heldMessages(ctx context.Context, db querier, botID, threadID string) ([]heldMessage, error) {
+	rows, err := db.Query(ctx, `select i.id::text, m.id::text, m.content from bot_inbox i
+		join work_message m on m.id = i.message_id and m.role = 'user' and m.run_id is null
+		where i.bot_id = $1::uuid and i.taken_at is null and m.thread_id = $2 order by m.created_at, m.id`, botID, threadID)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[heldMessage])
+}
+
+// wakeForHeld starts the turn for the messages that wait in the chat of a
+// bot. The turn that just ended calls it.
+func (a *API) wakeForHeld(ctx context.Context, orgID, threadID string) {
+	bot, err := a.threadBotFor(ctx, orgID, threadID)
+	if err != nil || bot == nil {
+		return
+	}
+	held, err := heldMessages(ctx, a.DB, bot.ID, threadID)
+	if err != nil || len(held) == 0 {
+		return
+	}
+	if err := a.BotWake(ctx, jobs.BotWakeArgs{OrgID: orgID, BotID: bot.ID, MessageID: held[0].MessageID}); err != nil && !errors.Is(err, jobs.ErrBotBusy) {
+		log.Printf("[bot-inbox] the messages that wait for bot %s did not start: %v", bot.ID, err)
+	}
+}
+
 func takeInbox(ctx context.Context, tx pgx.Tx, items []inboxItem, runID string) error {
 	ids := make([]string, len(items))
 	for i, it := range items {
@@ -255,8 +329,22 @@ func (a *API) BotWake(ctx context.Context, job jobs.BotWakeArgs) error {
 	}
 	var event, goal, request string
 	var items []inboxItem
+	var held []heldMessage
 	named := false
 	switch {
+	case job.MessageID != "" && job.GroupThreadID == "":
+		if threadID == nil {
+			return nil
+		}
+		if held, err = heldMessages(ctx, a.DB, job.BotID, *threadID); err != nil {
+			return err
+		}
+		if len(held) > 0 {
+			request = "held-" + held[0].InboxID
+		} else if err = noRows(a.DB.QueryRow(ctx, `select client_request_id from work_run where thread_id = $1 and status = 'queued'
+			and client_request_id like 'held-%' order by created_at limit 1`, *threadID).Scan(&request)); err != nil || request == "" {
+			return err
+		}
 	case job.MessageID != "":
 		request = "named-" + job.MessageID + "-" + job.BotID
 		var member bool
@@ -304,7 +392,7 @@ func (a *API) BotWake(ctx context.Context, job jobs.BotWakeArgs) error {
 		request = "inbox-" + items[0].ID
 		event, err = a.inboxText(ctx, job.OrgID, job.BotID, items)
 	}
-	if errors.Is(err, pgx.ErrNoRows) || (err == nil && event == "" && goal == "" && !named) {
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && event == "" && goal == "" && !named && !strings.HasPrefix(request, "held-")) {
 		log.Printf("[bot-wake] the cause of %s has no content; skipping", request)
 		return nil
 	}
@@ -351,6 +439,17 @@ func (a *API) BotWake(ctx context.Context, job jobs.BotWakeArgs) error {
 		if err := takeInbox(ctx, tx, items, runID); err != nil {
 			return err
 		}
+		// The messages move below the answer that they waited for, in the order sent.
+		for _, h := range held {
+			if _, err := tx.Exec(ctx, `update work_message set run_id = $2::uuid, created_at = clock_timestamp() where id = $1::uuid`,
+				h.MessageID, runID); err != nil {
+				return err
+			}
+			if _, err := tx.Exec(ctx, `update bot_inbox set taken_run_id = $2::uuid, taken_at = now() where id = $1::uuid`,
+				h.InboxID, runID); err != nil {
+				return err
+			}
+		}
 		if named {
 			if _, err := tx.Exec(ctx, `update bot_inbox set taken_run_id = $3::uuid, taken_at = now()
 				where bot_id = $1::uuid and message_id::text = $2 and taken_at is null`, job.BotID, job.MessageID, runID); err != nil {
@@ -377,7 +476,14 @@ func (a *API) BotWake(ctx context.Context, job jobs.BotWakeArgs) error {
 	if existing && status != "queued" {
 		return nil
 	}
-	o := chatTurnOptions{OrgID: job.OrgID, ThreadID: *threadID, RunID: runID, Event: event, Goal: goal, Named: named, Channel: "web",
+	var message string
+	if strings.HasPrefix(request, "held-") {
+		if err := a.DB.QueryRow(ctx, `select coalesce(string_agg(content, E'\n\n' order by created_at, id), '') from work_message
+			where run_id = $1::uuid and role = 'user'`, runID).Scan(&message); err != nil {
+			return err
+		}
+	}
+	o := chatTurnOptions{OrgID: job.OrgID, ThreadID: *threadID, RunID: runID, Message: message, Event: event, Goal: goal, Named: named, Channel: "web",
 		IncludeUxMetadata: true, PackActions: packActions, resolve: a.turnResolve, runCore: a.turnCore}
 	done, err := a.startChatRun(ctx, o)
 	if errors.Is(err, errRunStarted) {

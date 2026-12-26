@@ -708,6 +708,9 @@ func (a *API) startChatRun(ctx context.Context, o chatTurnOptions) (<-chan struc
 		if o.finished != nil {
 			o.finished(res, err)
 		}
+		if o.Bot {
+			go a.wakeForHeld(bg, o.OrgID, o.ThreadID)
+		}
 	}()
 	return done, nil
 }

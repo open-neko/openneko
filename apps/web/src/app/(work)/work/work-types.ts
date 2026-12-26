@@ -34,6 +34,8 @@ export type MessageRecord = {
   reaction?: string | null;
   /** The emoji of bots on a message of the person. */
   botReactions?: BotReaction[] | null;
+  /** The bot works on something else and takes this message next. */
+  waiting?: boolean;
 };
 
 export type RunRecord = {

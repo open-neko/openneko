@@ -14562,6 +14562,20 @@ paths:
                     type: string
                   actorRole:
                     type: string
+        '202':
+          description: The bot works on an earlier message. The server keeps this one and the bot takes it next.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  waiting:
+                    type: boolean
+                  messageId:
+                    type: string
+                  threadId:
+                    type: string
         '400':
           description: message is missing, or replyTo names a message of another thread
           content:

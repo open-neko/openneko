@@ -288,6 +288,55 @@ func TestBotKeepsNotesAndRoutines(t *testing.T) {
 		}
 	})
 
+	t.Run("a message to a busy bot waits on the server and one turn takes all that waits", func(t *testing.T) {
+		const busy = "b0970000-0000-4000-8000-000000000001"
+		seed(t, db, `insert into work_run (id, org_id, thread_id, backend, status, actor_user_id, actor_role)
+			values ($1, 'org', $2, 'ax', 'running', 'member', 'member')`, busy, threadMine)
+		post := func(body string) (int, map[string]any) {
+			w := call(f, "POST", "/api/v1/work/threads/"+threadMine+"/runs", body, sessionCookie("member"))
+			return w.Code, decode(t, w)
+		}
+		code, first := post(`{"message":"Also check the Leeds stock.","clientRequestId":"held-one"}`)
+		if code != 202 || first["waiting"] != true || first["messageId"] == "" {
+			t.Fatalf("first: %d %v", code, first)
+		}
+		if code, again := post(`{"message":"Also check the Leeds stock.","clientRequestId":"held-one"}`); code != 202 || again["messageId"] != first["messageId"] {
+			t.Fatalf("a repeated send made a second message: %d %v", code, again)
+		}
+		if code, _ := post(`{"message":"And the York stock.","clientRequestId":"held-two"}`); code != 202 {
+			t.Fatalf("second: %d", code)
+		}
+		w := call(f, "GET", "/api/v1/work/threads/"+threadMine, "", sessionCookie("member"))
+		if n := strings.Count(w.Body.String(), `"waiting":true`); n != 2 {
+			t.Fatalf("the chat shows %d waiting messages: %s", n, w.Body)
+		}
+		ran := count()
+		a.wakeForHeld(ctx, "org", threadMine)
+		if count() != ran {
+			t.Fatal("a turn started while the bot worked")
+		}
+		seed(t, db, `update work_run set status = 'completed' where id = $1`, busy)
+		a.wakeForHeld(ctx, "org", threadMine)
+		if count() != ran+1 {
+			t.Fatalf("the messages that waited made %d turns", count()-ran)
+		}
+		if got := last(); !strings.Contains(got.Prompt, "Also check the Leeds stock.\n\nAnd the York stock.") {
+			t.Errorf("the prompt lacks the two messages in the order sent")
+		}
+		if got := rowText(t, db, `select count(*)::text || ' ' || count(distinct m.run_id)::text || ' ' || count(*) filter (where i.taken_at is null)::text
+			from bot_inbox i join work_message m on m.id = i.message_id where i.client_request_id in ('held-one', 'held-two')`); got != "2 1 0" {
+			t.Fatalf("messages, runs, still waiting: %s", got)
+		}
+		code, done := post(`{"message":"Also check the Leeds stock.","clientRequestId":"held-one"}`)
+		if code != 200 || done["runId"] == nil || done["runId"] == "" {
+			t.Fatalf("a repeated send after the turn: %d %v", code, done)
+		}
+		a.wakeForHeld(ctx, "org", threadMine)
+		if count() != ran+1 {
+			t.Fatal("a second turn started with nothing waiting")
+		}
+	})
+
 	t.Run("a result reaches only the bot that it belongs to", func(t *testing.T) {
 		const (
 			other    = "b0900000-0000-4000-8000-000000000002"
