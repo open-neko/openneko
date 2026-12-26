@@ -9,63 +9,91 @@ import (
 	"testing"
 )
 
-func cutResult(roots string) *jsObj {
-	text := `{"data":{"orders":[{"id":1}]}` + roots + `}`
+func listResult(rows int, extra string) *jsObj {
+	items := make([]string, rows)
+	for i := range items {
+		items[i] = `{"id":1,"lines":[{"id":1},{"id":2}]}`
+	}
+	text := `{"data":{"orders":[` + strings.Join(items, ",") + `]}` + extra + `}`
 	return jsObjOf("content", []any{jsObjOf("type", "text", "text", text)})
 }
 
 func TestRefuseCutList(t *testing.T) {
 	ctx := context.Background()
 	const orders = `,"truncation":{"message":"m","roots":[{"path":"orders","rows":20,"limit":20}]}`
-	const lines = `,"truncation":{"message":"m","roots":[{"path":"orders.lines","rows":20,"limit":20}]}`
 	refused := func(r *jsObj) bool { return jsTruthy(jsGet(r, "isError")) }
 	text := func(r *jsObj) string {
 		s, _ := jsGet(jsArray(jsGet(r, "content"))[0], "text").(string)
 		return s
 	}
+	check := func(query string, variables any, result *jsObj) *jsObj {
+		return refuseCutList(ctx, query, variables, result)
+	}
 
 	t.Run("a list with no limit that was cut gives an error and no rows", func(t *testing.T) {
-		got := refuseCutList(ctx, `{ orders(where: {vendorid: {eq: 1}}) { id } }`, cutResult(orders))
-		if !refused(got) || !strings.Contains(text(got), "list orders") || strings.Contains(text(got), `"id"`) {
+		got := check(`{ orders(where: {vendorid: {eq: 1}}) { id } }`, nil, listResult(20, orders))
+		if !refused(got) || !strings.Contains(text(got), "no limit on orders") || strings.Contains(text(got), `"id"`) {
 			t.Fatalf("result: %s", text(got))
 		}
 	})
-	t.Run("a nested list with no limit is refused by its path", func(t *testing.T) {
-		got := refuseCutList(ctx, `query { orders(limit: 50, order_by: {id: asc}) { id lines { id } } }`, cutResult(lines))
-		if !refused(got) || !strings.Contains(text(got), "orders.lines") {
+	t.Run("a list with no limit is refused at 20 rows with no notice", func(t *testing.T) {
+		if got := check(`{ orders { id } }`, nil, listResult(20, "")); !refused(got) {
+			t.Fatal("the list passed")
+		}
+		if got := check(`{ orders { id } }`, nil, listResult(19, "")); refused(got) {
+			t.Fatalf("a short list was refused: %s", text(got))
+		}
+	})
+	t.Run("a grouped result with no limit passes", func(t *testing.T) {
+		if got := check(`{ orders { vendorid count_id } }`, nil, listResult(51, "")); refused(got) {
+			t.Fatalf("a grouped result was refused: %s", text(got))
+		}
+	})
+	t.Run("a nested list is refused by its path", func(t *testing.T) {
+		got := check(`query { orders(limit: 50, order_by: {id: asc}) { id lines(limit: 2) { id } } }`, nil, listResult(3, ""))
+		if !refused(got) || !strings.Contains(text(got), "orders.lines (limit 2)") {
 			t.Fatalf("result: %s", text(got))
 		}
 	})
 	t.Run("a list under an alias is known by the alias", func(t *testing.T) {
-		if got := refuseCutList(ctx, `{ orders: purchaseorderheader { id } }`, cutResult(orders)); !refused(got) {
+		if got := check(`{ orders: purchaseorderheader { id } }`, nil, listResult(20, orders)); !refused(got) {
 			t.Fatal("the cut list passed")
 		}
 	})
-	t.Run("a list with its own limit passes with its notice", func(t *testing.T) {
-		for _, query := range []string{`{ orders(limit: 20) { id } }`, `query($n: Int) { orders(limit: $n) { id } }`, `{ orders(first: 20) { id } }`} {
-			got := refuseCutList(ctx, query, cutResult(orders))
-			if refused(got) || !strings.Contains(text(got), "truncation") {
+	t.Run("a list that holds as many rows as its limit is refused", func(t *testing.T) {
+		for _, query := range []string{`{ orders(limit: 5, order_by: {id: asc}) { id } }`, `{ orders(first: 5) { id } }`} {
+			got := check(query, nil, listResult(5, ""))
+			if !refused(got) || !strings.Contains(text(got), "orders (limit 5)") || !strings.Contains(text(got), "page_ok") {
 				t.Fatalf("%s: %s", query, text(got))
 			}
 		}
+		got := check(`query($n: Int) { orders(limit: $n) { id } }`, jsObjOf("n", float64(5)), listResult(5, ""))
+		if !refused(got) {
+			t.Fatal("a limit from a variable passed")
+		}
 	})
-	t.Run("a complete result passes", func(t *testing.T) {
-		if got := refuseCutList(ctx, `{ orders { id } }`, cutResult("")); refused(got) {
-			t.Fatal("a complete list was refused")
+	t.Run("a list below its limit passes", func(t *testing.T) {
+		if got := check(`{ orders(limit: 500, order_by: {id: asc}) { id } }`, nil, listResult(40, "")); refused(got) {
+			t.Fatalf("a complete list was refused: %s", text(got))
 		}
 	})
 	t.Run("a call that takes a page on purpose passes", func(t *testing.T) {
-		if got := refuseCutList(allowCutList(ctx), `{ orders { id } }`, cutResult(orders)); refused(got) {
+		if got := refuseCutList(allowCutList(ctx), `{ orders(limit: 5) { id } }`, nil, listResult(5, orders)); refused(got) {
 			t.Fatal("the page was refused")
 		}
 	})
 	t.Run("a query that does not parse is refused when its list was cut", func(t *testing.T) {
-		if got := refuseCutList(ctx, `{ orders(limit: 20 { id }`, cutResult(orders)); !refused(got) {
+		if got := check(`{ orders(limit: 20 { id }`, nil, listResult(20, orders)); !refused(got) {
+			t.Fatal("the cut list passed")
+		}
+	})
+	t.Run("a tool with no query is refused on a notice", func(t *testing.T) {
+		if got := check("", nil, listResult(20, orders)); !refused(got) {
 			t.Fatal("the cut list passed")
 		}
 	})
 	t.Run("a script gets the error, not the rows", func(t *testing.T) {
-		_, err := scriptDataOf(refuseCutList(ctx, `{ orders { id } }`, cutResult(orders)))
+		_, err := scriptDataOf(check(`{ orders { id } }`, nil, listResult(20, orders)))
 		if err == nil || !strings.Contains(err.Error(), "sets no limit") {
 			t.Fatalf("script data: %v", err)
 		}

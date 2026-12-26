@@ -41,6 +41,7 @@ type declaredFile struct {
 type declaredQuery struct {
 	Query     string                       `json:"query"`
 	Namespace string                       `json:"namespace,omitempty"`
+	PageOK    bool                         `json:"page_ok,omitempty"`
 	Params    map[string]declaredParamSpec `json:"params,omitempty"`
 }
 
@@ -270,7 +271,7 @@ func paramValue(t, text string) (json.RawMessage, error) {
 }
 
 func (q declaredQuery) request(name string, args []string) (DataQuery, error) {
-	r := DataQuery{Query: q.Query, Namespace: q.Namespace}
+	r := DataQuery{Query: q.Query, Namespace: q.Namespace, PageOK: q.PageOK}
 	if len(q.Params) == 0 {
 		return r, nil
 	}
