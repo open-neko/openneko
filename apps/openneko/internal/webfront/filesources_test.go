@@ -139,6 +139,11 @@ func TestFileSourceUpload(t *testing.T) {
 	}
 	second = append(second, csv("ｆｕｌｌ.csv", "wide"))
 	code, body = post(admin, second...)
+	if _, err := os.Stat(filepath.Join(dir, "B.CSV")); err == nil {
+		// This file system ignores case, so a.csv is the stored A.csv.
+		expect("same name in another case", code, body, 400, `{"error":"managed file \"a.csv\" already exists"}`)
+		return
+	}
 	var order []string
 	for _, s := range strings.Split(body, `{"name":"`)[1:] {
 		order = append(order, s[:strings.Index(s, `"`)])

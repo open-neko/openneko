@@ -47,7 +47,9 @@ func TestSourceCheckRoute(t *testing.T) {
 	const planted = "planted-source-check-4f2a"
 	call(f, "PUT", "/api/v1/settings/source-secrets", `{"name":"db.pw","value":"`+planted+`","host":"`+host+`","port":`+port+`,"dbname":"postgres","user":"`+u.User.Username()+`"}`, admin)
 	w = call(f, "POST", path, body, admin)
-	if strings.Contains(w.Body.String(), planted) || !strings.Contains(w.Body.String(), `"step":"login","status":"fail","message":"The database refused the login`) {
+	// A test server with no password trusts each login, so it cannot refuse one.
+	refused := pw == "" || strings.Contains(w.Body.String(), `"step":"login","status":"fail","message":"The database refused the login`)
+	if strings.Contains(w.Body.String(), planted) || !refused {
 		t.Fatalf("planted: %s", w.Body)
 	}
 	call(f, "PUT", "/api/v1/settings/source-secrets", `{"name":"db.pw","value":"`+pw+`","host":"`+host+`","port":`+port+`,"dbname":"postgres","user":"`+u.User.Username()+`"}`, admin)
@@ -60,7 +62,8 @@ func TestSourceCheckRoute(t *testing.T) {
 		t.Fatalf("another host: %s", w.Body)
 	}
 	call(f, "PUT", "/api/v1/settings/source-secrets", `{"name":"db.pw","value":"`+planted+`","host":"`+host+`","port":`+port+`,"dbname":"postgres","user":"`+planted+`"}`, admin)
-	if w := call(f, "POST", path, `{"host":"`+host+`","port":`+port+`,"dbname":"postgres","user":"`+planted+`","secretRef":["db.pw"]}`, admin); !strings.Contains(w.Body.String(), `"message":"The database refused the login [REDACTED] with this password.`) {
+	if w := call(f, "POST", path, `{"host":"`+host+`","port":`+port+`,"dbname":"postgres","user":"`+planted+`","secretRef":["db.pw"]}`, admin); !strings.Contains(w.Body.String(), `[REDACTED]`) ||
+		(pw != "" && !strings.Contains(w.Body.String(), `"message":"The database refused the login [REDACTED] with this password.`)) {
 		t.Fatalf("redact: %s", w.Body)
 	}
 }
