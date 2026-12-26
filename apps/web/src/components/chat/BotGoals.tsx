@@ -5,27 +5,13 @@ import { Trash2 } from "lucide-react";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { LocalDateTime } from "@/components/ui/local-date-time";
 import { MenuItem, OverflowMenu } from "@/components/ui/overflow-menu";
 import { RowList } from "@/components/ui/row-list";
 import { Switch } from "@/components/ui/switch";
 import { Segment, SegmentedControl } from "@/components/ui/tabs";
-import { goalChange, goalPauseLabel, splitGoal, type BotGoal } from "@/lib/bots";
+import { splitGoal, type BotGoal } from "@/lib/bots";
 
-const number = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
-
-function Timing({ goal }: { goal: BotGoal }) {
-  const paused = goalPauseLabel(goal);
-  if (paused) return <>{paused}</>;
-  if (!goal.nextAt) return <>{goal.rhythm}</>;
-  return (
-    <>
-      {goal.rhythm ? `${goal.rhythm} · ` : ""}Next check <LocalDateTime value={goal.nextAt} relativeDay />
-    </>
-  );
-}
-
-/** The goals of a bot: its state, its newest check, and what the bot may do with no question. */
+/** The goals of a bot: the outcome, its state, and what the bot may do with no question. */
 export function BotGoals({
   goals,
   busy,
@@ -64,12 +50,10 @@ export function BotGoals({
       {goals.map((goal) => {
         const { title, rest } = splitGoal(goal.text);
         const active = goal.state === "active";
-        const note = goal.progress[0];
-        const change = goalChange(goal.progress);
         return (
           <li key={goal.id} className={plain ? "goal py-4" : "goal p-4"}>
             <div className="goal-head">
-              <Badge variant={active ? "success" : goal.pausedReason === "no_progress" ? "watch" : "muted"}>
+              <Badge variant={active ? "success" : "muted"}>
                 {active ? "Active" : "Paused"}
               </Badge>
               <span className="goal-controls">
@@ -124,34 +108,9 @@ export function BotGoals({
                     {rest ? <p className="goal-body">{rest}</p> : null}
                   </>
                 )}
-                <p className="goal-meta">
-                  <Timing goal={goal} />
-                </p>
+                {active ? null : <p className="goal-meta">You paused this goal.</p>}
               </div>
             )}
-            <div className="goal-latest">
-              <p className="goal-label">
-                {note ? (
-                  <>
-                    Latest check · <LocalDateTime value={note.at} relativeDay />
-                  </>
-                ) : (
-                  "Latest check"
-                )}
-              </p>
-              {note?.value != null ? (
-                <p className="goal-measure">
-                  {number.format(note.value)}
-                  {change !== null ? (
-                    <span className="goal-change">
-                      {change > 0 ? "+" : ""}
-                      {change.toFixed(1)}% since the check before
-                    </span>
-                  ) : null}
-                </p>
-              ) : null}
-              <p className="goal-note">{note ? note.text : "I have not checked this goal yet."}</p>
-            </div>
             <div className="goal-authority">
               <p className="goal-label">Before I act</p>
               <SegmentedControl aria-label={`Before I act on the goal: ${title}`}>

@@ -19,8 +19,8 @@ export function botStatusLine(input: {
   const today = day.format(now);
   const tomorrow = day.format(now + 24 * 60 * 60 * 1000);
   const when = day.format(next);
-  if (when === today) return `Next check at ${time}`;
-  if (when === tomorrow) return `Next check tomorrow at ${time}`;
+  if (when === today) return `Next routine at ${time}`;
+  if (when === tomorrow) return `Next routine tomorrow at ${time}`;
   const date = new Intl.DateTimeFormat(input.locale, { ...zone, weekday: "short", day: "numeric", month: "short" }).format(next);
-  return `Next check on ${date} at ${time}`;
+  return `Next routine on ${date} at ${time}`;
 }

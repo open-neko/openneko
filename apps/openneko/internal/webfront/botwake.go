@@ -19,10 +19,8 @@ const (
 	botInboxTurnItems = 10
 )
 
-func botWakeMessage(event, goal string, named bool) string {
+func botWakeMessage(event string, named bool) string {
 	switch {
-	case goal != "":
-		return "It is time to check one of your goals. Read it in <goal>."
 	case named:
 		return "The latest message of this group chat names you. Answer it."
 	case event != "":
@@ -319,7 +317,7 @@ func takeInbox(ctx context.Context, tx pgx.Tx, items []inboxItem, runID string) 
 	return err
 }
 
-// BotWake is the bot_wake job: one turn of a bot that a goal, a group
+// BotWake is the bot_wake job: one turn of a bot that a group
 // message or its inbox started. An observation or the end of a workflow run
 // goes to the inbox first, and the turn takes all that waits there. The bot
 // writes to its chat.
@@ -337,7 +335,7 @@ func (a *API) BotWake(ctx context.Context, job jobs.BotWakeArgs) error {
 	if err != nil {
 		return err
 	}
-	var event, goal, request string
+	var event, request string
 	var items []inboxItem
 	var held []heldMessage
 	named := false
@@ -376,11 +374,8 @@ func (a *API) BotWake(ctx context.Context, job jobs.BotWakeArgs) error {
 		log.Printf("[bot-wake] routine %s now runs as a workflow of the bot; skipping the old wake", job.RoutineID)
 		return nil
 	case job.GoalID != "":
-		request = "goal-" + job.GoalID + "-" + job.FireAt
-		var g *botGoal
-		if g, err = a.botGoalForWake(ctx, job.BotID, job.GoalID); err == nil && g != nil {
-			goal = g.ID
-		}
+		log.Printf("[bot-wake] goal %s has no timer now; skipping the old wake", job.GoalID)
+		return nil
 	default:
 		if job.InboxID == "" {
 			if err = putInbox(ctx, a.DB, job.OrgID, job.BotID, job.WorkflowRunID, job.ObservationID); err != nil {
@@ -409,7 +404,7 @@ func (a *API) BotWake(ctx context.Context, job jobs.BotWakeArgs) error {
 		request = "inbox-" + items[0].ID
 		event, err = a.inboxText(ctx, job.OrgID, job.BotID, items)
 	}
-	if errors.Is(err, pgx.ErrNoRows) || (err == nil && event == "" && goal == "" && !named && !job.Setup && !strings.HasPrefix(request, "held-")) {
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && event == "" && !named && !job.Setup && !strings.HasPrefix(request, "held-")) {
 		log.Printf("[bot-wake] the cause of %s has no content; skipping", request)
 		return nil
 	}
@@ -500,7 +495,7 @@ func (a *API) BotWake(ctx context.Context, job jobs.BotWakeArgs) error {
 			return err
 		}
 	}
-	o := chatTurnOptions{OrgID: job.OrgID, ThreadID: *threadID, RunID: runID, Message: message, Event: event, Setup: job.Setup, Goal: goal, Named: named, Channel: "web",
+	o := chatTurnOptions{OrgID: job.OrgID, ThreadID: *threadID, RunID: runID, Message: message, Event: event, Setup: job.Setup, Named: named, Channel: "web",
 		IncludeUxMetadata: true, PackActions: packActions, resolve: a.turnResolve, runCore: a.turnCore}
 	done, err := a.startChatRun(ctx, o)
 	if errors.Is(err, errRunStarted) {

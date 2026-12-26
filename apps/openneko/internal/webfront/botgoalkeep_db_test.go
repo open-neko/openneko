@@ -61,13 +61,10 @@ func TestBotGoalStep(t *testing.T) {
 		seed(t, db, `delete from bot_goal where bot_id = $1 and text = 'Keep late orders low.'`, botID)
 	})
 
-	t.Run("a yes turns the offer into a goal that the bot checks now", func(t *testing.T) {
+	t.Run("a yes turns the offer into a goal", func(t *testing.T) {
 		step("Yes, tell me when it goes over 20.", "I will.", map[string]any{"step": "keep", "goal": "Keep the overdue invoices at 20 or under.", "offer": ""})
 		if got := goals(); got != "Keep the overdue invoices at 20 or under.|active|bot|2|" {
 			t.Fatalf("goals %s", got)
-		}
-		if got := rowText(t, db, `select (next_check_at <= now())::text from bot_goal where bot_id = $1`, botID); got != "true" {
-			t.Fatalf("the goal row: %s", got)
 		}
 	})
 

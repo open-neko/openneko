@@ -275,7 +275,7 @@ export default function BotInfo({ botId }: { botId: string }) {
 
       <Section title="Goals">
         {(detail.goals ?? []).length === 0 ? (
-          <p className="bot-info-copy">No goals yet. Tell me an outcome that you want reached or kept, and I work on it by myself.</p>
+          <p className="bot-info-copy">No goals yet. Tell me an outcome that you want reached or kept, and I keep it in view in my work.</p>
         ) : (
           <BotGoals
             goals={detail.goals ?? []}

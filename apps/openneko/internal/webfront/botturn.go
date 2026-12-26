@@ -21,9 +21,6 @@ type botCoreInput struct {
 	Actor runActorRow
 	// Wake marks a turn that an event started, with no message of the person.
 	Wake bool
-	// AskFirst marks the check of a goal at level 2: the bot approves no
-	// action in it.
-	AskFirst bool
 	// browsed is set when the turn used the browser of the computer.
 	browsed atomic.Bool
 	// reacted is set when the bot reacted to the message of its person.
@@ -34,7 +31,7 @@ func (tc *turnContext) botCore() *botCoreInput {
 	if !tc.BotTurn || tc.Bot == nil {
 		return nil
 	}
-	return &botCoreInput{BotID: tc.Bot.ID, Actor: tc.Actor, Wake: tc.BotWake, AskFirst: tc.GoalCheck != nil && tc.GoalCheck.Level < 3}
+	return &botCoreInput{BotID: tc.Bot.ID, Actor: tc.Actor, Wake: tc.BotWake}
 }
 
 type botPromptInput struct {
@@ -50,9 +47,7 @@ type botPromptInput struct {
 	Routines []heldRoutine
 	Goals    []botGoal
 	// Tasks are the latest tasks that the bot gave the company agent.
-	Tasks []botTask
-	// Checked is the goal whose check woke the bot.
-	Checked  *botGoal
+	Tasks    []botTask
 	JobTitle string
 	Now      string
 	// Group holds the bots of the group chat. Named marks a turn that a
@@ -99,7 +94,7 @@ func botHead(in botPromptInput) string {
 		job += "\n\n" + section("bot_routines", "lines", heldRoutineLines(in.Routines))
 	}
 	if len(in.Goals) > 0 {
-		job += "\n\n" + section("bot_goals", "lines", botGoalLines(in.Goals))
+		job += "\n\n" + section("bot_goals", "lines", botGoalLines(in.Goals, person))
 	}
 	if len(in.Tasks) > 0 {
 		job += "\n\n" + section("bot_tasks", "lines", botTaskLines(in.Tasks))
@@ -172,9 +167,6 @@ func botBody(in botPromptInput) string {
 			"person", person, "author", in.NamedBy)
 	case in.Named:
 		body = section("bot_named", "summaryBlock", summary, "transcript_lines", formatTranscript(in.Messages), "person", person)
-	case in.Checked != nil:
-		body = section("bot_goal_wake", "summaryBlock", summary, "transcript_lines", formatTranscript(in.Messages),
-			"goal", botGoalWakeText(*in.Checked, person), "person", person)
 	case in.Event != "":
 		body = section("bot_wake", "summaryBlock", summary, "transcript_lines", formatTranscript(in.Messages),
 			"event", in.Event, "person", person)

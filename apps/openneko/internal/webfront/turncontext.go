@@ -62,7 +62,6 @@ type turnContext struct {
 	Group      []chatBot
 	BotTurn    bool
 	BotWake    bool
-	GoalCheck  *botGoal
 	Terminal   bool
 	WantsCards bool
 	RichCards  bool
@@ -183,7 +182,6 @@ func (a *API) loadTurnContext(ctx context.Context, o turnOptions) (*turnContext,
 	var botTurn *botPromptInput
 	var botWake bool
 	var botGroup []chatBot
-	var goalCheck *botGoal
 	if o.Bot && bot != nil {
 		loaded, err := a.loadBotPrompt(ctx, o.OrgID, o.ThreadID, *bot, act.UserID, o.Message+" "+o.Event)
 		if err != nil {
@@ -202,18 +200,9 @@ func (a *API) loadTurnContext(ctx context.Context, o turnOptions) (*turnContext,
 				loaded.NamedBy = orDefault(authors[kept[len(kept)-1].ID], "A bot")
 			}
 		}
-		var checked *botGoal
-		if o.Goal != "" {
-			if checked, err = a.botGoalForWake(ctx, bot.ID, o.Goal); err != nil {
-				return nil, err
-			}
-			if checked == nil {
-				return nil, errThreadGone
-			}
-		}
 		var reply *botReply
 		var reactions []botReaction
-		if o.Event == "" && o.Goal == "" && !o.Setup {
+		if o.Event == "" && !o.Setup {
 			if reply, err = a.turnReply(ctx, o.OrgID, o.ThreadID, o.RunID, o.Named, *bot, orDefault(person, "the operator")); err != nil {
 				return nil, err
 			}
@@ -227,10 +216,10 @@ func (a *API) loadTurnContext(ctx context.Context, o turnOptions) (*turnContext,
 			}
 		}
 		loaded.Messages, loaded.CurrentUserMessage, loaded.PriorSummary, loaded.Event = prompt, o.Message, summary, o.Event
-		loaded.Checked, loaded.Named, loaded.Reply, loaded.Reactions = checked, o.Named, reply, reactions
+		loaded.Named, loaded.Reply, loaded.Reactions = o.Named, reply, reactions
 		loaded.SetupStart = o.Setup
 		botTurn = &loaded
-		botWake, botGroup, goalCheck = o.Event != "" || o.Goal != "" || o.Named || o.Setup, group, checked
+		botWake, botGroup = o.Event != "" || o.Named || o.Setup, group
 	}
 	// A task that a bot gave through the door shows its cards in the bot chat.
 	forBotChat := false
@@ -282,7 +271,6 @@ func (a *API) loadTurnContext(ctx context.Context, o turnOptions) (*turnContext,
 		BotTurn:       botTurn != nil,
 		BotWake:       botWake,
 		Group:         botGroup,
-		GoalCheck:     goalCheck,
 		Terminal:      terminal,
 		WantsCards:    wantsCards,
 		RichCards:     richCards,
@@ -315,7 +303,7 @@ func (a *API) loadBotPrompt(ctx context.Context, orgID, threadID string, bot thr
 	if in.Routines, err = a.heldRoutines(ctx, orgID, bot.ID); err != nil {
 		return in, err
 	}
-	if in.Goals, err = a.botGoals(ctx, bot.ID, 0); err != nil {
+	if in.Goals, err = a.botGoals(ctx, bot.ID); err != nil {
 		return in, err
 	}
 	if in.Tasks, err = a.botTasks(ctx, orgID, bot.ID); err != nil {

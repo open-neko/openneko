@@ -27,8 +27,6 @@ type chatTurnOptions struct {
 	Event string
 	// Setup starts the setup talk of a new install. The turn has no message.
 	Setup bool
-	// Goal is the id of the goal whose check woke a bot.
-	Goal string
 	// Named marks a turn that a message of a group chat started by @name.
 	Named              bool
 	GraphjinToolPolicy string
@@ -183,7 +181,7 @@ func (a *API) runChatTurn(ctx context.Context, o chatTurnOptions) (chatTurnResul
 		return t.fail(ctx, err)
 	}
 	tc, err := a.loadTurnContext(ctx, turnOptions{OrgID: o.OrgID, ThreadID: o.ThreadID, RunID: o.RunID, Message: o.Message,
-		Channel: o.Channel, Bot: o.Bot, Event: o.Event, Setup: o.Setup, Goal: o.Goal, Named: o.Named, IncludeUxMetadata: o.IncludeUxMetadata, NativeDelegationOff: o.NativeDelegationOff, Summarize: o.Summarize})
+		Channel: o.Channel, Bot: o.Bot, Event: o.Event, Setup: o.Setup, Named: o.Named, IncludeUxMetadata: o.IncludeUxMetadata, NativeDelegationOff: o.NativeDelegationOff, Summarize: o.Summarize})
 	if err != nil {
 		return t.fail(ctx, err)
 	}
@@ -223,7 +221,7 @@ func (a *API) runChatTurn(ctx context.Context, o chatTurnOptions) (chatTurnResul
 	}
 	bot := tc.botCore()
 	res, err := runCore(ctx, agentCoreInput{Backend: backend, Prompt: strings.ReplaceAll(tc.Prompt, tc.Workspace.OrgRoot, stage.Workspace.OrgRoot),
-		UserMessage: orDefault(o.Message, botWakeMessage(o.Event, o.Goal, o.Named)), OrgID: o.OrgID, ThreadID: o.ThreadID, RunID: o.RunID, Workspace: stage.Workspace,
+		UserMessage: orDefault(o.Message, botWakeMessage(o.Event, o.Named)), OrgID: o.OrgID, ThreadID: o.ThreadID, RunID: o.RunID, Workspace: stage.Workspace,
 		BackendState: tc.BackendState, PackActions: held, GraphjinToolPolicy: o.GraphjinToolPolicy,
 		NativeDelegationOff: o.NativeDelegationOff, CoreCards: !tc.RichCards, CardsOff: !tc.WantsCards, Shell: tc.Terminal,
 		Keys: keys, Socket: a.serveSocket(), Emit: st.wrapped, Bot: bot})
@@ -481,7 +479,7 @@ func (t *chatTurn) finish(ctx context.Context, res axRunResult) (chatTurnResult,
 			log.Printf("[group-chat] the bots that run %s names did not wake: %v", o.RunID, err)
 		}
 	}
-	if tc.Bot != nil && len(tc.Group) == 0 && res.Status == "completed" && o.Event == "" && o.Goal == "" {
+	if tc.Bot != nil && len(tc.Group) == 0 && res.Status == "completed" && o.Event == "" {
 		var earlier []string
 		for _, m := range tc.Messages {
 			if m.Role == "user" && deref(m.RunID) != o.RunID {

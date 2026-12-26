@@ -87,7 +87,6 @@ function BotStatus({ botId, running }: { botId: string; running: boolean }) {
   const line = useMemo(() => {
     const nextAts = [
       ...(detail?.routines ?? []).filter((r) => r.enabled && r.nextAt).map((r) => r.nextAt ?? null),
-      ...(detail?.goals ?? []).filter((g) => g.state === "active").map((g) => g.nextAt),
     ];
     return botStatusLine({ running, nextAts, now: new Date() });
   }, [detail, running]);

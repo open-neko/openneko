@@ -83,7 +83,7 @@ function Activity({ botId }: { botId: string }) {
     <>
       <Section variant="label" level={3} title="Goals">
         {goals.length === 0 ? (
-          <p className="bot-info-copy">No goals yet. Tell me an outcome that you want reached or kept, and I work on it by myself.</p>
+          <p className="bot-info-copy">No goals yet. Tell me an outcome that you want reached or kept, and I keep it in view in my work.</p>
         ) : (
           <BotGoals goals={goals} busy={busy} onChange={(id, change) => void changeGoal(id, change)} />
         )}

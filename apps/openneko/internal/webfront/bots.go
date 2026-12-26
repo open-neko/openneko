@@ -285,7 +285,7 @@ func (a *API) botDetail(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, r, err)
 		return
 	}
-	goals, err := a.botGoals(ctx, b.id, botGoalShownNotes)
+	goals, err := a.botGoals(ctx, b.id)
 	if err != nil {
 		a.fail(w, r, err)
 		return
