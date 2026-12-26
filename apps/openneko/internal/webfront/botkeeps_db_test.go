@@ -391,23 +391,35 @@ func TestBotKeepsNotesAndRoutines(t *testing.T) {
 		thread := rowText(t, db, `select thread_id::text from bot where id::text = '`+botID+`'`)
 		owner := rowText(t, db, `select owner_user_id from bot where id::text = '`+botID+`'`)
 		waits := func() string {
-			return rowText(t, db, `select count(*)::text || ' ' || coalesce(max(m.content), '') from bot_inbox i
-				join work_message m on m.id = i.message_id where i.bot_id::text = '`+botID+`' and m.content like 'Connection form:%'`)
+			return rowText(t, db, `select count(*)::text || ' ' || coalesce(max(note_from || ': ' || note), '') from bot_inbox
+				where bot_id::text = '`+botID+`' and note is not null and taken_at is null`)
 		}
-		queued := len(wakes())
+		queued, messages := len(wakes()), rowText(t, db, `select count(*)::text from work_message where thread_id::text = '`+thread+`'`)
 		a.reportSourceForm(ctx, actor{OrgID: "org", UserID: "someone-else", Admin: true}, thread, "the source erp is connected.")
 		if got := waits(); got != "0 " {
 			t.Fatalf("another person wrote to the inbox of the bot: %s", got)
 		}
-		a.reportSourceForm(ctx, actor{OrgID: "org", UserID: owner, Admin: true}, thread, "the source erp is not saved. The login is wrong. The form is still in the chat.")
-		if got := waits(); got != "1 Connection form: the source erp is not saved. The login is wrong. The form is still in the chat." {
+		a.reportSourceForm(ctx, actor{OrgID: "org", UserID: owner, Admin: true}, thread, "the source erp is not saved. The login is wrong.")
+		if got := waits(); got != "1 the connection form in your chat: the source erp is not saved. The login is wrong." {
 			t.Fatalf("the report: %s", got)
+		}
+		if got := rowText(t, db, `select count(*)::text from work_message where thread_id::text = '`+thread+`'`); got != messages {
+			t.Fatal("the report wrote a message into the chat")
 		}
 		if len(wakes()) != queued+1 {
 			t.Fatalf("the report queued %d wakes", len(wakes())-queued)
 		}
-		seed(t, db, `delete from bot_inbox where message_id in (select id from work_message where content like 'Connection form:%')`)
-		seed(t, db, `delete from work_message where content like 'Connection form:%'`)
+		ran := count()
+		note := rowText(t, db, `select id::text from bot_inbox where bot_id::text = '`+botID+`' and note is not null and taken_at is null`)
+		if err := a.BotWake(ctx, jobs.BotWakeArgs{OrgID: "org", BotID: botID, InboxID: note}); err != nil {
+			t.Fatal(err)
+		}
+		if count() != ran+1 || !strings.Contains(last().Prompt, "From: the connection form in your chat\nthe source erp is not saved. The login is wrong.") {
+			t.Fatalf("the bot did not read the report: %d turns", count()-ran)
+		}
+		if got := waits(); got != "0 " {
+			t.Fatalf("the report still waits: %s", got)
+		}
 	})
 
 	t.Run("the bot stores the name of its person", func(t *testing.T) {

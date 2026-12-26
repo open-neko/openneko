@@ -35,6 +35,8 @@ type BotWakeArgs struct {
 	// names the bot.
 	GroupThreadID string `json:"groupThreadId,omitempty"`
 	MessageID     string `json:"messageId,omitempty"`
+	// InboxID names a note that a part of the app left in the inbox.
+	InboxID string `json:"inboxId,omitempty"`
 	// Setup starts the setup talk of a new install.
 	Setup bool `json:"setup,omitempty"`
 }
@@ -55,7 +57,7 @@ func (w *botWake) Work(ctx context.Context, job *river.Job[BotWakeArgs]) error {
 		return errors.New("the bot wake has no runner")
 	}
 	a := job.Args
-	if a.OrgID == "" || a.BotID == "" || (a.ObservationID == "" && a.RoutineID == "" && a.GoalID == "" && a.WorkflowRunID == "" && a.MessageID == "" && !a.Setup) {
+	if a.OrgID == "" || a.BotID == "" || (a.ObservationID == "" && a.RoutineID == "" && a.GoalID == "" && a.WorkflowRunID == "" && a.MessageID == "" && a.InboxID == "" && !a.Setup) {
 		return river.JobCancel(errors.New("the job names no org, bot or cause"))
 	}
 	err := w.run(ctx, a)

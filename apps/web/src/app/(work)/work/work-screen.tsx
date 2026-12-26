@@ -1138,14 +1138,21 @@ export default function WorkScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hasHeldMessage, sending, activeThreadId, isOnline]);
 
-  // A form in the chat reported to the server, which wrote a message for
-  // the bot: read the chat again.
+  // A form in the chat reported to the server, which wakes the bot: look
+  // for the turn that starts.
   useEffect(() => {
     const threadId = activeThreadId;
     if (!threadId) return;
-    const read = () => void loadThread(threadId);
+    let timers: number[] = [];
+    const read = () => {
+      timers.forEach((timer) => window.clearTimeout(timer));
+      timers = [1500, 4000, 8000, 15000, 25000].map((delay) => window.setTimeout(() => void loadThread(threadId), delay));
+    };
     window.addEventListener("openneko:chat-changed", read);
-    return () => window.removeEventListener("openneko:chat-changed", read);
+    return () => {
+      window.removeEventListener("openneko:chat-changed", read);
+      timers.forEach((timer) => window.clearTimeout(timer));
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeThreadId]);
 

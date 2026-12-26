@@ -186,20 +186,26 @@ func (a *API) botSetupTools(in agentCoreInput) []toolDef {
 	}
 }
 
-// reportSourceForm tells a bot what the connection form in its chat did. The
-// text holds the outcome and the server's reason; it never holds a secret.
-// Only the chat of a bot of the acting person gets a report.
+// reportSourceForm tells a bot what the connection form in its chat did,
+// with a note in the inbox of the bot. The text holds the outcome and the
+// server's reason; it never holds a secret. Only the form in the chat of a
+// bot of the acting person reaches that bot.
 func (a *API) reportSourceForm(ctx context.Context, act actor, threadID, text string) {
 	if threadID == "" {
 		return
 	}
 	ctx = context.WithoutCancel(ctx)
-	var botID string
-	err := a.DB.QueryRow(ctx, `select id::text from bot where org_id = $1 and thread_id::text = $2 and owner_user_id = $3 limit 1`,
-		act.OrgID, threadID, act.UserID).Scan(&botID)
-	if err == nil {
-		_, _, err = a.holdPersonMessage(ctx, act.OrgID, threadID, botID, "Connection form: "+text, "", "")
-	}
+	err := pgx.BeginFunc(ctx, a.DB, func(tx pgx.Tx) error {
+		var botID, inboxID string
+		err := tx.QueryRow(ctx, `insert into bot_inbox (org_id, bot_id, note, note_from)
+			select b.org_id, b.id, $4, 'the connection form in your chat' from bot b
+			where b.org_id = $1 and b.thread_id::text = $2 and b.owner_user_id = $3
+			returning bot_id::text, id::text`, act.OrgID, threadID, act.UserID, text).Scan(&botID, &inboxID)
+		if err != nil || a.Jobs == nil {
+			return err
+		}
+		return a.Jobs.BotWake(ctx, tx, jobs.BotWakeArgs{OrgID: act.OrgID, BotID: botID, InboxID: inboxID})
+	})
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		log.Printf("[bot-setup] the result of the connection form did not reach the bot: %v", err)
 	}

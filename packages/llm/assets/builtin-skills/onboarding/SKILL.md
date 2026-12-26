@@ -47,8 +47,9 @@ kind and a short name. Tell the admin:
 - a login that can only read is the right one;
 - the password goes from the form to the server, and you never see it.
 
-The form reports its result to you by itself. The report is a message
-that starts with "Connection form:". The admin did not type it. End your
+The form reports its result to your inbox by itself. The item says that
+it is from the connection form in your chat. The admin sees no message
+for it, so say in your answer what happened. End your
 turn after you show the form; do not ask the admin to tell you the result.
 
 When the report says the source is connected, read what the source holds:

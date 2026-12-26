@@ -111,7 +111,7 @@ func (a *API) botRunEvent(ctx context.Context, orgID, workflowRunID string) (str
 
 // inboxItem is one result that waits for a bot.
 type inboxItem struct {
-	ID, WorkflowRunID, ObservationID string
+	ID, WorkflowRunID, ObservationID, Note, NoteFrom string
 }
 
 // putInbox adds a result to the inbox of the bot. It adds nothing unless
@@ -140,7 +140,7 @@ func putInbox(ctx context.Context, db querier, orgID, botID, workflowRunID, obse
 	return err
 }
 
-const inboxItemColumns = `id::text, coalesce(workflow_run_id::text, ''), coalesce(observation_id::text, '')`
+const inboxItemColumns = `id::text, coalesce(workflow_run_id::text, ''), coalesce(observation_id::text, ''), coalesce(note, ''), coalesce(note_from, '')`
 
 // waitingInbox gives the oldest items that no turn of the bot took.
 func (a *API) waitingInbox(ctx context.Context, db querier, botID string) ([]inboxItem, error) {
@@ -153,7 +153,8 @@ func (a *API) waitingInbox(ctx context.Context, db querier, botID string) ([]inb
 }
 
 // inboxText is the items as the bot reads them. Each item says where it
-// comes from: a routine that the bot holds, or a workflow that it follows.
+// comes from: a routine that the bot holds, a workflow that it follows, or
+// a part of the app that left a note.
 // An item whose run or output is gone has no text.
 func (a *API) inboxText(ctx context.Context, orgID, botID string, items []inboxItem) (string, error) {
 	var parts []string
@@ -161,6 +162,10 @@ func (a *API) inboxText(ctx context.Context, orgID, botID string, items []inboxI
 		var text string
 		var held bool
 		var err error
+		if it.Note != "" {
+			parts = append(parts, "From: "+it.NoteFrom+"\n"+it.Note)
+			continue
+		}
 		if it.WorkflowRunID != "" {
 			err = a.DB.QueryRow(ctx, `select d.bot_id is not distinct from $2::uuid from workflow_run r
 				join workflow_definition d on d.id = r.workflow_id where r.id = $1::uuid`, it.WorkflowRunID, botID).Scan(&held)
@@ -372,8 +377,10 @@ func (a *API) BotWake(ctx context.Context, job jobs.BotWakeArgs) error {
 			goal = g.ID
 		}
 	default:
-		if err = putInbox(ctx, a.DB, job.OrgID, job.BotID, job.WorkflowRunID, job.ObservationID); err != nil {
-			return err
+		if job.InboxID == "" {
+			if err = putInbox(ctx, a.DB, job.OrgID, job.BotID, job.WorkflowRunID, job.ObservationID); err != nil {
+				return err
+			}
 		}
 		if items, err = a.waitingInbox(ctx, a.DB, job.BotID); err != nil {
 			return err
@@ -382,8 +389,8 @@ func (a *API) BotWake(ctx context.Context, job jobs.BotWakeArgs) error {
 			// An earlier attempt of this job, or the turn of another job, took the item.
 			rows, qerr := a.DB.Query(ctx, `select `+inboxItemColumns+` from bot_inbox where taken_run_id = (select i.taken_run_id from bot_inbox i
 				join work_run r on r.id = i.taken_run_id and r.status = 'queued'
-				where i.bot_id = $1::uuid and (i.workflow_run_id::text = $2 or i.observation_id::text = $3) limit 1) order by created_at, id`,
-				job.BotID, job.WorkflowRunID, job.ObservationID)
+				where i.bot_id = $1::uuid and (i.workflow_run_id::text = $2 or i.observation_id::text = $3 or i.id::text = $4) limit 1) order by created_at, id`,
+				job.BotID, job.WorkflowRunID, job.ObservationID, job.InboxID)
 			if qerr != nil {
 				return qerr
 			}

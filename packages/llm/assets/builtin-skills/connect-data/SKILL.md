@@ -15,8 +15,9 @@ login that can only read, and the password. The password goes from the form
 to the server, and you never see it. The server tests the connection and
 says what failed.
 
-The form reports its result to you by itself, in a message that starts
-with "Connection form:". The admin did not type it. When the source is
+The form reports its result to your inbox by itself. The item says that
+it is from the connection form in your chat. The admin sees no message
+for it, so say in your answer what happened. When the source is
 connected, read what it holds and say what you found. When it is not
 saved, the report holds the reason: tell the admin what to correct. The
 form stays in the chat for a new try.
