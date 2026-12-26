@@ -272,6 +272,36 @@ func (a *API) botOwnTools(in agentCoreInput) []toolDef {
 				}
 				return botJSON(map[string]any{"stopped": true}, nil)
 			}},
+		{server: "neko_bot", name: "run_routine",
+			description: "Run one of your routines now, by its workflow id or name. The run works in the background, and you report its result when it ends.",
+			props:       []toolProp{strProp("routine", 1, 200, true)},
+			call: func(ctx context.Context, args *jsObj) (toolResult, error) {
+				ref := jsTrim(stringArg(args, "routine"))
+				var id, name string
+				err := a.DB.QueryRow(ctx, `select id::text, name from workflow_definition where org_id = $1 and bot_id = $2::uuid
+					and status <> 'done' and (id::text = $3 or lower(name) = lower($3)) order by (id::text = $3) desc limit 1`, in.OrgID, botID, ref).Scan(&id, &name)
+				if errors.Is(err, pgx.ErrNoRows) {
+					return botJSON(nil, doorRefusal("you hold no routine with that id or name"))
+				}
+				if err != nil {
+					return toolResult{}, err
+				}
+				if err := a.ensureHostConfigProvisioned(ctx, in.OrgID); err != nil {
+					return toolResult{}, err
+				}
+				payload := jsObjOf("userMessage", nil, "askedInChat", true)
+				p, err := a.prepareWorkflowRun(ctx, in.OrgID, id, "manual", payload, workflowRunOrigin{})
+				if err != nil {
+					return botJSON(nil, doorRefusal(err.Error()))
+				}
+				o := workflowTurnOptions{Workflow: p.workflow, WorkflowRunID: p.workflowRunID, TriggerKind: "manual", ThreadID: p.threadID,
+					RunID: p.runID, TriggerPayload: payload, Mode: "live", resolve: a.turnResolve, runCore: a.turnCore}
+				if _, err := a.startWorkflowRun(ctx, in.OrgID, o); err != nil {
+					return toolResult{}, err
+				}
+				return botJSON(map[string]any{"started": name,
+					"note": "tell your person in one sentence that it runs now and that you report the result in this chat when it ends; then end your turn"}, nil)
+			}},
 		{server: "neko_bot", name: "save_rule",
 			description: "Save a standing rule from your person in plain words. kind is go_ahead (do it with no question) or ask_first (ask before you do it)." + result,
 			props:       []toolProp{{name: "kind", typ: "string", enum: []string{"go_ahead", "ask_first"}, required: true}, strProp("text", 1, botRuleMaxChars, true)},

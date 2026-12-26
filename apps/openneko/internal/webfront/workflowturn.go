@@ -644,7 +644,7 @@ func (a *API) finishWorkflowRun(ctx context.Context, workflowRunID, status strin
 // output; a run with an output reaches that bot through its watch. The bot
 // that holds the workflow hears of each run when its report is always, and
 // else of a run that failed, waits, or has an output or an action for the
-// person.
+// person. It hears of each run that its person asked for in the chat.
 func (a *API) wakeWatchingBots(ctx context.Context, workflowRunID string) error {
 	if a.Jobs == nil {
 		return nil
@@ -662,6 +662,7 @@ func (a *API) wakeWatchingBots(ctx context.Context, workflowRunID string) error 
 				r.status <> 'completed'
 				or exists (select 1 from workflow_output o where o.workflow_run_id = r.id and o.mood in ('watch', 'act'))
 				or exists (select 1 from action_request q where q.workflow_run_id = r.id and q.status = 'pending_approval')
+				or r.trigger_payload->>'askedInChat' = 'true'
 				or (d.report = 'always' and r.trigger_kind <> 'api' and (btrim(coalesce(r.summary, '')) <> ''
 					or exists (select 1 from workflow_output o where o.workflow_run_id = r.id))))`, workflowRunID)
 		if err != nil {

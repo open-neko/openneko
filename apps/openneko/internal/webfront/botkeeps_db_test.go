@@ -387,6 +387,37 @@ func TestBotKeepsNotesAndRoutines(t *testing.T) {
 		seed(t, db, `delete from workflow_definition where name = 'Late orders'`)
 	})
 
+	t.Run("a run that the person asked for in the chat always reaches the bot", func(t *testing.T) {
+		if _, err := save("name", "Asked check", "report", "when_needed", "triggers", jsObjOf("cron", "0 7 * * 1-5")); err != nil {
+			t.Fatal(err)
+		}
+		asked := rowText(t, db, `select id::text from workflow_definition where name = 'Asked check'`)
+		quiet := fire(asked)
+		if got := rowText(t, db, `select count(*)::text from bot_inbox where workflow_run_id::text = $1`, quiet); got != "0" {
+			t.Fatalf("a quiet timed run reached the inbox: %s", got)
+		}
+		seed(t, db, `update workflow_run set trigger_payload = '{"askedInChat": true}' where id = $1`, quiet)
+		if err := a.wakeWatchingBots(ctx, quiet); err != nil {
+			t.Fatal(err)
+		}
+		if got := rowText(t, db, `select count(*)::text from bot_inbox where workflow_run_id::text = $1 and bot_id::text = '`+botID+`'`, quiet); got != "1" {
+			t.Fatalf("the asked run did not reach the inbox: %s", got)
+		}
+		if text, err := a.botRunEvent(ctx, "org", quiet); err != nil || !strings.Contains(text, "Your person asked for this run in the chat.") {
+			t.Fatalf("the bot does not learn that its person asked: %v %q", err, text)
+		}
+		core := agentCoreInput{OrgID: "org", Bot: &botCoreInput{BotID: botID, Actor: runActorRow{UserID: "member"}}}
+		for _, d := range a.botOwnTools(core) {
+			if d.name == "run_routine" {
+				if res, err := d.call(ctx, jsObjOf("routine", "Late orders of another bot")); err != nil || !strings.Contains(res.text, "you hold no routine") {
+					t.Fatalf("a routine that the bot does not hold: %v %s", err, res.text)
+				}
+			}
+		}
+		seed(t, db, `delete from bot_inbox where workflow_run_id::text = $1`, quiet)
+		seed(t, db, `delete from workflow_definition where id::text = $1`, asked)
+	})
+
 	t.Run("the connection form tells the bot of its person the result", func(t *testing.T) {
 		thread := rowText(t, db, `select thread_id::text from bot where id::text = '`+botID+`'`)
 		owner := rowText(t, db, `select owner_user_id from bot where id::text = '`+botID+`'`)

@@ -1088,8 +1088,18 @@ ${lines}
 </followed_workflows>
 @@ bot_routines
 <routines>
-The routines that you hold: the name, what starts it, and its workflow id.
+The routines that you hold: the name, what starts it, its workflow id, and
+what it does.
 ${lines}
+
+Your person may ask now for the work that one of these routines does.
+When the message names the routine or its subject, run that routine with
+mcp_neko_bot_run_routine, so the answer follows the same steps as its timed
+run. When the message is short or open, such as "check now", ask first in
+one question: name the routine that fits and ask if you run it now. When
+more than one routine fits and the chat so far does not settle which, name
+each one and ask which to run. Answer a question that no routine covers
+with your own work.
 </routines>
 @@ bot_goals
 <goals>

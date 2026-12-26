@@ -73,16 +73,21 @@ func (a *API) botRunEvent(ctx context.Context, orgID, workflowRunID string) (str
 	var workflow, status string
 	var summary, runErr *string
 	var waiting int
+	var asked bool
 	err := a.DB.QueryRow(ctx, `select d.name, r.status, r.summary, r.error,
-			(select count(*) from action_request q where q.org_id = r.org_id and q.workflow_run_id = r.id and q.status = 'pending_approval')
+			(select count(*) from action_request q where q.org_id = r.org_id and q.workflow_run_id = r.id and q.status = 'pending_approval'),
+			coalesce(r.trigger_payload->>'askedInChat', '') = 'true'
 		from workflow_run r join workflow_definition d on d.id = r.workflow_id where r.org_id = $1 and r.id = $2::uuid`,
-		orgID, workflowRunID).Scan(&workflow, &status, &summary, &runErr, &waiting)
+		orgID, workflowRunID).Scan(&workflow, &status, &summary, &runErr, &waiting, &asked)
 	if err != nil {
 		return "", err
 	}
 	state := map[string]string{"completed": "finished", "failed": "failed", "cancelled": "stopped", "needs_input": "waits for input"}[status]
 	var b strings.Builder
 	fmt.Fprintf(&b, "Workflow: %s\nRun state: %s\n", workflow, orDefault(state, status))
+	if asked {
+		b.WriteString("Your person asked for this run in the chat. Report its result, also when nothing needs attention.\n")
+	}
 	if waiting > 0 {
 		fmt.Fprintf(&b, "Actions of this run that wait for approval: %d\n", waiting)
 	}

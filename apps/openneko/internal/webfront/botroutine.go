@@ -19,7 +19,9 @@ const (
 
 type heldRoutine struct {
 	ID, Name, Schedule string
-	Enabled, Once      bool
+	// Does says what the routine does: its description, or its first step.
+	Does          string
+	Enabled, Once bool
 }
 
 // routineSchedule says in words what starts a routine.
@@ -41,7 +43,8 @@ const routineStarts = `(select cadence_seconds from watcher where org_id = w.org
 	(select source_kind from subscription where org_id = w.org_id and workflow_id = w.id and enabled limit 1)`
 
 func (a *API) heldRoutines(ctx context.Context, orgID, botID string) ([]heldRoutine, error) {
-	rows, err := a.DB.Query(ctx, `select w.id::text, w.name, w.cron, w.cron_timezone, w.cron_enabled, w.enabled, w.once, `+routineStarts+`
+	rows, err := a.DB.Query(ctx, `select w.id::text, w.name, w.cron, w.cron_timezone, w.cron_enabled, w.enabled, w.once,
+		coalesce(nullif(btrim(w.description), ''), w.steps->0->>'description', ''), `+routineStarts+`
 		from workflow_definition w where w.org_id = $1 and w.bot_id = $2::uuid and w.status <> 'done' order by w.created_at, w.id`, orgID, botID)
 	if err != nil {
 		return nil, err
@@ -52,7 +55,7 @@ func (a *API) heldRoutines(ctx context.Context, orgID, botID string) ([]heldRout
 		var timezone string
 		var cronEnabled bool
 		var cadence *int
-		err := row.Scan(&h.ID, &h.Name, &cron, &timezone, &cronEnabled, &h.Enabled, &h.Once, &cadence, &source)
+		err := row.Scan(&h.ID, &h.Name, &cron, &timezone, &cronEnabled, &h.Enabled, &h.Once, &h.Does, &cadence, &source)
 		h.Schedule = routineSchedule(cron, timezone, cronEnabled, cadence, source)
 		return h, err
 	})
@@ -62,6 +65,9 @@ func heldRoutineLines(list []heldRoutine) string {
 	lines := make([]string, len(list))
 	for i, h := range list {
 		lines[i] = "- " + h.Name + " (" + h.Schedule + pick(h.Enabled, "", ", paused") + pick(h.Once, ", one time", "") + ", workflow id " + h.ID + ")"
+		if does := jsTrim(h.Does); does != "" {
+			lines[i] += "\n  What it does: " + truncateUTF16Units(strings.Join(strings.Fields(does), " "), 300)
+		}
 	}
 	return strings.Join(lines, "\n")
 }
