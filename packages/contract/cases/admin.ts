@@ -265,6 +265,7 @@ export const adminCases: Case[] = [
   { op: "POST /admin/signin/provider", name: "refuses an unknown provider", status: 400, request: { body: { provider: "nothing" } } },
   { op: "POST /admin/signin/email-provider", name: "refuses an unknown provider", status: 400, request: { body: { provider: "nothing", from: "a@b.test" } } },
   { op: "POST /admin/signin/test", name: "needs an email address", status: 400, request: { body: { email: "nope" } } },
+  { op: "POST /admin/signin/domains", name: "refuses a value that is no email domain", status: 400, request: { body: { domains: ["not a domain"] } } },
   { op: "GET /admin/models", name: "lists the models and routes", status: 200 },
   {
     op: "POST /admin/models", name: "adds a model and shows its key only as a mask", status: 201,

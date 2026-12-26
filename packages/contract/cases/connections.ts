@@ -44,12 +44,8 @@ export const connectionCases: Case[] = [
     request: (c) => ({ params: { botId: c.ids.botId, goalId: c.ids.unknownId } }),
   },
   {
-    op: "PATCH /bots/{botId}/schedules/{routineId}", name: "refuses an unknown routine", status: 404,
-    request: (c) => ({ params: { botId: c.ids.botId, routineId: c.ids.unknownId }, body: { enabled: false } }),
-  },
-  {
-    op: "DELETE /bots/{botId}/schedules/{routineId}", name: "refuses an unknown routine", status: 404,
-    request: (c) => ({ params: { botId: c.ids.botId, routineId: c.ids.unknownId } }),
+    op: "DELETE /bots/{botId}/routines/{workflowId}", name: "refuses a workflow that is not the bot's", status: 404,
+    request: (c) => ({ params: { botId: c.ids.botId, workflowId: c.ids.adminWorkflowId } }),
   },
   {
     op: "DELETE /bots/{botId}/memories/{memoryId}", name: "refuses an unknown note", status: 404,

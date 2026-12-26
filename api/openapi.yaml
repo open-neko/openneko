@@ -4974,6 +4974,21 @@ paths:
                 properties:
                   error:
                     type: string
+        '401':
+          description: The session or device token is not valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The caller is not an administrator
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
   /admin/signin/test:
     post:
       operationId: postAdminSigninTest
