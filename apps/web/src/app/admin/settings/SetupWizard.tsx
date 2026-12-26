@@ -1,16 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import EntryShell from "@/components/EntryShell";
 import { toast } from "sonner";
 import Select from "@/components/Select";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Field, Input } from "@/components/ui/field";
-import SourceSecretsPanel, { type SourceSecretSummary } from "./graphjin/SourceSecretsPanel";
-import SourcesPanel from "./graphjin/SourcesPanel";
-import FirstSourceForm from "./FirstSourceForm";
-import { Disclosure } from "@/components/ui/disclosure";
 import { Alert } from "@/components/ui/alert";
 import { Card } from "@/components/ui/card";
 
@@ -69,18 +64,6 @@ type DataSourcePayload = {
   builtin?: { inUse: boolean };
 };
 
-async function readSourceNames(): Promise<string[]> {
-  const res = await fetch("/api/v1/admin/graphjin/sources").catch(() => null);
-  const body = res?.ok ? ((await res.json().catch(() => null)) as { sources?: { name: string }[] } | null) : null;
-  return (body?.sources ?? []).map((source) => source.name);
-}
-
-async function readSourceSecrets(): Promise<SourceSecretSummary[]> {
-  const res = await fetch("/api/v1/settings/source-secrets").catch(() => null);
-  const body = res?.ok ? ((await res.json().catch(() => null)) as { secrets?: SourceSecretSummary[] } | null) : null;
-  return body?.secrets ?? [];
-}
-
 type Initial = {
   dataSource: DataSourcePayload;
   providers: SettingsPayload;
@@ -88,16 +71,12 @@ type Initial = {
   passwordChanged: boolean;
 };
 
-// Step 0 ("Password") is shown only when the admin hasn't picked one yet.
-// Once changed, ~/.config/openneko/config.json has pg.password and we skip
-// straight to Data on subsequent visits.
-const STEPS_WITH_PASSWORD = ["Password", "Data", "Agent", "Research"] as const;
-const STEPS_WITHOUT_PASSWORD = ["Data", "Agent", "Research"] as const;
-
+// "Password" is shown only when the admin has not picked one yet. "Data" is
+// shown only when the install has no DeepORG of its own. The rest of the
+// setup is a chat with the default bot.
 export default function SetupWizard({ initial }: { initial: Initial }) {
-  const STEPS = initial.passwordChanged
-    ? STEPS_WITHOUT_PASSWORD
-    : STEPS_WITH_PASSWORD;
+  const hasBuiltin = Boolean(initial.dataSource.builtin);
+  const STEPS = [...(initial.passwordChanged ? [] : ["Password"]), ...(hasBuiltin ? [] : ["Data"]), "Agent"];
 
   const [step, setStep] = useState(0);
 
@@ -106,45 +85,18 @@ export default function SetupWizard({ initial }: { initial: Initial }) {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [savingPassword, setSavingPassword] = useState(false);
 
-  type StepName = "password" | "data" | "agent" | "research";
-  const stepName: StepName = (() => {
-    if (initial.passwordChanged) {
-      return (["data", "agent", "research"] as const)[step] ?? "data";
-    }
-    return (
-      (["password", "data", "agent", "research"] as const)[step] ?? "password"
-    );
-  })();
+  type StepName = "password" | "data" | "agent";
+  const stepName = (STEPS[step] ?? STEPS[0]).toLowerCase() as StepName;
 
   // Step 1: data source — one root URL, /api/v1/{graphql,mcp} derived on save.
   // Pre-fill a saved data source when one exists. Without a seed row, local dev
   // falls back to localhost and Docker installs can enter the Compose service URL.
   const [data, setData] = useState({
-    rootUrl:
-      initial.dataSource.builtin?.inUse ? "" : deriveRoot(initial.dataSource.graphqlUrl),
+    rootUrl: deriveRoot(initial.dataSource.graphqlUrl),
     label: initial.dataSource.label || "primary",
   });
-  const hasBuiltin = Boolean(initial.dataSource.builtin);
-  const [external, setExternal] = useState(!(initial.dataSource.builtin?.inUse ?? false));
-  const dataBody = () =>
-    hasBuiltin && !external ? { builtin: true, label: data.label } : { ...deriveEndpoints(data.rootUrl), label: data.label };
-  const useBuiltin = hasBuiltin && !external;
-  const [secrets, setSecrets] = useState<SourceSecretSummary[] | null>(null);
-  const [sourceNames, setSourceNames] = useState<string[] | null>(null);
-  const readSources = useCallback(() => readSourceNames().then(setSourceNames), []);
-  useEffect(() => {
-    if (!useBuiltin || stepName !== "data") return;
-    let live = true;
-    void Promise.all([readSourceNames(), readSourceSecrets()]).then(([names, saved]) => {
-      if (!live) return;
-      setSourceNames(names);
-      setSecrets(saved);
-    });
-    return () => {
-      live = false;
-    };
-  }, [useBuiltin, stepName]);
-  const dataReady = useBuiltin ? (sourceNames?.length ?? 0) > 0 : Boolean(data.rootUrl.trim());
+  const dataBody = () => ({ ...deriveEndpoints(data.rootUrl), label: data.label });
+  const dataReady = Boolean(data.rootUrl.trim());
   const [savingData, setSavingData] = useState(false);
   const [testingData, setTestingData] = useState(false);
 
@@ -160,33 +112,11 @@ export default function SetupWizard({ initial }: { initial: Initial }) {
   });
   const [savingPrimary, setSavingPrimary] = useState(false);
 
-  // Step 3: research
-  const [researchEnabled, setResearchEnabled] = useState(
-    initial.providers.research.enabled &&
-      initial.providers.research.provider !== "disabled",
-  );
-  const initialResearchProvider =
-    initial.providers.research.provider === "disabled"
-      ? (initial.providers.options.research.find((o) => o.value !== "disabled")
-          ?.value ?? "perplexity")
-      : initial.providers.research.provider;
-  const [research, setResearch] = useState({
-    provider: initialResearchProvider,
-    model:
-      initial.providers.research.provider === "disabled"
-        ? (initial.providers.defaults.research[initialResearchProvider] ?? "")
-        : initial.providers.research.model,
-    config: stringRecord(initial.providers.research.config),
-    secrets: {} as Record<string, string>,
-  });
-  const [savingResearch, setSavingResearch] = useState(false);
-  const [finishing, setFinishing] = useState(false);
 
   // Per-step inline validation errors. Cleared when the user edits the
   // step's inputs or moves to a different step.
   const [dataError, setDataError] = useState<string | null>(null);
   const [primaryError, setPrimaryError] = useState<string | null>(null);
-  const [researchError, setResearchError] = useState<string | null>(null);
 
   const providerOptions = useMemo<ProviderOption[]>(() => {
     return [...initial.providers.options.primary];
@@ -194,8 +124,6 @@ export default function SetupWizard({ initial }: { initial: Initial }) {
 
   const primaryFields: ProviderField[] =
     initial.providers.fields.primary[primary.provider] ?? [];
-  const researchFields: ProviderField[] =
-    initial.providers.fields.research[research.provider] ?? [];
 
   const onPrimaryProviderChange = (next: string) => {
     setPrimary({
@@ -346,8 +274,7 @@ export default function SetupWizard({ initial }: { initial: Initial }) {
       if (!providerRes.ok) {
         throw new Error(providerBody.error ?? "Primary provider save failed");
       }
-      toast.success("Agent and provider saved.");
-      setStep(step + 1);
+      await finish();
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       setPrimaryError(msg);
@@ -356,90 +283,23 @@ export default function SetupWizard({ initial }: { initial: Initial }) {
     }
   }
 
-  // ---------------- Step 3 actions ----------------
-
-  async function saveResearchOnly() {
-    setSavingResearch(true);
-    try {
-      const body = researchEnabled
-        ? {
-            scope: "research",
-            provider: research.provider,
-            model: research.model,
-            enabled: true,
-            config: research.config,
-            secrets: research.secrets,
-          }
-        : {
-            scope: "research",
-            provider: "disabled",
-            model: "",
-            enabled: false,
-            config: {},
-            secrets: {},
-          };
-      // Gate: validate the research key with a real one-shot call before
-      // saving — only when enabled. Skipping the test for the explicit
-      // "disabled" path lets users finish setup without a Perplexity key.
-      if (researchEnabled) {
-        const testRes = await fetch("/api/v1/settings/provider/test", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body),
-        });
-        const testBody = await testRes.json().catch(() => ({}));
-        if (!testRes.ok) {
-          throw new Error(testBody.error ?? "Research provider test failed.");
-        }
-      }
-      const res = await fetch("/api/v1/settings/provider", {
+  // The model is saved: mark the setup done and open the chat, where the
+  // default bot runs the rest of the setup.
+  async function finish() {
+    if (hasBuiltin) {
+      const res = await fetch("/api/v1/settings/data-source", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
+        body: JSON.stringify({ builtin: true, label: data.label }),
       });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error ?? "Save failed");
-    } finally {
-      setSavingResearch(false);
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.error ?? "The data engine was not saved.");
     }
-  }
-
-  async function finish(skipResearch: boolean) {
-    setFinishing(true);
-    setResearchError(null);
-    try {
-      if (!skipResearch) await saveResearchOnly();
-      else {
-        // When skipping, persist the explicit "disabled" state so the
-        // worker won't try to chain industry research later.
-        await fetch("/api/v1/settings/provider", {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            scope: "research",
-            provider: "disabled",
-            model: "",
-            enabled: false,
-            config: {},
-            secrets: {},
-          }),
-        });
-      }
-
-      const res = await fetch("/api/v1/settings/finish", { method: "POST" });
-      const body = await res.json();
-      if (!res.ok) throw new Error(body.error ?? "Finish failed");
-      toast.success("Setup complete. Now describe your business.");
-      // Hard navigation: router.push reuses Next's RSC client cache, which
-      // may still have the pre-finish /onboarding response (where it
-      // redirected back to /admin/settings because setup_complete_at was null).
-      // window.location.assign forces a fresh server fetch.
-      window.location.assign("/onboarding");
-    } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
-      setResearchError(msg);
-      setFinishing(false);
-    }
+    const res = await fetch("/api/v1/settings/finish", { method: "POST" });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(body.error ?? "Finish failed");
+    // A full page load, so the chat reads the new setup state.
+    window.location.assign("/chat");
   }
 
   // ---------------- Render ----------------
@@ -507,26 +367,6 @@ export default function SetupWizard({ initial }: { initial: Initial }) {
           title="Connect your data"
           description="OpenNeko reads your company data through DeepORG, its data engine."
         >
-          {hasBuiltin ? (
-            <div className="grid gap-3 mb-4">
-              {external ? null : (
-                <p className="text-ui-body text-text2">
-                  This install runs its own DeepORG. Connect one source of company data. OpenNeko reads it to learn
-                  your business in the next steps.
-                </p>
-              )}
-              <Checkbox
-                label="Use a DeepORG on another server"
-                checked={external}
-                onCheckedChange={(checked) => {
-                  setDataError(null);
-                  setExternal(checked === true);
-                }}
-              />
-            </div>
-          ) : null}
-          {hasBuiltin && !external ? null : (
-          <>
           <Field
             label="DeepORG URL *"
             htmlFor="setup-graphjin-url"
@@ -552,32 +392,11 @@ export default function SetupWizard({ initial }: { initial: Initial }) {
               }
             />
           </Field>
-          </>
-          )}
-          {useBuiltin && secrets && sourceNames ? (
-            <div className="grid gap-4">
-              {sourceNames.length > 0 ? (
-                <p className="m-0 text-ui-body text-text">
-                  Connected: {sourceNames.join(", ")}. You can add more sources after setup.
-                </p>
-              ) : (
-                <FirstSourceForm onAdded={() => void readSources()} />
-              )}
-              <Disclosure title="More options: an API, files, or a private key">
-                <div className="grid gap-4">
-                  <SourceSecretsPanel initialSecrets={secrets} onSecrets={setSecrets} />
-                  <SourcesPanel secrets={secrets} onChanged={() => void readSources()} />
-                </div>
-              </Disclosure>
-            </div>
-          ) : null}
           <InlineError message={dataError} />
           <div className="flex justify-end gap-2.5 mt-5 max-[720px]:flex-col max-[720px]:items-stretch [&>button]:max-[720px]:w-full">
-            {useBuiltin ? null : (
-              <Button onClick={testData} disabled={testingData || !dataReady}>
-                {testingData ? "Testing…" : "Test connection"}
-              </Button>
-            )}
+            <Button onClick={testData} disabled={testingData || !dataReady}>
+              {testingData ? "Testing…" : "Test connection"}
+            </Button>
             <Button
               variant="primary"
               onClick={saveDataAndAdvance}
@@ -665,104 +484,12 @@ export default function SetupWizard({ initial }: { initial: Initial }) {
               onClick={savePrimaryAndAdvance}
               disabled={savingPrimary}
             >
-              {savingPrimary ? "Validating & saving…" : "Continue"}
+              {savingPrimary ? "Validating & saving…" : "Finish setup"}
             </Button>
           </div>
         </Step>
       )}
 
-      {stepName === "research" && (
-        <Step
-          title="Research (optional)"
-          description="Lets the system pull industry context from Perplexity once your business team submits the onboarding profile. Leave the toggle off to set this up later."
-        >
-          <div className="mt-[18px]">
-            <Checkbox
-              label="Enable industry research"
-              checked={researchEnabled}
-              onCheckedChange={(checked) =>
-                setResearchEnabled(checked === true)
-              }
-            />
-          </div>
-
-          {researchEnabled && (
-            <>
-              <div className="settings-grid">
-                <Field label="Provider">
-                  <Select
-                    value={research.provider}
-                    onChange={(v) =>
-                      setResearch({
-                        provider: v,
-                        model: initial.providers.defaults.research[v] ?? "",
-                        config: {},
-                        secrets: {},
-                      })
-                    }
-                    options={initial.providers.options.research.filter(
-                      (option) => option.value !== "disabled",
-                    )}
-                    ariaLabel="Research provider"
-                  />
-                </Field>
-                <Field label="Model" htmlFor="setup-research-model">
-                  <Input
-                    id="setup-research-model"
-                    value={research.model}
-                    onChange={(e) =>
-                      setResearch((p) => ({ ...p, model: e.target.value }))
-                    }
-                  />
-                </Field>
-              </div>
-
-              {researchFields.map((field) => (
-                <ProviderFieldInput
-                  key={field.key}
-                  field={field}
-                  value={
-                    field.kind === "secret"
-                      ? (research.secrets[field.key] ?? "")
-                      : ((research.config[field.key] as string) ?? "")
-                  }
-                  onChange={(v) => {
-                    if (field.kind === "secret") {
-                      setResearch((p) => ({
-                        ...p,
-                        secrets: { ...p.secrets, [field.key]: v },
-                      }));
-                    } else {
-                      setResearch((p) => ({
-                        ...p,
-                        config: { ...p.config, [field.key]: v },
-                      }));
-                    }
-                  }}
-                />
-              ))}
-            </>
-          )}
-
-          <InlineError message={researchError} />
-
-          <div className="flex justify-end gap-2.5 mt-5 max-[720px]:flex-col max-[720px]:items-stretch [&>button]:max-[720px]:w-full">
-            <Button
-              onClick={() => setStep(step - 1)}
-              disabled={finishing || savingResearch}
-            >
-              Back
-            </Button>
-            <Button
-              variant="primary"
-              onClick={() => finish(!researchEnabled)}
-              disabled={finishing || savingResearch}
-            >
-              {finishing || savingResearch ? "Saving…" : "Finish setup"}
-            </Button>
-          </div>
-        </Step>
-      )}
     </EntryShell>
   );
 }

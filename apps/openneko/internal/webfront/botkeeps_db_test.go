@@ -346,7 +346,13 @@ func TestBotKeepsNotesAndRoutines(t *testing.T) {
 				events = append(events, event.(*jsObj))
 				return nil
 			}
-			return a.botSetupTools(core)[0]
+			for _, d := range a.botSetupTools(core) {
+				if d.name == "connect_source" {
+					return d
+				}
+			}
+			t.Fatal("no connect_source tool")
+			return toolDef{}
 		}
 		if res, err := setup("member").call(ctx, jsObjOf("kind", "postgres")); err != nil || !res.isError || len(events) != 0 {
 			t.Fatalf("the bot of a member showed the form: %v %s", err, res.text)
@@ -360,6 +366,51 @@ func TestBotKeepsNotesAndRoutines(t *testing.T) {
 		}
 		if got := jsStringify(events[0], false); got != `{"type":"source_request","source_type":"snowflake","name":"warehouse"}` {
 			t.Fatalf("event: %s", got)
+		}
+	})
+
+	t.Run("the default bot of the admin starts the setup talk and ends it", func(t *testing.T) {
+		seed(t, db, `update organization set setup_complete_at = now(), onboarding_done_at = null where id = 'org'`)
+		ran, queued := count(), len(wakes())
+		if err := a.startSetupTalk(ctx, actor{OrgID: "org", UserID: "admin", Admin: true}); err != nil {
+			t.Fatal(err)
+		}
+		neko := rowText(t, db, `select id::text from bot where org_id = 'org' and owner_user_id = 'admin' and is_default`)
+		if len(wakes()) != queued+1 {
+			t.Fatalf("the setup talk queued %d wakes", len(wakes())-queued)
+		}
+		if err := a.BotWake(ctx, jobs.BotWakeArgs{OrgID: "org", BotID: neko, Setup: true}); err != nil {
+			t.Fatal(err)
+		}
+		if count() != ran+1 {
+			t.Fatalf("the setup talk made %d turns", count()-ran)
+		}
+		got := last()
+		for _, want := range []string{"<setup>", "The guide named onboarding says how.", "write the first message of the setup talk"} {
+			if !strings.Contains(got.Prompt, want) {
+				t.Errorf("the prompt lacks %q", want)
+			}
+		}
+		if open, err := a.setupOpen(ctx, "org", botID, "member"); err != nil || open {
+			t.Fatalf("the bot of a member runs the setup: %v %v", open, err)
+		}
+		core := agentCoreInput{OrgID: "org", Bot: &botCoreInput{BotID: neko, Actor: runActorRow{UserID: "admin"}}}
+		for _, d := range a.botSetupTools(core) {
+			if d.name == "finish_setup" {
+				if res, err := d.call(ctx, jsObjOf()); err != nil || res.isError {
+					t.Fatalf("finish: %v %s", err, res.text)
+				}
+			}
+		}
+		if open, err := a.setupOpen(ctx, "org", neko, "admin"); err != nil || open {
+			t.Fatalf("the setup is open after its end: %v %v", open, err)
+		}
+		queued = len(wakes())
+		if err := a.startSetupTalk(ctx, actor{OrgID: "org", UserID: "admin", Admin: true}); err != nil {
+			t.Fatal(err)
+		}
+		if len(wakes()) != queued {
+			t.Fatal("a finished setup started a second setup talk")
 		}
 	})
 

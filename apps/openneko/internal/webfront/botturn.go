@@ -57,8 +57,11 @@ type botPromptInput struct {
 	Now      string
 	// Group holds the bots of the group chat. Named marks a turn that a
 	// message started by @name with no message to this bot alone.
-	Group []chatBot
-	Named bool
+	// SetupOpen is true for the default bot of an admin while the setup of
+	// the install is not finished. SetupStart is the turn that begins it.
+	SetupOpen, SetupStart bool
+	Group                 []chatBot
+	Named                 bool
 	// NamedBy is the bot that wrote the message that names this bot, or "".
 	NamedBy string
 	// Computer is true when the bot has a computer.
@@ -117,6 +120,9 @@ func botHead(in botPromptInput) string {
 	if title := jsTrim(in.JobTitle); title != "" {
 		job = section("bot_person", "person", person, "title", title) + "\n\n" + job
 	}
+	if in.SetupOpen {
+		job = section("bot_setup", "person", person) + "\n\n" + job
+	}
 	head := section("bot_turn", "name", in.Bot.Name, "person", person,
 		"company", orDefault(in.Company, "the company"), "job", jsTrim(job), "now", in.Now)
 	return strings.ReplaceAll(head, "\n\n\n\n", "\n\n")
@@ -159,6 +165,8 @@ func botBody(in botPromptInput) string {
 	person := orDefault(in.Person, "the operator")
 	var body string
 	switch {
+	case in.SetupStart:
+		body = section("bot_setup_start", "person", person)
 	case in.Named && in.NamedBy != "":
 		body = section("bot_named_by_bot", "summaryBlock", summary, "transcript_lines", formatTranscript(in.Messages),
 			"person", person, "author", in.NamedBy)

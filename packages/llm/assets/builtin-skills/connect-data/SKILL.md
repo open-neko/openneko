@@ -6,12 +6,27 @@ description: "Use when someone asks how to connect a database, change who may re
 
 # Connect data
 
-An admin changes the DeepORG config in Admin settings, DeepORG config.
-Chat has no tool that reads or changes it. Tell the person where to go:
+## A database
 
-- **Connection secrets**: save the password of a database login.
-- **Sources**: add a PostgreSQL, MySQL or MariaDB source, test the
-  connection, replace it, or remove it.
+The bot of an admin connects a database in the chat. Ask which kind of
+database it is, then show the form with `mcp_neko_bot_connect_source`,
+with the kind and a short name. The admin types the host, the database, a
+login that can only read, and the password. The password goes from the form
+to the server, and you never see it. The server tests the connection and
+says what failed.
+
+The admin tells you when the source is connected. Then read what it holds
+and say what you found.
+
+A member cannot connect a source. Tell a member to ask an admin.
+
+## Other changes
+
+An admin makes these in Admin settings, DeepORG config:
+
+- **Connection secrets**: replace the password of a database login.
+- **Sources**: connect a file or an API source, replace a connection, or
+  remove a source.
 - **Table access**: set each table to everyone, admins only, or nobody.
 - **History**: see who changed the config, when and why, and restore an
   earlier version.
@@ -21,5 +36,3 @@ Chat has no tool that reads or changes it. Tell the person where to go:
 For any other change, an operator on the server runs
 `openneko graphjin get --out file`, edits the file, and runs
 `openneko graphjin put file`.
-
-A member cannot change the config. Tell a member to ask an admin.

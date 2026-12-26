@@ -25,6 +25,7 @@ type turnOptions struct {
 	Bot                             bool
 	Event, Goal                     string
 	Named                           bool
+	Setup                           bool
 	IncludeUxMetadata               bool
 	NativeDelegationOff             bool
 	Now                             func() time.Time
@@ -212,7 +213,7 @@ func (a *API) loadTurnContext(ctx context.Context, o turnOptions) (*turnContext,
 		}
 		var reply *botReply
 		var reactions []botReaction
-		if o.Event == "" && o.Goal == "" {
+		if o.Event == "" && o.Goal == "" && !o.Setup {
 			if reply, err = a.turnReply(ctx, o.OrgID, o.ThreadID, o.RunID, o.Named, *bot, orDefault(person, "the operator")); err != nil {
 				return nil, err
 			}
@@ -227,8 +228,9 @@ func (a *API) loadTurnContext(ctx context.Context, o turnOptions) (*turnContext,
 		}
 		loaded.Messages, loaded.CurrentUserMessage, loaded.PriorSummary, loaded.Event = prompt, o.Message, summary, o.Event
 		loaded.Checked, loaded.Named, loaded.Reply, loaded.Reactions = checked, o.Named, reply, reactions
+		loaded.SetupStart = o.Setup
 		botTurn = &loaded
-		botWake, botGroup, goalCheck = o.Event != "" || o.Goal != "" || o.Named, group, checked
+		botWake, botGroup, goalCheck = o.Event != "" || o.Goal != "" || o.Named || o.Setup, group, checked
 	}
 	// A task that a bot gave through the door shows its cards in the bot chat.
 	forBotChat := false
@@ -293,6 +295,9 @@ func (a *API) loadBotPrompt(ctx context.Context, orgID, threadID string, bot thr
 	in := botPromptInput{Bot: bot, Computer: a.computerOn(), Now: time.Now().UTC().Format("2006-01-02 15:04 UTC")}
 	var err error
 	if in.Person, in.Company, err = a.botPromptNames(ctx, orgID, userID); err != nil {
+		return in, err
+	}
+	if in.SetupOpen, err = a.setupOpen(ctx, orgID, bot.ID, userID); err != nil {
 		return in, err
 	}
 	if in.Rules, err = a.botRules(ctx, bot.ID); err != nil {

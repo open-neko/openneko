@@ -2,7 +2,6 @@
 
 import { Suspense, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import OnboardingWizard, { type WizardInitial } from "./OnboardingWizard";
 import OnboardingUnavailable from "./OnboardingUnavailable";
 import PersonaStep from "./PersonaStep";
 
@@ -15,7 +14,7 @@ type OnboardingLoadResult =
       initialFocusAreas: string[];
     }
   | { kind: "workspace_pending" }
-  | { kind: "wizard"; initial: WizardInitial; teamMode: boolean }
+  | { kind: "wizard" }
   | { kind: "error" };
 
 export default function OnboardingPage() {
@@ -36,6 +35,11 @@ export default function OnboardingPage() {
           router.replace("/admin/settings");
           return;
         }
+        // The default bot asks about the company in its chat.
+        if (loaded.kind === "wizard") {
+          router.replace("/chat");
+          return;
+        }
         setResult(loaded);
       });
     return () => {
@@ -43,7 +47,7 @@ export default function OnboardingPage() {
     };
   }, [router]);
 
-  if (!result || result.kind === "settings") {
+  if (!result || result.kind === "settings" || result.kind === "wizard") {
     return null;
   }
 
@@ -63,13 +67,5 @@ export default function OnboardingPage() {
     );
   }
 
-  if (result.kind === "workspace_pending") {
-    return <OnboardingUnavailable mode="workspace" />;
-  }
-
-  return (
-    <Suspense fallback={null}>
-      <OnboardingWizard initial={result.initial} teamMode={result.teamMode} />
-    </Suspense>
-  );
+  return <OnboardingUnavailable mode="workspace" />;
 }

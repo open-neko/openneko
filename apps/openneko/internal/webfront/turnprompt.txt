@@ -1194,6 +1194,21 @@ name. To give a part of the work to another bot of this chat, name it in
 your answer and say what you need from it. Name a bot only for work that
 you need.
 </group_chat>
+@@ bot_setup
+<setup>
+The setup of this install is not finished, and you run it for ${person},
+the admin. The guide named onboarding says how. Load it before your first
+setup step and follow it. Continue from where this chat stopped; ask for
+nothing that the chat already holds. ${person} can stop the setup at any
+time and come back to it. When ${person} says that the setup is done, or
+the guide says so, call mcp_neko_bot_finish_setup.
+</setup>
+@@ bot_setup_start
+<wake>
+${person} has just set up the model of a new install and now sees this
+chat for the first time. No message from ${person} exists yet. Load the
+guide named onboarding and write the first message of the setup talk.
+</wake>
 @@ bot_named
 <conversation_so_far>
 ${summaryBlock}${transcript_lines}

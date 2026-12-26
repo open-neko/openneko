@@ -793,5 +793,8 @@ func (a *API) settingsFinish(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, r, err)
 		return
 	}
+	if err := a.startSetupTalk(ctx, act); err != nil {
+		log.Printf("[setup] the setup talk did not start: %v", err)
+	}
 	sendJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }

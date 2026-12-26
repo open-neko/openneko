@@ -332,6 +332,11 @@ func (a *API) BotWake(ctx context.Context, job jobs.BotWakeArgs) error {
 	var held []heldMessage
 	named := false
 	switch {
+	case job.Setup:
+		if threadID == nil {
+			return nil
+		}
+		request = "setup-" + job.BotID
 	case job.MessageID != "" && job.GroupThreadID == "":
 		if threadID == nil {
 			return nil
@@ -392,7 +397,7 @@ func (a *API) BotWake(ctx context.Context, job jobs.BotWakeArgs) error {
 		request = "inbox-" + items[0].ID
 		event, err = a.inboxText(ctx, job.OrgID, job.BotID, items)
 	}
-	if errors.Is(err, pgx.ErrNoRows) || (err == nil && event == "" && goal == "" && !named && !strings.HasPrefix(request, "held-")) {
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && event == "" && goal == "" && !named && !job.Setup && !strings.HasPrefix(request, "held-")) {
 		log.Printf("[bot-wake] the cause of %s has no content; skipping", request)
 		return nil
 	}
@@ -483,7 +488,7 @@ func (a *API) BotWake(ctx context.Context, job jobs.BotWakeArgs) error {
 			return err
 		}
 	}
-	o := chatTurnOptions{OrgID: job.OrgID, ThreadID: *threadID, RunID: runID, Message: message, Event: event, Goal: goal, Named: named, Channel: "web",
+	o := chatTurnOptions{OrgID: job.OrgID, ThreadID: *threadID, RunID: runID, Message: message, Event: event, Setup: job.Setup, Goal: goal, Named: named, Channel: "web",
 		IncludeUxMetadata: true, PackActions: packActions, resolve: a.turnResolve, runCore: a.turnCore}
 	done, err := a.startChatRun(ctx, o)
 	if errors.Is(err, errRunStarted) {

@@ -2,10 +2,61 @@ package webfront
 
 import (
 	"context"
+	"errors"
+	"log"
 	"slices"
 	"sort"
 	"strings"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/open-neko/neko/apps/openneko/internal/jobs"
 )
+
+// setupOpen reports whether the bot is the default bot of an admin in an
+// install whose setup talk is not finished.
+func (a *API) setupOpen(ctx context.Context, orgID, botID, userID string) (bool, error) {
+	var open bool
+	err := noRows(a.DB.QueryRow(ctx, `select o.onboarding_done_at is null and o.setup_complete_at is not null and b.is_default
+		from bot b join organization o on o.id = b.org_id where b.org_id = $1 and b.id = $2::uuid and b.owner_user_id = $3`,
+		orgID, botID, userID).Scan(&open))
+	if err != nil || !open {
+		return false, err
+	}
+	role, err := a.role(ctx, orgID, userID)
+	return role == "admin", err
+}
+
+// startSetupTalk makes the default bot of the admin write the first message
+// of the setup talk. It does nothing when the setup talk is finished.
+func (a *API) startSetupTalk(ctx context.Context, act actor) error {
+	var done bool
+	if err := a.DB.QueryRow(ctx, `select onboarding_done_at is not null from organization where id = $1`, act.OrgID).Scan(&done); err != nil || done {
+		return err
+	}
+	if _, err := a.listBots(ctx, act); err != nil {
+		return err
+	}
+	var botID string
+	err := a.DB.QueryRow(ctx, `select id::text from bot where org_id = $1 and owner_user_id = $2 and is_default order by created_at limit 1`,
+		act.OrgID, act.UserID).Scan(&botID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	wake := jobs.BotWakeArgs{OrgID: act.OrgID, BotID: botID, Setup: true}
+	if a.Jobs != nil {
+		return pgx.BeginFunc(ctx, a.DB, func(tx pgx.Tx) error { return a.Jobs.BotWake(ctx, tx, wake) })
+	}
+	go func() {
+		if err := a.BotWake(context.WithoutCancel(ctx), wake); err != nil {
+			log.Printf("[setup] the setup talk did not start: %v", err)
+		}
+	}()
+	return nil
+}
 
 // databaseKinds are the kinds of database that the form of the chat can
 // connect, as the Sources screen lists them.
@@ -24,7 +75,72 @@ func databaseKinds() []string {
 // the bot of an admin can use them.
 func (a *API) botSetupTools(in agentCoreInput) []toolDef {
 	kinds := databaseKinds()
+	admin := func(ctx context.Context) error {
+		act, err := a.runEntitlement(ctx, in.OrgID, in.Bot.Actor, "")
+		if err == nil && !act.Admin {
+			err = doorRefusal("only an admin can do this; tell your person to ask an admin")
+		}
+		return err
+	}
 	return []toolDef{
+		{server: "neko_bot", name: "finish_setup",
+			description: "Mark the setup of this install as done. Call it once, when your person says the setup is done or the guide says so.",
+			call: func(ctx context.Context, _ *jsObj) (toolResult, error) {
+				if err := admin(ctx); err != nil {
+					return botJSON(nil, err)
+				}
+				_, err := a.DB.Exec(ctx, `update organization set onboarding_done_at = coalesce(onboarding_done_at, now()), updated_at = now() where id = $1`, in.OrgID)
+				return botJSON(map[string]any{"done": err == nil}, err)
+			}},
+		{server: "neko_bot", name: "save_company",
+			description: "Store what the company is: its name, a description in a few sentences, and the month its financial year starts (1 to 12). " +
+				"OpenNeko then builds the business profile from this and from the connected data.",
+			props: []toolProp{strProp("name", 1, 200, true), strProp("description", 1, 4000, true), {name: "fiscal_month", typ: "integer", min: num(1), max: num(12)}},
+			call: func(ctx context.Context, args *jsObj) (toolResult, error) {
+				if err := admin(ctx); err != nil {
+					return botJSON(nil, err)
+				}
+				name, note := jsTrim(stringArg(args, "name")), jsTrim(stringArg(args, "description"))
+				if name == "" || note == "" {
+					return botJSON(nil, doorRefusal("send the name and a description of the company"))
+				}
+				var month *int16
+				if m := optionalInt(args, "fiscal_month"); m != nil && *m >= 1 && *m <= 12 {
+					v := int16(*m)
+					month = &v
+				}
+				jobID, inflight, err := a.submitCompany(ctx, in.OrgID, name, &note, month, []string{}, []string{})
+				if err != nil {
+					return botJSON(nil, err)
+				}
+				return botJSON(map[string]any{"saved": inflight == "", "profile_build": orDefault(jobID, inflight),
+					"note": pick(inflight != "", "a profile build already runs; try again when it ends", "the profile builds in the background")}, nil)
+			}},
+		{server: "neko_bot", name: "create_bot",
+			description: "Make a new bot for your person, with a name and a job in one or two sentences. Call it only after your person agrees to the bot.",
+			props:       []toolProp{strProp("name", 1, botNameMax, true), strProp("job", 1, 2000, true)},
+			call: func(ctx context.Context, args *jsObj) (toolResult, error) {
+				act, err := a.runEntitlement(ctx, in.OrgID, in.Bot.Actor, "")
+				if err != nil {
+					return botJSON(nil, err)
+				}
+				name, job := jsTrim(stringArg(args, "name")), jsTrim(stringArg(args, "job"))
+				if name == "" || job == "" {
+					return botJSON(nil, doorRefusal("send a name and a job"))
+				}
+				coats := []string{"ginger", "lilac", "snow"}
+				made, err := a.createBot(ctx, act, name, coats[len(name)%len(coats)], "solid", false)
+				if errors.Is(err, errBotExists) {
+					return botJSON(nil, doorRefusal("a bot with this name exists; choose another name"))
+				}
+				if err != nil {
+					return botJSON(nil, err)
+				}
+				if _, err := a.DB.Exec(ctx, `update bot set instructions = $2, updated_at = now() where id = $1::uuid`, made.ID, job); err != nil {
+					return botJSON(nil, err)
+				}
+				return botJSON(map[string]any{"created": true, "name": made.Name}, nil)
+			}},
 		{server: "neko_bot", name: "connect_source",
 			description: "Show your person a form in this chat to connect a database. The password goes from the form to the server and you never see it. " +
 				"Your person tells you when the source is connected. kind is one of: " + strings.Join(kinds, ", ") + ". name is a short name for the source.",

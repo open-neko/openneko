@@ -184,15 +184,28 @@ func (a *API) onboardingStatus(w http.ResponseWriter, r *http.Request) {
 		}
 		status.MetricsProgress, _ = a.metricsProgress(ctx, orgID)
 		sendReady(w, status)
-	case inflightID != nil:
-		status := onboardingStatus{State: "processing", JobID: *inflightID}
-		status.CurrentStage, _ = a.currentStage(ctx, orgID)
-		status.MetricsProgress, _ = a.metricsProgress(ctx, orgID)
-		sendJSON(w, http.StatusOK, status)
-	case lastStatus != nil && *lastStatus == "failed":
-		sendJSON(w, http.StatusOK, onboardingStatus{State: "failed", JobID: *lastID, Message: profileBuildFailureMessage(lastError)})
 	default:
-		sendJSON(w, http.StatusOK, onboardingStatus{State: "needs_wizard"})
+		// An install with a model and no profile yet: the default bot runs the
+		// setup in its chat, and the build of the profile does not hold the app.
+		var setUp bool
+		if err := a.DB.QueryRow(ctx, `select setup_complete_at is not null from organization where id = $1`, orgID).Scan(&setUp); err != nil {
+			sendJSON(w, http.StatusServiceUnavailable, onboardingStatus{State: "db_error", Message: err.Error()})
+			return
+		}
+		switch {
+		case setUp:
+			zero := 0
+			sendReady(w, onboardingStatus{State: "ready", ProfileVersion: &zero, Seats: []string{}, Mode: "shared"})
+		case inflightID != nil:
+			status := onboardingStatus{State: "processing", JobID: *inflightID}
+			status.CurrentStage, _ = a.currentStage(ctx, orgID)
+			status.MetricsProgress, _ = a.metricsProgress(ctx, orgID)
+			sendJSON(w, http.StatusOK, status)
+		case lastStatus != nil && *lastStatus == "failed":
+			sendJSON(w, http.StatusOK, onboardingStatus{State: "failed", JobID: *lastID, Message: profileBuildFailureMessage(lastError)})
+		default:
+			sendJSON(w, http.StatusOK, onboardingStatus{State: "needs_wizard"})
+		}
 	}
 }
 

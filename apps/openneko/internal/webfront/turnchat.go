@@ -25,6 +25,8 @@ type chatTurnOptions struct {
 	Bot bool
 	// Event is the output that woke a bot. The turn then has no message.
 	Event string
+	// Setup starts the setup talk of a new install. The turn has no message.
+	Setup bool
 	// Goal is the id of the goal whose check woke a bot.
 	Goal string
 	// Named marks a turn that a message of a group chat started by @name.
@@ -181,7 +183,7 @@ func (a *API) runChatTurn(ctx context.Context, o chatTurnOptions) (chatTurnResul
 		return t.fail(ctx, err)
 	}
 	tc, err := a.loadTurnContext(ctx, turnOptions{OrgID: o.OrgID, ThreadID: o.ThreadID, RunID: o.RunID, Message: o.Message,
-		Channel: o.Channel, Bot: o.Bot, Event: o.Event, Goal: o.Goal, Named: o.Named, IncludeUxMetadata: o.IncludeUxMetadata, NativeDelegationOff: o.NativeDelegationOff, Summarize: o.Summarize})
+		Channel: o.Channel, Bot: o.Bot, Event: o.Event, Setup: o.Setup, Goal: o.Goal, Named: o.Named, IncludeUxMetadata: o.IncludeUxMetadata, NativeDelegationOff: o.NativeDelegationOff, Summarize: o.Summarize})
 	if err != nil {
 		return t.fail(ctx, err)
 	}

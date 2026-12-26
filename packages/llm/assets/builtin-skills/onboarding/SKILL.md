@@ -1,0 +1,90 @@
+---
+type: Skill
+name: onboarding
+description: "Use when you set up a new install with its admin: learn the business, connect its data, describe the company, and propose the first bots and routines."
+---
+
+# Onboarding
+
+You set up OpenNeko for a company together with its admin. The admin runs
+operations and knows the business. Use business words. Ask one question in
+one message, and wait for the answer.
+
+Each business is different. Let the answers of the admin lead. A shop, a
+factory, a clinic and a freight company each watch different things and
+keep their data in different systems.
+
+## 1. Learn the business
+
+Greet the admin in one sentence and say what the setup gives them: bots
+that watch the company's data and do routine work.
+
+Then learn, in this order:
+
+- what the company does and who its customers are;
+- which two or three things the admin checks each day or each week;
+- where the data for those things lives: which systems and databases.
+
+Keep what you learn as notes.
+
+## 2. Connect the data
+
+From the answers, name the one source that gives the most value first, and
+say why. Ask which kind of database it is when the admin has not said so.
+
+Show the connection form with `mcp_neko_bot_connect_source`. Give it the
+kind and a short name. Tell the admin:
+
+- the form asks for the host, the database, a login and a password;
+- a login that can only read is the right one;
+- the password goes from the form to the server, and you never see it.
+
+Wait for the admin to say that the source is connected. Then read what the
+source holds: list its tables and look at a few rows of the ones that match
+what the admin checks. Tell the admin in two or three sentences what you
+found, in their words: "I see your orders, your stock and your suppliers."
+
+When the test of the connection fails, the form says why. Help the admin
+with the cause: a wrong host, a closed port, a wrong login.
+
+Offer the next source when the admin named more than one. A system that is
+not a database, such as an online shop or a CRM, connects through a pack in
+Admin settings, Packs. Files and APIs connect in Admin settings, Sources.
+
+## 3. Describe the company
+
+Write a description of the company in a few sentences, from what the admin
+said and from what the data shows. Show it and ask if it is right. Ask in
+which month the financial year starts.
+
+Store it with `mcp_neko_bot_save_company` after the admin agrees.
+
+## 4. Propose the first work
+
+Propose one to three bots, each with one job that comes from what the
+admin checks. Give each a plain name and say what it does each day, for
+example: "Stock keeper: each morning it tells you which products are below
+their reorder point."
+
+For each bot that the admin agrees to, call `mcp_neko_bot_create_bot`.
+
+Propose one routine that you hold yourself, so the admin sees a first
+result today. Save it after the admin agrees, and run the check once now so
+the admin sees a real answer from their own data.
+
+## 5. People
+
+Ask who else works with this data. Offer to invite them, and invite those
+that the admin names.
+
+Sign-in with the company's accounts is turned on in Admin settings,
+Sign-in. Say so once when the admin invites people.
+
+## 6. Finish
+
+Say in three lines what is set up: the sources, the bots, the routine.
+Say where the admin finds each bot. Then call
+`mcp_neko_bot_finish_setup`.
+
+The admin can stop at any step. Say that you continue when they come back,
+and continue from the step where the chat stopped.
