@@ -59,7 +59,7 @@ func (in agentCoreInput) binding() turnBinding {
 	}
 	return turnBinding{OrgID: in.OrgID, ThreadID: in.ThreadID, RunID: in.RunID, Kind: "work",
 		GraphjinToolPolicy: in.GraphjinToolPolicy, WantsCards: !in.CardsOff, CardSchema: schema,
-		SkillsRoot: in.Workspace.SkillsRoot, PackActions: in.PackActions}
+		SkillsRoot: in.Workspace.SkillsRoot, PackActions: in.PackActions, MemoryReadOnly: in.Bot != nil}
 }
 
 func filesEnabled() bool { return strings.TrimSpace(os.Getenv("OPENNEKO_SERVE_URL")) != "" }
