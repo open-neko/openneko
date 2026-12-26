@@ -715,6 +715,9 @@ test.describe("Phase 4 gate check (G4)", () => {
       [PACK_ARTIFACT_ID, orgId, packInstallId],
     );
 
+    // A new person gets an account only at an allowed email domain.
+    await client.query(`update organization set signin_allowed_domains = $2 where id = $1`, [orgId, ["acme.test"]]);
+
     const dbFile = path.join(work, "database-url");
     writeFileSync(dbFile, dbUrl, { mode: 0o600 });
     const wakeToken = "gate4-wake-token-secret";
