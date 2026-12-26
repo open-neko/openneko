@@ -53,7 +53,10 @@ type answerChecks struct {
 	evidence   strings.Builder
 	overflow   bool
 
-	mu          sync.Mutex
+	mu sync.Mutex
+	// active is true after a read of this turn gave a number. A turn that
+	// read nothing has no data to check an answer against.
+	active      bool
 	rowRead     bool
 	aggregate   bool
 	ranked      bool
@@ -67,9 +70,14 @@ func isDataQueryTool(name string) bool {
 
 // observeTool records a finished tool call: its figures, and for a query of
 // the data source whether the database computed or gave rows.
-func (c *answerChecks) observeTool(name, instruction string, raw json.RawMessage) {
+func (c *answerChecks) observeTool(name, effect, instruction string, raw json.RawMessage) {
 	c.ledger.Add(figures.SourceData, string(raw))
 	c.addEvidence(instruction, string(raw))
+	if effect == "read" && len(figures.Scan(string(raw), false)) > 0 {
+		c.mu.Lock()
+		c.active = true
+		c.mu.Unlock()
+	}
 	if !isDataQueryTool(name) {
 		return
 	}
@@ -98,7 +106,7 @@ func (c *answerChecks) observeCode(code string, result ax.Value) {
 func (c *answerChecks) refuseFinal(code string, result ax.Value) string {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.typedSent < typedFigureRefusals {
+	if c.active && c.typedSent < typedFigureRefusals {
 		if typed := c.ledger.Typed(code, stepOutputs(result, false)...); len(typed) > 0 {
 			c.typedSent++
 			return "These figures are typed into your code, and no tool result of this turn and no message holds them: " + strings.Join(typed, ", ") +
@@ -251,4 +259,16 @@ func (c *answerChecks) unknownFields(answer string) []string {
 		}
 	}
 	return out
+}
+
+// report gives the figures of an answer with their sources, and the field
+// names that the turn does not hold. It is empty for a turn that read nothing.
+func (c *answerChecks) report(answer string) ([]figures.Figure, []string) {
+	c.mu.Lock()
+	active := c.active
+	c.mu.Unlock()
+	if !active {
+		return nil, nil
+	}
+	return c.ledger.Attribute(answer), c.unknownFields(answer)
 }

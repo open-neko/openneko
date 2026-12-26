@@ -385,7 +385,7 @@ func RunWithTools(ctx context.Context, spec Spec, client ax.AIClient, tools Tool
 				}
 				finished.Data = append(json.RawMessage(nil), raw...)
 				if failed, _ := toolFailure(raw); !failed {
-					checks.observeTool(name, instruction, raw)
+					checks.observeTool(name, capability.Effect, instruction, raw)
 				}
 				if failed, message := toolFailure(raw); failed {
 					finished.Error = name + "_failed"
@@ -558,7 +558,8 @@ func RunWithTools(ctx context.Context, spec Spec, client ax.AIClient, tools Tool
 				result.Detail = providerFailure(err, streamClient)
 			}
 		} else if strings.TrimSpace(answer) != "" && len(answer) <= 65536 && !leakedActorCode(answer) {
-			result = Result{Status: "completed", Kind: "answer", Answer: answer, Figures: checks.ledger.Attribute(answer), UnknownFields: checks.unknownFields(answer)}
+			result = Result{Status: "completed", Kind: "answer", Answer: answer}
+			result.Figures, result.UnknownFields = checks.report(answer)
 		} else {
 			result.Code = "invalid_output"
 		}

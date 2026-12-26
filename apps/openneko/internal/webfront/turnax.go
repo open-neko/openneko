@@ -711,19 +711,20 @@ func runAxOnce(ctx context.Context, cfg *llm.AxBackendConfig, o axTurnOptions, n
 		}
 	}
 	out := axTurnOutcome{finalText: jsTrim(finalText), rawText: answer, hasRaw: true}
-	if unverified := unverifiedFigures(result.vals["figures"], answer); len(unverified) > 0 && out.finalText != "" {
+	shown := displayText(out.finalText)
+	if unverified := unverifiedFigures(result.vals["figures"], shown); len(unverified) > 0 {
 		note := "I could not check these figures against the data of this turn: " + strings.Join(unverified, ", ") + "."
 		log.Printf("[ax] figures with no source in the answer: %s", strings.Join(unverified, ", "))
 		emit(jsObjOf("type", "notice", "code", "unverified_figures", "message", note, "figures", result.vals["figures"]))
 		out.finalText += "\n\n" + note
 	}
-	if fields := jsArray(result.vals["unknown_fields"]); len(fields) > 0 && out.finalText != "" {
-		names := make([]string, 0, len(fields))
-		for _, f := range fields {
-			if name, ok := f.(string); ok {
-				names = append(names, name)
-			}
+	var names []string
+	for _, f := range jsArray(result.vals["unknown_fields"]) {
+		if name, ok := f.(string); ok && strings.Contains(shown, name) {
+			names = append(names, name)
 		}
+	}
+	if len(names) > 0 {
 		note := "I named these fields, and the data of this turn does not hold them: " + strings.Join(names, ", ") + "."
 		log.Printf("[ax] fields with no source in the answer: %s", strings.Join(names, ", "))
 		emit(jsObjOf("type", "notice", "code", "unknown_fields", "message", note))
@@ -738,14 +739,9 @@ func runAxOnce(ctx context.Context, cfg *llm.AxBackendConfig, o axTurnOptions, n
 	return out, nil
 }
 
-// unverifiedFigures gives the figures of an answer that no source of the
-// turn holds, as the harness reports them. It leaves out a figure that only
-// a block for the system holds, which the person does not read.
-func unverifiedFigures(reported any, answer string) []string {
-	shown := answer
-	for _, re := range []*regexp.Regexp{valueFence, followupsFence, workflowSaveFence, actionRequestFence, ruleSaveFence, memoryFence} {
-		shown = re.ReplaceAllString(shown, " ")
-	}
+// unverifiedFigures gives the figures that the person reads in an answer
+// and that no source of the turn holds, as the harness reports them.
+func unverifiedFigures(reported any, shown string) []string {
 	visible := map[string]bool{}
 	for _, n := range answerfigures.Scan(shown, true) {
 		visible[n.Text] = true

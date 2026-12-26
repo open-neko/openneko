@@ -11,7 +11,7 @@ func TestUnverifiedFigures(t *testing.T) {
 		jsObjOf("text", "4,012"),
 		jsObjOf("text", "30"),
 	}
-	answer := "378 orders are late of 4,012.\n\n```neko_value\n{\"minutes_saved\": 30}\n```"
+	answer := displayText("378 orders are late of 4,012.\n\n```neko_value\n{\"minutes_saved\": 30}\n```")
 	if got := unverifiedFigures(reported, answer); !reflect.DeepEqual(got, []string{"4,012"}) {
 		t.Fatalf("unverified: %v", got)
 	}
