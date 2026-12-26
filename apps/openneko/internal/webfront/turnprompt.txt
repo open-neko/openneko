@@ -537,14 +537,16 @@ ${currentUserMessage}
   thousands of rows. Pull raw rows only when the user needs the rows
   themselves (e.g. "list the orders"), and take the smallest set that
   answers the question.
-- For a list of rows, set `limit` and `order_by` in the query, and read
-  further pages with `offset`. A list with no `limit` that reaches 20
-  rows returns an error and no rows. Counts, sums and grouped results
-  are complete without a limit.
-- When a list reaches its limit, the result carries a `truncation`
-  notice that names the list and its limit. Treat that list as one page:
-  tell the user how many rows it shows, and take each count, total and
-  ranking from an aggregate query.
+- For a list of rows, set `limit` and `order_by` in the query. Counts,
+  sums and grouped results are complete without a limit.
+- The server returns an error and no rows for a list that can be a part
+  of the rows: a list with no `limit` that reaches 20 rows, and a list
+  that holds as many rows as its `limit`. For all rows, set a `limit`
+  above the number of rows.
+- When you want a part on purpose (a top ten, the latest row, one page),
+  pass `page_ok: true` with the query. Tell the user that the rows are
+  a part, and take each count, total and ranking from an aggregate
+  query.
 @@ memory_apply
 Apply these memories when relevant. They are
 operator-validated rules and facts and **take precedence over default

@@ -2,6 +2,7 @@ package webfront
 
 import (
 	"context"
+	"strconv"
 	"strings"
 
 	"github.com/vektah/gqlparser/v2/ast"
@@ -15,11 +16,27 @@ func allowCutList(ctx context.Context) context.Context {
 	return context.WithValue(ctx, cutListAllowedKey{}, true)
 }
 
-// refuseCutList gives an error in place of a result when DeepORG cut a list
-// at its default row limit: the query set no limit on that list, so the
-// caller would take the page for the whole list. A list with a limit of its
-// own is a page on purpose and passes.
-func refuseCutList(ctx context.Context, query string, result *jsObj) *jsObj {
+// defaultListRows is the number of rows that DeepORG gives for a list with
+// no limit in the query.
+const defaultListRows = 20
+
+// queryList is one field of a query that can hold a list of rows.
+type queryList struct {
+	// limit is the limit that the query sets, or -1 when the value of a
+	// limit variable is not known.
+	limit     int
+	hasLimit  bool
+	aggregate bool
+}
+
+var aggregatePrefixes = []string{"count_", "sum_", "avg_", "min_", "max_"}
+
+// refuseCutList gives an error in place of a result when a list in it can
+// be a part of the rows: a list with no limit that DeepORG cut at its
+// default, or a list that holds as many rows as its own limit. The caller
+// would take the part for the whole list. A call that takes a page on
+// purpose passes.
+func refuseCutList(ctx context.Context, query string, variables any, result *jsObj) *jsObj {
 	if result == nil || ctx.Value(cutListAllowedKey{}) != nil || jsTruthy(jsGet(result, "isError")) {
 		return result
 	}
@@ -34,34 +51,67 @@ func refuseCutList(ctx context.Context, query string, result *jsObj) *jsObj {
 	if err != nil {
 		return result
 	}
-	limited := listsWithLimit(query)
-	var cut []string
-	for _, root := range jsArray(jsGet(jsGet(parsed, "truncation"), "roots")) {
-		if path, _ := jsGet(root, "path").(string); path != "" && !limited[path] {
-			cut = append(cut, path)
-		}
-	}
-	if len(cut) == 0 {
+	cut, full := partLists(query, variables, parsed)
+	if len(cut) == 0 && len(full) == 0 {
 		return result
 	}
-	lists := "list " + cut[0]
-	if len(cut) > 1 {
-		lists = "lists " + strings.Join(cut, ", ")
+	var message []string
+	if len(cut) > 0 {
+		message = append(message, "The query sets no limit on "+strings.Join(cut, ", ")+", so the data source gives only the first rows of it.")
 	}
-	message := "The query sets no limit on the " + lists + ", so the data source cut it at its default row limit. " +
-		"No rows are returned, because a count, a total or a ranking from a part of the rows is wrong. " +
-		"For a figure, let the data source aggregate: count_<column>, sum_<column>, or a group with order_by on the aggregate. " +
-		"For the rows, set limit and order_by on the list, and read further pages with offset."
-	return jsObjOf("content", []any{jsObjOf("type", "text", "text", message)}, "isError", true)
+	if len(full) > 0 {
+		message = append(message, "The list "+strings.Join(full, ", ")+" holds as many rows as its limit, so more rows can exist.")
+	}
+	message = append(message, "No rows are returned, because a count, a total or a ranking from a part of the rows is wrong.",
+		"For a figure, let the data source aggregate: count_<column>, sum_<column>, or a group with order_by on the aggregate.",
+		"For all rows, set a limit above the number of rows, with order_by.",
+		"When you want only these rows on purpose, for example a top ten or one page that you show as a page, repeat the call with page_ok: true.")
+	return jsObjOf("content", []any{jsObjOf("type", "text", "text", strings.Join(message, " "))}, "isError", true)
 }
 
-// listsWithLimit gives the dotted result path of each field of a query that
-// sets limit, first or last. A query that does not parse gives none.
-func listsWithLimit(query string) map[string]bool {
-	out := map[string]bool{}
+// partLists names the lists of a result that can be a part of the rows.
+// cut holds each list with no limit in the query that DeepORG cut at its
+// default. full holds each list that holds as many rows as its own limit.
+func partLists(query string, variables, parsed any) (cut, full []string) {
+	noticed := map[string]bool{}
+	for _, root := range jsArray(jsGet(jsGet(parsed, "truncation"), "roots")) {
+		if path, _ := jsGet(root, "path").(string); path != "" {
+			noticed[path] = true
+		}
+	}
+	lists, order := queryLists(query, variables)
+	for _, path := range order {
+		l := lists[path]
+		rows, found := mostRows(jsGet(parsed, "data"), strings.Split(path, "."))
+		switch {
+		case l.hasLimit && l.limit >= 0:
+			if found && rows >= l.limit {
+				full = append(full, path+" (limit "+strconv.Itoa(l.limit)+")")
+			}
+		case l.hasLimit:
+			if noticed[path] {
+				full = append(full, path)
+			}
+		case noticed[path] || (found && rows >= defaultListRows && !l.aggregate):
+			cut = append(cut, path)
+		}
+		delete(noticed, path)
+	}
+	for path := range noticed {
+		cut = append(cut, path)
+	}
+	return cut, full
+}
+
+// queryLists gives each field of a query that selects fields of its own,
+// by its dotted result path, in the order of the query. A query that does
+// not parse gives none.
+func queryLists(query string, variables any) (map[string]queryList, []string) {
+	out := map[string]queryList{}
+	var order []string
 	doc, err := parser.ParseQuery(&ast.Source{Input: query})
 	if err != nil {
-		return out
+		return out, nil
 	}
 	var walk func(set ast.SelectionSet, prefix string, depth int)
 	walk = func(set ast.SelectionSet, prefix string, depth int) {
@@ -71,12 +121,40 @@ func listsWithLimit(query string) map[string]bool {
 		for _, sel := range set {
 			switch s := sel.(type) {
 			case *ast.Field:
+				if len(s.SelectionSet) == 0 {
+					continue
+				}
 				path := prefix + s.Alias
+				l := queryList{}
 				for _, arg := range s.Arguments {
-					if arg.Name == "limit" || arg.Name == "first" || arg.Name == "last" {
-						out[path] = true
+					if arg.Name != "limit" && arg.Name != "first" && arg.Name != "last" {
+						continue
+					}
+					l.hasLimit, l.limit = true, -1
+					raw := any(arg.Value.Raw)
+					if arg.Value.Kind == ast.Variable {
+						raw = jsGet(variables, arg.Value.Raw)
+					}
+					switch v := raw.(type) {
+					case string:
+						if n, err := strconv.Atoi(v); err == nil {
+							l.limit = n
+						}
+					case float64:
+						l.limit = int(v)
 					}
 				}
+				for _, child := range s.SelectionSet {
+					if f, ok := child.(*ast.Field); ok {
+						for _, prefix := range aggregatePrefixes {
+							l.aggregate = l.aggregate || strings.HasPrefix(f.Name, prefix)
+						}
+					}
+				}
+				if _, seen := out[path]; !seen {
+					order = append(order, path)
+				}
+				out[path] = l
 				walk(s.SelectionSet, path+".", depth+1)
 			case *ast.InlineFragment:
 				walk(s.SelectionSet, prefix, depth+1)
@@ -88,7 +166,46 @@ func listsWithLimit(query string) map[string]bool {
 		}
 	}
 	for _, op := range doc.Operations {
-		walk(op.SelectionSet, "", 0)
+		if op.Operation == ast.Query {
+			walk(op.SelectionSet, "", 0)
+		}
 	}
-	return out
+	return out, order
+}
+
+// mostRows gives the length of the longest list at path in data. A path
+// that crosses a list of parent rows is followed in each parent.
+func mostRows(data any, path []string) (int, bool) {
+	current := []any{data}
+	for _, key := range path {
+		var next []any
+		for _, node := range current {
+			switch t := node.(type) {
+			case *jsObj:
+				if child, ok := t.vals[key]; ok {
+					next = append(next, child)
+				}
+			case []any:
+				for _, item := range t {
+					if o, ok := item.(*jsObj); ok {
+						if child, ok := o.vals[key]; ok {
+							next = append(next, child)
+						}
+					}
+				}
+			}
+		}
+		if len(next) == 0 {
+			return 0, false
+		}
+		current = next
+	}
+	most, found := 0, false
+	for _, node := range current {
+		if list, ok := node.([]any); ok {
+			found = true
+			most = max(most, len(list))
+		}
+	}
+	return most, found
 }
