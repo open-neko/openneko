@@ -83,14 +83,17 @@ func TestRefuseCutList(t *testing.T) {
 		}
 	})
 	t.Run("a call that takes a page on purpose passes", func(t *testing.T) {
-		if got := refuseCutList(allowCutList(ctx), `{ orders(limit: 5) { id } }`, nil, listResult(5, orders)); refused(got) {
+		if got := refuseCutList(allowPage(ctx), `{ orders(limit: 5) { id } }`, nil, listResult(5, orders)); refused(got) {
 			t.Fatal("the page was refused")
 		}
 	})
 	t.Run("a page with no limit of its own is refused", func(t *testing.T) {
-		got := refuseCutList(allowCutList(ctx), `{ orders { id } }`, nil, listResult(20, ""))
+		got := refuseCutList(allowPage(ctx), `{ orders { id } }`, nil, listResult(20, ""))
 		if !refused(got) || !strings.Contains(text(got), "limit of its own") {
 			t.Fatalf("the cut list passed as a page: %s", text(got))
+		}
+		if got := refuseCutList(allowPage(allowCutList(ctx)), `{ orders { id } }`, nil, listResult(20, "")); refused(got) {
+			t.Fatal("a stored plan that takes a page was refused")
 		}
 	})
 	t.Run("a query that does not parse is refused when its list was cut", func(t *testing.T) {
