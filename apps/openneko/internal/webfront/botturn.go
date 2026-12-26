@@ -190,7 +190,7 @@ func (a *API) botPromptNames(ctx context.Context, orgID, userID string) (person,
 // agent: the bot's own tools, and the two door tools that read a task from
 // before the bot did its work itself.
 func (a *API) botTools(in agentCoreInput) []toolDef {
-	return slices.Concat(a.botDoorTools(in), a.botOwnTools(in), a.botReactTools(in), a.botMemoryTools(in), a.botGoalTools(in), a.botComputerTools(in))
+	return slices.Concat(a.botDoorTools(in), a.botOwnTools(in), a.botReactTools(in), a.botMemoryTools(in), a.botGoalTools(in), a.botComputerTools(in), a.botSetupTools(in))
 }
 
 // botDoorTools read a task that the bot gave the company agent before it

@@ -337,6 +337,32 @@ func TestBotKeepsNotesAndRoutines(t *testing.T) {
 		}
 	})
 
+	t.Run("only the bot of an admin shows the form that connects a source, and the form asks no password of the bot", func(t *testing.T) {
+		var events []*jsObj
+		setup := func(user string) toolDef {
+			core := in
+			core.Bot = &botCoreInput{BotID: botID, Actor: runActorRow{UserID: user}}
+			core.Emit = func(_ context.Context, event any) error {
+				events = append(events, event.(*jsObj))
+				return nil
+			}
+			return a.botSetupTools(core)[0]
+		}
+		if res, err := setup("member").call(ctx, jsObjOf("kind", "postgres")); err != nil || !res.isError || len(events) != 0 {
+			t.Fatalf("the bot of a member showed the form: %v %s", err, res.text)
+		}
+		if res, err := setup("admin").call(ctx, jsObjOf("kind", "sqlite")); err != nil || !res.isError {
+			t.Fatalf("a kind that the form does not have passed: %v %s", err, res.text)
+		}
+		res, err := setup("admin").call(ctx, jsObjOf("kind", "Snowflake", "name", "warehouse"))
+		if err != nil || res.isError || len(events) != 1 {
+			t.Fatalf("form: %v %s, %d events", err, res.text, len(events))
+		}
+		if got := jsStringify(events[0], false); got != `{"type":"source_request","source_type":"snowflake","name":"warehouse"}` {
+			t.Fatalf("event: %s", got)
+		}
+	})
+
 	t.Run("a result reaches only the bot that it belongs to", func(t *testing.T) {
 		const (
 			other    = "b0900000-0000-4000-8000-000000000002"

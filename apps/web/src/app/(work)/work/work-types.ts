@@ -110,6 +110,11 @@ export type WorkEvent =
       rejection_reason?: string;
     }
   | {
+      type: "source_request";
+      source_type?: string;
+      name?: string;
+    }
+  | {
       type: "secret_request";
       kind: "login" | "secret";
       site: string;
@@ -225,6 +230,7 @@ export type TimelineItem =
       request: Extract<WorkEvent, { type: "needs_input" }>;
     }
   | { kind: "secret_request"; request: Extract<WorkEvent, { type: "secret_request" }> }
+  | { kind: "source_request"; request: Extract<WorkEvent, { type: "source_request" }> }
   | { kind: "authority_request"; request: Extract<WorkEvent, { type: "authority_request" }> }
   | { kind: "error"; message: string }
   | { kind: "notice"; message: string }
