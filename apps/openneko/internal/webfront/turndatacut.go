@@ -65,7 +65,7 @@ func refuseCutList(ctx context.Context, query string, variables any, result *jsO
 	message = append(message, "No rows are returned, because a count, a total or a ranking from a part of the rows is wrong.",
 		"For a figure, let the data source aggregate: count_<column>, sum_<column>, or a group with order_by on the aggregate.",
 		"For all rows, set a limit above the number of rows, with order_by.",
-		"When you want only these rows on purpose, for example a top ten or one page that you show as a page, repeat the call with page_ok: true.")
+		"When you want only these rows on purpose, for example a top ten or one page that you show as a page, repeat the call with the tool argument page_ok set to true, next to query. Keep page_ok out of the GraphQL text.")
 	return jsObjOf("content", []any{jsObjOf("type", "text", "text", strings.Join(message, " "))}, "isError", true)
 }
 
