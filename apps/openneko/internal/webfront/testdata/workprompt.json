@@ -63,8 +63,8 @@
       },
       "scriptData": true
     },
-    "bytes": 55034,
-    "sha256": "cde973b4fe22ff7fad174aa35e2be1ade83198149cd46ebc12e288b6f0d0001b"
+    "bytes": 55237,
+    "sha256": "c673d1b32446b93418cdae6d5b01b1cc4df460eb0623d6a38ecbf23dec86a4a5"
   },
   {
     "name": "telegram member",
@@ -109,8 +109,8 @@
       "bot": null,
       "scriptData": true
     },
-    "bytes": 31247,
-    "sha256": "3a2d9ffc0229c54e1df137a12d1aefd53804bbd51c2055fbeebf8a40bdce8004"
+    "bytes": 31450,
+    "sha256": "9d3df3616313a6375d9b6388dba3e557bc7382d708129c70417d409110266f17"
   },
   {
     "name": "slack eval without cards",
@@ -204,8 +204,8 @@
       "bot": null,
       "scriptData": true
     },
-    "bytes": 50387,
-    "sha256": "9696cc47a97b2a67cf1bae7080a14f52e51ff3c9fce35cb6bba028d56cb56b5c"
+    "bytes": 50590,
+    "sha256": "7256e1484a1cd487a0b22bc3b39575fde45d393f55a332d2a7dc2e0064433f24"
   },
   {
     "name": "skill list catalog",
@@ -259,8 +259,8 @@
       "bot": null,
       "scriptData": true
     },
-    "bytes": 35407,
-    "sha256": "9836c82ab7cb7738588fa9716ee5cb8fa57c44ceeefcecbccf9e8a79fd1dd028"
+    "bytes": 35610,
+    "sha256": "01e0e7c108c25019d3389a40dd1ddda57cdee49024a7d1246e034546388f93ea"
   },
   {
     "name": "skill list catalog empty",
@@ -305,8 +305,8 @@
       "bot": null,
       "scriptData": true
     },
-    "bytes": 35167,
-    "sha256": "fcd64768d7554b25d552a565727b1b2815e7c766b6f8db34c712700c0d6f3092"
+    "bytes": 35370,
+    "sha256": "65b907325065deee4716d2976076e720aeb37ba1eabae4de763c76829a4d29a8"
   },
   {
     "name": "no sandbox, so no script data",
@@ -351,7 +351,7 @@
       "bot": null,
       "scriptData": false
     },
-    "bytes": 53235,
-    "sha256": "fbe881c4febaa971e675722158a240382947f7c4e52385519e19570ec5365531"
+    "bytes": 53438,
+    "sha256": "75d42e57932ca472b17a4b0b189b621cb54cea02bab2fda4caeb208004758bc7"
   }
 ]

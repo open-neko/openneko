@@ -13,6 +13,9 @@ Choose fields by the shape of the data:
 - A status, risk, or recommended action: callout with its mood.
 - Natural next questions: followUps.
 ${choices}Write the charted column as plain numbers and put the unit in its header.
+Label each row, bar and slice with the name that people use: the name of the
+territory, product, customer or vendor. When a record holds only an id or a
+code, read the name from the table that holds it.
 
 Each example below is one complete set of card fields.
 
