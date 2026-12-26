@@ -1,7 +1,10 @@
 "use client";
 
+import { useRef, useState } from "react";
 import { Trash2 } from "lucide-react";
+import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { LocalDateTime } from "@/components/ui/local-date-time";
 import { MenuItem, OverflowMenu } from "@/components/ui/overflow-menu";
 import { RowList } from "@/components/ui/row-list";
@@ -27,6 +30,7 @@ export function BotGoals({
   goals,
   busy,
   plain = false,
+  editable = false,
   onChange,
   onRemove,
 }: {
@@ -34,9 +38,27 @@ export function BotGoals({
   busy: string | null;
   /** Rows with a line between them, for a page that is a list. The default is one card. */
   plain?: boolean;
-  onChange: (id: string, change: { enabled?: boolean; level?: 2 | 3 }) => void;
+  /** The person can click the text of a goal and rewrite it. */
+  editable?: boolean;
+  onChange: (id: string, change: { enabled?: boolean; level?: 2 | 3; text?: string }) => void;
   onRemove?: (goal: BotGoal) => void;
 }) {
+  const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
+  const open = useRef(false);
+  const start = (goal: BotGoal) => {
+    open.current = true;
+    setEditing({ id: goal.id, text: goal.text });
+  };
+  const close = () => {
+    open.current = false;
+    setEditing(null);
+  };
+  const save = (goal: BotGoal) => {
+    if (!open.current) return;
+    const text = editing?.text.trim() ?? "";
+    close();
+    if (text && text !== goal.text.trim()) onChange(goal.id, { text });
+  };
   return (
     <RowList framed={!plain}>
       {goals.map((goal) => {
@@ -67,13 +89,46 @@ export function BotGoals({
                 ) : null}
               </span>
             </div>
-            <div className="goal-what">
-              <p className="goal-title">{title}</p>
-              {rest ? <p className="goal-body">{rest}</p> : null}
-              <p className="goal-meta">
-                <Timing goal={goal} />
-              </p>
-            </div>
+            {editing?.id === goal.id ? (
+              <div className="goal-what">
+                <Textarea
+                  autoFocus
+                  aria-label="The goal"
+                  maxLength={1000}
+                  value={editing.text}
+                  onChange={(event) => setEditing({ id: goal.id, text: event.target.value })}
+                  onBlur={() => save(goal)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Escape") close();
+                    if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) save(goal);
+                  }}
+                />
+                <p className="goal-meta">Click outside the text to save. Press Escape to keep the old text.</p>
+              </div>
+            ) : (
+              <div className="goal-what">
+                {editable ? (
+                  <Button
+                    variant="ghost"
+                    className="goal-edit"
+                    aria-label={`Change the goal: ${title}`}
+                    disabled={busy === goal.id}
+                    onClick={() => start(goal)}
+                  >
+                    <span className="goal-title">{title}</span>
+                    {rest ? <span className="goal-body">{rest}</span> : null}
+                  </Button>
+                ) : (
+                  <>
+                    <p className="goal-title">{title}</p>
+                    {rest ? <p className="goal-body">{rest}</p> : null}
+                  </>
+                )}
+                <p className="goal-meta">
+                  <Timing goal={goal} />
+                </p>
+              </div>
+            )}
             <div className="goal-latest">
               <p className="goal-label">
                 {note ? (

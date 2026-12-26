@@ -281,6 +281,7 @@ export default function BotInfo({ botId }: { botId: string }) {
             goals={detail.goals ?? []}
             busy={routineBusy}
             plain
+            editable
             onChange={(id, change) => void changeGoal(id, change)}
             onRemove={(goal) => void dropGoal(goal)}
           />

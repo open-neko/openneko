@@ -146,6 +146,27 @@ func TestBotGoals(t *testing.T) {
 	member := sessionCookie("member")
 	path := "/api/v1/bots/" + botID + "/goals/" + goal
 
+	t.Run("the person rewrites the goal, and the bot keeps what it said before", func(t *testing.T) {
+		before := rowText(t, db, `select text from bot_goal where id = $1`, goal)
+		if w := call(f, "PATCH", path, `{"text":"  "}`, member); w.Code != 400 {
+			t.Fatalf("an empty text: %d", w.Code)
+		}
+		if w := call(f, "PATCH", path, `{"text":"Keep late orders under 5."}`, sessionCookie("admin")); w.Code != 404 {
+			t.Fatalf("another person: %d", w.Code)
+		}
+		if w := call(f, "PATCH", path, `{"text":" Keep late orders under 5. "}`, member); w.Code != 200 {
+			t.Fatalf("rewrite: %d %s", w.Code, w.Body)
+		}
+		if got := rowText(t, db, `select text from bot_goal where id = $1`, goal); got != "Keep late orders under 5." {
+			t.Fatalf("text: %q", got)
+		}
+		if got := rowText(t, db, `select text from bot_goal_progress where goal_id = $1 order by id desc limit 1`, goal); got != "The goal was rewritten. Before: "+before {
+			t.Fatalf("note: %q", got)
+		}
+		seed(t, db, `delete from bot_goal_progress where goal_id = $1 and text like 'The goal was rewritten%'`, goal)
+		seed(t, db, `update bot_goal set text = $2 where id = $1`, goal, before)
+	})
+
 	t.Run("only the person raises the level, and the next check tells the bot", func(t *testing.T) {
 		for _, d := range a.botGoalTools(in) {
 			for _, p := range d.props {

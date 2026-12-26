@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 
@@ -429,7 +430,7 @@ func (a *API) botGoalForWake(ctx context.Context, botID, goalID string) (*botGoa
 }
 
 // botGoalPatch is PATCH /api/v1/bots/{botId}/goals/{goalId}: the person
-// pauses or resumes a goal, or sets its level. botGoalDelete is its DELETE.
+// pauses or resumes a goal, sets its level, or rewrites its text. botGoalDelete is its DELETE.
 func (a *API) botGoalPatch(w http.ResponseWriter, r *http.Request) {
 	a.botGoalWrite(w, r, func(ctx context.Context, botID, id string) (bool, error) {
 		body, _ := readBody(r)
@@ -461,6 +462,35 @@ func (a *API) botGoalPatch(w http.ResponseWriter, r *http.Request) {
 			touched = true
 			if _, err = a.DB.Exec(ctx, `update bot_goal set level = $3, updated_at = now() where bot_id = $1::uuid and id = $2::uuid and state in ('active', 'paused')`,
 				botID, id, int(level)); err != nil {
+				return false, err
+			}
+		}
+		if v, ok := field(body, "text"); ok {
+			raw, _ := v.(string)
+			text := jsTrim(raw)
+			if text == "" || utf8.RuneCountInString(text) > botGoalMaxChars {
+				return false, errBadEnabled
+			}
+			touched = true
+			if err = pgx.BeginFunc(ctx, a.DB, func(tx pgx.Tx) error {
+				var before string
+				err := tx.QueryRow(ctx, `select text from bot_goal where bot_id = $1::uuid and id = $2::uuid
+					and state in ('active', 'paused') for update`, botID, id).Scan(&before)
+				if errors.Is(err, pgx.ErrNoRows) || (err == nil && before == text) {
+					return nil
+				}
+				if err != nil {
+					return err
+				}
+				if _, err := tx.Exec(ctx, `insert into bot_goal_progress (org_id, goal_id, text, moved)
+					select org_id, id, 'The goal was rewritten. Before: ' || text, true from bot_goal where id = $1::uuid`, id); err != nil {
+					return err
+				}
+				_, err = tx.Exec(ctx, `update bot_goal set text = $3, same_checks = 0, updated_at = now(),
+						next_check_at = case when state = 'active' then least(next_check_at, now() + interval '15 minutes') else next_check_at end
+					where bot_id = $1::uuid and id = $2::uuid`, botID, id, text)
+				return err
+			}); err != nil {
 				return false, err
 			}
 		}
@@ -499,7 +529,7 @@ func (a *API) botGoalWrite(w http.ResponseWriter, r *http.Request, write func(ct
 	found, err := write(ctx, b.id, id)
 	switch {
 	case errors.Is(err, errBadEnabled):
-		sendError(w, http.StatusBadRequest, "Send enabled as true or false, or level as 2 or 3.")
+		sendError(w, http.StatusBadRequest, "Send enabled as true or false, level as 2 or 3, or text of 1 to 1000 characters.")
 	case err != nil:
 		a.fail(w, r, err)
 	case !found:

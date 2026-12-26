@@ -65,7 +65,7 @@ export function useBotDetail(botId: string) {
   );
 
   const changeGoal = useCallback(
-    async (id: string, change: { enabled?: boolean; level?: 2 | 3 }) => {
+    async (id: string, change: { enabled?: boolean; level?: 2 | 3; text?: string }) => {
       setBusy(id);
       try {
         const res = await fetch(`/api/v1/bots/${botId}/goals/${id}`, {
