@@ -57,7 +57,7 @@ func TestBotGoals(t *testing.T) {
 
 	t.Run("a goal has no timer, and the bot has no tool for one", func(t *testing.T) {
 		for _, d := range a.botGoalTools(in) {
-			for _, gone := range []string{"record_progress", "set_check_rhythm", "set_next_check"} {
+			for _, gone := range []string{"set_check_rhythm", "set_next_check"} {
 				if d.name == gone {
 					t.Fatalf("the bot has the tool %s", d.name)
 				}
@@ -91,14 +91,28 @@ func TestBotGoals(t *testing.T) {
 		}
 	})
 
+	t.Run("the bot writes a note with a number, and reads it in its next turn", func(t *testing.T) {
+		tool("record_progress", "goal_id", goal, "note", "12 invoices are overdue. I sent no reminder yet.", "moved", true, "value", 12.0)
+		list, err := a.botGoals(ctx, botID)
+		if err != nil || len(list[0].Progress) != 1 || list[0].Progress[0].Value == nil || *list[0].Progress[0].Value != 12 || list[0].Progress[0].At == "" {
+			t.Fatalf("notes: %+v %v", list, err)
+		}
+		if lines := botGoalLines(list, "Maria"); !strings.Contains(lines, "12 invoices are overdue. I sent no reminder yet. (measure 12)") {
+			t.Fatalf("lines: %s", lines)
+		}
+	})
+
 	t.Run("the bot rewrites a goal", func(t *testing.T) {
 		tool("change_goal", "goal_id", goal, "goal", "Keep overdue invoices under 10. I remind the 5 largest debtors each week.")
 		if got := rowText(t, db, `select text from bot_goal where id = $1`, goal); got != "Keep overdue invoices under 10. I remind the 5 largest debtors each week." {
 			t.Fatalf("text: %s", got)
 		}
+		if got := rowText(t, db, `select text from bot_goal_progress where goal_id = $1 order by id desc limit 1`, goal); got != "The goal was rewritten. Before: Keep overdue invoices under 10. I count them each day." {
+			t.Fatalf("note: %s", got)
+		}
 	})
 
-	t.Run("the person rewrites the goal", func(t *testing.T) {
+	t.Run("the person rewrites the goal, and the bot keeps what it said before", func(t *testing.T) {
 		before := rowText(t, db, `select text from bot_goal where id = $1`, goal)
 		if w := call(f, "PATCH", path, `{"text":"  "}`, member); w.Code != 400 {
 			t.Fatalf("an empty text: %d", w.Code)
@@ -111,6 +125,15 @@ func TestBotGoals(t *testing.T) {
 		}
 		if got := rowText(t, db, `select text from bot_goal where id = $1`, goal); got != "Keep late orders under 5." {
 			t.Fatalf("text: %q", got)
+		}
+		if got := rowText(t, db, `select text from bot_goal_progress where goal_id = $1 order by id desc limit 1`, goal); got != "The goal was rewritten. Before: "+before {
+			t.Fatalf("note: %q", got)
+		}
+		if w := call(f, "PATCH", path, `{"text":"Keep late orders under 5."}`, member); w.Code != 200 {
+			t.Fatalf("the same text again: %d", w.Code)
+		}
+		if got := rowText(t, db, `select count(*)::text from bot_goal_progress where goal_id = $1 and text = $2`, goal, "The goal was rewritten. Before: "+before); got != "1" {
+			t.Fatalf("the same text made a second note: %s", got)
 		}
 		seed(t, db, `update bot_goal set text = $2 where id = $1`, goal, before)
 	})
@@ -179,7 +202,7 @@ func TestBotGoals(t *testing.T) {
 			t.Fatalf("pause: %d", w.Code)
 		}
 		w := call(f, "GET", "/api/v1/bots/"+botID, "", member)
-		for _, want := range []string{`"text":"Keep overdue invoices under 10. I remind the 5 largest debtors each week."`, `"level":3`, `"state":"paused"`} {
+		for _, want := range []string{`"text":"Keep overdue invoices under 10. I remind the 5 largest debtors each week."`, `"level":3`, `"state":"paused"`, `"text":"12 invoices are overdue. I sent no reminder yet."`, `"value":12`} {
 			if !strings.Contains(w.Body.String(), want) {
 				t.Errorf("the bot page lacks %s: %s", want, w.Body)
 			}
@@ -193,8 +216,8 @@ func TestBotGoals(t *testing.T) {
 	})
 
 	t.Run("the bot ends a goal, and the person can remove one", func(t *testing.T) {
-		tool("end_goal", "goal_id", goal, "result", "met")
-		if got := rowText(t, db, `select state || '|' || ended_as from bot_goal where id = $1`, goal); got != "done|met" {
+		tool("end_goal", "goal_id", goal, "result", "met", "note", "8 invoices are overdue.")
+		if got := rowText(t, db, `select state || '|' || (select text from bot_goal_progress where goal_id = g.id order by id desc limit 1) from bot_goal g where id = $1`, goal); got != "done|Met: 8 invoices are overdue." {
 			t.Fatalf("ended goal: %s", got)
 		}
 		if w := call(f, "GET", "/api/v1/bots/"+botID, "", member); !strings.Contains(w.Body.String(), `"goals":[]`) {

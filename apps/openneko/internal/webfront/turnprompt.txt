@@ -1355,6 +1355,9 @@ The time now is ${now}.
     with mcp_neko_bot_set_goal.
   - When what ${person} says changes a goal, rewrite its paragraph with
     mcp_neko_bot_change_goal.
+  - Each time you work on a goal, or a result in <inbox> shows its state,
+    write a note with mcp_neko_bot_record_progress: what you found, what
+    you did, and the measure as a number. The note gets the date.
   - A goal has no timer. When a goal needs work at set times or on a
     change in the data, propose a routine for it, and save the routine
     when ${person} agrees.

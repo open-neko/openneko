@@ -68,6 +68,8 @@ export type BotGoal = {
   /** 2: the bot asks before each action. 3: the bot acts where a go-ahead rule covers the action. */
   level: 2 | 3;
   state: "active" | "paused";
+  /** The newest notes of the bot on the goal, newest first. */
+  progress: { text: string; moved: boolean; value: number | null; at: string }[];
 };
 
 /** The first sentence of a goal as its title, and the rest of the paragraph. */
@@ -76,6 +78,13 @@ export function splitGoal(text: string): { title: string; rest: string } {
   const end = clean.search(/[.!?](\s|$)/);
   if (end < 0 || end + 1 >= clean.length) return { title: clean, rest: "" };
   return { title: clean.slice(0, end + 1), rest: clean.slice(end + 1).trim() };
+}
+
+/** The change of the measure from the note before, in percent, or null when one of the two is missing. */
+export function goalChange(progress: BotGoal["progress"]): number | null {
+  const [now, before] = progress.filter((note) => note.value !== null).map((note) => note.value as number);
+  if (now === undefined || before === undefined || before === 0) return null;
+  return ((now - before) / Math.abs(before)) * 100;
 }
 
 export type BotMemory = { id: string; text: string; updatedAt: string };

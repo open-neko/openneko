@@ -5,11 +5,14 @@ import { Trash2 } from "lucide-react";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { LocalDateTime } from "@/components/ui/local-date-time";
 import { MenuItem, OverflowMenu } from "@/components/ui/overflow-menu";
 import { RowList } from "@/components/ui/row-list";
 import { Switch } from "@/components/ui/switch";
 import { Segment, SegmentedControl } from "@/components/ui/tabs";
-import { splitGoal, type BotGoal } from "@/lib/bots";
+import { goalChange, splitGoal, type BotGoal } from "@/lib/bots";
+
+const number = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
 
 /** The goals of a bot: the outcome, its state, and what the bot may do with no question. */
 export function BotGoals({
@@ -50,6 +53,8 @@ export function BotGoals({
       {goals.map((goal) => {
         const { title, rest } = splitGoal(goal.text);
         const active = goal.state === "active";
+        const note = goal.progress[0];
+        const change = goalChange(goal.progress);
         return (
           <li key={goal.id} className={plain ? "goal py-4" : "goal p-4"}>
             <div className="goal-head">
@@ -111,6 +116,29 @@ export function BotGoals({
                 {active ? null : <p className="goal-meta">You paused this goal.</p>}
               </div>
             )}
+            <div className="goal-latest">
+              <p className="goal-label">
+                {note ? (
+                  <>
+                    Latest update · <LocalDateTime value={note.at} relativeDay />
+                  </>
+                ) : (
+                  "Latest update"
+                )}
+              </p>
+              {note?.value != null ? (
+                <p className="goal-measure">
+                  {number.format(note.value)}
+                  {change !== null ? (
+                    <span className="goal-change">
+                      {change > 0 ? "+" : ""}
+                      {change.toFixed(1)}% since the update before
+                    </span>
+                  ) : null}
+                </p>
+              ) : null}
+              <p className="goal-note">{note ? note.text : "I have no update on this goal yet."}</p>
+            </div>
             <div className="goal-authority">
               <p className="goal-label">Before I act</p>
               <SegmentedControl aria-label={`Before I act on the goal: ${title}`}>

@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { splitGoal } from "@/lib/bots";
+import { goalChange, splitGoal } from "@/lib/bots";
+
+const note = (value: number | null) => ({ text: "x", moved: true, value, at: "2026-12-17T10:00:00Z" });
 
 describe("splitGoal", () => {
   it("takes the first sentence as the title", () => {
@@ -13,5 +15,14 @@ describe("splitGoal", () => {
   });
   it("gives a goal of one sentence as the title", () => {
     expect(splitGoal(" Keep overdue invoices under 10. ")).toEqual({ title: "Keep overdue invoices under 10.", rest: "" });
+  });
+});
+
+describe("goalChange", () => {
+  it("compares the newest measure with the one before", () => {
+    expect(goalChange([note(97), note(null), note(100)])).toBeCloseTo(-3);
+  });
+  it("gives null with one measure", () => {
+    expect(goalChange([note(97)])).toBeNull();
   });
 });
