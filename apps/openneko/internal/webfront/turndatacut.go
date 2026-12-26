@@ -35,11 +35,12 @@ var aggregatePrefixes = []string{"count_", "sum_", "avg_", "min_", "max_"}
 // be a part of the rows: a list with no limit that DeepORG cut at its
 // default, or a list that holds as many rows as its own limit. The caller
 // would take the part for the whole list. A call that takes a page on
-// purpose passes.
+// purpose passes when the list has a limit of its own.
 func refuseCutList(ctx context.Context, query string, variables any, result *jsObj) *jsObj {
-	if result == nil || ctx.Value(cutListAllowedKey{}) != nil || jsTruthy(jsGet(result, "isError")) {
+	if result == nil || jsTruthy(jsGet(result, "isError")) {
 		return result
 	}
+	page := ctx.Value(cutListAllowedKey{}) != nil
 	text := ""
 	for _, item := range jsArray(jsGet(result, "content")) {
 		if jsGet(item, "type") == "text" {
@@ -52,11 +53,17 @@ func refuseCutList(ctx context.Context, query string, variables any, result *jsO
 		return result
 	}
 	cut, full := partLists(query, variables, parsed)
+	if page {
+		// A page on purpose has a limit of its own.
+		full = nil
+	}
 	if len(cut) == 0 && len(full) == 0 {
 		return result
 	}
 	var message []string
-	if len(cut) > 0 {
+	if page {
+		message = append(message, "page_ok is for a list that has a limit of its own. Set limit and order_by on "+strings.Join(cut, ", ")+".")
+	} else if len(cut) > 0 {
 		message = append(message, "The query sets no limit on "+strings.Join(cut, ", ")+", so the data source gives only the first rows of it.")
 	}
 	if len(full) > 0 {
