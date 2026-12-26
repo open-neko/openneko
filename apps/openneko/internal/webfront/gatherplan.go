@@ -498,6 +498,9 @@ func runGatherPlan(ctx context.Context, plan gatherPlan, run gatherRun) gatherOu
 			r.Input = input
 			emit(jsObjOf("type", "tool_start", "id", eventID, "name", c.Tool, "input", input, "label", toolStepLabel(c.Tool, input), "learned", true))
 			callCtx, done := context.WithTimeout(ctx, gatherCallTimeout)
+			if c.PageOK {
+				callCtx = allowCutList(callCtx)
+			}
 			r.Text, err = run.Call(callCtx, c.Tool, input)
 			done()
 		} else {

@@ -730,13 +730,21 @@ func (r *runTools) callGraphjinTool(ctx context.Context, in graphjinToolCall) (a
 	if err != nil {
 		return nil, err
 	}
+	query := jsStringOrEmpty(jsGet(in.Arguments, "query"))
 	if in.Name == "execute_saved_query" {
 		namespace, _ := jsGet(in.Arguments, "namespace").(string)
-		if operation, text, ok := savedQueryText(ctx, ep, jsStringOrEmpty(jsGet(in.Arguments, "name")), namespace); !ok || savedQueryIsMutation(operation, text) {
+		operation, text, ok := savedQueryText(ctx, ep, jsStringOrEmpty(jsGet(in.Arguments, "name")), namespace)
+		if !ok || savedQueryIsMutation(operation, text) {
 			return nil, errors.New("DeepORG saved mutation blocked: " + runMutationRefusal)
 		}
+		query = text
 	}
-	return callGraphjinMCPTool(ctx, ep, in.Name, in.Arguments)
+	result, err := callGraphjinMCPTool(ctx, ep, in.Name, in.Arguments)
+	if err != nil || (in.Name != "execute_graphql" && in.Name != "execute_saved_query") {
+		return result, err
+	}
+	checked, _ := result.(*jsObj)
+	return refuseCutList(ctx, query, checked), nil
 }
 
 // jsStringOrEmpty is String(v ?? "").
