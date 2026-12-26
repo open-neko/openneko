@@ -544,8 +544,9 @@ ${currentUserMessage}
   that holds as many rows as its `limit`. For all rows, set a `limit`
   above the number of rows.
 - When you want a part on purpose (a top ten, the latest row, one page),
-  set the tool argument `page_ok` to true, next to `query`. It is an
-  argument of the tool; the GraphQL text stays as it is. Tell the user
+  set `limit` and `order_by` in the query and set the tool argument
+  `page_ok` to true, next to `query`. It is an argument of the tool, so
+  keep it out of the GraphQL text. Tell the user
   that the rows are a part, and take each count, total and ranking from
   an aggregate query.
 @@ memory_apply

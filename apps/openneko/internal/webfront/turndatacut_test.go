@@ -87,6 +87,12 @@ func TestRefuseCutList(t *testing.T) {
 			t.Fatal("the page was refused")
 		}
 	})
+	t.Run("a page with no limit of its own is refused", func(t *testing.T) {
+		got := refuseCutList(allowCutList(ctx), `{ orders { id } }`, nil, listResult(20, ""))
+		if !refused(got) || !strings.Contains(text(got), "limit of its own") {
+			t.Fatalf("the cut list passed as a page: %s", text(got))
+		}
+	})
 	t.Run("a query that does not parse is refused when its list was cut", func(t *testing.T) {
 		if got := check(`{ orders(limit: 20 { id }`, nil, listResult(20, orders)); !refused(got) {
 			t.Fatal("the cut list passed")
