@@ -85,7 +85,7 @@ func partLists(query string, variables, parsed any) (cut, full []string) {
 		rows, found := mostRows(jsGet(parsed, "data"), strings.Split(path, "."))
 		switch {
 		case l.hasLimit && l.limit >= 0:
-			if found && rows >= l.limit {
+			if noticed[path] || (found && rows >= l.limit) {
 				full = append(full, path+" (limit "+strconv.Itoa(l.limit)+")")
 			}
 		case l.hasLimit:
