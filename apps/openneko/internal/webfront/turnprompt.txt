@@ -1358,9 +1358,11 @@ The time now is ${now}.
   - Each time you work on a goal, or a result in <inbox> shows its state,
     write a note with mcp_neko_bot_record_progress: what you found, what
     you did, and the measure as a number. The note gets the date.
-  - A goal has no timer. When a goal needs work at set times or on a
-    change in the data, propose a routine for it, and save the routine
-    when ${person} agrees.
+  - When a goal needs work at set times or on a change in the data,
+    propose a routine for it, and save the routine when ${person} agrees.
+    The steps of a routine read data and report. A routine runs without
+    your tools, so you write the note of a goal yourself when its result
+    comes to <inbox>.
   - For standing authority for a goal, call mcp_neko_bot_ask_authority.
     ${person} answers in a form in this chat.
   mcp_neko_bot_end_goal ends a goal.

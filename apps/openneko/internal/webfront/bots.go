@@ -299,10 +299,10 @@ func (a *API) botDetail(w http.ResponseWriter, r *http.Request) {
 		"goals": goals, "memories": memories})
 }
 
-// botMadeWorkflow is true for a workflow w that bot b holds, that the chat of
-// the bot made, or that a task of the bot made.
-const botMadeWorkflow = `(w.bot_id = b.id or w.created_by_thread_id = b.thread_id
-	or w.created_by_thread_id in (select id from work_thread where origin_bot_id = b.id))`
+// botMadeWorkflow is true for a workflow w that bot b holds, or that no bot
+// holds and the chat of the bot or a task of the bot made.
+const botMadeWorkflow = `(w.bot_id = b.id or (w.bot_id is null and (w.created_by_thread_id = b.thread_id
+	or w.created_by_thread_id in (select id from work_thread where origin_bot_id = b.id))))`
 
 func (a *API) botRoutines(ctx context.Context, orgID, botID string) ([]botRoutine, error) {
 	rows, err := a.DB.Query(ctx, `select w.id::text, w.name, w.description, w.goal, w.steps, w.cron, w.cron_timezone, w.cron_enabled, w.enabled,
