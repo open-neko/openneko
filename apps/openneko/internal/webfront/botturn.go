@@ -80,7 +80,7 @@ func botHead(in botPromptInput) string {
 	if instructions := jsTrim(in.Bot.Instructions); instructions != "" {
 		job = section("bot_job", "instructions", instructions)
 	}
-	person := orDefault(in.Person, "the operator")
+	person := orDefault(knownPersonName(in.Person), "the operator")
 	if len(in.Rules) > 0 {
 		lines := make([]string, len(in.Rules))
 		for i, r := range in.Rules {
@@ -131,7 +131,7 @@ func botHead(in botPromptInput) string {
 // botHolder is what the background run of a routine reads of the bot that
 // holds it: the job, the standing rules and the notes.
 func botHolder(in botPromptInput) string {
-	person := orDefault(in.Person, "the operator")
+	person := orDefault(knownPersonName(in.Person), "the operator")
 	job := ""
 	if instructions := jsTrim(in.Bot.Instructions); instructions != "" {
 		job = section("bot_job", "instructions", instructions)
@@ -162,7 +162,7 @@ func botBody(in botPromptInput) string {
 	if in.PriorSummary != "" {
 		summary = "[Earlier conversation summary]\n" + in.PriorSummary + "\n\n"
 	}
-	person := orDefault(in.Person, "the operator")
+	person := orDefault(knownPersonName(in.Person), "the operator")
 	var body string
 	switch {
 	case in.SetupStart:

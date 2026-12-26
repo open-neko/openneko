@@ -333,7 +333,7 @@ export function RunTimeline({
           );
         }
         if (liveFold.has(index)) return null;
-        if (!pending && (item.kind === "surface" || item.kind === "secret_request" || item.kind === "source_request" || item.kind === "authority_request")) return null;
+        if (item.kind === "surface" || item.kind === "secret_request" || item.kind === "source_request" || item.kind === "authority_request") return null;
         return (foldTrail || dropTrail || (pending && !showTools)) && TRAIL_KINDS.has(item.kind) ? null : renderItem(item, index);
       })}
 
@@ -349,12 +349,10 @@ export function RunTimeline({
         />
       ) : null}
 
-      {/* A finished answer reads text first, then its cards and forms, whatever order the events came in. */}
-      {!pending
-        ? presentation.items.map((item, index) =>
-            item.kind === "surface" || item.kind === "secret_request" || item.kind === "source_request" || item.kind === "authority_request" ? renderItem(item, index) : null,
-          )
-        : null}
+      {/* An answer reads text first, then its cards and forms, whatever order the events came in and also while it streams. */}
+      {presentation.items.map((item, index) =>
+        item.kind === "surface" || item.kind === "secret_request" || item.kind === "source_request" || item.kind === "authority_request" ? renderItem(item, index) : null,
+      )}
 
       {answerActions && hasContent && !footOnText ? (
         <div className="work-bubble-row is-bot-message">

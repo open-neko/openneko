@@ -462,12 +462,32 @@ func TestBotKeepsNotesAndRoutines(t *testing.T) {
 			t.Fatalf("the bot of a member runs the setup: %v %v", open, err)
 		}
 		core := agentCoreInput{OrgID: "org", Bot: &botCoreInput{BotID: neko, Actor: runActorRow{UserID: "admin"}}}
-		for _, d := range a.botSetupTools(core) {
-			if d.name == "finish_setup" {
-				if res, err := d.call(ctx, jsObjOf()); err != nil || res.isError {
-					t.Fatalf("finish: %v %s", err, res.text)
+		tool := func(name string, args *jsObj) toolResult {
+			for _, d := range a.botSetupTools(core) {
+				if d.name == name {
+					res, err := d.call(ctx, args)
+					if err != nil {
+						t.Fatalf("%s: %v", name, err)
+					}
+					return res
 				}
 			}
+			t.Fatalf("no tool %s", name)
+			return toolResult{}
+		}
+		seed(t, db, `delete from onboarding_wizard where org_id = 'org'`)
+		seed(t, db, `delete from customer_profile where org_id = 'org'`)
+		if res := tool("finish_setup", jsObjOf()); !strings.Contains(res.text, "the company is not stored yet") {
+			t.Fatalf("the setup ended with no company: %s", res.text)
+		}
+		if open, err := a.setupOpen(ctx, "org", neko, "admin"); err != nil || !open {
+			t.Fatalf("the setup closed with no company: %v %v", open, err)
+		}
+		if res := tool("save_company", jsObjOf("name", "Acme", "description", "Acme sells tools to builders.")); res.isError {
+			t.Fatalf("save: %s", res.text)
+		}
+		if res := tool("finish_setup", jsObjOf()); res.isError {
+			t.Fatalf("finish: %s", res.text)
 		}
 		if open, err := a.setupOpen(ctx, "org", neko, "admin"); err != nil || open {
 			t.Fatalf("the setup is open after its end: %v %v", open, err)

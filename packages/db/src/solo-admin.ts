@@ -57,7 +57,7 @@ export async function getOrCreateSoloAdmin(orgId: string) {
       ownerId = candidates.length === 1 ? candidates[0].id : `usr_${randomBytes(9).toString("base64url")}`;
       if (candidates.length !== 1) {
         await tx.insert(app_user).values({
-          id: ownerId, org_id: orgId, name: "Solo administrator",
+          id: ownerId, org_id: orgId, name: "You",
           email: `${ownerId}@solo.openneko.invalid`,
         });
       }

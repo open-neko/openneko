@@ -89,6 +89,14 @@ func (a *API) botSetupTools(in agentCoreInput) []toolDef {
 				if err := admin(ctx); err != nil {
 					return botJSON(nil, err)
 				}
+				var described bool
+				if err := a.DB.QueryRow(ctx, `select exists (select 1 from onboarding_wizard where org_id = $1)
+					or exists (select 1 from customer_profile where org_id = $1)`, in.OrgID).Scan(&described); err != nil {
+					return botJSON(nil, err)
+				}
+				if !described {
+					return botJSON(nil, doorRefusal("the company is not stored yet; call save_company with its name and a description, then call this again"))
+				}
 				_, err := a.DB.Exec(ctx, `update organization set onboarding_done_at = coalesce(onboarding_done_at, now()), updated_at = now() where id = $1`, in.OrgID)
 				return botJSON(map[string]any{"done": err == nil}, err)
 			}},

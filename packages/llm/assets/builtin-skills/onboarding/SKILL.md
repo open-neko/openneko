@@ -16,11 +16,11 @@ keep their data in different systems.
 
 ## First, the name
 
-An install with no sign-in calls its admin "Solo administrator". That is a
-placeholder. When the admin has this name, greet with no name, say in one
-or two sentences what the setup gives, and ask what to call them. Store the
-answer with `mcp_neko_bot_save_name`, then use that name. Ask about the
-business in your next message.
+An install with no sign-in has no name for its admin. When you have no
+name for the admin, greet with no name, say in one or two sentences what
+the setup gives, and ask what to call them. Store the answer with
+`mcp_neko_bot_save_name`, then use that name. Ask about the business in
+your next message.
 
 ## 1. Learn the business
 
@@ -64,7 +64,8 @@ the field and submits again. Show a new form only when the kind of
 database was wrong.
 
 After each source, ask if there is another one to connect, and connect
-each one that the admin names. A system that is
+each one that the admin names. When the admin has already said that there
+is no other source, go on to the next step. A system that is
 not a database, such as an online shop or a CRM, connects through a pack in
 Admin settings, Packs. Files and APIs connect in Admin settings, Sources.
 
