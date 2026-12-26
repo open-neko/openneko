@@ -4927,6 +4927,53 @@ paths:
                 properties:
                   error:
                     type: string
+  /admin/signin/domains:
+    post:
+      operationId: postAdminSigninDomains
+      tags:
+      - admin
+      summary: Set the email domains at which a new person gets an account at sign-in
+      x-access: admin
+      security:
+      - session: []
+      - deviceToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                domains:
+                  type: array
+                  items:
+                    type: string
+              required:
+              - domains
+      responses:
+        '200':
+          description: The list is saved
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  ok:
+                    type: boolean
+                  allowedDomains:
+                    type: array
+                    items:
+                      type: string
+        '400':
+          description: A value is not an email domain
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
   /admin/signin/test:
     post:
       operationId: postAdminSigninTest

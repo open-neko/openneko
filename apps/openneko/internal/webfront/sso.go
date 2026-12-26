@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -351,6 +352,13 @@ func (a *API) upsertUser(ctx context.Context, orgID string, id identity) (string
 			return fmt.Errorf("%w: app_user.email %s is already bound to a different SSO subject; remove the row or update sub manually before re-attempting", errOtherAccount, id.Email)
 		}
 		if info != nil && info.Provisioning == "manual" {
+			return fmt.Errorf("%w: %s", errNotAdded, id.Email)
+		}
+		var allowed []string
+		if err := tx.QueryRow(ctx, `select signin_allowed_domains from organization where id = $1`, orgID).Scan(&allowed); err != nil {
+			return err
+		}
+		if len(allowed) > 0 && !slices.Contains(allowed, emailDomain(id.Email)) {
 			return fmt.Errorf("%w: %s", errNotAdded, id.Email)
 		}
 		suffix, err := randomURL(9)

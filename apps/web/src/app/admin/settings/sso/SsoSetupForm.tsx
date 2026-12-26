@@ -16,6 +16,7 @@ import type {
 } from "@/lib/sso-setup";
 import { copyText } from "@/lib/copy-text";
 import { Card } from "@/components/ui/card";
+import AllowedDomainsCard from "./AllowedDomainsCard";
 
 const copyClass = "text-ui-body-sm text-text3 leading-[1.45]";
 
@@ -663,6 +664,10 @@ export default function SsoSetupForm({
               </>
             )}
           </Card>
+        </section>
+
+        <section className="mt-5">
+          <AllowedDomainsCard />
         </section>
       </div>
 

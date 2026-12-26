@@ -10,6 +10,7 @@ import (
 	"os"
 	"path"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -70,13 +71,20 @@ func (a *API) adminSigninStatus(w http.ResponseWriter, r *http.Request) {
 			self = &email
 		}
 	}
+	domains := []string{}
+	if err := a.DB.QueryRow(ctx, `select signin_allowed_domains from organization where id = $1`, act.OrgID).Scan(&domains); err != nil {
+		a.fail(w, r, err)
+		return
+	}
 	sendJSON(w, http.StatusOK, struct {
 		Provider       json.RawMessage `json:"provider"`
 		Pending        json.RawMessage `json:"pending"`
 		Users          map[string]int  `json:"users"`
 		SelfEmail      *string         `json:"selfEmail"`
 		SelfNeedsEmail bool            `json:"selfNeedsEmail"`
+		AllowedDomains []string        `json:"allowedDomains"`
 	}{
+		AllowedDomains: domains,
 		Provider:       rawOrNull(gate.Provider),
 		Pending:        rawOrNull(gate.Pending),
 		Users:          map[string]int{"total": total, "activeAdmins": admins},
@@ -324,4 +332,45 @@ func normalizePublicURL(input string) (string, bool) {
 		p = path.Clean(escaped)
 	}
 	return strings.TrimRight(scheme+"://"+host+p, "/"), true
+}
+
+const signInDomainsMax = 50
+
+var signInDomain = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$`)
+
+// adminSigninDomains is POST /api/v1/admin/signin/domains: the email domains
+// at which a person with no account gets one at the first sign-in.
+func (a *API) adminSigninDomains(w http.ResponseWriter, r *http.Request) {
+	act, ok := a.settingsAdmin(w, r)
+	if !ok {
+		return
+	}
+	var body struct {
+		Domains []string `json:"domains"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Domains == nil {
+		sendError(w, http.StatusBadRequest, "domains is a list of email domains")
+		return
+	}
+	domains := []string{}
+	for _, raw := range body.Domains {
+		d := strings.TrimPrefix(strings.ToLower(strings.TrimSpace(raw)), "@")
+		if d == "" || slices.Contains(domains, d) {
+			continue
+		}
+		if len(d) > 253 || !signInDomain.MatchString(d) {
+			sendError(w, http.StatusBadRequest, fmt.Sprintf("%q is not an email domain. Write it as example.com.", raw))
+			return
+		}
+		domains = append(domains, d)
+	}
+	if len(domains) > signInDomainsMax {
+		sendError(w, http.StatusBadRequest, fmt.Sprintf("A list holds at most %d domains.", signInDomainsMax))
+		return
+	}
+	if _, err := a.DB.Exec(r.Context(), `update organization set signin_allowed_domains = $2, updated_at = now() where id = $1`, act.OrgID, domains); err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	sendJSON(w, http.StatusOK, map[string]any{"ok": true, "allowedDomains": domains})
 }
