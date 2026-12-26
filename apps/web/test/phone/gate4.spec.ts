@@ -715,13 +715,8 @@ test.describe("Phase 4 gate check (G4)", () => {
       [PACK_ARTIFACT_ID, orgId, packInstallId],
     );
 
-    // Start with customer_profile not current so the new user goes through both
-    // the organization onboarding wizard (backed by the scripted model) and the
-    // personal persona onboarding step.
-    await client.query(
-      `update customer_profile set is_current = false where org_id = $1`,
-      [orgId],
-    );
+    // A new person gets an account only at an allowed email domain.
+    await client.query(`update organization set signin_allowed_domains = $2 where id = $1`, [orgId, ["acme.test"]]);
 
     const dbFile = path.join(work, "database-url");
     writeFileSync(dbFile, dbUrl, { mode: 0o600 });
@@ -929,42 +924,9 @@ test.describe("Phase 4 gate check (G4)", () => {
       expect(sessionInfo.role).toBe("admin");
       newUserId = sessionInfo.user!.id;
 
-      // 2. Finishes onboarding at 400 px (wizard -> scripted profiler -> persona step).
+      // 2. Finishes the personal setup at 400 px. The company setup is a
+      // chat with the default bot, so a new person meets only this step.
       await page.goto(`${origin}/onboarding`);
-      await expect(
-        page.getByRole("heading", { name: "Map the business" }),
-      ).toBeVisible();
-      await assertNoHorizontalOverflow(page, "/onboarding (wizard step 1)");
-
-      await page.getByLabel("Company name").fill("Acme Outdoor");
-      await page
-        .getByLabel("Company operating context")
-        .fill("We sell technical outdoor gear to specialty retailers and direct shoppers.");
-      await page.getByRole("button", { name: "Continue" }).click();
-
-      await expect(
-        page.getByRole("heading", { name: "Set the first watchlist" }),
-      ).toBeVisible();
-      await assertNoHorizontalOverflow(page, "/onboarding (wizard step 2)");
-      await page
-        .getByLabel("Quarterly priorities")
-        .fill(["Protect Q4 wholesale margin", "Prevent warehouse stock-outs"].join(NL));
-      await page.getByRole("button", { name: "Build workspace" }).click();
-
-      await expect(page).toHaveURL(/\/business-profile\?from=setup/);
-      await wakeJobs();
-
-      const continueToPersonalBtn = page.getByRole("button", {
-        name: "Continue to personal setup",
-      });
-      await expect(continueToPersonalBtn).toBeVisible({ timeout: 15_000 });
-      await expect(page.getByLabel("Business profile")).toContainText(
-        "Acme Outdoor — Business Profile",
-      );
-      await assertNoHorizontalOverflow(page, "/business-profile");
-      await continueToPersonalBtn.click();
-
-      await expect(page).toHaveURL(/\/onboarding$/);
       await expect(
         page.getByRole("heading", { name: "Your name and your work" }),
       ).toBeVisible();

@@ -57,6 +57,10 @@ var workflowSaveShape = &zObj{fields: []zField{
 	zOptional("description", zMax(2000)),
 	zOptional("goal", zMax(2000)),
 	zOptional("systemPromptOverlay", zMax(16000)),
+	zOptional("once", zPrim("boolean")),
+	zOptional("paused", zPrim("boolean")),
+	zOptional("report", zEnum("", "always", "when_needed", "never")),
+	zOptional("holder", zMax(120)),
 	zRequired("steps", &zArr{min: num(1), max: num(40), elem: &zObj{fields: []zField{
 		zRequired("id", zText(1, 60)),
 		zRequired("description", zText(1, 2000)),
@@ -318,7 +322,7 @@ func workflowBuilderTools(b turnBinding, be toolBackend) []toolDef {
 				"also emits a confirmation card the operator can click."),
 			call: func(ctx context.Context, args *jsObj) (toolResult, error) {
 				in := jsObjOf("orgId", b.OrgID)
-				copyPresent(in, args, "name", "description", "goal", "systemPromptOverlay", "steps", "batch", "triggers")
+				copyPresent(in, args, "name", "description", "goal", "systemPromptOverlay", "steps", "batch", "triggers", "once", "paused", "report", "holder")
 				setNonNil(in, "createdByThreadId", b.threadID())
 				setNonNil(in, "createdByRunId", b.runID())
 				be.audit(ctx, "/v1/workflow/save")

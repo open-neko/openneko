@@ -254,9 +254,37 @@ func (a *API) startRun(w http.ResponseWriter, r *http.Request) {
 	if clientRequestID != "" {
 		defer a.runStarts.lock(threadID + "\x00" + clientRequestID)()
 	}
+	// The chat of one bot takes a message while the bot works: the message waits on the server.
+	var chatBot *threadBot
+	if len(members) == 0 {
+		if chatBot, err = a.threadBotFor(ctx, act.OrgID, threadID); err != nil {
+			a.fail(w, r, err)
+			return
+		}
+	}
+	if chatBot != nil {
+		heldID, heldRun, err := heldRequest(ctx, a.DB, chatBot.ID, clientRequestID)
+		if err != nil {
+			a.fail(w, r, err)
+			return
+		}
+		if heldID != "" {
+			sendHeld(w, threadID, heldID, heldRun, role)
+			return
+		}
+	}
 	runID, existing, err := a.createChatRunOnce(ctx, act.OrgID, threadID, act.UserID, role, clientRequestID, message, replyTo)
 	if err != nil {
 		var live *runInFlight
+		if errors.As(err, &live) && chatBot != nil {
+			heldID, heldRun, err := a.holdPersonMessage(ctx, act.OrgID, threadID, chatBot.ID, message, replyTo, clientRequestID)
+			if err != nil {
+				a.fail(w, r, err)
+				return
+			}
+			sendHeld(w, threadID, heldID, heldRun, role)
+			return
+		}
 		if errors.As(err, &live) {
 			w.Header().Set("Retry-After", strconv.Itoa(runInFlightRetrySeconds))
 			sendJSON(w, http.StatusConflict, obj("error", "A question is still running in this thread. Wait for its answer.",
@@ -278,6 +306,11 @@ func (a *API) startRun(w http.ResponseWriter, r *http.Request) {
 		if err := a.startGroupRun(ctx, act.OrgID, threadID, runID, named, !existing); err != nil {
 			a.fail(w, r, err)
 			return
+		}
+	}
+	if !existing {
+		if err := a.inboxPersonMessage(ctx, act.OrgID, threadID, runID, named); err != nil {
+			log.Printf("[bot-inbox] the message of run %s was not recorded: %v", runID, err)
 		}
 	}
 	if existing {
@@ -307,6 +340,16 @@ func (a *API) startRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sendJSON(w, http.StatusOK, obj("runId", runID, "threadId", threadID, "backend", agentBackendID, "actorRole", role))
+}
+
+// sendHeld answers for a message that waits for the bot, or for the run that
+// took it.
+func sendHeld(w http.ResponseWriter, threadID, messageID, runID, role string) {
+	if runID != "" {
+		sendJSON(w, http.StatusOK, obj("runId", runID, "threadId", threadID, "backend", agentBackendID, "actorRole", role))
+		return
+	}
+	sendJSON(w, http.StatusAccepted, obj("waiting", true, "messageId", messageID, "threadId", threadID))
 }
 
 func validClientRequestID(id string) bool {

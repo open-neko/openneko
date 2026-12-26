@@ -9,9 +9,26 @@ import { WriteStatus } from "./graphjin/WriteStatus";
 
 const blank = { type: "postgres", name: "main", host: "", port: "", dbname: "", user: "", password: "", schema: "", warehouse: "", role: "" };
 
-/** Adds the first database in one step: it saves the password, then the source. */
-export default function FirstSourceForm({ onAdded }: { onAdded: () => void }) {
-  const [form, setForm] = useState(blank);
+type Props = {
+  onAdded: (name: string, label: string) => void;
+  /** The kind and the name that the form starts with. */
+  initialType?: string;
+  initialName?: string;
+  /** Test the connection before the source is added, and stop on a failure. */
+  check?: boolean;
+  /** The chat of the bot that showed this form. The server tells that bot the result. */
+  chatThread?: string;
+  onReported?: () => void;
+};
+
+/** Adds a database in one step: it saves the password, then the source. */
+export default function FirstSourceForm({ onAdded, initialType, initialName, check = false, chatThread, onReported }: Props) {
+  const chat = chatThread ? `?chat=${encodeURIComponent(chatThread)}` : "";
+  const [form, setForm] = useState(() => ({
+    ...blank,
+    type: SOURCE_TYPES.some((t) => t.value === initialType) ? (initialType as string) : blank.type,
+    name: initialName?.trim() || blank.name,
+  }));
   const [state, setState] = useState<WriteState>({ kind: "idle" });
   const type = sourceType(form.type);
   const busy = state.kind === "saving";
@@ -54,29 +71,52 @@ export default function FirstSourceForm({ onAdded }: { onAdded: () => void }) {
       setState({ kind: "failed", message: e instanceof Error ? e.message : String(e), restored: false });
       return;
     }
+    const answers = {
+      type: form.type,
+      host: form.host.trim(),
+      port: Number(port),
+      dbname: form.dbname.trim(),
+      user: login,
+      secretRef,
+      schema: type.schema ? form.schema.trim() || undefined : undefined,
+      warehouse: type.warehouse ? form.warehouse.trim() || undefined : undefined,
+      role: type.role ? form.role.trim() || undefined : undefined,
+      auth: type.keyPair ? "password" : undefined,
+      encrypt: type.mssql ? true : undefined,
+    };
+    if (check) {
+      try {
+        const res = await fetch("/api/v1/settings/source-check" + chat, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ...answers, name }),
+        });
+        const body = (await res.json().catch(() => null)) as {
+          check?: { findings?: Array<{ status: string; message: string }> };
+          error?: string;
+        } | null;
+        const failed = res.ok
+          ? (body?.check?.findings ?? []).filter((finding) => finding.status === "fail").map((finding) => finding.message)
+          : [body?.error ?? `HTTP ${res.status}`];
+        if (failed.length > 0) {
+          setState({ kind: "failed", message: failed.join(" "), restored: false });
+          onReported?.();
+          return;
+        }
+      } catch (e) {
+        setState({ kind: "failed", message: e instanceof Error ? e.message : String(e), restored: false });
+        return;
+      }
+    }
     const ok = await writeConfig(
-      "/api/v1/admin/graphjin/sources",
-      {
-        action: "register_source",
-        kind: "database",
-        name,
-        type: form.type,
-        host: form.host.trim(),
-        port: Number(port),
-        dbname: form.dbname.trim(),
-        user: login,
-        secretRef,
-        schema: type.schema ? form.schema.trim() || undefined : undefined,
-        warehouse: type.warehouse ? form.warehouse.trim() || undefined : undefined,
-        role: type.role ? form.role.trim() || undefined : undefined,
-        auth: type.keyPair ? "password" : undefined,
-        encrypt: type.mssql ? true : undefined,
-      },
+      "/api/v1/admin/graphjin/sources" + chat,
+      { action: "register_source", kind: "database", name, ...answers },
       setState,
     );
+    onReported?.();
     if (ok) {
       setForm(blank);
-      onAdded();
+      onAdded(name, type.label);
     }
   }
 
@@ -134,7 +174,7 @@ export default function FirstSourceForm({ onAdded }: { onAdded: () => void }) {
       </div>
       <WriteStatus state={state} />
       <div>
-        <Button onClick={() => void add()} disabled={busy || !ready}>
+        <Button variant="primary" onClick={() => void add()} disabled={busy || !ready}>
           {busy ? "Adding…" : "Add the database"}
         </Button>
       </div>

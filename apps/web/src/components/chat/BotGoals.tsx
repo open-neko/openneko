@@ -1,32 +1,25 @@
 "use client";
 
+import { useRef, useState } from "react";
 import { Trash2 } from "lucide-react";
+import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { LocalDateTime } from "@/components/ui/local-date-time";
 import { MenuItem, OverflowMenu } from "@/components/ui/overflow-menu";
 import { RowList } from "@/components/ui/row-list";
 import { Switch } from "@/components/ui/switch";
 import { Segment, SegmentedControl } from "@/components/ui/tabs";
-import { goalChange, goalPauseLabel, splitGoal, type BotGoal } from "@/lib/bots";
+import { goalChange, splitGoal, type BotGoal } from "@/lib/bots";
 
 const number = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
 
-function Timing({ goal }: { goal: BotGoal }) {
-  const paused = goalPauseLabel(goal);
-  if (paused) return <>{paused}</>;
-  if (!goal.nextAt) return <>{goal.rhythm}</>;
-  return (
-    <>
-      {goal.rhythm ? `${goal.rhythm} · ` : ""}Next check <LocalDateTime value={goal.nextAt} relativeDay />
-    </>
-  );
-}
-
-/** The goals of a bot: its state, its newest check, and what the bot may do with no question. */
+/** The goals of a bot: the outcome, its state, and what the bot may do with no question. */
 export function BotGoals({
   goals,
   busy,
   plain = false,
+  editable = false,
   onChange,
   onRemove,
 }: {
@@ -34,9 +27,27 @@ export function BotGoals({
   busy: string | null;
   /** Rows with a line between them, for a page that is a list. The default is one card. */
   plain?: boolean;
-  onChange: (id: string, change: { enabled?: boolean; level?: 2 | 3 }) => void;
+  /** The person can click the text of a goal and rewrite it. */
+  editable?: boolean;
+  onChange: (id: string, change: { enabled?: boolean; level?: 2 | 3; text?: string }) => void;
   onRemove?: (goal: BotGoal) => void;
 }) {
+  const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
+  const open = useRef(false);
+  const start = (goal: BotGoal) => {
+    open.current = true;
+    setEditing({ id: goal.id, text: goal.text });
+  };
+  const close = () => {
+    open.current = false;
+    setEditing(null);
+  };
+  const save = (goal: BotGoal) => {
+    if (!open.current) return;
+    const text = editing?.text.trim() ?? "";
+    close();
+    if (text && text !== goal.text.trim()) onChange(goal.id, { text });
+  };
   return (
     <RowList framed={!plain}>
       {goals.map((goal) => {
@@ -47,7 +58,7 @@ export function BotGoals({
         return (
           <li key={goal.id} className={plain ? "goal py-4" : "goal p-4"}>
             <div className="goal-head">
-              <Badge variant={active ? "success" : goal.pausedReason === "no_progress" ? "watch" : "muted"}>
+              <Badge variant={active ? "success" : "muted"}>
                 {active ? "Active" : "Paused"}
               </Badge>
               <span className="goal-controls">
@@ -67,21 +78,52 @@ export function BotGoals({
                 ) : null}
               </span>
             </div>
-            <div className="goal-what">
-              <p className="goal-title">{title}</p>
-              {rest ? <p className="goal-body">{rest}</p> : null}
-              <p className="goal-meta">
-                <Timing goal={goal} />
-              </p>
-            </div>
+            {editing?.id === goal.id ? (
+              <div className="goal-what">
+                <Textarea
+                  autoFocus
+                  aria-label="The goal"
+                  maxLength={1000}
+                  value={editing.text}
+                  onChange={(event) => setEditing({ id: goal.id, text: event.target.value })}
+                  onBlur={() => save(goal)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Escape") close();
+                    if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) save(goal);
+                  }}
+                />
+                <p className="goal-meta">Click outside the text to save. Press Escape to keep the old text.</p>
+              </div>
+            ) : (
+              <div className="goal-what">
+                {editable ? (
+                  <Button
+                    variant="ghost"
+                    className="goal-edit"
+                    aria-label={`Change the goal: ${title}`}
+                    disabled={busy === goal.id}
+                    onClick={() => start(goal)}
+                  >
+                    <span className="goal-title">{title}</span>
+                    {rest ? <span className="goal-body">{rest}</span> : null}
+                  </Button>
+                ) : (
+                  <>
+                    <p className="goal-title">{title}</p>
+                    {rest ? <p className="goal-body">{rest}</p> : null}
+                  </>
+                )}
+                {active ? null : <p className="goal-meta">You paused this goal.</p>}
+              </div>
+            )}
             <div className="goal-latest">
               <p className="goal-label">
                 {note ? (
                   <>
-                    Latest check · <LocalDateTime value={note.at} relativeDay />
+                    Latest update · <LocalDateTime value={note.at} relativeDay />
                   </>
                 ) : (
-                  "Latest check"
+                  "Latest update"
                 )}
               </p>
               {note?.value != null ? (
@@ -90,12 +132,12 @@ export function BotGoals({
                   {change !== null ? (
                     <span className="goal-change">
                       {change > 0 ? "+" : ""}
-                      {change.toFixed(1)}% since the check before
+                      {change.toFixed(1)}% since the update before
                     </span>
                   ) : null}
                 </p>
               ) : null}
-              <p className="goal-note">{note ? note.text : "I have not checked this goal yet."}</p>
+              <p className="goal-note">{note ? note.text : "I have no update on this goal yet."}</p>
             </div>
             <div className="goal-authority">
               <p className="goal-label">Before I act</p>

@@ -39,7 +39,6 @@ const screens: Array<[path: string, heading: string, wideText?: string]> = [
   [`/admin/access?type=workflow&id=${F.adminWorkflowId}`, `Workflow: ${F.adminWorkflowId}`],
   ["/device", "Sign in on a device."],
   ["/integrations", "Connections"],
-  ["/onboarding", "Map the business"],
   ["/admin/settings/packs/magento/manage", "Store operations"],
   ...cardThreads.map((card): [string, string] => [`/work/${card.threadId}`, `Card ${card.key}`]),
 ];

@@ -10,6 +10,7 @@ import (
 	"os"
 	"path"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -70,13 +71,20 @@ func (a *API) adminSigninStatus(w http.ResponseWriter, r *http.Request) {
 			self = &email
 		}
 	}
+	domains := []string{}
+	if err := a.DB.QueryRow(ctx, `select signin_allowed_domains from organization where id = $1`, act.OrgID).Scan(&domains); err != nil {
+		a.fail(w, r, err)
+		return
+	}
 	sendJSON(w, http.StatusOK, struct {
 		Provider       json.RawMessage `json:"provider"`
 		Pending        json.RawMessage `json:"pending"`
 		Users          map[string]int  `json:"users"`
 		SelfEmail      *string         `json:"selfEmail"`
 		SelfNeedsEmail bool            `json:"selfNeedsEmail"`
+		AllowedDomains []string        `json:"allowedDomains"`
 	}{
+		AllowedDomains: domains,
 		Provider:       rawOrNull(gate.Provider),
 		Pending:        rawOrNull(gate.Pending),
 		Users:          map[string]int{"total": total, "activeAdmins": admins},
@@ -93,7 +101,8 @@ func rawOrNull(raw json.RawMessage) json.RawMessage {
 }
 
 func (a *API) adminSigninProvider(w http.ResponseWriter, r *http.Request) {
-	if _, ok := a.settingsAdmin(w, r); !ok {
+	act, ok := a.settingsAdmin(w, r)
+	if !ok {
 		return
 	}
 	body, parsed := readBody(r)
@@ -107,6 +116,12 @@ func (a *API) adminSigninProvider(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	providerID, _ := provider.(string)
+	if providerID != "" {
+		if err := a.signInNeedsDomain(r.Context(), act.OrgID); err != nil {
+			sendError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+	}
 	if err := a.selectSignInProvider(providerID); err != nil {
 		sendError(w, http.StatusBadGateway, err.Error())
 		return
@@ -324,4 +339,90 @@ func normalizePublicURL(input string) (string, bool) {
 		p = path.Clean(escaped)
 	}
 	return strings.TrimRight(scheme+"://"+host+p, "/"), true
+}
+
+const signInDomainsMax = 50
+
+var errNoSignInDomain = errors.New("Add an allowed email domain first. Sign-in needs at least one.")
+
+// emailLinkChosen reports that email-link sign-in is on or in setup.
+func (a *API) emailLinkChosen(ctx context.Context) bool {
+	gate := a.Gate.Status(ctx)
+	info := parseProvider(gate.Provider)
+	if info == nil {
+		info = parseProvider(gate.Pending)
+	}
+	return info != nil && info.PluginName == magicLinkPlugin
+}
+
+// signInNeedsDomain refuses to turn sign-in on while the list of allowed
+// email domains is empty.
+func (a *API) signInNeedsDomain(ctx context.Context, orgID string) error {
+	var some bool
+	if err := a.DB.QueryRow(ctx, `select cardinality(signin_allowed_domains) > 0 from organization where id = $1`, orgID).Scan(&some); err != nil {
+		return err
+	}
+	if !some {
+		return errNoSignInDomain
+	}
+	return nil
+}
+
+var signInDomain = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$`)
+
+// adminSigninDomains is POST /api/v1/admin/signin/domains: the email domains
+// at which a person with no account gets one at the first sign-in.
+func (a *API) adminSigninDomains(w http.ResponseWriter, r *http.Request) {
+	act, ok := a.settingsAdmin(w, r)
+	if !ok {
+		return
+	}
+	var body struct {
+		Domains []string `json:"domains"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Domains == nil {
+		sendError(w, http.StatusBadRequest, "domains is a list of email domains")
+		return
+	}
+	domains := []string{}
+	for _, raw := range body.Domains {
+		d := strings.TrimPrefix(strings.ToLower(strings.TrimSpace(raw)), "@")
+		if d == "" || slices.Contains(domains, d) {
+			continue
+		}
+		if len(d) > 253 || !signInDomain.MatchString(d) {
+			sendError(w, http.StatusBadRequest, fmt.Sprintf("%q is not an email domain. Write it as example.com.", raw))
+			return
+		}
+		domains = append(domains, d)
+	}
+	if gate := a.Gate.Status(r.Context()); len(domains) == 0 && (gate.Provider != nil || gate.Pending != nil) {
+		sendError(w, http.StatusBadRequest, "Sign-in is on, and it needs at least one domain. Keep a domain here, or turn sign-in off first.")
+		return
+	}
+	if a.emailLinkChosen(r.Context()) {
+		var some, kept bool
+		if err := a.DB.QueryRow(r.Context(), `
+			select count(*) > 0, count(*) filter (where split_part(lower(u.email), '@', 2) = any($2)) > 0
+			from app_user u
+			join user_group_membership m on m.user_id = u.id
+			join user_group g on g.id = m.group_id and g.slug = 'administrators'
+			where u.org_id = $1 and u.disabled_at is null and u.email not like '%@solo.openneko.invalid'`, act.OrgID, domains).Scan(&some, &kept); err != nil {
+			a.fail(w, r, err)
+			return
+		}
+		if some && !kept {
+			sendError(w, http.StatusBadRequest, "No admin has an email at these domains, so no admin could sign in. Keep the domain of an admin.")
+			return
+		}
+	}
+	if len(domains) > signInDomainsMax {
+		sendError(w, http.StatusBadRequest, fmt.Sprintf("A list holds at most %d domains.", signInDomainsMax))
+		return
+	}
+	if _, err := a.DB.Exec(r.Context(), `update organization set signin_allowed_domains = $2, updated_at = now() where id = $1`, act.OrgID, domains); err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	sendJSON(w, http.StatusOK, map[string]any{"ok": true, "allowedDomains": domains})
 }

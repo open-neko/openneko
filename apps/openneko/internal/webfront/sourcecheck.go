@@ -55,6 +55,15 @@ func (a *API) serveSourceCheck(w http.ResponseWriter, r *http.Request, act actor
 		a.fail(w, r, err)
 		return
 	}
+	if chat := r.URL.Query().Get("chat"); chat != "" && !check.OK {
+		var why []string
+		for _, f := range check.Findings {
+			if f.Status == "fail" {
+				why = append(why, f.Message)
+			}
+		}
+		a.reportSourceForm(r.Context(), act, chat, "the source "+answer(body, "name")+" is not saved. "+strings.Join(why, " ")+" The form is still in the chat.")
+	}
 	sendJSON(w, http.StatusOK, map[string]any{"check": check})
 }
 

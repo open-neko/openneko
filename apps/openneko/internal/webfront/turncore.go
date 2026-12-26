@@ -3,7 +3,9 @@ package webfront
 import (
 	"context"
 	"os"
+	"slices"
 	"strings"
+	"time"
 
 	"github.com/open-neko/neko/apps/openneko/internal/llm"
 )
@@ -57,7 +59,7 @@ func (in agentCoreInput) binding() turnBinding {
 	}
 	return turnBinding{OrgID: in.OrgID, ThreadID: in.ThreadID, RunID: in.RunID, Kind: "work",
 		GraphjinToolPolicy: in.GraphjinToolPolicy, WantsCards: !in.CardsOff, CardSchema: schema,
-		SkillsRoot: in.Workspace.SkillsRoot, PackActions: in.PackActions}
+		SkillsRoot: in.Workspace.SkillsRoot, PackActions: in.PackActions, MemoryReadOnly: in.Bot != nil}
 }
 
 func filesEnabled() bool { return strings.TrimSpace(os.Getenv("OPENNEKO_SERVE_URL")) != "" }
@@ -86,10 +88,10 @@ func agentCoreServers(in agentCoreInput, packTools int) []string {
 // runAgentCore has the run's tool server answer serve's bridge stream in this process; the
 // harness runs skill script queries through it.
 func (a *API) runAgentCore(ctx context.Context, in agentCoreInput) (axRunResult, error) {
-	if in.Bot != nil {
-		return a.runBotCore(ctx, in)
-	}
 	b := in.binding()
+	if in.Bot != nil {
+		b.BotTools = a.botTools(in)
+	}
 	var be toolBackend
 	if in.toolBackend != nil {
 		be = in.toolBackend(b)
@@ -103,6 +105,9 @@ func (a *API) runAgentCore(ctx context.Context, in agentCoreInput) (axRunResult,
 		servers = in.Workflow.Servers
 	} else {
 		servers = agentCoreServers(in, len(packActionTools(b, be)))
+	}
+	if in.Bot != nil {
+		servers = append(slices.Clone(servers), "neko_door", "neko_bot")
 	}
 	tools, err := turnTools(b, be, servers)
 	if err != nil {
@@ -154,5 +159,14 @@ func (a *API) runAgentCore(ctx context.Context, in agentCoreInput) (axRunResult,
 		o.TimeoutMs, o.MaxToolIterations, o.ReasoningEffort = w.TimeoutMs, w.MaxToolIterations, w.ReasoningEffort
 		o.MaxModelCalls = w.MaxModelCalls
 	}
-	return runAx(ctx, in.Backend, o)
+	if in.Bot == nil {
+		return runAx(ctx, in.Backend, o)
+	}
+	o.Tag = "bot " + in.RunID
+	started := time.Now()
+	res, err := runAx(ctx, in.Backend, o)
+	if in.Bot.browsed.Load() {
+		a.recordBotDownloads(context.WithoutCancel(ctx), in.OrgID, in.Bot, started)
+	}
+	return res, err
 }

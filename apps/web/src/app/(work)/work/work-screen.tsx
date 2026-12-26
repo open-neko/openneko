@@ -730,6 +730,54 @@ export default function WorkScreen() {
     });
   }
 
+  // The bot works on an earlier message. The server keeps this one, each
+  // device shows it as waiting, and the bot takes it when it is free.
+  async function sendToBusyBot(threadId: string, message: string, replyTo: MessageQuote | null) {
+    const tempId = `temp-${Date.now()}`;
+    setBundle((prev) =>
+      prev
+        ? {
+            ...prev,
+            messages: [
+              ...prev.messages,
+              { id: tempId, runId: null, role: "user", content: message, createdAt: new Date().toISOString(), replyTo, waiting: true },
+            ],
+          }
+        : prev,
+    );
+    setReplyQuote(null);
+    setDraft("");
+    setDraftMentions([]);
+    setMention(null);
+    setStreamError(null);
+    const res = await fetch(`/api/v1/work/threads/${threadId}/runs`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        message,
+        clientRequestId: newClientRequestId(),
+        ...(replyTo ? { replyTo: replyTo.id } : {}),
+        ...(sessionUserId ? { expectedUserId: sessionUserId } : {}),
+      }),
+    }).catch(() => null);
+    if (!res?.ok) {
+      setBundle((prev) => (prev ? { ...prev, messages: prev.messages.filter((m) => m.id !== tempId) } : prev));
+      setDraft(message);
+      setStreamError("The message was not sent. Try again.");
+      return;
+    }
+    const data = (await res.json()) as { waiting?: boolean; messageId?: string };
+    if (!mountedRef.current || activeThreadIdRef.current !== threadId) return;
+    if (data.waiting && data.messageId) {
+      const id = data.messageId;
+      setBundle((prev) =>
+        prev ? { ...prev, messages: prev.messages.map((m) => (m.id === tempId ? { ...m, id } : m)) } : prev,
+      );
+      return;
+    }
+    await loadThread(threadId);
+  }
+
   async function sendMessage() {
     const submittedAt = performance.now();
     const trimmed = draft.trim();
@@ -737,6 +785,10 @@ export default function WorkScreen() {
 
     const selectedMentions = activeWorkMentions(draft, draftMentions);
     const initialThreadId = activeThreadId ?? routeThreadId ?? null;
+    if (sending && isBrowserOnline() && threadBot && !group && files.length === 0 && initialThreadId && trimmed) {
+      await sendToBusyBot(initialThreadId, appendWorkMentionBlock(trimmed, selectedMentions), replyQuote);
+      return;
+    }
     if (sending && (isBrowserOnline() || files.length > 0)) return;
 
     // In a group chat a message that names no bot is a note: no bot answers it.
@@ -1074,6 +1126,35 @@ export default function WorkScreen() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gateChecked, gateError, isOnline, routeThreadId, bundle, loadingThread, waitingQuestions.length]);
+
+  // A message waits for the bot and no answer streams here: look for the
+  // turn that the server starts for it.
+  const hasHeldMessage = Boolean(bundle?.messages.some((m) => m.waiting && !m.id.startsWith("temp-")));
+  useEffect(() => {
+    const threadId = activeThreadId;
+    if (!hasHeldMessage || sending || !threadId || !isOnline) return;
+    const timer = window.setInterval(() => void loadThread(threadId), 2000);
+    return () => window.clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hasHeldMessage, sending, activeThreadId, isOnline]);
+
+  // A form in the chat reported to the server, which wakes the bot: look
+  // for the turn that starts.
+  useEffect(() => {
+    const threadId = activeThreadId;
+    if (!threadId) return;
+    let timers: number[] = [];
+    const read = () => {
+      timers.forEach((timer) => window.clearTimeout(timer));
+      timers = [1500, 4000, 8000, 15000, 25000].map((delay) => window.setTimeout(() => void loadThread(threadId), delay));
+    };
+    window.addEventListener("openneko:chat-changed", read);
+    return () => {
+      window.removeEventListener("openneko:chat-changed", read);
+      timers.forEach((timer) => window.clearTimeout(timer));
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeThreadId]);
 
   // One loop sends the first question of each thread. A question of the open
   // thread streams here and waits while a run of this view streams; a
@@ -1693,7 +1774,7 @@ export default function WorkScreen() {
           </div>
         ) : null}
         {bundle?.messages.length ? (
-          bundle.messages.flatMap((message, index, arr) => {
+          bundle.messages.filter((message) => !message.waiting).flatMap((message, index, arr) => {
             const rows = (() => {
             if (message.role === "assistant" && message.runId) {
               // Assistant turns are reconstructed chronologically from the
@@ -1886,6 +1967,19 @@ export default function WorkScreen() {
           })
         ) : null}
 
+        {(bundle?.messages ?? []).filter((message) => message.waiting).map((message) => (
+          <div key={message.id} data-testid="held-message" className="flex flex-col gap-2">
+            <MessageBubble message={message} assistantName={threadBot?.name ?? assistantName} />
+            <div
+              role="status"
+              aria-live="polite"
+              className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2.5 rounded-xl border border-border bg-neutral-soft px-3 py-1.5 text-ui-caption font-medium text-text2"
+            >
+              <Clock className="size-3.5 shrink-0" aria-hidden="true" strokeWidth={2} />
+              <span>{`Waiting. ${threadBot?.name ?? assistantName} reads this next.`}</span>
+            </div>
+          </div>
+        ))}
         {storageBroken && queuedQuestions.length > 0 ? (
           <div
             role="alert"
@@ -1990,6 +2084,7 @@ export default function WorkScreen() {
           offline={!isOnline}
           mentions={mentions}
           busyLabel={group ? "Writing an answer" : threadBot ? `${threadBot.name} is writing` : undefined}
+          sendWhileBusy={Boolean(threadBot) && !group}
           placeholder={
             sending && !threadBot && !group
               ? `${assistantName} is working…`

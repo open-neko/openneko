@@ -25,7 +25,7 @@ const (
 
 var goalKeeper = llm.Program{
 	Signature: `jobDescription?:string "the bot's job, absent when it has none", currentGoals?:string "the outcomes that the bot works on now, absent when it has none", openOffer?:string "the newest outcome that the bot offered to take on, and that the operator has not answered, absent when there is none", refusedGoals?:string "the outcomes that the operator did not want the bot to take on, absent when there are none", earlierOperatorMessages?:string "the operator's earlier messages in this chat, each with its date", previousBotReply?:string "the end of the bot's reply before this turn", operatorMessage:string "what the operator said this turn", botReply:string "the end of the bot's reply this turn" -> step:class "none, keep, offer, refuse" "what the bot does about its goals after this turn", goal:string "the goal as one short paragraph in plain sentences: the outcome that the operator wants, and the measure when they gave one; empty for step none and refuse", offer:string "for step offer, one short friendly question to the operator that offers to take the outcome on: to work on it and to report; empty for each other step"`,
-	Instruction: `You decide what a bot does about its goals after one turn of a chat. A goal is an outcome that the operator wants reached or kept over days, weeks or months: a number to raise, to lower or to hold, a state to reach, a thing to keep in order. The bot works on each goal by itself: it measures, it plans, it proposes steps and it reports.
+	Instruction: `You decide what a bot does about its goals after one turn of a chat. A goal is an outcome that the operator wants reached or kept over days, weeks or months: a number to raise, to lower or to hold, a state to reach, a thing to keep in order. The bot keeps each goal in view in all its work, and it proposes steps and routines for it.
 Pick one step.
 keep: the operator states a wish or a worry about a state over time ("revenue must grow each month", "I want the overdue invoices under ten", "the Leeds stock keeps running out"), or asks the bot to take care of an outcome or to keep watch on something, or says yes to openOffer or to an offer in previousBotReply. For a yes to openOffer, write that outcome as goal, with each change that the operator asked for.
 offer: the operator asked about a state that changes over time and that matters to their work, and the bot answered it. Also when earlierOperatorMessages show the same kind of question on an earlier day.
@@ -118,12 +118,12 @@ func (a *API) botGoalStep(ctx context.Context, in botGoalStepInput) (string, err
 			return "", nil
 		}
 		if offerID != "" {
-			_, err = a.DB.Exec(ctx, `update bot_goal set state = 'active', text = $2, next_check_at = now(), updated_at = now()
+			_, err = a.DB.Exec(ctx, `update bot_goal set state = 'active', text = $2, updated_at = now()
 				where id = $1::uuid`, offerID, goal)
 			return "", err
 		}
-		_, err = a.DB.Exec(ctx, `insert into bot_goal (org_id, bot_id, text, origin, next_check_at)
-			select $1, $2::uuid, $3, 'bot', now()
+		_, err = a.DB.Exec(ctx, `insert into bot_goal (org_id, bot_id, text, origin)
+			select $1, $2::uuid, $3, 'bot'
 			where not exists (select 1 from bot_goal where bot_id = $2::uuid and state in ('active', 'paused') and lower(text) = lower($3))`,
 			in.OrgID, in.Bot.ID, goal)
 		return "", err

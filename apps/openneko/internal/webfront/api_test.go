@@ -234,7 +234,7 @@ func TestSoloSession(t *testing.T) {
 	w := call(f, "GET", "/api/v1/auth/session", "", nil)
 	got := decode(t, w)
 	u, _ := got["user"].(map[string]any)
-	if u == nil || u["email"] != "" || u["name"] != "Solo administrator" || got["role"] != "admin" || got["authEnabled"] != false || got["signedIn"] != false {
+	if u == nil || u["email"] != "" || u["name"] != "You" || got["role"] != "admin" || got["authEnabled"] != false || got["signedIn"] != false {
 		t.Fatalf("solo session %s", w.Body.String())
 	}
 	id := u["id"].(string)

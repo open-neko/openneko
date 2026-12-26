@@ -680,9 +680,6 @@ func (a *API) startChatRun(ctx context.Context, o chatTurnOptions) (<-chan struc
 		core = a.runAgentCore
 	}
 	o.runCore = func(ctx context.Context, in agentCoreInput) (axRunResult, error) {
-		if in.Bot != nil {
-			return core(ctx, in)
-		}
 		release, err := a.slots.acquire(ctx,
 			func() error { return in.Emit(ctx, statusEvent("Waiting for another question to finish…")) },
 			func() { a.touchAgentRun(context.WithoutCancel(ctx), in.RunID) })
@@ -710,6 +707,9 @@ func (a *API) startChatRun(ctx context.Context, o chatTurnOptions) (<-chan struc
 		}
 		if o.finished != nil {
 			o.finished(res, err)
+		}
+		if o.Bot {
+			go a.wakeForHeld(bg, o.OrgID, o.ThreadID)
 		}
 	}()
 	return done, nil

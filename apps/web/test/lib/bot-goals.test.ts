@@ -1,19 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { goalChange, goalPauseLabel, splitGoal } from "@/lib/bots";
+import { goalChange, splitGoal } from "@/lib/bots";
 
 const note = (value: number | null) => ({ text: "x", moved: true, value, at: "2026-12-17T10:00:00Z" });
-
-describe("goalPauseLabel", () => {
-  it("gives no label for a goal that runs", () => {
-    expect(goalPauseLabel({ state: "active", pausedReason: "" })).toBeNull();
-  });
-  it("names the pause that the person made", () => {
-    expect(goalPauseLabel({ state: "paused", pausedReason: "person" })).toBe("You paused this goal.");
-  });
-  it("says why the server paused a goal and what to do", () => {
-    expect(goalPauseLabel({ state: "paused", pausedReason: "no_progress" })).toContain("switch this goal on again");
-  });
-});
 
 describe("splitGoal", () => {
   it("takes the first sentence as the title", () => {

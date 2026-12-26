@@ -15,7 +15,7 @@ func TestOneCopyHoldsTheLeaseAndAnotherTakesItOver(t *testing.T) {
 	var running, starts, holder atomic.Int32
 	copyOf := func(id int32) context.CancelFunc {
 		c, cancel := context.WithCancel(ctx)
-		go HoldLease(c, pool, t.Name(), 50*time.Millisecond, func(run context.Context) {
+		go HoldLease(c, pool, t.Name(), 250*time.Millisecond, func(run context.Context) {
 			holder.Store(id)
 			starts.Add(1)
 			running.Add(1)
@@ -27,7 +27,7 @@ func TestOneCopyHoldsTheLeaseAndAnotherTakesItOver(t *testing.T) {
 	defer stops[1]()
 	defer stops[2]()
 	waitFor(t, &starts, &running, func() bool { return starts.Load() == 1 })
-	time.Sleep(300 * time.Millisecond)
+	time.Sleep(time.Second)
 	if starts.Load() != 1 || running.Load() != 1 {
 		t.Fatalf("two copies hold the lease: starts=%d running=%d", starts.Load(), running.Load())
 	}

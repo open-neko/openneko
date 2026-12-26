@@ -34,6 +34,8 @@ export type MessageRecord = {
   reaction?: string | null;
   /** The emoji of bots on a message of the person. */
   botReactions?: BotReaction[] | null;
+  /** The bot works on something else and takes this message next. */
+  waiting?: boolean;
 };
 
 export type RunRecord = {
@@ -106,6 +108,11 @@ export type WorkEvent =
       };
       error?: string;
       rejection_reason?: string;
+    }
+  | {
+      type: "source_request";
+      source_type?: string;
+      name?: string;
     }
   | {
       type: "secret_request";
@@ -223,6 +230,7 @@ export type TimelineItem =
       request: Extract<WorkEvent, { type: "needs_input" }>;
     }
   | { kind: "secret_request"; request: Extract<WorkEvent, { type: "secret_request" }> }
+  | { kind: "source_request"; request: Extract<WorkEvent, { type: "source_request" }> }
   | { kind: "authority_request"; request: Extract<WorkEvent, { type: "authority_request" }> }
   | { kind: "error"; message: string }
   | { kind: "notice"; message: string }

@@ -16,6 +16,7 @@ import type {
 } from "@/lib/sso-setup";
 import { copyText } from "@/lib/copy-text";
 import { Card } from "@/components/ui/card";
+import AllowedDomainsCard from "./AllowedDomainsCard";
 
 const copyClass = "text-ui-body-sm text-text3 leading-[1.45]";
 
@@ -345,6 +346,8 @@ export default function SsoSetupForm({
               <p className={copyClass}>{status.lastError}</p>
             </div>
           ) : null}
+
+          <AllowedDomainsCard />
 
           {/* Step 1 — workspace authorization */}
           <Card className="settings-card !mt-0 flex flex-col gap-3">

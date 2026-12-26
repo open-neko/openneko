@@ -225,6 +225,7 @@ export function WorkComposer({
   mentions,
   placeholder,
   busyLabel,
+  sendWhileBusy = false,
   assistantName,
   quote = null,
   quoteAuthorFallback = assistantName,
@@ -242,6 +243,8 @@ export function WorkComposer({
   mentions: ReturnType<typeof useWorkMentions>;
   placeholder: string;
   busyLabel?: string;
+  /** The message waits on the server while the bot works, so the box stays open. */
+  sendWhileBusy?: boolean;
   assistantName: string;
   /** The message that the draft replies to. */
   quote?: MessageQuote | null;
@@ -266,6 +269,8 @@ export function WorkComposer({
   } = mentions;
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const busy = sending && !offline;
+  const locked = busy && !sendWhileBusy;
+  const showStop = busy && !(sendWhileBusy && draft.trim());
 
   return (
     <>
@@ -462,7 +467,7 @@ export function WorkComposer({
               onDropQuote();
               return;
             }
-            if (event.key === "Enter" && !event.shiftKey && !busy) {
+            if (event.key === "Enter" && !event.shiftKey && !locked) {
               event.preventDefault();
               onSend();
             }
@@ -471,7 +476,7 @@ export function WorkComposer({
             // Delay so a click on a dropdown option still registers.
             window.setTimeout(() => setMention(null), 120);
           }}
-          disabled={busy}
+          disabled={locked}
           rows={1}
           autoComplete="off"
           autoCorrect="on"
@@ -499,7 +504,7 @@ export function WorkComposer({
               )}
             </span>
           </div>
-          {busy ? (
+          {showStop ? (
             <Button
               size="sm"
               variant="danger"

@@ -611,6 +611,14 @@ func storedQueryCut(ctx context.Context, endpoint string, header http.Header, qu
 	}
 	notice := jsGet(parsed, "truncation")
 	if !jsTruthy(notice) {
+		var vars any
+		if variables != nil {
+			vars = variables
+		}
+		if cut, _ := partLists(query, vars, parsed); len(cut) > 0 {
+			return cutListError("the query sets no limit on " + strings.Join(cut, ", ") + ", so the data source gives only the first rows of it and its value is not complete. " +
+				"Use a count, a sum or a group in the query, or set limit and order_by.")
+		}
 		return nil
 	}
 	message, _ := jsGet(notice, "message").(string)

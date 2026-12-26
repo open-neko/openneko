@@ -60,19 +60,29 @@ func TestMain(m *testing.M) {
 
 // reportDescriptors writes the runner's open descriptors as one event.
 func reportDescriptors(_ context.Context, turn harness.Turn) (int, error) {
-	dir := "/proc/self/fd"
-	if runtime.GOOS != "linux" {
-		dir = "/dev/fd"
-	}
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return 2, err
+	// macOS has no /proc, and a read of /dev/fd fails there, so the check
+	// asks the kernel for each descriptor number.
+	candidates := make([]int, 0, 1024)
+	if runtime.GOOS == "linux" {
+		entries, err := os.ReadDir("/proc/self/fd")
+		if err != nil {
+			return 2, err
+		}
+		for _, entry := range entries {
+			var fd int
+			if _, err := fmt.Sscan(entry.Name(), &fd); err == nil {
+				candidates = append(candidates, fd)
+			}
+		}
+	} else {
+		for fd := 0; fd < 1024; fd++ {
+			candidates = append(candidates, fd)
+		}
 	}
 	var open []string
-	for _, entry := range entries {
+	for _, fd := range candidates {
 		var stat syscall.Stat_t
-		var fd int
-		if _, err := fmt.Sscan(entry.Name(), &fd); err != nil || syscall.Fstat(fd, &stat) != nil {
+		if syscall.Fstat(fd, &stat) != nil {
 			continue
 		}
 		kind := "other"
@@ -82,7 +92,7 @@ func reportDescriptors(_ context.Context, turn harness.Turn) (int, error) {
 		open = append(open, fmt.Sprintf("%d:%s", fd, kind))
 	}
 	line, _ := json.Marshal(map[string]any{"type": "fds", "open": open, "env": os.Environ()})
-	_, err = turn.Out.Write(append(line, '\n'))
+	_, err := turn.Out.Write(append(line, '\n'))
 	return 0, err
 }
 

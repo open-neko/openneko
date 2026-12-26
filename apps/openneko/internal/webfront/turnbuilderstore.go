@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -126,7 +127,7 @@ func outputContractFor(stored []byte, in *jsObj) ([]byte, error) {
 }
 
 // saveWorkflowDefinition is saveWorkflow() in packages/llm/src/workflows/store.ts.
-func (a *API) saveWorkflowDefinition(ctx context.Context, in *jsObj, owner string) (workflowRecord, string, error) {
+func (a *API) saveWorkflowDefinition(ctx context.Context, in *jsObj, owner string, holder *string) (workflowRecord, string, error) {
 	orgID, _ := in.vals["orgId"].(string)
 	name, _ := in.vals["name"].(string)
 	triggers := in.vals["triggers"]
@@ -140,6 +141,17 @@ func (a *API) saveWorkflowDefinition(ctx context.Context, in *jsObj, owner strin
 		cronEnabled = enabled
 	}
 	steps := jsStringify(jsLookup(in, "steps"), false)
+	once, _ := in.vals["once"].(bool)
+	paused, hasPaused := in.vals["paused"].(bool)
+	var enabled *bool
+	if hasPaused {
+		on := !paused
+		enabled = &on
+	}
+	report := jsText(in.vals["report"])
+	if report != nil && *report == "never" {
+		holder, report = nil, nil
+	}
 	description, goal, overlay := jsText(in.vals["description"]), jsText(in.vals["goal"]), jsText(in.vals["systemPromptOverlay"])
 	existing, err := scanWorkflowRecord(a.DB.QueryRow(ctx, `select `+workflowRecordColumns+` from workflow_definition
 		where org_id = $1 and owner_user_id = $2 and name = $3 limit 1`, orgID, owner, name))
@@ -152,10 +164,13 @@ func (a *API) saveWorkflowDefinition(ctx context.Context, in *jsObj, owner strin
 		saved, err := scanWorkflowRecord(a.DB.QueryRow(ctx, `update workflow_definition set description = coalesce($2, description),
 			system_prompt_overlay = coalesce($3, system_prompt_overlay), steps = $4::jsonb, goal = coalesce($5, goal), cron = $6,
 			cron_timezone = $7, cron_enabled = $8, output_contract = $9::jsonb, updated_at = now(),
+			once = $10, enabled = coalesce($11, enabled), report = coalesce($12, report),
+			bot_id = case when $13 then $14::uuid else bot_id end, status = 'active',
 			access_held_at = case when exists (select 1 from workflow_api_access x where x.workflow_id = $1 and x.enabled)
 			  then coalesce(access_held_at, now()) else access_held_at end
 			where id = $1 returning `+workflowRecordColumns,
-			existing.ID, description, overlay, steps, goal, cron, timezone, cronEnabled, nullableJSON(contract)))
+			existing.ID, description, overlay, steps, goal, cron, timezone, cronEnabled, nullableJSON(contract),
+			once, enabled, report, in.vals["report"] != nil, holder))
 		return saved, "updated", err
 	case !errors.Is(err, pgx.ErrNoRows):
 		return workflowRecord{}, "", err
@@ -167,11 +182,12 @@ func (a *API) saveWorkflowDefinition(ctx context.Context, in *jsObj, owner strin
 	var newID string
 	if err := a.DB.QueryRow(ctx, `insert into workflow_definition (org_id, owner_user_id, name, description, system_prompt_overlay,
 		steps, goal, cron, cron_timezone, cron_enabled, network_hosts, daily_run_budget, output_contract, created_by_thread_id,
-		created_by_run_id)
-		values ($1, $2, $3, coalesce($4, ''), coalesce($5, ''), $6::jsonb, coalesce($7, ''), $8, $9, $10, '{}', null, $11::jsonb, $12, $13)
+		created_by_run_id, bot_id, once, report, enabled)
+		values ($1, $2, $3, coalesce($4, ''), coalesce($5, ''), $6::jsonb, coalesce($7, ''), $8, $9, $10, '{}', null, $11::jsonb, $12, $13,
+			$14::uuid, $15, coalesce($16, 'always'), $17)
 		returning id::text`,
 		orgID, owner, name, description, overlay, steps, goal, cron, timezone, cronEnabled, nullableJSON(contract),
-		jsText(in.vals["createdByThreadId"]), jsText(in.vals["createdByRunId"])).Scan(&newID); err != nil {
+		jsText(in.vals["createdByThreadId"]), jsText(in.vals["createdByRunId"]), holder, once, report, !paused).Scan(&newID); err != nil {
 		return workflowRecord{}, "", err
 	}
 	saved, err := scanWorkflowRecord(a.DB.QueryRow(ctx, `update workflow_definition set origin_id = id where id = $1
@@ -312,7 +328,53 @@ func (r *runTools) saveWorkflow(ctx context.Context, in *jsObj) (any, error) {
 			}
 		}
 	}
-	saved, action, err := a.saveWorkflowDefinition(ctx, in, owner)
+	var holder *string
+	if isUUID(threadID) {
+		bot, err := a.runBotFor(ctx, orgID, threadID, runID)
+		if err != nil {
+			return nil, err
+		}
+		// A bot holds only a routine of its own person.
+		if bot != nil {
+			var own bool
+			if err := a.DB.QueryRow(ctx, `select exists (select 1 from bot where org_id = $1 and id = $2::uuid and owner_user_id = $3)`,
+				orgID, bot.ID, owner).Scan(&own); err != nil {
+				return nil, err
+			}
+			if own {
+				holder = &bot.ID
+			}
+			// The bot gives the routine to another bot of the same person.
+			if other := jsTrim(deref(jsText(in.vals["holder"]))); own && other != "" && !strings.EqualFold(other, bot.Name) {
+				var id string
+				err := a.DB.QueryRow(ctx, `select id::text from bot where org_id = $1 and owner_user_id = $2 and lower(name) = lower($3) limit 1`,
+					orgID, owner, other).Scan(&id)
+				if errors.Is(err, pgx.ErrNoRows) {
+					return nil, fmt.Errorf(`Your person has no bot named "%s". Name one of their bots as the holder, or leave the holder out.`, other)
+				}
+				if err != nil {
+					return nil, err
+				}
+				holder = &id
+			}
+		}
+	}
+	if holder != nil && in.vals["report"] != "never" {
+		if cron := jsText(jsGet(in.vals["triggers"], "cron")); cron != nil {
+			if _, err := routineTimes(*cron, orDefault(deref(jsText(jsGet(in.vals["triggers"], "timezone"))), "UTC"), time.Now()); err != nil {
+				return nil, err
+			}
+		}
+		var held int
+		if err := a.DB.QueryRow(ctx, `select count(*) from workflow_definition where bot_id = $1::uuid and status <> 'done' and name <> $2`,
+			*holder, name).Scan(&held); err != nil {
+			return nil, err
+		}
+		if held >= botMaxRoutines {
+			return nil, errors.New("This bot holds the most routines that a bot can hold. Remove one first.")
+		}
+	}
+	saved, action, err := a.saveWorkflowDefinition(ctx, in, owner, holder)
 	if err != nil {
 		return nil, err
 	}

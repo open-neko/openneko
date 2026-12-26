@@ -248,7 +248,7 @@ func TestBotRoutes(t *testing.T) {
 	if r0.Schedule != "Checks every 2 hours" || r0.Description != "Watch stock." || !reflect.DeepEqual(r0.Steps, []string{"Read stock."}) || len(r0.Runs) != 0 || r0.MoreRuns {
 		t.Errorf("watch routine: %+v", r0)
 	}
-	if r1.Schedule != "Runs on each shop order created event" || r1.Description != "New orders" || len(r1.Steps) != 0 {
+	if r1.Schedule != "On each shop order created" || r1.Description != "New orders" || len(r1.Steps) != 0 {
 		t.Errorf("event routine: %+v", r1)
 	}
 	want := []botRoutineRun{

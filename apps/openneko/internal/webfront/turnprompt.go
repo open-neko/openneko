@@ -126,8 +126,11 @@ type workPromptInput struct {
 	SupportsNativeDelegation  bool             `json:"supportsNativeDelegation"`
 	InlineTranscript          bool             `json:"inlineTranscript"`
 	Bot                       *threadBot       `json:"bot"`
-	FilesEnabled              bool             `json:"filesEnabled"`
-	ScriptData                bool             `json:"scriptData"`
+	// BotTurn makes the prompt of a bot's own turn: the company agent's
+	// prompt with the bot's role, rules, notes, routines and goals.
+	BotTurn      *botPromptInput `json:"-"`
+	FilesEnabled bool            `json:"filesEnabled"`
+	ScriptData   bool            `json:"scriptData"`
 }
 
 const graphjinExecuteTool = "mcp_neko_graphjin_execute_graphql"
@@ -144,7 +147,7 @@ func buildWorkPrompt(in workPromptInput) string {
 	const shellTool = "terminal"
 	cards := ""
 	if in.WantsCards {
-		cards = cardsSection(in.RichCards)
+		cards = cardsSection(in.RichCards, in.BotTurn != nil)
 	}
 	delegation := ""
 	if in.SupportsNativeDelegation && in.Backend == "ax" {
@@ -157,22 +160,35 @@ func buildWorkPrompt(in workPromptInput) string {
 			"subMax", closingLimit(vitalsShape, "vitals", "sub"))
 	}
 	bot := ""
-	if in.Bot != nil {
+	role := section("role", "backend", in.Backend)
+	conversation := section("conversation")
+	workflows := pick(in.SupportsWorkflowTool, section("workflows_tool", "trigger", section("trigger_discovery")),
+		section("workflows_fence", "trigger", section("trigger_discovery")))
+	memory := memorySection(in.SupportsMemoryTool, in.FilesEnabled, in.MemoryContext)
+	if in.BotTurn != nil {
+		role, bot = botRole(*in.BotTurn, in.Backend), botHead(*in.BotTurn)
+		conversation = ""
+		workflows = routineWords(workflows)
+		memory = readOnlyMemorySection(in.SupportsMemoryTool, in.FilesEnabled, in.MemoryContext)
+		if closing != "" {
+			closing = section("closing_bot", "value", valueEstimateSection(), "person", orDefault(in.BotTurn.Person, "the operator"))
+		}
+	} else if in.Bot != nil {
 		bot = botSection(*in.Bot)
 	}
 	parts := []string{
-		section("role", "backend", in.Backend),
-		section("conversation"),
+		role,
+		conversation,
 		pick(in.SupportsClarificationTool, section("clarification_tool"), section("clarification_plain")),
 		section("selected_mentions", "skillsRoot", ws.SkillsRoot),
 		cards,
 		skillsSection(in.SupportsSkillTool, ws, in.InstalledSkills, pick(in.Backend == "ax", "search", "list")),
-		pick(in.SupportsWorkflowTool, section("workflows_tool", "trigger", section("trigger_discovery")),
-			section("workflows_fence", "trigger", section("trigger_discovery"))),
+		workflows,
 		pick(in.SupportsPolicyTool, section("rules_tool"), section("rules_fence")),
 		delegation,
-		dataAccessSection(in.Knowledge, false, in.ScriptData),
-		section("conduct", "date_rule", section("date_rule"), "step_failure_rule", section("step_failure_rule")),
+		dataAccessSectionFor(in.Knowledge, false, in.ScriptData, "actor credential", in.BotTurn != nil),
+		section("conduct", "concise", pick(in.BotTurn != nil, "", section("concise_rule")),
+			"date_rule", section("date_rule"), "step_failure_rule", section("step_failure_rule")),
 		closing,
 		in.Business,
 		in.OperatorProfile,
@@ -180,7 +196,7 @@ func buildWorkPrompt(in workPromptInput) string {
 		section("workspace", "orgRoot", ws.OrgRoot, "skillsRoot", ws.SkillsRoot, "memoryRoot", ws.MemoryRoot,
 			"knowledgeRoot", ws.KnowledgeRoot, "threadUploadsRoot", ws.ThreadUploadsRoot,
 			"runRoot", ws.RunRoot, "artifactRoot", ws.ArtifactRoot, "shellTool", shellTool),
-		memorySection(in.SupportsMemoryTool, in.FilesEnabled, in.MemoryContext),
+		memory,
 	}
 	kept := parts[:0]
 	for _, p := range parts {
@@ -188,7 +204,9 @@ func buildWorkPrompt(in workPromptInput) string {
 			kept = append(kept, p)
 		}
 	}
-	if in.InlineTranscript {
+	if in.BotTurn != nil {
+		kept = append(kept, botBody(*in.BotTurn))
+	} else if in.InlineTranscript {
 		summary := ""
 		if in.PriorSummary != "" {
 			summary = "[Earlier conversation summary]\n" + in.PriorSummary + "\n\n"
@@ -210,14 +228,34 @@ func formatTranscript(messages []promptMessage) string {
 	return strings.Join(lines, "\n\n")
 }
 
-func cardsSection(rich bool) string {
+// cardsSection tells how to write cards. A bot turn leaves out the rule that
+// asks for cards on each answer with figures, and the key figures.
+func cardsSection(rich, bot bool) string {
 	richPart := func(name string) string { return pick(rich, section(name), "") }
 	shape := coreCardShape
 	if rich {
 		shape = richCardShape
 	}
-	return section("cards", "choices", richPart("rich_card_choices"), "examples", richPart("rich_card_examples"),
-		"schema", jsStringify(shape.jsonSchema(), false))
+	lead, figures := section("cards_lead"), section("cards_key_figures")
+	if bot {
+		lead, figures = "", ""
+		plain := *shape
+		plain.fields = slices.DeleteFunc(slices.Clone(shape.fields), func(f zField) bool { return f.name == "keyFigures" })
+		shape = &plain
+	}
+	return section("cards", "lead", lead, "figures", figures, "choices", richPart("rich_card_choices"),
+		"examples", richPart("rich_card_examples"), "schema", jsStringify(shape.jsonSchema(), false))
+}
+
+var workflowWord = regexp.MustCompile(`(^|[^<_/\w])([Ww])orkflow(s?)\b`)
+
+// routineWords gives the text for a bot turn, where saved work is a routine.
+// It keeps each tool name and each tag.
+func routineWords(text string) string {
+	return workflowWord.ReplaceAllStringFunc(text, func(m string) string {
+		g := workflowWord.FindStringSubmatch(m)
+		return g[1] + pick(g[2] == "W", "Routine", "routine") + g[3]
+	})
 }
 
 func skillsSection(skillTool bool, ws agentWorkspace, skills []installedSkill, catalog string) string {
@@ -289,6 +327,12 @@ func dataAccessSection(k knowledgePack, readOnly, scripts bool) string {
 }
 
 func dataAccessSectionAs(k knowledgePack, readOnly, scripts bool, credential string) string {
+	return dataAccessSectionFor(k, readOnly, scripts, credential, false)
+}
+
+// dataAccessSectionFor leaves the rule on when to propose an action to the
+// goals and the rules of a bot in a bot turn.
+func dataAccessSectionFor(k knowledgePack, readOnly, scripts bool, credential string, bot bool) string {
 	tool := func(name string) string { return strings.TrimSuffix(graphjinExecuteTool, "execute_graphql") + name }
 	agentic := k.Mode == "agentic"
 	var block string
@@ -308,7 +352,7 @@ func dataAccessSectionAs(k knowledgePack, readOnly, scripts bool, credential str
 		"savedQueryTool", tool("execute_saved_query"),
 		"queryTool", graphjinExecuteTool,
 		"scripts", pick(scripts, section("scripts_on", "queryTool", graphjinExecuteTool), section("scripts_off")),
-		"writes", pick(readOnly, section("read_only"), section("writes")),
+		"writes", pick(readOnly, section("read_only"), section("writes", "propose", pick(bot, "", section("propose_rule")))),
 		"discovery", pick(agentic, section("agentic_discovery"), section("inline_discovery")),
 		"date_rule", section("date_rule"),
 		"fanout_rule", section("fanout_rule"),

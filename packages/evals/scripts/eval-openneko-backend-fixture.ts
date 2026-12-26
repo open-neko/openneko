@@ -19,8 +19,8 @@ import {
   searchWorkMemory,
   upsertOperatorProfile,
   workSemanticDigest,
-  writeWorkSkill,
 } from "@neko/llm/work";
+import { writeWorkSkill } from "./eval-skill-file";
 import { contentDigest, shortDigest } from "@neko/evals";
 import { deleteFile, filesEnabled, searchFiles } from "@neko/llm/files";
 import { libraryStoreFilePath, storeLibraryFile } from "@neko/llm/library/store";

@@ -274,6 +274,11 @@ export function buildRunTimeline(events: WorkEvent[], runId: string): {
         artifacts.push(event.artifact);
         break;
       }
+      case "source_request": {
+        flushTextSegment();
+        if (!items.some((item) => item.kind === "source_request")) items.push({ kind: "source_request", request: event });
+        break;
+      }
       case "secret_request": {
         flushTextSegment();
         const again = items.some(

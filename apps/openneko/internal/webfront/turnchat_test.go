@@ -223,16 +223,3 @@ func TestKeyFiguresThatTheAnswerShowsAreDropped(t *testing.T) {
 		t.Fatalf("kept %s", jsStringify(got, false))
 	}
 }
-
-func TestBotReadsASelectionInWords(t *testing.T) {
-	raw := "@quote-check price this\n\n::neko-work-mentions::[{\"kind\":\"skill\",\"id\":\"quote-check\",\"name\":\"quote-check\"},{\"kind\":\"workflow\",\"id\":\"w1\",\"name\":\"Daily orders\"}]"
-	if got := botMessageWithSelection(raw); got != "@quote-check price this\n\n(Selected for this request: the skill quote-check, the workflow Daily orders.)" {
-		t.Fatalf("got %q", got)
-	}
-	if _, block := splitWorkMentions(raw); !strings.HasPrefix(block, "\n\n::neko-work-mentions::[") {
-		t.Fatalf("block %q", block)
-	}
-	if got := botMessageWithSelection("hello"); got != "hello" {
-		t.Fatalf("got %q", got)
-	}
-}

@@ -1,5 +1,6 @@
 "use client";
 
+import AllowedDomainsCard from "../sso/AllowedDomainsCard";
 import { useCallback, useEffect, useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Field, Input, NativeSelect } from "@/components/ui/field";
@@ -86,7 +87,9 @@ export default function SignInSetupCard() {
   const gate = status.provider ?? status.pending;
   if (!gate) {
     return (
-      <Card as="section" className="settings-card">
+      <>
+      <AllowedDomainsCard className="settings-card flex flex-col gap-3" />
+      <Card as="section" className="settings-card !mt-5">
         <div className="settings-card-head">
           <div>
             <h2 className="settings-card-title">Email-link sign-in is off</h2>
@@ -99,6 +102,7 @@ export default function SignInSetupCard() {
         </div>
         <UseMagicLinkButton label="Turn on email-link sign-in" onDone={reload} />
       </Card>
+      </>
     );
   }
 
@@ -131,6 +135,7 @@ export default function SignInSetupCard() {
       <DeliverySection status={status} onSaved={reload} />
       <UsersSection status={status} onSaved={reload} />
       <TestSection status={status} />
+      <AllowedDomainsCard className="settings-card !mt-5 flex flex-col gap-3" />
     </>
   );
 }

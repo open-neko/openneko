@@ -54,6 +54,9 @@ func (s *setupWorker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 func newSetupFront(t *testing.T, status string, db *pgxpool.Pool) (*Front, *setupWorker) {
 	wk := &setupWorker{status: status, reply: map[string]string{}}
+	if db != nil {
+		seed(t, db, `update organization set signin_allowed_domains = '{example.com,b.co,c.co,company.com}'`)
+	}
 	srv := httptest.NewServer(wk)
 	t.Cleanup(srv.Close)
 	g := newGate(t)
@@ -68,7 +71,7 @@ func newSetupFront(t *testing.T, status string, db *pgxpool.Pool) (*Front, *setu
 }
 
 func seedOrg(t *testing.T, db *pgxpool.Pool) {
-	seed(t, db, `insert into organization (id, name) values ('org', 'Org')`)
+	seed(t, db, `insert into organization (id, name, signin_allowed_domains) values ('org', 'Org', '{example.com,b.co,c.co,company.com}')`)
 	seed(t, db, `insert into app_user (id, org_id, email, name) values ('admin', 'org', 'a@example.com', 'Ada'), ('member', 'org', 'm@example.com', null)`)
 	seed(t, db, `insert into user_group_membership (org_id, group_id, user_id, source)
 		select 'org', id, 'admin', 'local' from user_group where org_id = 'org' and slug = 'administrators'`)

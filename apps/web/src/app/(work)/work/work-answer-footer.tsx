@@ -49,19 +49,22 @@ export function AnswerRunFooter({
   artifacts,
   followups,
   onFollowup,
+  evidence = true,
 }: {
   run: RunRecord | null;
   sources: string[];
   artifacts: RunArtifact[];
   followups: string[];
   onFollowup: (prompt: string) => void;
+  /** A bot chat reads as a talk: it shows no evidence line and no time estimate. */
+  evidence?: boolean;
 }) {
   const saved =
     typeof run?.analysisMinutesSaved === "number" &&
     run.analysisMinutesSaved > 0
       ? formatSavedShort(run.analysisMinutesSaved)
       : null;
-  const hasEvidence = sources.length > 0 || saved;
+  const hasEvidence = evidence && (sources.length > 0 || saved);
   if (!hasEvidence && artifacts.length === 0 && followups.length === 0) return null;
   return (
     <footer className="work-answer-footer">

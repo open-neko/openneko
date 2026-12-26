@@ -407,7 +407,7 @@ func TestMetricRefreshSavedQuery(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got := rowText(t, db, `select string_agg(value::text || ' ' || coalesce(baseline::text, '-') || ' ' || coalesce(round(delta_pct, 1)::text, '-') || ' ' || status || ' ' ||
-		definition_hash || ' ' || coalesce(source_freshness_at::text, '-') || ' ' || (payload->>'headlineMetric') || ' ' || (payload->'timeWindow'->>'label'), '|' order by captured_at)
+		definition_hash || ' ' || coalesce(to_char(source_freshness_at at time zone 'UTC', 'YYYY-MM-DD HH24:MI:SS') || '+00', '-') || ' ' || (payload->>'headlineMetric') || ' ' || (payload->'timeWindow'->>'label'), '|' order by captured_at)
 		from metric_snapshot where metric_id = $1`, cardID); got != "1500.25 - - watch h1 2026-11-14 08:00:00+00 $1,500.25 Last 7 days|3000.5 1500.25 100.0 good h1 - $3,000.50 Last 7 days" {
 		t.Errorf("snapshots: %q", got)
 	}

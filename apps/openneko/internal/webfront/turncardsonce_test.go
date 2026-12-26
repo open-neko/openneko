@@ -213,7 +213,7 @@ func TestWebTurnWritesTheCardsOnce(t *testing.T) {
 
 func TestCardsPromptCarriesTheCardFieldContract(t *testing.T) {
 	for _, rich := range []bool{true, false} {
-		text := cardsSection(rich)
+		text := cardsSection(rich, false)
 		for _, want := range []string{`"mood":{`, `"enum":["good","watch","act"]`, `"enum":["line","bar","area","donut"]`, `"keyFigures":{`, `"maxItems":4`} {
 			if !strings.Contains(text, want) {
 				t.Errorf("rich=%v: the cards prompt lacks %s", rich, want)

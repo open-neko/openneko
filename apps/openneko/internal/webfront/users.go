@@ -175,8 +175,8 @@ func (a *API) soloAdmin(ctx context.Context, orgID string) (*user, error) {
 					return err
 				}
 				id = "usr_" + suffix
-				if _, err := tx.Exec(ctx, `insert into app_user (id, org_id, name, email) values ($1, $2, 'Solo administrator', $3)`,
-					id, orgID, id+soloEmailDomain); err != nil {
+				if _, err := tx.Exec(ctx, `insert into app_user (id, org_id, name, email) values ($1, $2, $4, $3)`,
+					id, orgID, id+soloEmailDomain, soloPlaceholderName); err != nil {
 					return err
 				}
 			}
@@ -227,4 +227,19 @@ func readOwner(ctx context.Context, tx pgx.Tx, orgID string) (*user, error) {
 		return nil, err
 	}
 	return u, nil
+}
+
+// soloPlaceholderName is the name of the first account of an install with no
+// sign-in, until the person gives a name. Older installs hold the old one.
+const (
+	soloPlaceholderName    = "You"
+	soloPlaceholderNameOld = "Solo administrator"
+)
+
+// knownPersonName is the name of a person, or nothing for a placeholder.
+func knownPersonName(name string) string {
+	if name == soloPlaceholderName || name == soloPlaceholderNameOld {
+		return ""
+	}
+	return name
 }

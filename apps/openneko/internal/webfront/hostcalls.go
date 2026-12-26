@@ -627,6 +627,35 @@ func (a *API) agentRuntimeReady(ctx context.Context, orgID string) error {
 	return err
 }
 
+// submitCompany stores what the company is and queues the build of the
+// business profile. With a build in progress it stores nothing and returns
+// that build.
+func (a *API) submitCompany(ctx context.Context, orgID, name string, note *string, month *int16, seats, priorities []string) (jobID, inflight string, err error) {
+	err = pgx.BeginFunc(ctx, a.DB, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `select pg_advisory_xact_lock(hashtext($1))`, "openneko.onboarding:"+orgID); err != nil {
+			return err
+		}
+		if err := noRows(tx.QueryRow(ctx, `select id::text from processing_job
+		    where org_id = $1 and kind = 'business_profile_build' and status in ('queued', 'running') limit 1`, orgID).Scan(&inflight)); err != nil || inflight != "" {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `update organization set name = $2, updated_at = now() where id = $1`, orgID, name); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `delete from onboarding_wizard where org_id = $1`, orgID); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `insert into onboarding_wizard (org_id, company_note, fiscal_year_start_month, active_seats, priorities, step, submitted_at)
+		    values ($1, $2, $3, $4, $5, 'submitting', now())`, orgID, note, month, seats, priorities); err != nil {
+			return err
+		}
+		var qerr error
+		jobID, qerr = a.queueBuildJobWith(ctx, tx, jobs.KindBusinessProfileBuild, orgID, "wizard_submit", 1)
+		return qerr
+	})
+	return jobID, inflight, err
+}
+
 func (a *API) onboardingSubmit(w http.ResponseWriter, r *http.Request) {
 	act, ok := a.settingsAdmin(w, r)
 	if !ok {
@@ -674,29 +703,7 @@ func (a *API) onboardingSubmit(w http.ResponseWriter, r *http.Request) {
 	if body.Priorities == nil {
 		body.Priorities = []string{}
 	}
-	var jobID, inflight string
-	err = pgx.BeginFunc(ctx, a.DB, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `select pg_advisory_xact_lock(hashtext($1))`, "openneko.onboarding:"+orgID); err != nil {
-			return err
-		}
-		if err := noRows(tx.QueryRow(ctx, `select id::text from processing_job
-		    where org_id = $1 and kind = 'business_profile_build' and status in ('queued', 'running') limit 1`, orgID).Scan(&inflight)); err != nil || inflight != "" {
-			return err
-		}
-		if _, err := tx.Exec(ctx, `update organization set name = $2, updated_at = now() where id = $1`, orgID, name); err != nil {
-			return err
-		}
-		if _, err := tx.Exec(ctx, `delete from onboarding_wizard where org_id = $1`, orgID); err != nil {
-			return err
-		}
-		if _, err := tx.Exec(ctx, `insert into onboarding_wizard (org_id, company_note, fiscal_year_start_month, active_seats, priorities, step, submitted_at)
-		    values ($1, $2, $3, $4, $5, 'submitting', now())`, orgID, body.CompanyNote, body.FiscalYearStartMonth, body.ActiveSeats, body.Priorities); err != nil {
-			return err
-		}
-		var qerr error
-		jobID, qerr = a.queueBuildJobWith(ctx, tx, jobs.KindBusinessProfileBuild, orgID, "wizard_submit", 1)
-		return qerr
-	})
+	jobID, inflight, err := a.submitCompany(ctx, orgID, name, body.CompanyNote, body.FiscalYearStartMonth, body.ActiveSeats, body.Priorities)
 	if err != nil {
 		a.fail(w, r, err)
 		return

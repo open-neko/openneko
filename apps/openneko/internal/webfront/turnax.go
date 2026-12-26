@@ -23,6 +23,7 @@ import (
 
 	"github.com/open-neko/neko/apps/openneko/internal/llm"
 	"github.com/open-neko/neko/apps/openneko/internal/runnerlink"
+	answerfigures "github.com/open-neko/openneko/apps/ax-harness/figures"
 	"github.com/open-neko/openneko/apps/ax-harness/keydoor"
 )
 
@@ -202,16 +203,14 @@ type axTurnOptions struct {
 	Tools                                     *toolServer
 	NetworkHosts, EgressHosts                 []string
 	Debug, NativeDelegationOff, Shell         bool
-	// NoFileTools leaves the harness's own file tools out of the turn.
-	NoFileTools                  bool
-	TimeoutMs, MaxToolIterations int
-	MaxModelCalls                int
-	ReasoningEffort, PythonPath  string
-	Keys                         map[string]string
-	Door                         *llm.KeyDoor
-	Socket                       string
-	Emit                         func(ctx context.Context, event any) error
-	RepairCards                  cardRepair
+	TimeoutMs, MaxToolIterations              int
+	MaxModelCalls                             int
+	ReasoningEffort, PythonPath               string
+	Keys                                      map[string]string
+	Door                                      *llm.KeyDoor
+	Socket                                    string
+	Emit                                      func(ctx context.Context, event any) error
+	RepairCards                               cardRepair
 }
 
 type axRunResult struct {
@@ -346,9 +345,6 @@ func axEnviron(cfg *llm.AxBackendConfig, o axTurnOptions, cwd string, limits age
 	add("OPENNEKO_MCP_ORG_ID", orDefault(o.OrgID, "local"))
 	add("OPENNEKO_MCP_THREAD_ID", orDefault(o.ThreadID, orDefault(o.Tag, "local")))
 	add("OPENNEKO_HARNESS_WORKSPACE_DIR", cwd)
-	if o.NoFileTools {
-		add("OPENNEKO_HARNESS_FILE_TOOLS", "off")
-	}
 	if o.Shell {
 		add("OPENNEKO_HARNESS_SHELL", "1")
 		if o.RunID != "" {
@@ -715,6 +711,25 @@ func runAxOnce(ctx context.Context, cfg *llm.AxBackendConfig, o axTurnOptions, n
 		}
 	}
 	out := axTurnOutcome{finalText: jsTrim(finalText), rawText: answer, hasRaw: true}
+	shown := displayText(out.finalText)
+	if unverified := unverifiedFigures(result.vals["figures"], shown); len(unverified) > 0 {
+		note := "I could not check these figures against the data of this turn: " + strings.Join(unverified, ", ") + "."
+		log.Printf("[ax] figures with no source in the answer: %s", strings.Join(unverified, ", "))
+		emit(jsObjOf("type", "notice", "code", "unverified_figures", "message", note, "figures", result.vals["figures"]))
+		out.finalText += "\n\n" + note
+	}
+	var names []string
+	for _, f := range jsArray(result.vals["unknown_fields"]) {
+		if name, ok := f.(string); ok && strings.Contains(shown, name) {
+			names = append(names, name)
+		}
+	}
+	if len(names) > 0 {
+		note := "I named these fields, and the data of this turn does not hold them: " + strings.Join(names, ", ") + "."
+		log.Printf("[ax] fields with no source in the answer: %s", strings.Join(names, ", "))
+		emit(jsObjOf("type", "notice", "code", "unknown_fields", "message", note))
+		out.finalText += "\n\n" + note
+	}
 	if kind, _ := result.vals["kind"].(string); kind == "summary" {
 		out.degraded = true
 		if hasCode {
@@ -722,6 +737,23 @@ func runAxOnce(ctx context.Context, cfg *llm.AxBackendConfig, o axTurnOptions, n
 		}
 	}
 	return out, nil
+}
+
+// unverifiedFigures gives the figures that the person reads in an answer
+// and that no source of the turn holds, as the harness reports them.
+func unverifiedFigures(reported any, shown string) []string {
+	visible := map[string]bool{}
+	for _, n := range answerfigures.Scan(shown, true) {
+		visible[n.Text] = true
+	}
+	var out []string
+	for _, entry := range jsArray(reported) {
+		text, _ := jsGet(entry, "text").(string)
+		if source, _ := jsGet(entry, "source").(string); source == "" && visible[text] {
+			out = append(out, text)
+		}
+	}
+	return out
 }
 
 func cardNotShownNotice() *jsObj {
@@ -1124,6 +1156,8 @@ func (m *axEventMapper) handle(ev axEvent) {
 		}
 	case "model.route.fallback":
 		m.emit(jsObjOf("type", "retry", "reason", "model_route_fallback"))
+	case "answer.check":
+		m.emit(jsObjOf("type", "retry", "reason", "answer_check_"+name))
 	case "executor.step.failed":
 		m.emit(jsObjOf("type", "retry", "reason", "executor_step_failed"))
 	case "reply.written":

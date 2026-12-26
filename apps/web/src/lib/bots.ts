@@ -21,6 +21,16 @@ export type BotSummary = {
 
 export type BotRoutineRun = { id: string; status: string; at: string; summary: string };
 
+/** The state of a routine run, in the words that a person reads. */
+export const RUN_STATUS: Record<string, string> = {
+  completed: "Finished",
+  failed: "Failed",
+  cancelled: "Stopped",
+  running: "Running",
+  queued: "Waiting to run",
+  needs_input: "Waits for you",
+};
+
 export type BotRule = { id: string; kind: "go_ahead" | "ask_first"; text: string };
 
 export type BotWatch = { workflowId: string; workflow: string };
@@ -52,34 +62,15 @@ export function namedMembers(text: string, members: GroupMember[]): GroupMember[
   return hits.sort((a, b) => a.at - b.at).map((hit) => hit.member);
 }
 
-export type BotSchedule = {
-  id: string;
-  schedule: string;
-  instruction: string;
-  enabled: boolean;
-  nextAt: string | null;
-};
-
 export type BotGoal = {
   id: string;
   text: string;
-  /** The set times of the checks in words, or "". */
-  rhythm: string;
   /** 2: the bot asks before each action. 3: the bot acts where a go-ahead rule covers the action. */
   level: 2 | 3;
   state: "active" | "paused";
-  pausedReason: "" | "person" | "no_progress";
-  nextAt: string | null;
+  /** The newest notes of the bot on the goal, newest first. */
   progress: { text: string; moved: boolean; value: number | null; at: string }[];
 };
-
-/** Why a goal waits, in the words that the person reads. Null for a goal that runs. */
-export function goalPauseLabel(goal: Pick<BotGoal, "state" | "pausedReason">): string | null {
-  if (goal.state !== "paused") return null;
-  return goal.pausedReason === "no_progress"
-    ? "I found no new step in 5 checks. Tell me what to try, or switch this goal on again."
-    : "You paused this goal.";
-}
 
 /** The first sentence of a goal as its title, and the rest of the paragraph. */
 export function splitGoal(text: string): { title: string; rest: string } {
@@ -89,7 +80,7 @@ export function splitGoal(text: string): { title: string; rest: string } {
   return { title: clean.slice(0, end + 1), rest: clean.slice(end + 1).trim() };
 }
 
-/** The change of the measure from the check before, in percent, or null when one of the two is missing. */
+/** The change of the measure from the note before, in percent, or null when one of the two is missing. */
 export function goalChange(progress: BotGoal["progress"]): number | null {
   const [now, before] = progress.filter((note) => note.value !== null).map((note) => note.value as number);
   if (now === undefined || before === undefined || before === 0) return null;
@@ -107,4 +98,7 @@ export type BotRoutine = {
   steps: string[];
   runs: BotRoutineRun[];
   moreRuns: boolean;
+  /** True for a routine that the bot holds: its results come to the bot. */
+  held?: boolean;
+  nextAt?: string | null;
 };

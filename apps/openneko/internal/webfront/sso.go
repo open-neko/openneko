@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -305,8 +306,9 @@ func (a *API) provisioned(ctx context.Context, email string) (bool, error) {
 	}
 	var found bool
 	err = a.DB.QueryRow(ctx, `
-		select exists (select 1 from app_user
-		  where org_id = $1 and lower(email) = $2 and disabled_at is null)`, orgID, strings.ToLower(email)).Scan(&found)
+		select exists (select 1 from app_user u join organization o on o.id = u.org_id
+		  where u.org_id = $1 and lower(u.email) = $2 and u.disabled_at is null
+		    and split_part(lower(u.email), '@', 2) = any(o.signin_allowed_domains))`, orgID, strings.ToLower(email)).Scan(&found)
 	return found, err
 }
 
@@ -351,6 +353,13 @@ func (a *API) upsertUser(ctx context.Context, orgID string, id identity) (string
 			return fmt.Errorf("%w: app_user.email %s is already bound to a different SSO subject; remove the row or update sub manually before re-attempting", errOtherAccount, id.Email)
 		}
 		if info != nil && info.Provisioning == "manual" {
+			return fmt.Errorf("%w: %s", errNotAdded, id.Email)
+		}
+		var allowed []string
+		if err := tx.QueryRow(ctx, `select signin_allowed_domains from organization where id = $1`, orgID).Scan(&allowed); err != nil {
+			return err
+		}
+		if !slices.Contains(allowed, emailDomain(id.Email)) {
 			return fmt.Errorf("%w: %s", errNotAdded, id.Email)
 		}
 		suffix, err := randomURL(9)

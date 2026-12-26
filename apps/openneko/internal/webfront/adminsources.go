@@ -167,9 +167,11 @@ func (a *API) graphjinSourceChange(w http.ResponseWriter, r *http.Request) {
 		if errors.Is(err, gjstore.ErrReload) {
 			status = http.StatusConflict
 		}
+		a.reportSourceForm(ctx, act, r.URL.Query().Get("chat"), "the source "+textOf(raw.vals["name"])+" is not saved. "+err.Error()+" The form is still in the chat.")
 		sendJSON(w, status, map[string]any{"error": err.Error(), "restored": errors.Is(err, gjstore.ErrReload)})
 		return
 	}
+	a.reportSourceForm(ctx, act, r.URL.Query().Get("chat"), "the "+textOf(raw.vals["type"])+" source "+textOf(raw.vals["name"])+" is connected.")
 	a.scheduleGroupGrantsApply(ctx, act.OrgID)
 	sendJSON(w, http.StatusOK, map[string]any{"ok": true, "result": result})
 }

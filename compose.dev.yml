@@ -41,6 +41,7 @@ services:
       OPENNEKO_SANDBOX_KEY_FILE: /run/secrets/sandbox-key
       OPENNEKO_GRAPHJIN_CONFIG: /config/graphjin/agentic.yml
       OPENNEKO_GRAPHJIN_ADDR: 0.0.0.0:8080
+      OPENNEKO_AGENT_RUNS_DIR: /var/lib/openneko/agent-runs
     volumes: !override
       - openneko-agent-runs:/var/lib/openneko/agent-runs
       - openneko-run:/run/openneko

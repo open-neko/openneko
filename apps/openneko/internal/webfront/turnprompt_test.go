@@ -137,13 +137,13 @@ func TestPromptsClaimAnApprovalOnlyWhenOneExists(t *testing.T) {
 	if flow := buildWorkflowPrompt(workflowPromptInput{}); strings.Contains(flow, "No purchasing system is connected") {
 		t.Error("a read-only workflow run got the write rules")
 	}
-	if bot := section("bot_turn"); !strings.Contains(bot, "Say that the agent prepared an action for approval only when that list\n  or mcp_neko_bot_list_waiting_actions shows it.") || !strings.Contains(bot, "the draft in plain words: what changes, its value now and\n  its new value.") {
-		t.Error("the bot prompt lacks the approval rule")
-	}
-	if bot := section("bot_turn"); !strings.Contains(bot, "give the agent the task to undo\n  that earlier change") {
-		t.Error("the bot prompt lacks the undo rule")
-	}
-	if bot := section("bot_turn"); !strings.Contains(bot, "Name each action in business words") {
-		t.Error("the bot prompt lacks the business words rule")
+	bot := buildWorkPrompt(workPromptInput{BotTurn: &botPromptInput{Bot: threadBot{Name: "Mochi"}}})
+	for _, want := range []string{"Say that you prepared a change only when a tool result gave its approval\nrequest.",
+		"To undo or revert an earlier change, call the undo action of its system.",
+		"Write the draft in plain business words: what changes, its value now and its\nnew value",
+		"Name each action in business words", "mcp_neko_bot_list_waiting_actions"} {
+		if !strings.Contains(bot, want) {
+			t.Errorf("the bot prompt lacks %q", want)
+		}
 	}
 }

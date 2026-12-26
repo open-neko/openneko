@@ -670,6 +670,9 @@ func (a *API) commitBotMatch(ctx context.Context, tx pgx.Tx, sub liveSubscriptio
 		sub.OrgID, o.SourceOutputID, sub.ID, o.Title, o.Body, o.Mood, sub.BotID).Scan(&obs); err != nil {
 		return matchDecision{}, err
 	}
+	if err := putInbox(ctx, tx, sub.OrgID, sub.BotID, "", obs); err != nil {
+		return matchDecision{}, err
+	}
 	if err := a.Jobs.BotWake(ctx, tx, jobs.BotWakeArgs{OrgID: sub.OrgID, BotID: sub.BotID, ObservationID: obs}); err != nil {
 		return matchDecision{}, err
 	}

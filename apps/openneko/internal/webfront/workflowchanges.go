@@ -268,6 +268,9 @@ type workflowRecord struct {
 	ParentID            *string    `json:"parentId"`
 	CreatedAt           string     `json:"createdAt"`
 	UpdatedAt           string     `json:"updatedAt"`
+	// BotID is the bot that holds the workflow: the run is a turn of that bot.
+	BotID *string `json:"botId,omitempty"`
+	Once  bool    `json:"once,omitempty"`
 }
 
 // workflowNeedsOwner is true for a workflow of alias w that would run as
@@ -278,7 +281,7 @@ const workflowNeedsOwner = `(w.owner_user_id = '' and w.team_approved_by is null
 
 const workflowRecordColumns = `id::text, org_id, name, description, enabled, status, goal, system_prompt_overlay, steps, cron,
 	cron_timezone, cron_enabled, network_hosts, daily_run_budget, output_contract, created_by_thread_id::text,
-	created_by_run_id::text, owner_user_id, origin_id::text, parent_id::text, created_at, updated_at`
+	created_by_run_id::text, owner_user_id, origin_id::text, parent_id::text, created_at, updated_at, bot_id::text, once`
 
 func scanWorkflowRecord(row pgx.Row) (workflowRecord, error) {
 	var w workflowRecord
@@ -286,7 +289,7 @@ func scanWorkflowRecord(row pgx.Row) (workflowRecord, error) {
 	var created, updated time.Time
 	err := row.Scan(&w.ID, &w.OrgID, &w.Name, &w.Description, &w.Enabled, &w.Status, &w.Goal, &w.SystemPromptOverlay, &steps,
 		&w.Cron, &w.CronTimezone, &w.CronEnabled, &w.NetworkHosts, &w.DailyRunBudget, &contract, &w.CreatedByThreadID,
-		&w.CreatedByRunID, &w.OwnerUserID, &w.OriginID, &w.ParentID, &created, &updated)
+		&w.CreatedByRunID, &w.OwnerUserID, &w.OriginID, &w.ParentID, &created, &updated, &w.BotID, &w.Once)
 	if steps == nil || string(steps) == "null" {
 		steps = []byte("[]")
 	}

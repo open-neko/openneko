@@ -319,9 +319,9 @@ func (a *API) workflowDetail(w http.ResponseWriter, r *http.Request) {
 	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
 	since := today.AddDate(0, 0, -(sparklineDays - 1))
 	sparkRows, err := a.DB.Query(ctx, `
-		select date_trunc('day', created_at)::date::text, count(*)::int from workflow_run
+		select (created_at at time zone 'UTC')::date::text, count(*)::int from workflow_run
 		where org_id = $1 and workflow_id = $2 and created_at >= $3
-		group by date_trunc('day', created_at)`, act.OrgID, id, since)
+		group by 1`, act.OrgID, id, since)
 	if err != nil {
 		a.fail(w, r, err)
 		return

@@ -23,8 +23,9 @@ type turnOptions struct {
 	OrgID, ThreadID, RunID, Message string
 	Channel                         string
 	Bot                             bool
-	Event, Routine, Goal            string
+	Event, Goal                     string
 	Named                           bool
+	Setup                           bool
 	IncludeUxMetadata               bool
 	NativeDelegationOff             bool
 	Now                             func() time.Time
@@ -32,10 +33,15 @@ type turnOptions struct {
 }
 
 type threadCompaction struct {
-	Summary          string `json:"summary"`
-	ThroughMessageID string `json:"throughMessageId"`
-	UpdatedAt        string `json:"updatedAt"`
-	Version          int    `json:"version"`
+	Summary string `json:"summary"`
+	// Operator holds the folded messages of the operator, word for word,
+	// oldest first. The model compacts only the rest.
+	Operator []string `json:"operator,omitempty"`
+	// Cards holds the titles of the folded cards, oldest first.
+	Cards            []string `json:"cards,omitempty"`
+	ThroughMessageID string   `json:"throughMessageId"`
+	UpdatedAt        string   `json:"updatedAt"`
+	Version          int      `json:"version"`
 }
 
 type runActorRow struct {
@@ -61,7 +67,6 @@ type turnContext struct {
 	Group      []chatBot
 	BotTurn    bool
 	BotWake    bool
-	GoalCheck  *botGoal
 	Terminal   bool
 	WantsCards bool
 	RichCards  bool
@@ -70,6 +75,10 @@ type turnContext struct {
 type transcriptMessage struct {
 	ID, Role, Content string
 	RunID             *string
+	// Day is the UTC date of the message, as YYYY-MM-DD.
+	Day string
+	// Cards holds the titles of the cards shown with the message.
+	Cards []string
 }
 
 func (a *API) loadTurnContext(ctx context.Context, o turnOptions) (*turnContext, error) {
@@ -91,8 +100,7 @@ func (a *API) loadTurnContext(ctx context.Context, o turnOptions) (*turnContext,
 	if err != nil {
 		return nil, err
 	}
-	if o.Bot {
-	} else if r := a.prefetchKnowledge(ctx, o.OrgID, ws.KnowledgeRoot, false); !r.OK {
+	if r := a.prefetchKnowledge(ctx, o.OrgID, ws.KnowledgeRoot, false); !r.OK {
 		log.Printf("[work-run] org=%s knowledge refresh failed (%s); proceeding with on-disk pack", o.OrgID, r.Error)
 	}
 	knowledge := readKnowledgePack(ws.KnowledgeRoot)
@@ -180,23 +188,15 @@ func (a *API) loadTurnContext(ctx context.Context, o turnOptions) (*turnContext,
 		prompt[i] = promptMessage{Role: m.Role, Content: m.Content}
 	}
 	backendState, _ := jsParse(state)
+	var botTurn *botPromptInput
+	var botWake bool
+	var botGroup []chatBot
 	if o.Bot && bot != nil {
-		person, company, err := a.botPromptNames(ctx, o.OrgID, act.UserID)
+		loaded, err := a.loadBotPrompt(ctx, o.OrgID, o.ThreadID, *bot, act.UserID, o.Message+" "+o.Event)
 		if err != nil {
 			return nil, err
 		}
-		rules, err := a.botRules(ctx, bot.ID)
-		if err != nil {
-			return nil, err
-		}
-		watches, err := a.botWatches(ctx, bot.ID)
-		if err != nil {
-			return nil, err
-		}
-		group, err := a.chatMembers(ctx, o.ThreadID)
-		if err != nil {
-			return nil, err
-		}
+		person, group := loaded.Person, loaded.Group
 		if len(group) > 0 {
 			authors, err := a.groupAuthors(ctx, o.ThreadID)
 			if err != nil {
@@ -205,55 +205,30 @@ func (a *API) loadTurnContext(ctx context.Context, o turnOptions) (*turnContext,
 			for i, m := range kept {
 				prompt[i].Name = pick(m.Role == "user", orDefault(person, "User"), pick(m.Role == "service", "Service", orDefault(authors[m.ID], "A bot")))
 			}
-		}
-		notes, err := a.botPromptNotes(ctx, bot.ID, o.Message+" "+o.Event+" "+o.Routine)
-		if err != nil {
-			return nil, err
-		}
-		routines, err := a.botTimedList(ctx, bot.ID)
-		if err != nil {
-			return nil, err
-		}
-		goals, err := a.botGoals(ctx, bot.ID, 0)
-		if err != nil {
-			return nil, err
-		}
-		tasks, err := a.botTasks(ctx, o.OrgID, bot.ID, o.ThreadID)
-		if err != nil {
-			return nil, err
-		}
-		var checked *botGoal
-		if o.Goal != "" {
-			if checked, err = a.botGoalForWake(ctx, bot.ID, o.Goal); err != nil {
-				return nil, err
-			}
-			if checked == nil {
-				return nil, errThreadGone
+			if o.Named && len(kept) > 0 && kept[len(kept)-1].Role == "assistant" {
+				loaded.NamedBy = orDefault(authors[kept[len(kept)-1].ID], "A bot")
 			}
 		}
 		var reply *botReply
 		var reactions []botReaction
-		if o.Event == "" && o.Routine == "" && o.Goal == "" {
+		if o.Event == "" && !o.Setup {
 			if reply, err = a.turnReply(ctx, o.OrgID, o.ThreadID, o.RunID, o.Named, *bot, orDefault(person, "the operator")); err != nil {
 				return nil, err
 			}
 			if reactions, err = a.takeReactions(ctx, o.ThreadID, bot.ID, len(group) > 0); err != nil {
 				return nil, err
 			}
+			if len(group) == 0 && !o.Named {
+				if loaded.Inbox, err = a.takeWaitingInbox(ctx, o.OrgID, bot.ID, o.RunID); err != nil {
+					return nil, err
+				}
+			}
 		}
-		var title string
-		if err := noRows(a.DB.QueryRow(ctx, `select role_template from operator_profile where org_id = $1 and user_id = $2 limit 1`,
-			o.OrgID, act.UserID).Scan(&title)); err != nil {
-			return nil, err
-		}
-		return &turnContext{
-			Prompt: buildBotPrompt(botPromptInput{Bot: *bot, Person: person, Company: company, Messages: prompt,
-				CurrentUserMessage: o.Message, PriorSummary: summary, Event: o.Event, Routine: o.Routine, Rules: rules, Watches: watches,
-				Notes: notes, Routines: routines, Goals: goals, Tasks: tasks, Checked: checked, JobTitle: title, Group: group, Named: o.Named, Computer: a.computerOn(), Reply: reply, Reactions: reactions, Now: time.Now().UTC().Format("Monday 2 January 2006, 15:04 UTC")}),
-			BotWake: o.Event != "" || o.Routine != "" || o.Goal != "" || o.Named, Group: group, GoalCheck: checked,
-			Backend: "ax", Workspace: ws, Actor: act, AllowedSkills: []string{}, HeldActions: heldSet{IDs: map[string]bool{}},
-			Compaction: compaction, BackendState: backendState, Messages: messages, Bot: bot, BotTurn: true,
-		}, nil
+		loaded.Messages, loaded.CurrentUserMessage, loaded.PriorSummary, loaded.Event = prompt, o.Message, summary, o.Event
+		loaded.Named, loaded.Reply, loaded.Reactions = o.Named, reply, reactions
+		loaded.SetupStart = o.Setup
+		botTurn = &loaded
+		botWake, botGroup = o.Event != "" || o.Named || o.Setup, group
 	}
 	// A task that a bot gave through the door shows its cards in the bot chat.
 	forBotChat := false
@@ -288,6 +263,7 @@ func (a *API) loadTurnContext(ctx context.Context, o turnOptions) (*turnContext,
 			SupportsNativeDelegation:  !o.NativeDelegationOff,
 			InlineTranscript:          true,
 			Bot:                       bot,
+			BotTurn:                   botTurn,
 			FilesEnabled:              strings.TrimSpace(os.Getenv("OPENNEKO_SERVE_URL")) != "",
 			ScriptData:                terminal,
 		}),
@@ -301,10 +277,50 @@ func (a *API) loadTurnContext(ctx context.Context, o turnOptions) (*turnContext,
 		BackendState:  backendState,
 		Messages:      messages,
 		Bot:           bot,
+		BotTurn:       botTurn != nil,
+		BotWake:       botWake,
+		Group:         botGroup,
 		Terminal:      terminal,
 		WantsCards:    wantsCards,
 		RichCards:     richCards,
 	}, nil
+}
+
+// loadBotPrompt reads what a prompt says of a bot: its person, its rules,
+// watches, routines, goals, earlier tasks and the notes that fit recall.
+func (a *API) loadBotPrompt(ctx context.Context, orgID, threadID string, bot threadBot, userID, recall string) (botPromptInput, error) {
+	in := botPromptInput{Bot: bot, Computer: a.computerOn(), Now: time.Now().UTC().Format("2006-01-02 15:04 UTC")}
+	var err error
+	if in.Person, in.Company, err = a.botPromptNames(ctx, orgID, userID); err != nil {
+		return in, err
+	}
+	if in.SetupOpen, err = a.setupOpen(ctx, orgID, bot.ID, userID); err != nil {
+		return in, err
+	}
+	if in.Rules, err = a.botRules(ctx, bot.ID); err != nil {
+		return in, err
+	}
+	if in.Watches, err = a.botWatches(ctx, bot.ID); err != nil {
+		return in, err
+	}
+	if in.Group, err = a.chatMembers(ctx, threadID); err != nil {
+		return in, err
+	}
+	if in.Notes, err = a.botPromptNotes(ctx, bot.ID, recall); err != nil {
+		return in, err
+	}
+	if in.Routines, err = a.heldRoutines(ctx, orgID, bot.ID); err != nil {
+		return in, err
+	}
+	if in.Goals, err = a.botGoals(ctx, bot.ID); err != nil {
+		return in, err
+	}
+	if in.Tasks, err = a.botTasks(ctx, orgID, bot.ID); err != nil {
+		return in, err
+	}
+	err = noRows(a.DB.QueryRow(ctx, `select role_template from operator_profile where org_id = $1 and user_id = $2 limit 1`,
+		orgID, userID).Scan(&in.JobTitle))
+	return in, err
 }
 
 func orDefault(s, fallback string) string {
@@ -326,7 +342,8 @@ func (a *API) turnTranscript(ctx context.Context, orgID, threadID string) ([]tra
 	if err != nil {
 		return nil, nil, false, err
 	}
-	rows, err := a.DB.Query(ctx, `select id::text, role, content, run_id::text, coalesce(author_pack_id, '') from work_message
+	rows, err := a.DB.Query(ctx, `select id::text, role, content, run_id::text, coalesce(author_pack_id, ''),
+			to_char(created_at at time zone 'UTC', 'YYYY-MM-DD') from work_message
 		where org_id = $1 and thread_id = $2 order by created_at`, orgID, threadID)
 	if err != nil {
 		return nil, nil, false, err
@@ -335,15 +352,24 @@ func (a *API) turnTranscript(ctx context.Context, orgID, threadID string) ([]tra
 	messages, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (transcriptMessage, error) {
 		var m transcriptMessage
 		var pack string
-		err := row.Scan(&m.ID, &m.Role, &m.Content, &m.RunID, &pack)
+		err := row.Scan(&m.ID, &m.Role, &m.Content, &m.RunID, &pack, &m.Day)
 		packIDs = append(packIDs, pack)
 		return m, err
 	})
 	if err != nil {
 		return nil, nil, false, err
 	}
+	cards, err := a.threadCardText(ctx, orgID, threadID)
+	if err != nil {
+		return nil, nil, false, err
+	}
 	labels := map[string]string{}
 	for i, m := range messages {
+		if shown := cards[deref(m.RunID)]; m.Role == "assistant" && shown.Text != "" {
+			messages[i].Content = strings.TrimRight(m.Content, "\n") + "\n\n" + shown.Text
+			messages[i].Cards = shown.Titles
+			delete(cards, deref(m.RunID))
+		}
 		if m.Role != "service" {
 			continue
 		}
@@ -353,6 +379,66 @@ func (a *API) turnTranscript(ctx context.Context, orgID, threadID string) ([]tra
 		messages[i].Content = packServiceQuote(labels[packIDs[i]], m.Content)
 	}
 	return messages, state, true, err
+}
+
+// cardTextChars is the most of one card that a later turn reads.
+const cardTextChars = 6000
+
+// runCards holds the cards of one run as a model reads them.
+type runCards struct {
+	Text   string
+	Titles []string
+}
+
+// cardText is one card as a model reads it: the title, the rows of the
+// table and the callout.
+func cardText(source string) (text, title string) {
+	parsed, err := jsParse([]byte(source))
+	card, ok := parsed.(*jsObj)
+	if err != nil || !ok {
+		return "", ""
+	}
+	var parts []string
+	for _, key := range []string{"title", "table", "callout"} {
+		if text, _ := card.vals[key].(string); jsTrim(text) != "" {
+			parts = append(parts, jsTrim(text))
+		}
+	}
+	if len(parts) == 0 {
+		return "", ""
+	}
+	title, _ = card.vals["title"].(string)
+	return "[Card shown]\n" + truncateUTF16Units(strings.Join(parts, "\n"), cardTextChars), jsTrim(title)
+}
+
+// threadCardText gives the cards of each run of a chat as text. The reply
+// of a run holds only its sentences, so a later turn reads the cards here.
+func (a *API) threadCardText(ctx context.Context, orgID, threadID string) (map[string]runCards, error) {
+	rows, err := a.DB.Query(ctx, `select e.run_id::text, s from work_run_event e,
+			jsonb_array_elements_text(case when jsonb_typeof(e.payload->'source') = 'array' then e.payload->'source' else '[]' end) with ordinality c(s, n)
+		where e.org_id = $1 and e.thread_id = $2 and e.kind = 'surface' order by e.id, c.n`, orgID, threadID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]runCards{}
+	for rows.Next() {
+		var run, source string
+		if err := rows.Scan(&run, &source); err != nil {
+			return nil, err
+		}
+		text, title := cardText(source)
+		if text == "" {
+			continue
+		}
+		c := out[run]
+		c.Text = strings.TrimPrefix(c.Text+"\n\n"+text, "\n\n")
+		if title != "" {
+			c.Titles = append(c.Titles, title)
+		}
+		out[run] = c
+	}
+	return out, rows.Err()
 }
 
 func (a *API) threadBotFor(ctx context.Context, orgID, threadID string) (*threadBot, error) {
@@ -554,27 +640,70 @@ func compactTranscript(ctx context.Context, orgID string, messages []transcriptM
 		if prior == nil {
 			return "", pending, nil, nil
 		}
-		return prior.Summary, pending, nil, nil
+		return prior.promptText(), pending, nil, nil
 	}
 	fold, kept := pending[:len(pending)-keepLastValue], pending[len(pending)-keepLastValue:]
 	turns := make([]string, len(fold))
+	var previous string
+	var operator, cards []string
+	if prior != nil {
+		previous, operator, cards = prior.Summary, slices.Clone(prior.Operator), slices.Clone(prior.Cards)
+	}
 	for i, m := range fold {
 		turns[i] = pick(m.Role == "user", "Operator", pick(m.Role == "service", "Service", "Agent")) + ": " + m.Content
-	}
-	previous := ""
-	if prior != nil {
-		previous = prior.Summary
+		if text := jsTrim(m.Content); m.Role == "user" && text != "" {
+			operator = append(operator, pick(m.Day == "", "", "["+m.Day+"] ")+truncateUTF16Units(text, operatorMessageChars))
+		}
+		for _, title := range m.Cards {
+			cards = append(cards, pick(m.Day == "", "", "["+m.Day+"] ")+title)
+		}
 	}
 	summary, err := summarize(ctx, orgID, previous, strings.Join(turns, "\n\n"))
 	if err != nil {
 		return "", nil, nil, err
 	}
-	return summary, kept, &threadCompaction{Summary: summary, ThroughMessageID: fold[len(fold)-1].ID, UpdatedAt: now, Version: 1}, nil
+	c := &threadCompaction{Summary: summary, Operator: keepNewest(operator, operatorKeptChars), Cards: keepNewest(cards, cardTitlesKeptChars), ThroughMessageID: fold[len(fold)-1].ID, UpdatedAt: now, Version: 2}
+	return c.promptText(), kept, c, nil
+}
+
+const (
+	// operatorMessageChars is the most of one folded message of the
+	// operator that stays word for word.
+	operatorMessageChars = 1500
+	// operatorKeptChars is the most of all such messages of one chat. Past
+	// it the oldest go, and only the summary holds them.
+	operatorKeptChars = 12000
+	// cardTitlesKeptChars is the most of the titles of the folded cards.
+	cardTitlesKeptChars = 3000
+)
+
+// keepNewest drops the oldest lines until the rest fits in limit characters.
+func keepNewest(lines []string, limit int) []string {
+	total := 0
+	for i := len(lines) - 1; i >= 0; i-- {
+		if total += len(lines[i]) + 1; total > limit {
+			return lines[i+1:]
+		}
+	}
+	return lines
+}
+
+// promptText is the folded part of a chat as the agent reads it: the
+// summary of the model, then the words of the operator.
+func (c *threadCompaction) promptText() string {
+	text := c.Summary
+	if len(c.Operator) > 0 {
+		text += "\n\nThe earlier messages of the operator, word for word, oldest first:\n" + strings.Join(c.Operator, "\n")
+	}
+	if len(c.Cards) > 0 {
+		text += "\n\nThe tables and charts that the earlier answers showed, by title, oldest first:\n" + strings.Join(c.Cards, "\n")
+	}
+	return text
 }
 
 var compactorProgram = llm.Program{
 	Signature:   `priorSummary?:string "summary so far, absent on the first fold", transcript:string "older conversation turns to fold in" -> summary:string "dense factual summary, at most 1600 characters"`,
-	Instruction: "You compact an OpenNeko analyst conversation so it can continue without the full transcript. Fold the prior summary and the new turns into one dense, factual summary (at most 1,600 characters) capturing only what later turns need: the operator's goals and standing asks; key findings, metrics, and figures surfaced; decisions and actions taken (including approved/rejected actions); data sources, entities, and time ranges examined; open/pending items; and the current focus. No greetings, no meta-commentary, no markdown headers — just the substance.",
+	Instruction: "You compact an OpenNeko analyst conversation so it can continue without the full transcript. Fold the prior summary and the new turns into one dense, factual summary (at most 1,600 characters) capturing only what later turns need. The operator's own messages stay word for word next to your summary, so name their goals and standing asks in brief and give the space to the rest: key findings, metrics, and figures surfaced; decisions and actions taken (including approved/rejected actions); data sources, entities, and time ranges examined; open/pending items; and the current focus. No greetings, no meta-commentary, no markdown headers — just the substance.",
 }
 
 func (a *API) compactSummary(ctx context.Context, orgID, prior, transcript string) (string, error) {

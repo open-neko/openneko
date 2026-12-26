@@ -17,6 +17,7 @@ import {
   stripNekoFences,
 } from "@/components/RuleChatBubble";
 import { SecretRequest } from "@/components/chat/SecretRequest";
+import { SourceRequest } from "@/components/chat/SourceRequest";
 import { AuthorityRequest } from "@/components/chat/AuthorityRequest";
 import { presentWorkFailure } from "@/lib/work-failure";
 import { useWorkShell } from "../work-shell-context";
@@ -161,6 +162,15 @@ export function RunTimeline({
   const lastProgress = kinds.lastIndexOf("progress");
   const lastTools = kinds.lastIndexOf("tools");
   const elapsed = useElapsed(run?.createdAt, pending);
+  // The controls of a bot message sit under its last text. An answer that
+  // ends in a card with no text gets them under the card.
+  const lastTextItem = lastText === -1 ? null : presentation.items[lastText];
+  const lastTextShown =
+    lastTextItem?.kind === "text" && !presentWorkFailure(lastTextItem.content).technical
+      ? stripNekoFences(lastTextItem.content)
+      : "";
+  const endsInCard = kinds.some((kind) => kind === "surface" || kind === "secret_request" || kind === "source_request" || kind === "authority_request");
+  const footOnText = !endsInCard && Boolean(lastTextShown || (persistedText && stripNekoFences(persistedText)));
   const renderItem = (item: TimelineItem, index: number) => {
     if (item.kind === "text") {
       const failure = presentWorkFailure(item.content);
@@ -186,7 +196,7 @@ export function RunTimeline({
           key={`text-${index}`}
           keyPrefix={`text-${index}`}
           raw={item.content}
-          actions={index === lastText ? answerActions : undefined}
+          actions={index === lastText && footOnText ? answerActions : undefined}
         />
       );
     }
@@ -257,6 +267,15 @@ export function RunTimeline({
         />
       );
     }
+    if (item.kind === "source_request") {
+      return (
+        <SourceRequest
+          key={`source-${index}`}
+          request={item.request}
+          threadId={threadId}
+        />
+      );
+    }
     if (item.kind === "authority_request") {
       return (
         <AuthorityRequest
@@ -314,7 +333,7 @@ export function RunTimeline({
           );
         }
         if (liveFold.has(index)) return null;
-        if (!pending && (item.kind === "surface" || item.kind === "secret_request" || item.kind === "authority_request")) return null;
+        if (item.kind === "surface" || item.kind === "secret_request" || item.kind === "source_request" || item.kind === "authority_request") return null;
         return (foldTrail || dropTrail || (pending && !showTools)) && TRAIL_KINDS.has(item.kind) ? null : renderItem(item, index);
       })}
 
@@ -326,18 +345,16 @@ export function RunTimeline({
         <FenceAwareBubble
           keyPrefix="persisted-answer"
           raw={persistedText}
-          actions={answerActions}
+          actions={footOnText ? answerActions : undefined}
         />
       ) : null}
 
-      {/* A finished answer reads text first, then its cards and forms, whatever order the events came in. */}
-      {!pending
-        ? presentation.items.map((item, index) =>
-            item.kind === "surface" || item.kind === "secret_request" || item.kind === "authority_request" ? renderItem(item, index) : null,
-          )
-        : null}
+      {/* An answer reads text first, then its cards and forms, whatever order the events came in and also while it streams. */}
+      {presentation.items.map((item, index) =>
+        item.kind === "surface" || item.kind === "secret_request" || item.kind === "source_request" || item.kind === "authority_request" ? renderItem(item, index) : null,
+      )}
 
-      {answerActions && lastText === -1 && !persistedText && hasContent ? (
+      {answerActions && hasContent && !footOnText ? (
         <div className="work-bubble-row is-bot-message">
           <BotMessageFoot actions={answerActions} />
         </div>
@@ -378,7 +395,8 @@ export function RunTimeline({
           run={run}
           sources={presentation.sources}
           artifacts={presentation.artifacts}
-          followups={hasChoice ? [] : presentation.followups}
+          followups={hasChoice || !showTools ? [] : presentation.followups}
+          evidence={showTools}
           onFollowup={(prompt) => insertComposerRef.current?.(prompt)}
         />
       ) : null}
