@@ -91,6 +91,17 @@ func (a *API) adminUserCreate(w http.ResponseWriter, r *http.Request) {
 	solo := body["updateSoloAccount"] == true
 
 	ctx := r.Context()
+	if a.emailLinkChosen(ctx) {
+		var allowed bool
+		if err := a.DB.QueryRow(ctx, `select $2 = any(signin_allowed_domains) from organization where id = $1`, act.OrgID, emailDomain(email)).Scan(&allowed); err != nil {
+			a.fail(w, r, err)
+			return
+		}
+		if !allowed {
+			sendError(w, http.StatusBadRequest, fmt.Sprintf("%s is not an allowed email domain. Add it under Sign-in in Admin settings first.", emailDomain(email)))
+			return
+		}
+	}
 	var existing string
 	err := a.DB.QueryRow(ctx, `select id from app_user where org_id = $1 and lower(email) = $2 limit 1`, act.OrgID, email).Scan(&existing)
 	if err == nil {

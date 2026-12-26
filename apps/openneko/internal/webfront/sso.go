@@ -306,8 +306,9 @@ func (a *API) provisioned(ctx context.Context, email string) (bool, error) {
 	}
 	var found bool
 	err = a.DB.QueryRow(ctx, `
-		select exists (select 1 from app_user
-		  where org_id = $1 and lower(email) = $2 and disabled_at is null)`, orgID, strings.ToLower(email)).Scan(&found)
+		select exists (select 1 from app_user u join organization o on o.id = u.org_id
+		  where u.org_id = $1 and lower(u.email) = $2 and u.disabled_at is null
+		    and split_part(lower(u.email), '@', 2) = any(o.signin_allowed_domains))`, orgID, strings.ToLower(email)).Scan(&found)
 	return found, err
 }
 

@@ -345,6 +345,16 @@ const signInDomainsMax = 50
 
 var errNoSignInDomain = errors.New("Add an allowed email domain first. Sign-in needs at least one.")
 
+// emailLinkChosen reports that email-link sign-in is on or in setup.
+func (a *API) emailLinkChosen(ctx context.Context) bool {
+	gate := a.Gate.Status(ctx)
+	info := parseProvider(gate.Provider)
+	if info == nil {
+		info = parseProvider(gate.Pending)
+	}
+	return info != nil && info.PluginName == magicLinkPlugin
+}
+
 // signInNeedsDomain refuses to turn sign-in on while the list of allowed
 // email domains is empty.
 func (a *API) signInNeedsDomain(ctx context.Context, orgID string) error {
@@ -389,6 +399,22 @@ func (a *API) adminSigninDomains(w http.ResponseWriter, r *http.Request) {
 	if gate := a.Gate.Status(r.Context()); len(domains) == 0 && (gate.Provider != nil || gate.Pending != nil) {
 		sendError(w, http.StatusBadRequest, "Sign-in is on, and it needs at least one domain. Keep a domain here, or turn sign-in off first.")
 		return
+	}
+	if a.emailLinkChosen(r.Context()) {
+		var some, kept bool
+		if err := a.DB.QueryRow(r.Context(), `
+			select count(*) > 0, count(*) filter (where split_part(lower(u.email), '@', 2) = any($2)) > 0
+			from app_user u
+			join user_group_membership m on m.user_id = u.id
+			join user_group g on g.id = m.group_id and g.slug = 'administrators'
+			where u.org_id = $1 and u.disabled_at is null and u.email not like '%@solo.openneko.invalid'`, act.OrgID, domains).Scan(&some, &kept); err != nil {
+			a.fail(w, r, err)
+			return
+		}
+		if some && !kept {
+			sendError(w, http.StatusBadRequest, "No admin has an email at these domains, so no admin could sign in. Keep the domain of an admin.")
+			return
+		}
 	}
 	if len(domains) > signInDomainsMax {
 		sendError(w, http.StatusBadRequest, fmt.Sprintf("A list holds at most %d domains.", signInDomainsMax))

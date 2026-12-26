@@ -347,6 +347,8 @@ export default function SsoSetupForm({
             </div>
           ) : null}
 
+          <AllowedDomainsCard />
+
           {/* Step 1 — workspace authorization */}
           <Card className="settings-card !mt-0 flex flex-col gap-3">
             <StepHeader
@@ -664,10 +666,6 @@ export default function SsoSetupForm({
               </>
             )}
           </Card>
-        </section>
-
-        <section className="mt-5">
-          <AllowedDomainsCard />
         </section>
       </div>
 

@@ -59,6 +59,28 @@ func TestSignInAllowedDomains(t *testing.T) {
 	if w := call(f, "POST", "/api/v1/admin/signin/provider", `{"provider":"magic-link"}`, admin); w.Code != 200 {
 		t.Fatalf("sign-in with a domain: %d %s", w.Code, w.Body)
 	}
+	known := func(email string) bool {
+		ok, err := a.provisioned(ctx, email)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ok
+	}
+	if known("guest@partner.test") {
+		t.Fatal("email link: an added person at another domain can sign in")
+	}
+	if w := call(f, "POST", "/api/v1/admin/users", `{"email":"new@partner.test","role":"member"}`, admin); w.Code != 400 || !strings.Contains(w.Body.String(), "not an allowed email domain") {
+		t.Fatalf("email link: an admin added a person at another domain: %d %s", w.Code, w.Body)
+	}
+	if w := call(f, "POST", "/api/v1/admin/users", `{"email":"boss@acme.test","role":"admin"}`, admin); w.Code >= 300 {
+		t.Fatalf("email link: add at an allowed domain: %d %s", w.Code, w.Body)
+	}
+	if !known("boss@acme.test") {
+		t.Fatal("email link: an added person at an allowed domain cannot sign in")
+	}
+	if w := call(f, "POST", "/api/v1/admin/signin/domains", `{"domains":["other.test"]}`, admin); w.Code != 400 || !strings.Contains(w.Body.String(), "no admin could sign in") {
+		t.Fatalf("the list dropped the domain of the only admin: %d %s", w.Code, w.Body)
+	}
 	if w := call(f, "POST", "/api/v1/admin/signin/domains", `{"domains":[]}`, admin); w.Code != 400 || !strings.Contains(w.Body.String(), "needs at least one domain") {
 		t.Fatalf("the list was emptied while sign-in is on: %d %s", w.Code, w.Body)
 	}
