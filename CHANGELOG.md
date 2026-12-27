@@ -1,5 +1,13 @@
 # Changelog
 
+## [7.6.1](https://github.com/open-neko/openneko/compare/v7.6.0...v7.6.1) (2026-12-27)
+
+
+### Bug Fixes
+
+* **data:** a script reads a full page of a list that has a limit ([1987978](https://github.com/open-neko/openneko/commit/19879789454d482a6373f5bcc8794f654360b2d4))
+* **data:** a script reads a full page of a list that has a limit ([21167d8](https://github.com/open-neko/openneko/commit/21167d8c5ca41e5f5c5c653489f397c9f9d388e5))
+
 ## [7.6.0](https://github.com/open-neko/openneko/compare/v7.5.2...v7.6.0) (2026-12-26)
 
 
