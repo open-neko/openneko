@@ -187,6 +187,9 @@ func TestBotGoals(t *testing.T) {
 			and r.text = 'Send a reminder to each customer with an invoice over 30 days late.') from bot_goal g where id = $1`, goal); got != "3|1" {
 			t.Fatalf("level and rule: %s", got)
 		}
+		if got := rowText(t, db, `select count(*) || '|' || max(note) || '|' || max(note_from) from bot_inbox where bot_id = $1`, botID); got != "1|The answer is yes. You may do this from now on with no question each time: Send a reminder to each customer with an invoice over 30 days late.|the go-ahead form in your chat" {
+			t.Fatalf("the answer in the inbox of the bot: %s", got)
+		}
 		tool("ask_authority", "goal_id", goal, "authority", "Offer a payment plan.")
 		second, _ := jsGet(events[1], "id").(string)
 		if w := call(f, "POST", "/api/v1/bots/"+botID+"/authority/"+second, `{"allow":false}`, member); !strings.Contains(w.Body.String(), `"state":"declined"`) {

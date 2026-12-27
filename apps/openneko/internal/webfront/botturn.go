@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -35,6 +36,8 @@ func (tc *turnContext) botCore() *botCoreInput {
 }
 
 type botPromptInput struct {
+	// NightClock is the hour of the person when it is night for them.
+	NightClock                       string
 	Bot                              threadBot
 	Person, Company                  string
 	Messages                         []promptMessage
@@ -184,6 +187,43 @@ func (a *API) botPromptNames(ctx context.Context, orgID, userID string) (person,
 	err = noRows(a.DB.QueryRow(ctx, `select coalesce(nullif(u.name, ''), u.email, ''), o.name
 		from organization o left join app_user u on u.org_id = o.id and u.id = $2 where o.id = $1`, orgID, userID).Scan(&person, &company))
 	return person, company, err
+}
+
+// personZone is the time zone that the browser of a person last reported.
+func (a *API) personZone(ctx context.Context, orgID, userID string) (string, error) {
+	var zone string
+	err := noRows(a.DB.QueryRow(ctx, `select coalesce(time_zone, '') from app_user where org_id = $1 and id = $2`, orgID, userID).Scan(&zone))
+	return zone, err
+}
+
+// keepPersonZone stores the time zone of a person when it names a real zone.
+func (a *API) keepPersonZone(ctx context.Context, act actor, zone string) error {
+	if act.UserID == "" || !realZone(zone) {
+		return nil
+	}
+	_, err := a.DB.Exec(ctx, `update app_user set time_zone = $3 where org_id = $1 and id = $2 and time_zone is distinct from $3`, act.OrgID, act.UserID, zone)
+	return err
+}
+
+func realZone(zone string) bool {
+	if zone == "" || zone == "Local" || len(zone) > 64 {
+		return false
+	}
+	_, err := time.LoadLocation(zone)
+	return err == nil
+}
+
+// personClock is the time as a bot reads it: the weekday, the date and the
+// hour of its person, or UTC when the zone of the person is not known.
+func personClock(now time.Time, zone string) string {
+	if realZone(zone) {
+		if loc, err := time.LoadLocation(zone); err == nil {
+			local := now.In(loc)
+			part := map[string]string{"night": ", late at night", "dawn": ", early in the morning", "day": "", "dusk": ", in the evening"}[homeDaypart(local)]
+			return local.Format("Monday 2006-01-02 15:04") + ", the local time of " + zone + part
+		}
+	}
+	return now.UTC().Format("Monday 2006-01-02 15:04 UTC")
 }
 
 // botTools are the tools that a bot turn adds to the tools of the company

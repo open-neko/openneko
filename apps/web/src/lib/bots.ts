@@ -17,6 +17,8 @@ export type BotSummary = {
   preview: string;
   /** An approval waits for the person in this chat. */
   needsYou: boolean;
+  /** The end of the latest finished routine run of the bot. */
+  lastCheckAt: string | null;
 };
 
 export type BotRoutineRun = { id: string; status: string; at: string; summary: string };

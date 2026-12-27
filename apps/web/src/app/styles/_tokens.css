@@ -203,3 +203,52 @@
     line-height: var(--leading-heading);
   }
 }
+
+/* The chat area follows the hour of the person. The chat shell sets the
+   part of the day on the root element while it shows. */
+html[data-daypart="dawn"] {
+  --bg: #FBEFDF;
+  --card: #FFFAF2;
+  --text2: #5A5346;
+  --text3: #6A6253;
+  --border: #E9D9C2;
+  --neutral: #F3E7D6;
+  --neutral-soft: #F7ECDC;
+}
+
+html[data-daypart="dusk"] {
+  --bg: #F4E4CC;
+  --card: #FFF8EC;
+  --text2: #5C5140;
+  --text3: #675B48;
+  --border: #E2CFAE;
+  --neutral: #EBDABD;
+  --neutral-soft: #F0E0C6;
+}
+
+html[data-daypart="night"] {
+  color-scheme: dark;
+  --bg: #1B1815;
+  --card: #26221E;
+  --text: #F3ECE1;
+  --text2: #B9AE9F;
+  --text3: #A39888;
+  --border: #3A342D;
+  --neutral: #2E2924;
+  --neutral-soft: #231F1B;
+  --accent: #8FD19A;
+  --accent-hover: #A6DDB0;
+  --accent-soft: #22301F;
+  --on-accent: #0F1F12;
+  --success-ink: #B9F0C2;
+  --success-soft: #1F3324;
+  --success-mid: #7FC99A;
+  --watch-soft: #3A2E17;
+  --warn-soft: #3A3317;
+  --warn-ink: #F0CF7A;
+  --danger: #F58A8A;
+  --danger-soft: #3A1F1F;
+  --danger-hover: #F9A8A8;
+  --hover-wash: rgba(243,236,225,0.07);
+  --backdrop: rgba(0,0,0,0.6);
+}

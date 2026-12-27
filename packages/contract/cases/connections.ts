@@ -9,6 +9,7 @@ export const connectionCases: Case[] = [
     request: { params: { channelId: "fax" }, body: { update_id: 1 } },
   },
   { op: "GET /bots", name: "lists the bots", status: 200 },
+  { op: "GET /bots/home-line", name: "gives no line before a bot has spoken", status: 200 },
   {
     op: "POST /bots", name: "adds a bot", status: 201, request: { body: { name: "Contract cat", coat: "snow", pattern: "tabby" } },
     check: (r, c) => {

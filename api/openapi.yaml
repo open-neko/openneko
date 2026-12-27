@@ -6557,6 +6557,38 @@ paths:
                     type:
                     - object
                     - 'null'
+  /bots/home-line:
+    get:
+      operationId: getBotsHomeLine
+      tags:
+      - bots
+      summary: Read the line that greets the current user on the home screen
+      x-access: signed-in
+      security:
+      - session: []
+      - deviceToken: []
+      responses:
+        '200':
+          description: The line, or a mark that the line is being written
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - line
+                - pending
+                additionalProperties: false
+                properties:
+                  line:
+                    type: string
+                  pending:
+                    type: boolean
+        '401':
+          description: No signed-in user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /bots:
     get:
       operationId: getBots
@@ -14605,6 +14637,9 @@ paths:
                 replyTo:
                   type: string
                   description: The id of the message of this thread that the new message replies to. An id of a removed message gives no quote.
+                fromForm:
+                  type: boolean
+                  description: True when a form or a card button sends the message. The chat shows no bubble for it.
               required:
               - message
       responses:

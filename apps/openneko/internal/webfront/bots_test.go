@@ -137,6 +137,71 @@ func TestBotRoutes(t *testing.T) {
 	if get(member); list.Bots[0].NeedsYou {
 		t.Error("a decided action still needs the person")
 	}
+	if neko.LastCheckAt != nil {
+		t.Errorf("a bot with no routine run has a last check: %v", *neko.LastCheckAt)
+	}
+	var checkFlow string
+	if err := db.QueryRow(ctx, `insert into workflow_definition (org_id, name, bot_id) values ('org', 'Morning check', $1::uuid) returning id::text`, neko.ID).Scan(&checkFlow); err != nil {
+		t.Fatal(err)
+	}
+	const checkOK, checkBad = "b6000000-0000-4000-8000-000000000001", "b6000000-0000-4000-8000-000000000002"
+	seed(t, db, `insert into work_run (id, org_id, thread_id, backend) values ($1, 'org', $3, 'test'), ($2, 'org', $3, 'test')`, checkOK, checkBad, *neko.ThreadID)
+	seed(t, db, `insert into workflow_run (org_id, workflow_id, thread_id, work_run_id, trigger_kind, status, finished_at) values
+		('org', $1::uuid, $4, $2, 'cron', 'completed', '2026-12-28T03:00:00Z'), ('org', $1::uuid, $4, $3, 'cron', 'failed', '2026-12-28T04:00:00Z')`,
+		checkFlow, checkOK, checkBad, *neko.ThreadID)
+	if get(member); list.Bots[0].LastCheckAt == nil || *list.Bots[0].LastCheckAt != "2026-12-28T03:00:00Z" {
+		t.Errorf("last check: %v", list.Bots[0].LastCheckAt)
+	}
+	waits := func(what string, want bool) {
+		t.Helper()
+		if get(member); list.Bots[0].NeedsYou != want {
+			t.Errorf("%s: needs you %v, want %v", what, list.Bots[0].NeedsYou, want)
+		}
+	}
+	waits("no open ask", false)
+	seed(t, db, `update workflow_run set status = 'needs_input', created_at = now() + interval '1 hour' where work_run_id = $1`, checkBad)
+	waits("a routine run that asks the person", true)
+	seed(t, db, `update workflow_run set status = 'failed' where work_run_id = $1`, checkBad)
+	waits("a routine run that failed", false)
+
+	seed(t, db, `update work_run set created_at = now() + interval '2 hours' where id = $1`, checkBad)
+	seed(t, db, `insert into work_run_event (org_id, thread_id, run_id, kind, payload) values ('org', $1, $2, 'secret_request', '{}')`, *neko.ThreadID, checkBad)
+	waits("a form in the latest run of the chat", true)
+	seed(t, db, `update work_run set created_at = now() + interval '3 hours' where id = $1`, checkOK)
+	waits("a form that a later run follows", false)
+	seed(t, db, `delete from work_run_event where run_id = $1`, checkBad)
+
+	seed(t, db, `update work_run set status = 'needs_input' where id = $1`, checkOK)
+	waits("a chat run that asks the person", true)
+	seed(t, db, `update work_run set status = 'completed' where id = $1`, checkOK)
+
+	var goalID string
+	if err := db.QueryRow(ctx, `insert into bot_goal (org_id, bot_id, text, origin, state) values ('org', $1::uuid, 'Keep late orders low.', 'bot', 'offered') returning id::text`, neko.ID).Scan(&goalID); err != nil {
+		t.Fatal(err)
+	}
+	seed(t, db, `insert into bot_authority_request (org_id, bot_id, goal_id, text) values ('org', $1::uuid, $2::uuid, 'Send chase notes.')`, neko.ID, goalID)
+	waits("an open ask for standing authority", true)
+	seed(t, db, `update bot_authority_request set state = 'declined' where goal_id = $1::uuid`, goalID)
+	waits("a decided ask for standing authority", false)
+	seed(t, db, `delete from bot_goal where id = $1::uuid`, goalID)
+
+	seed(t, db, `delete from workflow_run where workflow_id = $1::uuid`, checkFlow)
+	seed(t, db, `delete from workflow_definition where id = $1::uuid`, checkFlow)
+	seed(t, db, `delete from work_run where id in ($1, $2)`, checkOK, checkBad)
+
+	memberActor := actor{OrgID: "org", UserID: "member"}
+	for _, zone := range []string{"Mars/Olympus", "Local", "Asia/Kolkata"} {
+		if err := f.API.keepPersonZone(ctx, memberActor, zone); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if zone, err := f.API.personZone(ctx, "org", "member"); err != nil || zone != "Asia/Kolkata" {
+		t.Errorf("zone of the member: %q %v", zone, err)
+	}
+	if zone, err := f.API.personZone(ctx, "org", "other"); err != nil || zone != "" {
+		t.Errorf("zone of a person who sent none: %q %v", zone, err)
+	}
+
 	seed(t, db, `delete from work_run_event where run_id = $1`, askRun)
 	seed(t, db, `delete from work_message where run_id = $1`, askRun)
 	seed(t, db, `delete from work_run where id = $1`, askRun)

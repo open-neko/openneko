@@ -5,6 +5,8 @@ export function botStatusLine(input: {
   now: Date;
   locale?: string;
   timeZone?: string;
+  /** It is night for the person and the bot has no work in hand. */
+  asleep?: boolean;
 }): string {
   if (input.running) return "Writing";
   const now = input.now.getTime();
@@ -19,6 +21,7 @@ export function botStatusLine(input: {
   const today = day.format(now);
   const tomorrow = day.format(now + 24 * 60 * 60 * 1000);
   const when = day.format(next);
+  if (input.asleep && (when === today || when === tomorrow)) return `Asleep until ${time}`;
   if (when === today) return `Next routine at ${time}`;
   if (when === tomorrow) return `Next routine tomorrow at ${time}`;
   const date = new Intl.DateTimeFormat(input.locale, { ...zone, weekday: "short", day: "numeric", month: "short" }).format(next);

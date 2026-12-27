@@ -137,6 +137,14 @@ func TestPromptsClaimAnApprovalOnlyWhenOneExists(t *testing.T) {
 	if flow := buildWorkflowPrompt(workflowPromptInput{}); strings.Contains(flow, "No purchasing system is connected") {
 		t.Error("a read-only workflow run got the write rules")
 	}
+	late := buildWorkPrompt(workPromptInput{BotTurn: &botPromptInput{Bot: threadBot{Name: "Mochi"}, Person: "Amit", NightClock: "03:08"}})
+	if want := "It is 03:08 at night for Amit. Answer in two sentences"; !strings.HasSuffix(strings.TrimSpace(late), "</hour>") || !strings.Contains(late, want) {
+		t.Errorf("a night turn does not end with the hour rule")
+	}
+	woken := buildWorkPrompt(workPromptInput{BotTurn: &botPromptInput{Bot: threadBot{Name: "Mochi"}, NightClock: "03:08", Event: "a routine ended"}})
+	if strings.Contains(woken, "<hour>") {
+		t.Errorf("a turn that no person started holds the hour rule")
+	}
 	bot := buildWorkPrompt(workPromptInput{BotTurn: &botPromptInput{Bot: threadBot{Name: "Mochi"}}})
 	for _, want := range []string{"Say that you prepared a change only when a tool result gave its approval\nrequest.",
 		"To undo or revert an earlier change, call the undo action of its system.",

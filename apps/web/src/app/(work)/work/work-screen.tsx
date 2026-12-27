@@ -1,5 +1,6 @@
 "use client";
 
+import { browserZone } from "@/lib/daypart";
 import { acknowledgeWorkStartup } from "@/lib/work-startup-timing";
 import { onPersonEvent } from "@/lib/person-events";
 
@@ -755,6 +756,7 @@ export default function WorkScreen() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         message,
+        ...browserZone(),
         clientRequestId: newClientRequestId(),
         ...(replyTo ? { replyTo: replyTo.id } : {}),
         ...(sessionUserId ? { expectedUserId: sessionUserId } : {}),
@@ -893,14 +895,14 @@ export default function WorkScreen() {
     }
   }
 
-  // Submit a follow-up turn directly (no composer round-trip) — the landing
-  // for an interactive A2UI Choice click. Mirrors sendMessage's tail.
+  // Sends the answer of a form or a card button. The chat shows no bubble
+  // for it.
   async function sendText(text: string) {
     const trimmed = text.trim();
     if (!trimmed || sending) return;
     const initialThreadId = activeThreadId ?? routeThreadId ?? null;
     if (!isBrowserOnline()) {
-      queueQuestionOffline(trimmed, initialThreadId);
+      setStreamError("You are offline. Press it again when you are back online.");
       return;
     }
     setSending(true);
@@ -911,7 +913,7 @@ export default function WorkScreen() {
         threadId = await createThread();
       } catch {
         setSending(false);
-        queueQuestionOffline(trimmed, null);
+        setStreamError("The answer was not sent. Press it again.");
         return;
       }
     }
@@ -926,6 +928,7 @@ export default function WorkScreen() {
       role: "user",
       content: trimmed,
       createdAt: new Date().toISOString(),
+      fromForm: true,
     };
     setBundle((prev) =>
       prev ? { ...prev, messages: [...prev.messages, tempMessage] } : prev,
@@ -936,10 +939,10 @@ export default function WorkScreen() {
       trimmed,
       performance.now(),
       tempMessageId,
-      { clientRequestId },
+      { clientRequestId, fromForm: true },
     );
     if (!dispatched) {
-      queueQuestionOffline(trimmed, threadId, clientRequestId);
+      setStreamError("The answer was not sent. Press it again.");
     }
   }
 
@@ -1061,6 +1064,7 @@ export default function WorkScreen() {
         signal: sendTimeout(),
         body: JSON.stringify({
           message: claimed.content,
+          ...browserZone(),
           clientRequestId: claimed.id,
           expectedUserId: queueUser,
           ...(claimed.replyTo ? { replyTo: claimed.replyTo.id } : {}),
@@ -1321,6 +1325,7 @@ export default function WorkScreen() {
       onPosted?: () => void;
       expectedUserId?: string;
       replyTo?: MessageQuote | null;
+      fromForm?: boolean;
     },
   ): Promise<boolean> {
     // Every entry point must expose the live-run controls. Retry/edit reloads
@@ -1330,8 +1335,10 @@ export default function WorkScreen() {
     const expectedUserId = request?.expectedUserId ?? sessionUserId;
     const body = JSON.stringify({
       message,
+      ...browserZone(),
       ...(request?.clientRequestId ? { clientRequestId: request.clientRequestId } : {}),
       ...(request?.replyTo ? { replyTo: request.replyTo.id } : {}),
+      ...(request?.fromForm ? { fromForm: true } : {}),
       ...(expectedUserId ? { expectedUserId } : {}),
     });
     let res: Response;
@@ -1448,6 +1455,7 @@ export default function WorkScreen() {
             role: "user",
             content: message,
             createdAt: now,
+            ...(request?.fromForm ? { fromForm: true } : {}),
           },
         ],
         eventsByRun: {},
@@ -1845,6 +1853,7 @@ export default function WorkScreen() {
                 </div>
               );
             }
+            if (message.fromForm) return null;
             if (message.role === "service") {
               return (
                 <div key={`${message.id}-${index}`} data-message-id={message.id} className="flex flex-col gap-2.5">
@@ -1967,7 +1976,7 @@ export default function WorkScreen() {
           })
         ) : null}
 
-        {(bundle?.messages ?? []).filter((message) => message.waiting).map((message) => (
+        {(bundle?.messages ?? []).filter((message) => message.waiting && !message.fromForm).map((message) => (
           <div key={message.id} data-testid="held-message" className="flex flex-col gap-2">
             <MessageBubble message={message} assistantName={threadBot?.name ?? assistantName} />
             <div

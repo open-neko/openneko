@@ -165,7 +165,11 @@ func buildWorkPrompt(in workPromptInput) string {
 	workflows := pick(in.SupportsWorkflowTool, section("workflows_tool", "trigger", section("trigger_discovery")),
 		section("workflows_fence", "trigger", section("trigger_discovery")))
 	memory := memorySection(in.SupportsMemoryTool, in.FilesEnabled, in.MemoryContext)
+	night := ""
 	if in.BotTurn != nil {
+		if in.BotTurn.NightClock != "" && in.BotTurn.Event == "" {
+			night = section("bot_night", "clock", in.BotTurn.NightClock, "person", orDefault(in.BotTurn.Person, "the operator"))
+		}
 		role, bot = botRole(*in.BotTurn, in.Backend), botHead(*in.BotTurn)
 		conversation = ""
 		workflows = routineWords(workflows)
@@ -206,6 +210,9 @@ func buildWorkPrompt(in workPromptInput) string {
 	}
 	if in.BotTurn != nil {
 		kept = append(kept, botBody(*in.BotTurn))
+		if night != "" {
+			kept = append(kept, night)
+		}
 	} else if in.InlineTranscript {
 		summary := ""
 		if in.PriorSummary != "" {

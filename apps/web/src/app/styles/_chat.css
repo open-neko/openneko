@@ -115,6 +115,124 @@
   letter-spacing: -0.02em;
 }
 
+.chat-home .chat-home-title {
+  font-size: var(--type-hero-sm);
+  line-height: 1.1;
+}
+
+.home-hello {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 24px;
+}
+
+.home-when {
+  margin: 0;
+  color: var(--text2);
+  font-size: var(--type-body-sm);
+  font-weight: var(--weight-semibold);
+}
+
+.home-line {
+  min-height: 1.45em;
+  margin: 0;
+  color: var(--text2);
+  font-size: var(--type-subsection);
+  line-height: 1.45;
+}
+
+.home-face {
+  display: flex;
+  justify-content: center;
+  padding: 8px 0;
+}
+
+.home-coworkers {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.home-label {
+  margin: 0;
+  color: var(--text2);
+  font-size: var(--type-body-sm);
+  font-weight: var(--weight-semibold);
+}
+
+.home-coworker-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.home-coworker {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.home-coworker.is-needs-you {
+  background: var(--watch-soft);
+}
+
+.home-coworker-copy {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.home-coworker-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.home-coworker-name {
+  overflow: hidden;
+  font-family: var(--font-display);
+  font-size: var(--type-body-lg);
+  font-weight: var(--weight-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.home-coworker-name.is-unread {
+  font-weight: var(--weight-heavy);
+}
+
+.home-coworker-note {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--text2);
+  font-size: var(--type-body);
+  line-height: 1.4;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.home-composer {
+  position: sticky;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 12px);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.home-composer-input {
+  min-height: 44px;
+}
+
 .chat-list {
   display: flex;
   flex-direction: column;

@@ -663,6 +663,9 @@ type bundleMessage struct {
 	AuthorPackLabel *string         `json:"authorPackLabel,omitempty"`
 	// Waiting marks a message of the person that the bot takes when it is free.
 	Waiting bool `json:"waiting,omitempty"`
+	// FromForm marks an answer that a form or a card button sent. The chat
+	// shows no bubble for it.
+	FromForm bool `json:"fromForm,omitempty"`
 }
 
 type orderedEvents struct {
@@ -784,7 +787,8 @@ func (a *API) threadBundle(ctx context.Context, orgID, userID, threadID string, 
 				when q.role = 'service' then coalesce(q.author_pack_id, '') else coalesce(qb.name, tb.name, '') end, x.emoji,
 			(select json_agg(json_build_object('botId', r.bot_id, 'name', rb.name, 'emoji', r.emoji) order by r.created_at)
 				from work_message_bot_reaction r join bot rb on rb.id = r.bot_id where r.message_id = m.id), m.author_pack_id,
-			m.role = 'user' and m.run_id is null and exists (select 1 from bot_inbox i where i.message_id = m.id and i.taken_at is null)
+			m.role = 'user' and m.run_id is null and exists (select 1 from bot_inbox i where i.message_id = m.id and i.taken_at is null),
+			m.from_form
 		from work_message m
 		join work_thread t on t.id = m.thread_id
 		left join work_message q on q.id = m.reply_to_id
@@ -856,7 +860,7 @@ func (a *API) threadBundle(ctx context.Context, orgID, userID, threadID string, 
 		var at time.Time
 		var quoteID, quoteRole, quoteText, quoteAuthor *string
 		var botReactions []byte
-		err := row.Scan(&m.ID, &m.RunID, &m.Role, &m.Content, &at, &m.AuthorBotID, &quoteID, &quoteRole, &quoteText, &quoteAuthor, &m.Reaction, &botReactions, &m.AuthorPackID, &m.Waiting)
+		err := row.Scan(&m.ID, &m.RunID, &m.Role, &m.Content, &at, &m.AuthorBotID, &quoteID, &quoteRole, &quoteText, &quoteAuthor, &m.Reaction, &botReactions, &m.AuthorPackID, &m.Waiting, &m.FromForm)
 		if len(botReactions) > 0 {
 			m.BotReactions = botReactions
 		}

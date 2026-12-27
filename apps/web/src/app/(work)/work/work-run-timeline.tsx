@@ -281,7 +281,6 @@ export function RunTimeline({
         <AuthorityRequest
           key={`authority-${item.request.id}`}
           request={item.request}
-          onAnswered={(text) => submitFollowUp(text)}
         />
       );
     }

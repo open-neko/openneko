@@ -9,15 +9,17 @@ import type { NekoState } from "@neko/avatars";
 import { BotAvatar } from "./BotAvatar";
 import { useBotMood } from "./bot-mood";
 import { useBots } from "./useBots";
+import { daypartAt, useNow } from "@/lib/daypart";
 
 const FACE_MS = { happy: 4000, error: 6000 };
 
 /** The open chat's own turn shows its live state. Any other run, such as a routine, shows as working. */
-function rowState(bot: BotSummary, active: boolean, liveMood: NekoState, face: NekoState | undefined): NekoState {
+function rowState(bot: BotSummary, active: boolean, liveMood: NekoState, face: NekoState | undefined, night: boolean): NekoState {
   if (active && liveMood !== "idle" && liveMood !== "listening") return liveMood;
   if (bot.running) return "working";
   if (face) return face;
-  return bot.unread ? "speaking" : "idle";
+  if (bot.unread) return "speaking";
+  return night && !active && !bot.needsYou ? "sleeping" : "idle";
 }
 
 /** A short happy or error face on each bot whose run just ended. */
@@ -60,6 +62,7 @@ export function BotList({
   const listRef = useRef<HTMLUListElement | null>(null);
   const liveMood = useBotMood(activeThreadId ?? null);
   const faces = useRunEndFaces(bots);
+  const night = daypartAt(useNow()) === "night";
   const { markRunning } = useBots();
   const busy = ["thinking", "searching", "working", "speaking"].includes(liveMood);
   useEffect(() => {
@@ -77,7 +80,7 @@ export function BotList({
     <ul ref={listRef} className={`chat-list${compact ? " is-compact" : ""}`}>
       {bots.map((bot) => {
         const active = Boolean(bot.threadId) && bot.threadId === activeThreadId;
-        const state = rowState(bot, active, liveMood, faces[bot.id]);
+        const state = rowState(bot, active, liveMood, faces[bot.id], night);
         return (
           <li key={bot.id}>
             <Link
