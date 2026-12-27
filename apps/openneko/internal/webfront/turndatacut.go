@@ -26,6 +26,15 @@ func allowPage(ctx context.Context) context.Context {
 	return context.WithValue(ctx, cutListAllowedKey{}, "page")
 }
 
+// allowScriptPages marks the calls of ctx as the calls of a script. A
+// script that sets a limit reads its list page by page.
+func allowScriptPages(ctx context.Context) context.Context {
+	if ctx.Value(cutListAllowedKey{}) != nil {
+		return ctx
+	}
+	return context.WithValue(ctx, cutListAllowedKey{}, "script")
+}
+
 // defaultListRows is the number of rows that DeepORG gives for a list with
 // no limit in the query.
 const defaultListRows = 20
@@ -45,7 +54,8 @@ var aggregatePrefixes = []string{"count_", "sum_", "avg_", "min_", "max_"}
 // be a part of the rows: a list with no limit that DeepORG cut at its
 // default, or a list that holds as many rows as its own limit. The caller
 // would take the part for the whole list. A call that takes a page on
-// purpose passes when the list has a limit of its own.
+// purpose passes when the list has a limit of its own, and so does a call
+// of a script.
 func refuseCutList(ctx context.Context, query string, variables any, result *jsObj) *jsObj {
 	if result == nil || jsTruthy(jsGet(result, "isError")) {
 		return result
@@ -54,7 +64,7 @@ func refuseCutList(ctx context.Context, query string, variables any, result *jsO
 	if allowed == "plan" {
 		return result
 	}
-	page := allowed == "page"
+	page := allowed == "page" || allowed == "script"
 	text := ""
 	for _, item := range jsArray(jsGet(result, "content")) {
 		if jsGet(item, "type") == "text" {
@@ -75,7 +85,7 @@ func refuseCutList(ctx context.Context, query string, variables any, result *jsO
 		return result
 	}
 	var message []string
-	if page {
+	if allowed == "page" && len(cut) > 0 {
 		message = append(message, "page_ok is for a list that has a limit of its own. Set limit and order_by on "+strings.Join(cut, ", ")+".")
 	} else if len(cut) > 0 {
 		message = append(message, "The query sets no limit on "+strings.Join(cut, ", ")+", so the data source gives only the first rows of it.")

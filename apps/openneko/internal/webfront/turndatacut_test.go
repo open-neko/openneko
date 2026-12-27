@@ -106,6 +106,19 @@ func TestRefuseCutList(t *testing.T) {
 			t.Fatal("the cut list passed")
 		}
 	})
+	t.Run("a script reads a full page of a list that has a limit", func(t *testing.T) {
+		script := allowScriptPages(ctx)
+		if got := refuseCutList(script, `{ orders(limit: 20, offset: 40, order_by: { id: asc }) { id } }`, nil, listResult(20, "")); refused(got) {
+			t.Fatal("a full page of a script was refused")
+		}
+		got := refuseCutList(script, `{ orders { id } }`, nil, listResult(20, orders))
+		if !refused(got) {
+			t.Fatal("a script list with no limit passed")
+		}
+		if _, err := scriptDataOf(got); err == nil || !strings.Contains(err.Error(), "sets no limit") {
+			t.Fatalf("script data: %v", err)
+		}
+	})
 	t.Run("a script gets the error, not the rows", func(t *testing.T) {
 		_, err := scriptDataOf(check(`{ orders { id } }`, nil, listResult(20, orders)))
 		if err == nil || !strings.Contains(err.Error(), "sets no limit") {
