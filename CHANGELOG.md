@@ -1,5 +1,13 @@
 # Changelog
 
+## [7.7.0](https://github.com/open-neko/openneko/compare/v7.6.1...v7.7.0) (2026-12-27)
+
+
+### Features
+
+* **bots:** a coworker that reads the person and the hour ([c7a035b](https://github.com/open-neko/openneko/commit/c7a035ba1826364397946886f582359819ac8cbe))
+* **bots:** a coworker that reads the person and the hour ([f37da81](https://github.com/open-neko/openneko/commit/f37da8133ca55de59d8198af9a25f9afb5d376aa))
+
 ## [7.6.1](https://github.com/open-neko/openneko/compare/v7.6.0...v7.6.1) (2026-12-27)
 
 
