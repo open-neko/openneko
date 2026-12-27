@@ -289,8 +289,15 @@ func (a *API) loadTurnContext(ctx context.Context, o turnOptions) (*turnContext,
 // loadBotPrompt reads what a prompt says of a bot: its person, its rules,
 // watches, routines, goals, earlier tasks and the notes that fit recall.
 func (a *API) loadBotPrompt(ctx context.Context, orgID, threadID string, bot threadBot, userID, recall string) (botPromptInput, error) {
-	in := botPromptInput{Bot: bot, Computer: a.computerOn(), Now: time.Now().UTC().Format("2006-01-02 15:04 UTC")}
-	var err error
+	in := botPromptInput{Bot: bot, Computer: a.computerOn()}
+	zone, err := a.personZone(ctx, orgID, userID)
+	if err != nil {
+		return in, err
+	}
+	in.Now = personClock(time.Now(), zone)
+	if local := personNow(time.Now(), zone); realZone(zone) && homeDaypart(local) == "night" {
+		in.NightClock = local.Format("15:04")
+	}
 	if in.Person, in.Company, err = a.botPromptNames(ctx, orgID, userID); err != nil {
 		return in, err
 	}

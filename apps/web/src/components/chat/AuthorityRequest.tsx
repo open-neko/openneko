@@ -12,9 +12,10 @@ type State = "pending" | "allowed" | "declined";
 
 /**
  * A form that a bot shows in its chat to ask for standing authority for a
- * goal. The answer of the person goes to the server; no message grants it.
+ * goal. The answer of the person goes to the server, and the server tells
+ * the bot. No chat message carries it.
  */
-export function AuthorityRequest({ request, onAnswered }: { request: Request; onAnswered: (message: string) => void }) {
+export function AuthorityRequest({ request }: { request: Request }) {
   const session = useSession();
   const [state, setState] = useState<State | null>(null);
   const [busy, setBusy] = useState(false);
@@ -45,13 +46,7 @@ export function AuthorityRequest({ request, onAnswered }: { request: Request; on
         body: JSON.stringify({ allow }),
       });
       if (!res.ok) throw new Error(`The answer was not saved (${res.status}). Try again.`);
-      const next = ((await res.json()) as { state: State }).state;
-      setState(next);
-      onAnswered(
-        next === "allowed"
-          ? `I allow this from now on: ${request.authority}`
-          : `Keep asking me before you do this: ${request.authority}`,
-      );
+      setState(((await res.json()) as { state: State }).state);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {

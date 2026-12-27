@@ -20,6 +20,8 @@ import { BotsProvider, useBots } from "./useBots";
 import { useBotDetail } from "./useBotDetail";
 import { botStatusLine } from "@/lib/bot-status";
 import { Tooltip } from "@/components/ui/tooltip";
+import { daypartAt, useNow } from "@/lib/daypart";
+import { ChatYouProvider } from "./chat-you";
 
 function GroupChip({ threadId }: { threadId: string }) {
   const { groups, reload } = useBots();
@@ -84,12 +86,13 @@ function BotChip({ threadId }: { threadId: string }) {
 
 function BotStatus({ botId, running }: { botId: string; running: boolean }) {
   const { detail } = useBotDetail(botId);
+  const now = useNow();
   const line = useMemo(() => {
     const nextAts = [
       ...(detail?.routines ?? []).filter((r) => r.enabled && r.nextAt).map((r) => r.nextAt ?? null),
     ];
-    return botStatusLine({ running, nextAts, now: new Date() });
-  }, [detail, running]);
+    return botStatusLine({ running, nextAts, now, asleep: daypartAt(now) === "night" });
+  }, [detail, running, now]);
   return <span className="chat-bot-status">{line}</span>;
 }
 
@@ -165,6 +168,13 @@ function ChatFrame({ identity, children }: { identity?: RailIdentity; children: 
   const hasPanel = Boolean(bot || group);
   const docked = hasPanel && panel.wide && panel.open;
   const title = bot ? `Activity and library of ${bot.name}` : group ? `Library of ${group.name}` : "";
+  const daypart = daypartAt(useNow());
+  useEffect(() => {
+    document.documentElement.dataset.daypart = daypart;
+    return () => {
+      delete document.documentElement.dataset.daypart;
+    };
+  }, [daypart]);
   const body = (onClose?: () => void) =>
     bot ? <BotPanel key={bot.id} bot={bot} onClose={onClose} /> : group ? <GroupPanel key={group.threadId} group={group} onClose={onClose} /> : null;
 
@@ -239,7 +249,9 @@ export default function ChatShell({
     <NekoStyleProvider>
       <BotsProvider>
         <BotMoodProvider>
-          <ChatFrame identity={identity}>{children}</ChatFrame>
+          <ChatYouProvider name={identity?.user?.name ?? ""}>
+            <ChatFrame identity={identity}>{children}</ChatFrame>
+          </ChatYouProvider>
         </BotMoodProvider>
       </BotsProvider>
     </NekoStyleProvider>

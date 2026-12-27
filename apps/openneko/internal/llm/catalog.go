@@ -155,6 +155,7 @@ var Tasks = []Task{
 	{"compact", "Conversation compaction", "Shortens a long conversation so the agent can go on."},
 	{"bot_instructions", "Bot instructions", "Keeps a bot's standing instructions up to date."},
 	{"bot_names", "Bot names", "Suggests a name for a new bot."},
+	{"home_line", "Home greeting", "Writes the line that greets a person on the home screen."},
 	{"skill_lessons", "Skill lessons", "Proposes a skill change from a finished run."},
 	{"research_mission", "Research mission", "Writes the company mission during setup."},
 	{DecideTask, "Decisions", "Answers yes-or-no and choice questions. A decision model answers them fastest."},

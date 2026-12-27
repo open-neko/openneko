@@ -892,3 +892,30 @@ func TestRunEventStreamWaitsForTheDoneOfAJustFinishedRun(t *testing.T) {
 		}
 	})
 }
+
+func TestStartRunMarksAFormAnswer(t *testing.T) {
+	f, db := signedInChatFront(t)
+	a := f.API
+	member := sessionCookie("member")
+	a.turnResolve = fixedBackend("http://unused")
+	a.turnCore = func(ctx context.Context, in agentCoreInput) (axRunResult, error) {
+		return axRunResult{Status: "completed", FinalText: "Done."}, nil
+	}
+	for body, want := range map[string]string{
+		`{"message":"Use the east region.","fromForm":true}`: "true",
+		`{"message":"And the west?"}`:                        "false",
+	} {
+		w := call(f, "POST", "/api/v1/work/threads/"+threadMine+"/runs", body, member)
+		runID, _ := decode(t, w)["runId"].(string)
+		if w.Code != 200 || waitRun(t, db, runID) != "completed" {
+			t.Fatalf("%s: %d %s", body, w.Code, w.Body)
+		}
+		if got := rowText(t, db, `select from_form::text from work_message where run_id = $1 and role = 'user'`, runID); got != want {
+			t.Errorf("%s: from_form %s, want %s", body, got, want)
+		}
+	}
+	w := call(f, "GET", "/api/v1/work/threads/"+threadMine, "", member)
+	if n := strings.Count(w.Body.String(), `"fromForm":true`); n != 1 {
+		t.Errorf("marked messages in the thread: %d %s", n, w.Body)
+	}
+}

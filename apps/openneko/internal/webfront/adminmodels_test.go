@@ -35,7 +35,7 @@ func TestAdminModelsKeySealedAndMasked(t *testing.T) {
 	if dm["provider"] != "google-gemini" || dm["model"] != "gemini-3.8-flash" || dm["source"] != "default" {
 		t.Errorf("default model with no provider row: %v", dm)
 	}
-	if routes := got["routes"].([]any); len(routes) != 8 || routes[7].(map[string]any)["task"] != "decide" || routes[7].(map[string]any)["label"] != "Decisions" || routes[0].(map[string]any)["task"] != "default" || routes[0].(map[string]any)["modelId"] != nil {
+	if routes := got["routes"].([]any); len(routes) != 9 || routes[8].(map[string]any)["task"] != "decide" || routes[8].(map[string]any)["label"] != "Decisions" || routes[0].(map[string]any)["task"] != "default" || routes[0].(map[string]any)["modelId"] != nil {
 		t.Errorf("routes %v", routes)
 	}
 	catalog := got["catalog"].(map[string]any)

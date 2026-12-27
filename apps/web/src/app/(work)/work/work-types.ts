@@ -36,6 +36,8 @@ export type MessageRecord = {
   botReactions?: BotReaction[] | null;
   /** The bot works on something else and takes this message next. */
   waiting?: boolean;
+  /** An answer that a form or a card button sent. The chat shows no bubble. */
+  fromForm?: boolean;
 };
 
 export type RunRecord = {

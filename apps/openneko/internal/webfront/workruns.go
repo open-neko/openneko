@@ -197,6 +197,8 @@ func (a *API) startRun(w http.ResponseWriter, r *http.Request) {
 		sendError(w, http.StatusBadRequest, "message is required")
 		return
 	}
+	pressed, _ := field(body, "fromForm")
+	fromForm, _ := pressed.(bool)
 	clientRequestID, _ := fieldString(body, "clientRequestId")
 	if !validClientRequestID(clientRequestID) {
 		sendError(w, http.StatusBadRequest, "clientRequestId must be 1 to 128 letters, digits, '-', '_' or '.'")
@@ -218,6 +220,12 @@ func (a *API) startRun(w http.ResponseWriter, r *http.Request) {
 			sendError(w, http.StatusNotFound, "Thread not found")
 		}
 		return
+	}
+	if zone, _ := fieldString(body, "timeZone"); zone != "" {
+		if err := a.keepPersonZone(ctx, act, zone); err != nil {
+			a.fail(w, r, err)
+			return
+		}
 	}
 	replyTo, ok, err := a.replyField(ctx, body, act.OrgID, threadID)
 	if err != nil {
@@ -278,6 +286,9 @@ func (a *API) startRun(w http.ResponseWriter, r *http.Request) {
 		var live *runInFlight
 		if errors.As(err, &live) && chatBot != nil {
 			heldID, heldRun, err := a.holdPersonMessage(ctx, act.OrgID, threadID, chatBot.ID, message, replyTo, clientRequestID)
+			if err == nil && fromForm {
+				_, err = a.DB.Exec(ctx, `update work_message set from_form = true where id = $1::uuid`, heldID)
+			}
 			if err != nil {
 				a.fail(w, r, err)
 				return
@@ -329,6 +340,12 @@ func (a *API) startRun(w http.ResponseWriter, r *http.Request) {
 			a.fail(w, r, err)
 			return
 		} else if err := setReplyTo(ctx, a.DB, runID, replyTo); err != nil {
+			a.fail(w, r, err)
+			return
+		}
+	}
+	if fromForm {
+		if _, err := a.DB.Exec(ctx, `update work_message set from_form = true where run_id = $1 and role = 'user'`, runID); err != nil {
 			a.fail(w, r, err)
 			return
 		}

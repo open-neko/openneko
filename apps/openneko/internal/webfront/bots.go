@@ -47,6 +47,8 @@ type botSummary struct {
 	LastRunFailed bool    `json:"lastRunFailed"`
 	Preview       string  `json:"preview"`
 	NeedsYou      bool    `json:"needsYou"`
+	// LastCheckAt is the end of the latest finished run of a routine that the bot holds.
+	LastCheckAt *string `json:"lastCheckAt"`
 }
 
 type botRow struct {
@@ -105,8 +107,10 @@ func (a *API) listBots(ctx context.Context, act actor) ([]botSummary, error) {
 		rows, err := a.DB.Query(ctx, `select `+botColumns+`, t.last_message_at, lr.status, lr.at,
 				coalesce((select left(m.content, 400) from work_message m
 					where m.thread_id = b.thread_id and m.role = 'assistant' order by m.created_at desc limit 1), ''),
-				exists(select 1 from work_run_event e join action_request q on q.id::text = e.payload->>'action_request_id'
-					where e.thread_id = b.thread_id and e.kind = 'action_request_emit' and q.status = 'pending_approval')
+				(`+botNeedsPerson+`),
+				(select max(coalesce(wr.finished_at, wr.started_at)) from workflow_run wr
+					join workflow_definition w on w.id = wr.workflow_id
+					where w.org_id = b.org_id and w.bot_id = b.id and wr.status = 'completed')
 			from bot b
 			left join work_thread t on t.id = b.thread_id
 			left join lateral (
@@ -123,16 +127,20 @@ func (a *API) listBots(ctx context.Context, act actor) ([]botSummary, error) {
 		hasDefault := false
 		for rows.Next() {
 			var b botRow
-			var last, at *time.Time
+			var last, at, checked *time.Time
 			var status *string
 			var preview string
 			var needsYou bool
-			if err := b.scan(rows, &last, &status, &at, &preview, &needsYou); err != nil {
+			if err := b.scan(rows, &last, &status, &at, &preview, &needsYou, &checked); err != nil {
 				return nil, false, err
 			}
 			hasDefault = hasDefault || b.isDefault
 			sum := b.summary(last, status, at)
 			sum.Preview, sum.NeedsYou = botPreview(preview), needsYou
+			if checked != nil {
+				text := checked.UTC().Format(time.RFC3339)
+				sum.LastCheckAt = &text
+			}
 			out = append(out, sum)
 		}
 		return out, hasDefault, rows.Err()
@@ -146,11 +154,29 @@ func (a *API) listBots(ctx context.Context, act actor) ([]botSummary, error) {
 	return list, err
 }
 
+// botNeedsPerson is true when only the person of bot b can let it go on:
+// an approval card is open, a form in its chat has no answer yet, the bot
+// asked for standing authority, or a run of the chat or of a routine that
+// the bot holds stopped to ask the person.
+const botNeedsPerson = `exists(select 1 from work_run_event e join action_request q on q.id::text = e.payload->>'action_request_id'
+		where e.thread_id = b.thread_id and e.kind = 'action_request_emit' and q.status = 'pending_approval')
+	or exists(select 1 from bot_authority_request q where q.bot_id = b.id and q.state = 'pending')
+	or coalesce(lr.status = 'needs_input', false)
+	or exists(select 1 from work_run_event e where e.thread_id = b.thread_id and e.kind in ('secret_request', 'source_request')
+		and e.run_id = (select r.id from work_run r where r.thread_id = b.thread_id order by r.created_at desc limit 1))
+	or exists(select 1 from workflow_definition w where w.org_id = b.org_id and w.bot_id = b.id
+		and (select wr.status from workflow_run wr where wr.workflow_id = w.id order by wr.created_at desc limit 1) = 'needs_input')`
+
 const botPreviewMax = 120
 
 // botPreview makes one plain line from the start of a chat message.
+// plainLine is a message as one line of plain words, with no Markdown marks.
+func plainLine(content string) string {
+	return strings.Join(strings.Fields(strings.NewReplacer("*", "", "#", "", "`", "", "|", " ").Replace(content)), " ")
+}
+
 func botPreview(content string) string {
-	line := strings.Join(strings.Fields(strings.NewReplacer("*", "", "#", "", "`", "", "|", " ").Replace(content)), " ")
+	line := plainLine(content)
 	if r := []rune(line); len(r) > botPreviewMax {
 		line = strings.TrimSpace(string(r[:botPreviewMax])) + "…"
 	}

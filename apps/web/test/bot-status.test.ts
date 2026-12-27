@@ -24,3 +24,15 @@ describe("botStatusLine", () => {
     expect(line(false, ["2026-12-17T07:00:00Z", null])).toBe("Free");
   });
 });
+
+describe("botStatusLine at night", () => {
+  it("says until when a bot with no work sleeps", () => {
+    const now = new Date("2026-12-28T17:30:00Z");
+    const line = botStatusLine({ running: false, nextAts: ["2026-12-29T03:00:00Z"], now, locale: "en-US", timeZone: "Asia/Kolkata", asleep: true });
+    expect(line).toBe("Asleep until 8:30 AM");
+  });
+  it("says that a bot writes, also at night", () => {
+    const now = new Date("2026-12-28T17:30:00Z");
+    expect(botStatusLine({ running: true, nextAts: [], now, asleep: true })).toBe("Writing");
+  });
+});

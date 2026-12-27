@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/open-neko/neko/apps/openneko/internal/jobs"
 )
 
 // A goal is one paragraph: an outcome that the person of a bot wants
@@ -399,6 +400,17 @@ func (a *API) botAuthority(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		state = pick(allow, "allowed", "declined")
+		note := pick(allow, "The answer is yes. You may do this from now on with no question each time: ", "The answer is no. Keep asking before you do this: ") + text
+		var inboxID string
+		if err := tx.QueryRow(ctx, `insert into bot_inbox (org_id, bot_id, note, note_from) values ($1, $2::uuid, $3, 'the go-ahead form in your chat')
+			returning id::text`, act.OrgID, b.id, note).Scan(&inboxID); err != nil {
+			return err
+		}
+		if a.Jobs != nil {
+			if err := a.Jobs.BotWake(ctx, tx, jobs.BotWakeArgs{OrgID: act.OrgID, BotID: b.id, InboxID: inboxID}); err != nil {
+				return err
+			}
+		}
 		if !allow {
 			return nil
 		}
