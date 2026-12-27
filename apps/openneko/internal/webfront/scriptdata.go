@@ -44,7 +44,7 @@ func scriptDataCall(b turnBinding, be toolBackend) (func(ctx context.Context, q 
 		if q.PageOK {
 			args.set("page_ok", true)
 		}
-		result, err := tools.call(ctx, "execute_graphql", args)
+		result, err := tools.call(allowScriptPages(ctx), "execute_graphql", args)
 		if err != nil {
 			return nil, err
 		}
