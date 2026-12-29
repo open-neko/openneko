@@ -1850,14 +1850,14 @@ gives the VAPID public key), SSO setup (`/api/v1/sso/setup/*`), the
 business profile, personal and deployment pack OAuth connections, approvals,
 action requests and observations, industry insights, memories, skills, assets,
 audit export, run file downloads, chat uploads, the Library routes, work threads
-and runs, bots, connectors, workflows, subscriptions, workflow runs, webhook
-compatibility routes (`/api/hooks/*`), the public workflow API, channel
+and runs, bots, connectors, workflows, subscriptions, workflow runs, the
+pack event route (`/api/v1/hooks/packs/*`), the public workflow API, channel
 webhooks (`/api/v1/channels/*/inbound`), action policies, onboarding status and
 submit, provider tests, external service health (`/api/v1/admin/services`),
 admin overview, groups, IdP rules, directory, item grants, data access, users,
 password changes, paired devices (`/api/v1/admin/devices/*`), sign-in settings,
 public URL, channel settings, spend, models, model routes, workflow API limits,
-solution packs (`/api/v1/admin/packs/*`), webhook-compatibility settings, and the fifteen
+solution packs (`/api/v1/admin/packs/*`), and the fifteen
 `/api/v1/settings/*` routes (including `POST /api/v1/settings/finish`). All UI
 pages render in the static app, and `openneko web` serves `apps/web/dist` and
 every API route directly, with no Node web server. The bundled Postgres,

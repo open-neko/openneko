@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"log"
+	"math"
 	"net"
 	"net/http"
 	"os"
@@ -139,7 +140,22 @@ func packKeyRate() int64 {
 	return 60
 }
 
-// packKeyAdmit applies the per-key rate limit of the webhooks to one request.
+func minuteWindow(now time.Time) (time.Time, int64) {
+	start := now.Truncate(time.Minute)
+	return start, max(1, int64(math.Ceil(float64(start.Add(time.Minute).Sub(now).Milliseconds())/1000)))
+}
+
+func (a *API) hookBucket(ctx context.Context, scope, op string, limit int64, start time.Time) (bool, error) {
+	var count int64
+	err := a.DB.QueryRow(ctx, `insert into workflow_api_rate_bucket (scope_kind, scope_id, operation, window_start, count, expires_at)
+	   values ('workflow', $1, $2, $3::timestamptz, 1, $3::timestamptz + interval '2 minutes')
+	   on conflict (scope_kind, scope_id, operation, window_start)
+	   do update set count = workflow_api_rate_bucket.count + 1
+	   returning count`, scope, op, start).Scan(&count)
+	return count <= limit, err
+}
+
+// packKeyAdmit applies the per-key rate limit to one request.
 func (a *API) packKeyAdmit(w http.ResponseWriter, r *http.Request, k *packKey, use string) bool {
 	start, retry := minuteWindow(time.Now())
 	ok, err := a.hookBucket(r.Context(), "pack_key:"+k.ID, "invoke", packKeyRate(), start)

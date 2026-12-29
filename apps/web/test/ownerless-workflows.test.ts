@@ -23,12 +23,12 @@ it("shows nothing when every workflow has an owner", () => {
   expect(renderToStaticMarkup(createElement(OwnerlessWorkflows, { workflows: [], users }))).toBe("");
 });
 
-it("lists a workflow with API access or a webhook first and says that the key and the hook keep working", () => {
+it("lists a workflow with API access first and says that the key keeps working", () => {
   const html = renderToStaticMarkup(createElement(OwnerlessWorkflows, {
-    workflows: [{ id: "w1", name: "Stock Reorder Watch" }, { id: "w2", name: "Order intake", apiAccess: true, webhook: true }],
+    workflows: [{ id: "w1", name: "Stock Reorder Watch" }, { id: "w2", name: "Order intake", apiAccess: true }],
     users,
   }));
   expect(html.indexOf("Order intake")).toBeLessThan(html.indexOf("Stock Reorder Watch"));
-  expect(html).toContain("API access · webhook: callers wait for an owner");
-  expect(html).toContain("Assign an owner and the API key and the webhook keep working.");
+  expect(html).toContain("API access: callers wait for an owner");
+  expect(html).toContain("Assign an owner and the API key keeps working.");
 });

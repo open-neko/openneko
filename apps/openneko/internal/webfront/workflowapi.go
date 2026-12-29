@@ -881,6 +881,40 @@ func wfMode(r *http.Request) (string, error) {
 	return "", wfErr(400, "invalid_mode", "mode must be 'single' or 'batch'.")
 }
 
+// headerValue is Headers.get(): repeated values joined by ", ".
+func headerValue(r *http.Request, name string) string {
+	return strings.Join(r.Header.Values(name), ", ")
+}
+
+func invalidSubpart(p []byte) int {
+	lead := p[0]
+	need, lo, hi := 0, byte(0x80), byte(0xBF)
+	switch {
+	case lead >= 0xC2 && lead <= 0xDF:
+		need = 1
+	case lead == 0xE0:
+		need, lo = 2, 0xA0
+	case lead == 0xED:
+		need, hi = 2, 0x9F
+	case lead >= 0xE1 && lead <= 0xEF:
+		need = 2
+	case lead == 0xF0:
+		need, lo = 3, 0x90
+	case lead == 0xF4:
+		need, hi = 3, 0x8F
+	case lead >= 0xF1 && lead <= 0xF3:
+		need = 3
+	}
+	n := 1
+	for ; n <= need && n < len(p); n++ {
+		if p[n] < lo || p[n] > hi {
+			break
+		}
+		lo, hi = 0x80, 0xBF
+	}
+	return n
+}
+
 // utf8Text is Buffer.toString("utf8"): each maximal invalid subpart becomes
 // one U+FFFD and a BOM stays.
 func utf8Text(raw []byte) string {
