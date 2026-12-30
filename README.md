@@ -3,6 +3,7 @@
 [![License](https://img.shields.io/badge/license-Apache_2.0-0B64A0)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/open-neko/openneko)](https://github.com/open-neko/openneko/releases/latest)
 [![Self-hosted · Docker](https://img.shields.io/badge/self--hosted-Docker-2496ED?logo=docker&logoColor=white)](INSTALL.md)
+[![Docs](https://img.shields.io/badge/docs-openneko.app%2Fdocs-0B64A0)](https://openneko.app/docs/)
 [![openneko.app](https://img.shields.io/badge/openneko.app-website-111111)](https://openneko.app)
 [![Stars](https://img.shields.io/github/stars/open-neko/openneko?style=social)](https://github.com/open-neko/openneko/stargazers)
 
@@ -14,6 +15,8 @@ Ask a question about the business and get an answer from your own data. Turn a c
 
 OpenNeko runs inside a container port at Fujairah. Click the image to open the [live demo](https://fujairah.openneko.app), or [watch the port film](https://github.com/user-attachments/assets/9b547d7f-069d-420f-b6f3-812015a8e7a3).
 
+Read the documentation at **[openneko.app/docs](https://openneko.app/docs/)**.
+
 ## Quickstart
 
 You need **Docker** on Linux or macOS and **one LLM provider API key**. For the [native install](INSTALL.md#run-without-docker-native) on Linux, macOS or Windows, you need PostgreSQL 16 or later instead of Docker.
@@ -24,7 +27,7 @@ mkdir -p ~/openneko && cd ~/openneko
 openneko setup --mode demo
 ```
 
-The installer finds your OS and CPU type. It uses Homebrew on macOS and a checksum-verified release binary on Linux, and it checks for Docker. `openneko setup` runs preflight checks, starts the stack, and asks for the admin password, the data source, and the model provider and key in the terminal. To finish in a browser instead, choose **browser** at the first prompt, or pass `--skip-onboarding`, and open [http://localhost:3000](http://localhost:3000).
+The installer finds your OS and CPU type. It uses Homebrew on macOS and a checksum-verified release binary on Linux, and it checks for Docker. `openneko setup` runs preflight checks, starts the stack, and asks for the admin password, the data source, and the model provider and key in the terminal. To finish in a browser instead, choose **browser** at the first prompt, or pass `--skip-onboarding`, and open [http://localhost:3000](http://localhost:3000). Your first bot then runs the rest of the setup in its chat: it connects your data, describes your business and proposes more bots.
 
 Without Docker, run `scripts/install-native.sh` on Linux or macOS, or `scripts/install-native.ps1` on Windows. Then run `openneko start --native` against your Postgres database. Windows runs only the native install. See [INSTALL.md](INSTALL.md#run-without-docker-native).
 
@@ -38,10 +41,12 @@ To host several small customers on one VM, use named installations. Each custome
 
 [FEATURES.md](FEATURES.md) lists every feature and the pull request that shipped it. The main ones:
 
+- **Bots that do company work in chat.** Each person makes their own bots. A bot answers questions, runs workflows and proposes actions itself, with the access of its person.
+- **Routines and goals.** A routine is a workflow that a bot holds. It runs in the background and reports to the bot's inbox, and the bot tells you in its chat. A goal is an outcome that a bot works toward, such as fewer than ten overdue invoices.
 - **Answers from your data, in chat.** Ask *"Which territories drove this week's revenue drop?"* and get tables and charts, with the queries behind them. You write no SQL.
 - **Workflows on a schedule or an event.** A workflow checks your data on a schedule, when a row changes, or when another system calls it. It posts what it finds, for example a SKU below its reorder point or orders stuck in *pending*.
 - **Watchers in plain language.** Say *"Tell me when any SKU's on-hand stock drops below its reorder point."* OpenNeko runs the check and tells you when the condition is true.
-- **Actions that wait for approval.** Slack messages, Gmail drafts and emails, Sheets updates, Shopify order notes, Magento store changes and Resend emails come with the finding that caused them. An admin approves each one, or writes a rule that lets one kind of safe action run on its own.
+- **Actions that wait for approval.** Slack messages, Gmail drafts and emails, Sheets updates, Shopify order notes, Magento store changes and Resend emails come with the finding that caused them. A person with the right to approve decides each one. An admin can add a rule that lets one kind of safe action run on its own.
 - **A record of every action.** OpenNeko keeps each proposal, decision and result with the finding that caused it, so you can see what ran, when, and on whose authority.
 
 ## How your data gets in
@@ -54,7 +59,7 @@ OpenNeko reads your data through **[DeepORG](https://deeporg.io)**, a GraphQL ga
 
 The agent uses one query surface for all of it, so you write no connector code.
 
-By default, OpenNeko only reads your databases. A change goes to another system through its API, as an action that an admin approves.
+By default, OpenNeko only reads your databases. A change goes to another system through its API, as an action that waits for approval, unless an approval rule lets it run on its own.
 
 ## What stays yours
 
@@ -73,7 +78,7 @@ OpenNeko is Apache-2.0 and self-hosted, with one Postgres database. `openneko ba
 Integrations ship as **solution packs**. A pack holds the sources, API specs, actions, workflows and skills for one application. Install one from **Admin → Settings → Solution packs** or with `openneko pack install`. See [PACKS.md](PACKS.md). The packs in this repository are Magento, Shopify, Google Workspace, Slack, Resend and Parallel web search.
 
 - **Channels are built in.** Slack, Telegram and the HUD come with the core. A channel turns on when you save its credentials at **Admin → Settings → Channels**.
-- **Sign-in is built in.** Scalekit gives enterprise SSO and directory sync for Okta, Entra ID, Google Workspace and other identity providers. Turn it on at **Admin → Settings → Single sign-on**. For small teams, email-link sign-in is simpler.
+- **Sign-in is built in.** Scalekit gives enterprise SSO and directory sync for Okta, Entra ID, Google Workspace and other identity providers. Turn it on at **Admin → Settings → Single sign-on**. For small teams, email-link sign-in is simpler. Both need at least one allowed email domain.
 - **The model never sees a secret.** Channel, sign-in and pack credentials stay in the encrypted secrets store.
 
 ## Under the hood
@@ -100,6 +105,7 @@ A **solution pack** is not a mode. `openneko pack install magento` adds a pack t
 
 ## Docs
 
+- [openneko.app/docs](https://openneko.app/docs/): the documentation site. Start with the [quickstart](https://openneko.app/docs/start/quickstart/).
 - [INSTALL.md](INSTALL.md): install, [upgrade](INSTALL.md#upgrade), requirements, troubleshooting, connecting your data, and the full demo trial
 - [FEATURES.md](FEATURES.md): every feature, with the pull request that shipped it
 - [PACKS.md](PACKS.md): how to write a solution pack, its folder layout, connectors, checks and contributions

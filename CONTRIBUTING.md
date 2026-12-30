@@ -2,6 +2,8 @@
 
 Thanks for your interest in contributing. Issues and pull requests are welcome.
 
+To learn how the product works first, read [How OpenNeko works](https://openneko.app/docs/start/how-it-works/) and [Concepts](https://openneko.app/docs/start/concepts/) in the documentation.
+
 ## Reporting bugs and requesting features
 
 File an issue at [github.com/open-neko/openneko/issues](https://github.com/open-neko/openneko/issues). Please include:
@@ -13,7 +15,7 @@ File an issue at [github.com/open-neko/openneko/issues](https://github.com/open-
 
 ## Setting up your dev environment
 
-Setup commands — workspace dependencies, migrations, `pnpm dev`, `openneko-serve` (customer and subscriptions DeepORG), the AdventureWorks dev variant, and the external CLI installer (`./scripts/install-clis.sh`) — live in [INSTALL.md → Developer Setup](INSTALL.md#developer-setup). Update / reset / troubleshooting are in the same file.
+Setup commands — workspace dependencies, migrations, `pnpm dev`, `openneko-serve` (customer DeepORG), the AdventureWorks dev variant, and the external CLI installer (`./scripts/install-clis.sh`) — live in [INSTALL.md → Developer Setup](INSTALL.md#developer-setup). Update / reset / troubleshooting are in the same file.
 
 ## Repository layout
 

@@ -1,5 +1,8 @@
 # OpenNeko on serverless containers
 
+For the steps to deploy, read [Cloud deploy](https://openneko.app/docs/operate/cloud-deploy/) in the
+documentation.
+
 This page tells how to run OpenNeko on Google Cloud Run, AWS ECS on Fargate
 and Azure Container Apps. Use one cloud project or account for each customer.
 
