@@ -1,5 +1,8 @@
 # Agent runtime
 
+For a shorter account, read [How OpenNeko works](https://openneko.app/docs/start/how-it-works/) and
+[The security model](https://openneko.app/docs/security/security-model/) in the documentation.
+
 OpenNeko treats the agent loop as untrusted code: a prompt can steer it. Three
 pieces run it, and each holds only what its job needs:
 
@@ -84,6 +87,27 @@ workflows, metric refreshes, and setup builds in Go:
 `openneko web` builds the prompt before the turn, and parses the action and
 workflow fences, persists and scrubs after it. Only the agent loop runs in the
 harness.
+
+### Bot turns
+
+A bot turn is a chat turn that acts as the person of the bot
+(`apps/openneko/internal/webfront/botturn.go`). The bot does the company work
+itself, in that one run. It gets the tools of a chat turn and two more groups:
+
+- `neko_bot`: the bot's own notes, rules, goals, routines, followed workflows
+  and waiting actions, the setup of an install, and the computer and the Vault
+  when the install has a computer service;
+- `neko_door`: `get_task_result` and `show_task_cards`, which read a task that
+  the bot started in an earlier release.
+
+In a bot turn, the agent can search the agent memories and cannot change them.
+
+A routine is a workflow that a bot holds (`workflow_definition.bot_id`). Its
+run is a workflow run with the job, the rules and the notes of the bot in its
+prompt, and with no `neko_bot` tools. The result goes to `bot_inbox`. A
+`bot_wake` job then starts a bot turn that takes up to 10 waiting results
+(`apps/openneko/internal/webfront/botwake.go`). A message that the person sends
+while the bot works waits in the same inbox.
 
 ## What each piece holds
 
@@ -246,10 +270,10 @@ OS account. Use these two for development and demos only.
 ## The inference gateway
 
 Every model call goes through one Go package, `apps/ax-harness/inference`.
-Agent turns use it, and so do the host's own calls: question
-classification, the briefing summary, transcript compaction, bot names and
-job descriptions, skill lessons, the research mission and the provider test
-in Admin, Settings.
+Agent turns use it, and so do the host's own calls: conversation
+compaction, bot names and instructions, the goal step of a bot, the greeting
+on the home screen, card fixes, skill lessons, the research mission and the
+provider test in Admin, Settings.
 
 A host call is an Ax signature program. `openneko web` resolves the
 org's model route, gives its key to the key door, then sends one
@@ -272,9 +296,10 @@ because the gateway does not yet return Perplexity's citations.
 The model in Admin, Settings, Model provider is the default model. At Admin,
 Settings, Models, an admin adds more models (`llm_model`, one row per model,
 keys sealed like the provider key) and gives each task a route
-(`llm_task_route`). The tasks are agent turns, the question classifier,
-compaction, bot instructions, bot names, skill lessons and the research
-mission. A task with no route follows the "default" route. The default route
+(`llm_task_route`). The tasks are agent turns, conversation
+compaction, bot instructions, bot names, the home greeting, skill lessons,
+the research mission and decisions (`Tasks` in
+`apps/openneko/internal/llm/catalog.go`). A task with no route follows the "default" route. The default route
 always uses the default model and may name a fallback. A disabled model counts
 as unset, so its tasks use the default model.
 
@@ -285,9 +310,9 @@ form fields and the provider checks are in `apps/openneko/internal/llm`.
 copies must match `packages/llm/test/fixtures/model-catalog.json`; a Go test
 and a TypeScript test check this.
 
-`openneko web` makes all host model calls in Go: question classification,
-compaction, bot names and instructions, skill lessons, the research mission,
-the provider test (`/api/v1/settings/provider/test`), the external service
+`openneko web` makes all host model calls in Go: conversation compaction, bot
+names and instructions, the goal step, the home greeting, card fixes, skill
+lessons, the research mission, the provider test (`/api/v1/settings/provider/test`), the external service
 checks (`/api/v1/admin/services`) and the onboarding submit
 (`/api/v1/onboarding/submit`). A Go host call reads the task route and its
 fallback, loads each key into the key door (a Vertex key is a token from
@@ -870,8 +895,10 @@ sends to DeepORG itself, and DeepORG's config tool is not among a run's
 tools. DeepORG 3.28.22 removed its own two switches for config writes, so
 the start step takes them out of the document.
 
-No chat tool reads or changes the config. An admin changes it in Admin
-settings, DeepORG config:
+No chat tool reads or changes the config. The bot tool `connect_source` only
+shows an admin a form in the chat. The form sends the source and its password
+to the server as that admin, and the bot never gets the password. An admin
+changes the rest in Admin settings, DeepORG config:
 
 - Sources (`GET` and `POST /api/v1/admin/graphjin/sources`): add a database,
   an API or a file source, replace it, or remove it. A database is a

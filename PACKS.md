@@ -7,7 +7,11 @@ the [troubleshooting table](#troubleshooting).
 
 For operator commands, see [INSTALL.md](INSTALL.md#solution-packs-and-skills)
 and `openneko pack --help`. For code contributions, see
-[CONTRIBUTING.md](CONTRIBUTING.md).
+[CONTRIBUTING.md](CONTRIBUTING.md). The documentation site covers
+[how to use a pack](https://openneko.app/docs/extend/packs/),
+[pack authoring](https://openneko.app/docs/extend/pack-authoring/),
+[pack actions](https://openneko.app/docs/extend/pack-actions/) and the
+[pack reference](https://openneko.app/docs/extend/pack-reference/).
 
 ## Contents
 
