@@ -12417,6 +12417,99 @@ paths:
                 properties:
                   error:
                     type: string
+  /settings/voice:
+    get:
+      operationId: getSettingsVoice
+      tags:
+      - settings
+      summary: Read the voice settings of the caller
+      x-access: signed-in
+      security:
+      - session: []
+      - deviceToken: []
+      responses:
+        '200':
+          description: The settings. The language is null when the caller never set one
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - language
+                - autoSend
+                additionalProperties: false
+                properties:
+                  autoSend:
+                    type: boolean
+                  language:
+                    type:
+                    - string
+                    - 'null'
+        '401':
+          description: The session or device token is not valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    put:
+      operationId: putSettingsVoice
+      tags:
+      - settings
+      summary: Save the voice settings of the caller
+      x-access: signed-in
+      security:
+      - session: []
+      - deviceToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                autoSend:
+                  type: boolean
+                language:
+                  type: string
+                  enum:
+                  - en
+                  - ar
+      responses:
+        '200':
+          description: The saved settings
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - language
+                - autoSend
+                additionalProperties: false
+                properties:
+                  autoSend:
+                    type: boolean
+                  language:
+                    type:
+                    - string
+                    - 'null'
+        '400':
+          description: The language has no voice pack, or the body holds no setting
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: The session or device token is not valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: The caller has no user row
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /sso/setup/check:
     post:
       operationId: postSsoSetupCheck

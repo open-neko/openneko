@@ -224,13 +224,23 @@
   position: sticky;
   bottom: calc(env(safe-area-inset-bottom, 0px) + 12px);
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   margin-top: 8px;
 }
 
 .home-composer-input {
+  flex: 1 1 0;
+  min-width: 0;
   min-height: 44px;
+}
+
+.home-composer-status {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: var(--type-caption);
+  color: var(--text2);
 }
 
 .chat-list {

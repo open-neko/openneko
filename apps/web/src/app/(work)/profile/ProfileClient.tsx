@@ -19,6 +19,7 @@ import {
 } from "@/lib/web-push";
 import { McpClients } from "./McpClients";
 import { Vault } from "./Vault";
+import { VoiceSettings } from "./VoiceSettings";
 import { Alert } from "@/components/ui/alert";
 import { Row, RowList } from "@/components/ui/row-list";
 import { Section } from "@/components/ui/section";
@@ -250,6 +251,8 @@ export function ProfileClient({
         </div>
       </div>
     </Section>
+
+    <VoiceSettings />
 
     {connections}
 

@@ -65,6 +65,8 @@ OpenNeko's runtime dependencies are listed in the `package.json` and `go.mod` fi
 |---|---|---|
 | `react-router` (with `cookie`, `set-cookie-parser`) | MIT | Client router of the static web app build |
 | `zod` | MIT | Schema validation |
+| TinyASR (engine) | Apache-2.0 | Turns speech into text in the browser; shipped with the web app under `voice/`, with its LICENSE. The browser downloads the voice packs from https://huggingface.co/TelegramMessenger/TinyASR. Source: https://github.com/dkaraush/tinyasr |
+| Silero VAD | MIT | Finds the speech in a recording; shipped with TinyASR. Copyright 2020-present Silero Team. Source: https://github.com/snakers4/silero-vad |
 | DuckDB CLI | MIT | Shipped in the `neko-serve` image; runs SQL over sheet tables |
 | `github.com/xuri/excelize/v2` | BSD-3-Clause | Reads Excel files in `openneko serve` |
 | `github.com/vektah/gqlparser/v2` | MIT | Parses the saved queries of a pack in `openneko web` |

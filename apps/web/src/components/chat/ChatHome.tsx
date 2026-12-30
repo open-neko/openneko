@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowUp } from "lucide-react";
 import type { BotSummary } from "@/lib/bots";
@@ -14,9 +14,12 @@ import { EmptyState } from "@/components/ui/empty";
 import { Input } from "@/components/ui/field";
 import { LocalDateTime } from "@/components/ui/local-date-time";
 import { SkeletonList } from "@/components/ui/skeleton";
+import { sendOnOpen } from "@/lib/voice/spoken-send";
+import { useDictation } from "@/lib/voice/useDictation";
 import { BotAvatar } from "./BotAvatar";
 import { GroupList } from "./GroupList";
 import { NewChatMenu } from "./NewChatMenu";
+import { VoiceButton } from "./VoiceButton";
 import { useChatYou } from "./chat-you";
 import { useBots } from "./useBots";
 import { useHomeLine } from "./useHomeLine";
@@ -75,27 +78,47 @@ function Coworker({ bot, daypart }: { bot: BotSummary; daypart: Daypart }) {
 function HomeComposer({ owner }: { owner: BotSummary }) {
   const router = useRouter();
   const [text, setText] = useState("");
+  const inputRef = useRef<HTMLInputElement | null>(null);
   const thread = owner.threadId;
+  const dictation = useDictation({ inputRef, text, onChange: setText, onSend: open, boxKey: owner.id });
+
+  function open(how: "pressed" | "turn-ended") {
+    const seed = text.trim();
+    if (seed && thread && how === "turn-ended") sendOnOpen(thread);
+    router.push(seed ? `/chat/t/${thread}?seed=${encodeURIComponent(seed)}` : `/chat/t/${thread}`);
+  }
+
+  const status = dictation.hint ?? dictation.notice;
   if (!thread) return null;
   return (
     <form
       className="home-composer"
       onSubmit={(event) => {
         event.preventDefault();
-        const seed = text.trim();
-        router.push(seed ? `/chat/t/${thread}?seed=${encodeURIComponent(seed)}` : `/chat/t/${thread}`);
+        dictation.send();
       }}
     >
       <Input
+        ref={inputRef}
+        dir="auto"
         value={text}
-        onChange={(event) => setText(event.target.value)}
+        onChange={(event) => {
+          dictation.interrupt();
+          setText(event.target.value);
+        }}
         placeholder={`Message ${owner.name}`}
         aria-label={`Message ${owner.name}`}
         className="home-composer-input"
       />
+      <VoiceButton dictation={dictation} size="icon" />
       <Button type="submit" variant="primary" size="icon" aria-label={`Open the chat with ${owner.name}`}>
         <ArrowUp aria-hidden="true" strokeWidth={2.2} />
       </Button>
+      {status ? (
+        <p role="status" className="home-composer-status">
+          {status}
+        </p>
+      ) : null}
     </form>
   );
 }

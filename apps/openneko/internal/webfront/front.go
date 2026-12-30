@@ -56,15 +56,18 @@ func Check(dir string) error {
 // MapTileHost serves the style, tiles, glyphs and sprites of the answer map.
 const MapTileHost = "https://tiles.openfreemap.org"
 
+// VoicePackHosts serve the voice packs: Hugging Face, and the CDN it redirects to.
+const VoicePackHosts = "https://huggingface.co https://*.hf.co"
+
 // script-src keeps 'unsafe-inline': the answer tool frame is a srcdoc
 // document, so it inherits this policy and runs inline script.
 var ContentSecurityPolicy = strings.Join([]string{
 	"default-src 'self'",
-	"script-src 'self' 'unsafe-inline'",
+	"script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'",
 	"style-src 'self' 'unsafe-inline'",
 	"img-src 'self' data: blob:",
 	"font-src 'self' data:",
-	"connect-src 'self' " + MapTileHost,
+	"connect-src 'self' " + MapTileHost + " " + VoicePackHosts,
 	"media-src 'self' blob:",
 	"worker-src 'self' blob:",
 	"frame-src 'self'",
@@ -134,7 +137,7 @@ func (f *Front) serveFile(w http.ResponseWriter, r *http.Request, p string, asse
 		return false
 	}
 	switch {
-	case strings.HasPrefix(name, "assets/"):
+	case strings.HasPrefix(name, "assets/"), strings.HasPrefix(name, "voice/"):
 		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 	case strings.HasSuffix(name, ".webmanifest"):
 		w.Header().Set("Content-Type", "application/manifest+json; charset=utf-8")

@@ -10,13 +10,14 @@ import (
 
 func newFront(t *testing.T) *Front {
 	app := fstest.MapFS{
-		"index.html":           {Data: []byte("<html>app</html>")},
-		"manifest.webmanifest": {Data: []byte(`{"name":"OpenNeko"}`)},
-		"sw.js":                {Data: []byte("self.addEventListener('fetch',()=>{})")},
-		"version.json":         {Data: []byte(`{"version":"5.0.0"}`)},
-		"assets/main.js":       {Data: []byte("js")},
-		"icon.png":             {Data: []byte("png")},
-		"connectors/x.md":      {Data: []byte("md")},
+		"index.html":            {Data: []byte("<html>app</html>")},
+		"manifest.webmanifest":  {Data: []byte(`{"name":"OpenNeko"}`)},
+		"sw.js":                 {Data: []byte("self.addEventListener('fetch',()=>{})")},
+		"version.json":          {Data: []byte(`{"version":"5.0.0"}`)},
+		"assets/main.js":        {Data: []byte("js")},
+		"icon.png":              {Data: []byte("png")},
+		"connectors/x.md":       {Data: []byte("md")},
+		"voice/r1/tinyasr.wasm": {Data: []byte("engine")},
 	}
 	return &Front{App: app, Gate: newGate(t)}
 }
@@ -38,6 +39,7 @@ func TestFront(t *testing.T) {
 		{"GET", "/version.json", `{"version":"5.0.0"}`, "no-cache"},
 		{"GET", "/assets/main.js", "js", "public, max-age=31536000, immutable"},
 		{"GET", "/icon.png", "png", ""},
+		{"GET", "/voice/r1/tinyasr.wasm", "engine", "public, max-age=31536000, immutable"},
 		{"GET", "/connectors/x.md", "md", ""},
 		{"GET", "/admin/settings/models", "<html>app</html>", "no-cache"},
 		{"GET", "/admin/settings/workflows", "<html>app</html>", "no-cache"},
@@ -70,8 +72,9 @@ func TestFront(t *testing.T) {
 		}
 		for name, want := range map[string]string{
 			"default-src": "'self'",
+			"script-src":  "'self' 'unsafe-inline' 'wasm-unsafe-eval'",
 			"img-src":     "'self' data: blob:",
-			"connect-src": "'self' https://tiles.openfreemap.org",
+			"connect-src": "'self' https://tiles.openfreemap.org https://huggingface.co https://*.hf.co",
 			"frame-src":   "'self'",
 			"font-src":    "'self' data:",
 			"style-src":   "'self' 'unsafe-inline'",

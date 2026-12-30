@@ -1,5 +1,6 @@
 "use client";
 
+import { takeSendOnOpen } from "@/lib/voice/spoken-send";
 import { browserZone } from "@/lib/daypart";
 import { acknowledgeWorkStartup } from "@/lib/work-startup-timing";
 import { onPersonEvent } from "@/lib/person-events";
@@ -894,6 +895,17 @@ export default function WorkScreen() {
       queueQuestionOffline(message, threadId, clientRequestId, replyTo);
     }
   }
+
+  const openThreadId = bundle ? activeThreadId : null;
+  useEffect(() => {
+    if (!openThreadId) return;
+    const timer = window.setTimeout(() => {
+      if (takeSendOnOpen(openThreadId)) void sendMessage();
+    });
+    return () => window.clearTimeout(timer);
+    // Only the chat that opens matters; the draft is already its text.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openThreadId]);
 
   // Sends the answer of a form or a card button. The chat shows no bubble
   // for it.
@@ -2085,6 +2097,7 @@ export default function WorkScreen() {
           </p>
         ) : (
         <WorkComposer
+          chatKey={activeThreadId}
           textareaRef={textareaRef}
           draft={draft}
           files={files}
