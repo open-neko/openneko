@@ -10,6 +10,8 @@ import {
   type DraftWorkMention,
   type WorkMention,
 } from "@/lib/workflow-mention";
+import { VoiceButton } from "@/components/chat/VoiceButton";
+import { useDictation } from "@/lib/voice/useDictation";
 import { Badge } from "@/components/ui/badge";
 import { Button, IconButton } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/field";
@@ -216,6 +218,7 @@ export function useWorkMentions(
 }
 
 export function WorkComposer({
+  chatKey,
   textareaRef,
   draft,
   files,
@@ -234,6 +237,8 @@ export function WorkComposer({
   onStop,
   onAttachError,
 }: {
+  /** The chat of this draft. Voice input stops when it changes. */
+  chatKey: string | null;
   textareaRef: RefObject<HTMLTextAreaElement | null>;
   draft: string;
   files: File[];
@@ -271,6 +276,14 @@ export function WorkComposer({
   const busy = sending && !offline;
   const locked = busy && !sendWhileBusy;
   const showStop = busy && !(sendWhileBusy && draft.trim());
+
+  const dictation = useDictation({
+    inputRef: textareaRef,
+    text: draft,
+    onChange: handleDraftChange,
+    onSend,
+    boxKey: `${chatKey}:${locked}`,
+  });
 
   return (
     <>
@@ -428,13 +441,15 @@ export function WorkComposer({
               : undefined
           }
           placeholder={placeholder}
+          dir="auto"
           value={draft}
-          onChange={(event) =>
+          onChange={(event) => {
+            dictation.interrupt();
             handleDraftChange(
               event.target.value,
               event.target.selectionStart ?? event.target.value.length,
-            )
-          }
+            );
+          }}
           onKeyDown={(event) => {
             if (mentionOpen) {
               const action = workMentionKeyAction(
@@ -469,7 +484,7 @@ export function WorkComposer({
             }
             if (event.key === "Enter" && !event.shiftKey && !locked) {
               event.preventDefault();
-              onSend();
+              dictation.send();
             }
           }}
           onBlur={() => {
@@ -483,6 +498,11 @@ export function WorkComposer({
           spellCheck
           enterKeyHint="send"
         />
+        {dictation.notice ? (
+          <p role="status" className="px-3 pb-1 text-ui-caption text-text2">
+            {dictation.notice}
+          </p>
+        ) : null}
         <div className="flex items-center justify-between gap-2.5 px-1.5 py-1 max-[720px]:px-1">
           <div className="inline-flex items-center gap-2 min-w-0">
             <IconButton
@@ -494,8 +514,11 @@ export function WorkComposer({
             >
               <Paperclip size={15} strokeWidth={2} />
             </IconButton>
+            <VoiceButton dictation={dictation} size="icon-sm" disabled={locked} />
             <span className="work-composer-hint" aria-live="polite">
-              {busy ? (
+              {dictation.hint ? (
+                <span className="work-composer-pulse">{dictation.hint}</span>
+              ) : busy ? (
                 <span className="work-composer-pulse">{busyLabel ?? "OpenNeko is working"}</span>
               ) : files.length > 0 ? (
                 <>{files.length} of {MAX_ATTACHMENTS} attached</>
@@ -520,7 +543,7 @@ export function WorkComposer({
               size="sm"
               variant="primary"
               className="work-send-btn"
-              onClick={onSend}
+              onClick={dictation.send}
               disabled={!draft.trim() && files.length === 0}
               aria-label={`Send to ${assistantName}`}
             >

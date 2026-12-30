@@ -39,6 +39,7 @@ func TestPolicyFor(t *testing.T) {
 		"/api/v1/workflows/wf1":          SignedIn,
 		"/api/workflows/wf1/runs":        Token,
 		"/api/settings/persona":          SignedIn,
+		"/api/v1/settings/voice":         SignedIn,
 		"/api/v1/settings/models":        Admin,
 		"/api/hooks/x":                   Token,
 		"/api/v1/version":                Public,

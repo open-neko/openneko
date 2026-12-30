@@ -80,6 +80,7 @@ export const ACCESS_POLICIES: AccessPolicy[] = [
   { prefix: "/api/v1/outputs", rule: "signed-in" },
   { prefix: "/api/v1/profile", rule: "signed-in" },
   { prefix: "/api/v1/settings/persona", rule: "signed-in", why: "each person edits their own persona; the route allows only their own row" },
+  { prefix: "/api/v1/settings/voice", rule: "signed-in", why: "each person sets the language they speak; the route writes only their own row" },
   { prefix: "/profile", rule: "signed-in" },
   { prefix: "/api/v1/subscriptions", rule: "signed-in" },
   { prefix: "/api/v1/bots", rule: "signed-in" },

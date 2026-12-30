@@ -68,6 +68,7 @@ var Policies = []Policy{
 	{"/api/v1/outputs", SignedIn},
 	{"/api/v1/profile", SignedIn},
 	{"/api/v1/settings/persona", SignedIn},
+	{"/api/v1/settings/voice", SignedIn},
 	{"/profile", SignedIn},
 	{"/api/v1/subscriptions", SignedIn},
 	{"/api/v1/bots", SignedIn},
