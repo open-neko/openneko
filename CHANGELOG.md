@@ -1,5 +1,13 @@
 # Changelog
 
+## [7.8.0](https://github.com/open-neko/openneko/compare/v7.7.0...v7.8.0) (2026-12-30)
+
+
+### Features
+
+* **web:** talk to Neko in English or Arabic ([65deecb](https://github.com/open-neko/openneko/commit/65deecb54bda6df75c1c990e7b04c1e254af4c87))
+* **web:** talk to Neko in English or Arabic ([ee89e4c](https://github.com/open-neko/openneko/commit/ee89e4c21d154e33f8b5b26d337b3d42c26c7607))
+
 ## [7.7.0](https://github.com/open-neko/openneko/compare/v7.6.1...v7.7.0) (2026-12-27)
 
 
